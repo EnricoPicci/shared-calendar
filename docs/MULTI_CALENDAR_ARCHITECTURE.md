@@ -265,7 +265,7 @@ reaches it.
 |---|---|---|
 | Sign-in name | a username the Administrator chose | the e-mail address (`UsernameAttributes: email`) |
 | The account's own name | that username | an identifier Cognito makes, equal to the `sub`; never shown, never typed |
-| E-mail | an attribute, not unique | the sign-in name: unique, kept so by Cognito itself |
+| E-mail | an attribute, not unique | the sign-in name: unique, kept so by Cognito itself, and compared without case (`UsernameConfiguration`, `CaseSensitive: false`, stated in the template: a pool made through the API is case sensitive unless told otherwise, section 22, and the rule cannot be changed afterwards) |
 | Groups | `admin`, `user` | `superuser` only |
 | Password policy, token lives, self sign-up disabled, tier, deletion protection | | unchanged |
 | The invitation by e-mail, the 7-day temporary password, the sending through SES | `docs/EMAIL_ARCHITECTURE.md` section 5 | unchanged in mechanism; the text changes (section 5.5) |
@@ -1171,19 +1171,44 @@ plan, now that a screen is the Administrator's by the calendar chosen and not by
 
 ### 14.1 To try before the first step
 
-Nothing was run for this proposal. The plan's first step tries, on the local stack and in AWS's
-documentation, and the design is corrected by what it finds. The first row is the one that can
-change the design:
+The emulator's rows were tried on 2026-11-28, before the plan was written, since the first of
+them could change the design: it does not. What was found is under the table. The other rows
+are tried in the plan's first step, and the design is corrected by what they find.
 
 | To try | Why it matters | If it fails |
 |---|---|---|
-| `cognito-local` with a pool whose sign-in name is the e-mail address: create, sign in by address, the made identifier, `AdminGetUser` by address | the whole local stack and every journey sign in this way | the local seed makes accounts whose username is the address, behind the module `backend/src/lib/cognito.ts`, and the difference is written in section 8 of `docs/ARCHITECTURE.md` with the other differences of the emulator |
+| **Tried, below.** `cognito-local` with a pool whose sign-in name is the e-mail address: create, sign in by address, the made identifier, `AdminGetUser` by address | the whole local stack and every journey sign in this way | the local seed makes accounts whose username is the address, behind the module `backend/src/lib/cognito.ts`, and the difference is written in section 8 of `docs/ARCHITECTURE.md` with the other differences of the emulator |
 | What Cognito's `{username}` placeholder prints in the invitation of such a pool | the invitation's text (section 5.5) | the text does without the sentence that repeats the address |
 | The `username` claim of an access token of such a pool | the authorizer passes the identifier on | the handlers use `sub`, which is the identifier in any case |
 | The replacement of the pool in CloudFormation: a new logical resource beside the old one, the old one removed in a later deploy (it has deletion protection) | the release's order (section 18) | the old pool is removed by hand after the release, and the runbook says how |
 | The limit of 100 items a transaction, against the removal's chunks of 30 | section 10.3 | smaller chunks |
-| `cognito-local` with such a pool: `GetUser` and `UpdateUserAttributes` with the person's token, `locale` stored and answered | the page's language (section 4.2), tried on today's kind of pool only (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 17) | the same answer as the first row: accounts whose username is the address |
+| **Tried, below.** `cognito-local` with such a pool: `GetUser` and `UpdateUserAttributes` with the person's token, `locale` stored and answered | the page's language (section 4.2), tried on today's kind of pool only (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 17) | the same answer as the first row: accounts whose username is the address |
 | `sam local start-api` with the functions this design adds (13 new and 4 removed, on the 39 of today) | the local API has stalled on a new function before (`docs/MULTILANGUAGE_PLAN.md` finding F9) | the time of the first request measured before and after each step that adds functions; a stall told from a slow start with `docker ps`; one restart tried, then the step stops and asks |
+
+**Tried on the local Cognito** (`jagregory/cognito-local:5.3.0`) on 2026-11-28, with a
+throw-away pool whose `UsernameAttributes` is `email`, one person made, read, written and
+deleted with the pool; the stack's own pool was not touched:
+
+- **Confirmed**: `AdminCreateUser` with the address makes an account whose username is the
+  made identifier, equal to its `sub`; a second one for the same address is refused
+  (`UsernameExistsException`); `AdminGetUser`, `AdminUpdateUserAttributes` and the group's
+  calls answer by the address and by the identifier; `ListUsers` finds the address by filter.
+- **Confirmed**: the sign-in with the address, through the temporary password and "choose your
+  password", and after it; the access token's `username` and `sub` are both the identifier,
+  and its groups hold `superuser` for a member.
+- **Confirmed**: `GetUser` and `UpdateUserAttributes` with the person's token, `locale` stored
+  and answered.
+- **Found**: the emulator compares the address letter by letter: the same address in capitals
+  is refused at the sign-in, where the cloud's pool, made case insensitive (section 4.1),
+  accepts it. So the page lower-cases the address before the sign-in, as `EmailAddress` of
+  `shared/src/user.ts` does for every address the API takes: locally and in the cloud the
+  address then reaches Cognito in one form only.
+- **As on today's pool**: the emulator ignores the app client's write list, refuses a resend
+  of the invitation and has no `AdminUserGlobalSignOut` (`docs/ARCHITECTURE.md` section 8);
+  `backend/src/lib/cognito.ts` already lives with both.
+
+So the fallback of the first row is not needed: the local stack signs in by e-mail address as
+the cloud will.
 
 **In the cloud, on the new pool.** The cloud's facts of `docs/MULTILANGUAGE_ARCHITECTURE.md`
 section 17 were tried on today's pool. A new pool with a new app client makes one of them
@@ -1497,7 +1522,7 @@ the language of each invitation; K28, the default language is the stack's; K29, 
 step; K32, the facts of the new pool tried early, in a stack of its own.
 
 Still to settle, when the plan is written: whether people and appointments are carried over
-after all, by the count of section 10.7; and the local trials of section 14.1.
+after all, by the count of section 10.7; and the trials of section 14.1 that are still open.
 
 **Do** (as operator, when the plan reaches them):
 
@@ -1532,7 +1557,19 @@ after all, by the count of section 10.7; and the local trials of section 14.1.
   sign-in attributes, Amazon Cognito automatically generates a username value."
   https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cognito-userpooluser.html
 
-Read on 2026-11-28, the section "Attribute permissions and scopes" of "Working with user
+Read on 2026-11-28:
+
+- AWS CloudFormation reference, `AWS::Cognito::UserPool UsernameConfiguration`:
+  https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-cognito-userpool-usernameconfiguration.html
+  (`CaseSensitive`: `true` "is the default value"; with `false` the e-mail alias is case
+  insensitive too). AWS Security Blog, "How to set case sensitivity in the Amazon Cognito
+  console": "Case sensitivity can't be changed after the user pool has been created."
+- AWS CloudFormation reference, `AWS::Cognito::UserPool`: it lists `UsernameAttributes` as
+  "Update requires: No interruption", which the guide's sentence above contradicts ("You can't
+  change the username attributes after you create a user pool"). The design follows the guide:
+  a new pool, a new logical resource.
+
+Also read on 2026-11-28, the section "Attribute permissions and scopes" of "Working with user
 attributes" (the second source above): an app client with no `WriteAttributes` may write every
 standard attribute, and a list limits it. It does not say whether the app client of a pool
 whose sign-in name is the e-mail address accepts a list of `locale` alone: listed in section

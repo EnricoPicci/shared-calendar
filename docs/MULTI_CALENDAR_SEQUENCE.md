@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Agreed with the Product Owner in the session of 2026-11-27. Steps 1 to 3 are done (`main` at the tag `v3.1.0`). Step 4 is under way: `main` is merged into the branch `multi-calendar`, the design is corrected against it (its version 4, its decisions confirmed), no plan yet. Step 5 is open: AWS has not granted production access |
+| Status | Agreed with the Product Owner in the session of 2026-11-27. Steps 1 to 3 are done (`main` at the tag `v3.1.0`). Step 4 is under way: `main` is merged into the branch `multi-calendar`, the design is corrected against it (its version 4, its decisions confirmed) and the plan is written (`docs/MULTI_CALENDAR_PLAN.md`, version 1, for the Product Owner's review); nothing is built. Step 5 is open: AWS has not granted production access |
 | Date | 2026-11-27, the states of the steps as of 2026-11-28 |
 | What it is | The order in which three pieces of work reach `main` and the cloud: e-mail (`docs/EMAIL_PLAN.md`, its step m10), the two languages (`docs/MULTILANGUAGE_PLAN.md`) and several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`, designed, no plan yet) |
 | Why it exists | Step m10 of `docs/EMAIL_PLAN.md` waits for AWS to grant production access to Amazon SES, a wait of unknown length that held everything behind it. This order takes that wait off the path |
@@ -27,7 +27,7 @@
 | 1 | Done | `ef6ddc4`, tag `v3.0.0`: the addresses were verified within part A of step m10 of `docs/EMAIL_PLAN.md` |
 | 2 | Done | `ef6ddc4`, tag `v3.0.0` |
 | 3 | Done | `491ca3c`, tag `v3.1.0` |
-| 4 | Under way | Its point 1, the merge of `main` at `491ca3c` into the branch, is done, and its point 2, the design corrected, is written as version 4 of `docs/MULTI_CALENDAR_ARCHITECTURE.md`. Points 3 to 5 are open |
+| 4 | Under way | Its point 1, the merge of `main` at `491ca3c` into the branch, is done, and its point 2, the design corrected, is written as version 4 of `docs/MULTI_CALENDAR_ARCHITECTURE.md`, and its point 3 as version 1 of `docs/MULTI_CALENDAR_PLAN.md`. Points 4 and 5 are open |
 | 5 | Open | AWS has not granted production access. Part B of step m10 of `docs/EMAIL_PLAN.md` is owed, from `main` |
 
 ---
@@ -144,7 +144,8 @@ section 5.12). Still owed on `main`, by that work: the look at the daily mail in
 
 **State: under way.** Point 1 is done: `main` at `491ca3c` is merged into the branch, without a
 conflict. Point 2 is written: version 4 of `docs/MULTI_CALENDAR_ARCHITECTURE.md`, its
-decisions confirmed on 2026-11-28. Points 3 to 5 are open. Whenever `main` moves again (part B
+decisions confirmed on 2026-11-28. Point 3 is written: version 1 of
+`docs/MULTI_CALENDAR_PLAN.md`, for the Product Owner's review. Points 4 and 5 are open. Whenever `main` moves again (part B
 of step m10, a fix of a release), the branch merges it again.
 
 ### Step 5. Production access, whenever AWS grants it
