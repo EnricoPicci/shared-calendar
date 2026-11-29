@@ -277,11 +277,14 @@ describe('cancelAppointment (8.3, 13.4)', () => {
     expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
   });
 
-  it('writes the exact three-item transaction: lock, Update APPT (the cancel attributes, no condition), Put EVENT', async () => {
+  it('writes the exact four-item transaction: the calendar’s lock alone, Update APPT (the cancel attributes, no condition), Put EVENT, Delete of the person’s booked time', async () => {
     await db.cancelAppointment(CAL, change, NOW, allow);
     expect(transactions()).toHaveLength(1);
-    const [lock, appt, event, ...rest] = transactions()[0]!.TransactItems!;
+    const [lock, appt, event, busy, ...rest] = transactions()[0]!.TransactItems!;
     expect(rest).toEqual([]);
+    expect(busy).toEqual({ Delete: { TableName: TABLE, Key: { PK: 'PERSON#sub-alice#BUSY', SK } } });
+    // A cancellation frees time: no lock of the person is read or written.
+    expect(gets().some((g) => String(g.Key!.PK).startsWith('PERSON#'))).toBe(false);
     expect(lock!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
     expect(appt).toEqual({
       Update: {

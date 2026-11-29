@@ -49,6 +49,24 @@ describe('calendarView: the 11.6 example', () => {
     expect(JSON.stringify(view())).toBe(specExample());
   });
 
+  it('busyElsewhere: a User gets their booked times of other calendars as start and end alone, by start, and no slot over them; the Administrator gets none', () => {
+    // 10:00–11:00 local, with what calendarDb stores beside the times, and an earlier one given second.
+    const stored = { start: '2026-11-16T09:00:00.000Z', end: '2026-11-16T10:00:00.000Z', calendarId: '01M6DOTHERCALENDAR00000000', appointmentId: 'APPT-ELSEWHERE' };
+    const early = { start: '2026-11-16T05:00:00.000Z', end: '2026-11-16T05:30:00.000Z' };
+    const v = view({ busyElsewhere: [stored, early] });
+    expect(v.busyElsewhere).toEqual([early, { start: stored.start, end: stored.end }]);
+    expect(JSON.stringify(v)).not.toContain('01M6DOTHERCALENDAR00000000');
+    expect(JSON.stringify(v)).not.toContain('APPT-ELSEWHERE');
+    expect(slotStarts(view())).toContain(stored.start);
+    expect(slotStarts(v)).toEqual(slotStarts(view()).filter((start) => start !== stored.start));
+    // Nothing else of the view changes: the calendar's own busy times and appointments are the same.
+    expect(v.days[0]!.busy).toEqual(view().days[0]!.busy);
+    expect(v.appointments).toEqual(view().appointments);
+    const forAdmin = admin({ busyElsewhere: [stored] });
+    expect(forAdmin.busyElsewhere).toEqual([]);
+    expect(slotStarts(forAdmin)).toEqual(slotStarts(admin()));
+  });
+
   it('gives the Administrator the same day with sources, hasOverride, the full slots with no place left (D30), no busy, every appointment with its User and no cancellableUntil', () => {
     const v = admin();
     expect(v.days).toEqual([

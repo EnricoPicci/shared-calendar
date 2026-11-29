@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar. v23 — the same work: a person is named by identifier, never by username (sections 8, 10, 11, 13, 14.5 and 15). v24 — the same work: what a caller is on the calendar comes from their link to it, and the routes under `/users` are gone (sections 2, 4, 8.2, 10, 11, 14, 17 and 18). v25 — the same work, step cal8: every route names its calendar in its path, `/calendars/{calendarId}/…`, and the view is `GET /calendars/{calendarId}/view` (sections 3, 4, 8, 11, 14, 17 and 18.3); sections 16 and 18.4 still name the paths of the page and of the smoke test, which follow in a later step |
-| Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25; v22 to v25 2026-11-29 |
+| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar. v23 — the same work: a person is named by identifier, never by username (sections 8, 10, 11, 13, 14.5 and 15). v24 — the same work: what a caller is on the calendar comes from their link to it, and the routes under `/users` are gone (sections 2, 4, 8.2, 10, 11, 14, 17 and 18). v25 — the same work, step cal8: every route names its calendar in its path, `/calendars/{calendarId}/…`, and the view is `GET /calendars/{calendarId}/view` (sections 3, 4, 8, 11, 14, 17 and 18.3); sections 16 and 18.4 still name the paths of the page and of the smoke test, which follow in a later step. v26 — the same work, step cal9: `user_busy` over every calendar of the person, with the person's lock and booked times; R-BOOK-10 is the check of the link and the deleted-user marker is gone; the view's `busyElsewhere`; the removal of a User and a User's leaving, with the reason `user_removed`, and the end of an account with no link (sections 7, 8, 10.2, 11.5, 11.6, 13, 15.1, 17 and 18.3) |
+| Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25; v22 to v26 2026-11-29 |
 | Brief | `prompts/40-create-shared-calendar-spec.md` |
 | Depends on | `docs/ARCHITECTURE.md` v11, `docs/FRONTEND_SERVICES.md` v5, `docs/FOLDER_STRUCTURE.md` v1 |
 | Audience | The architect who updates `docs/ARCHITECTURE.md` and `docs/IMPLEMENTATION_PLAN.md`, and the developers who implement the steps |
@@ -37,6 +37,7 @@
 | v23 | 2026-11-29, open | **A person is named by identifier** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.5 and 10.1, decision K25), on today's user pool. An appointment, an actor (`{ id, role }`) and an event's `recipients` store the person's `sub` and no username (8.1, 13.2, 15); the Administrator's answers carry `user: { userId, givenName, familyName }`, read in Cognito once per answer, or `null` for an account that is gone, and a User's own carry none (8.1, 11.5); a booking for a User and the list's filter take `userId` (R-BOOK-01, 11.1, 11.2), so the filter no longer reaches an earlier account of the same username; an account in no group is `404` as a booking's target; `AppointmentConflict` carries `userId` (11.3); `GET /users` answers each `userId` (10.1); the deleted-user marker holds no username (10.2); the log lines carry `userId` where `username` was (14.5). |
 | v24 | 2026-11-29, open | `docs/MULTI_CALENDAR_PLAN.md` step cal6: **the roles come from the links** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 8 and 9; `docs/ARCHITECTURE.md` sections 3 and 4). The Administrator and a User are the people whose accepted link to the calendar has the role `admin` or `user`, and a super-user acts as the Administrator (2, 4); every calendar handler asks the gate `enterCalendar`, and a person who is nothing on the calendar gets `404 calendar_not_found` (4, 11, 14.2). A booking's target must hold an accepted link with the role `user`, otherwise `404 user_not_found`; `409 target_not_user` is answered nowhere (R-BOOK-01, 8.2, 11.1, 11.3). `GET /users` gives way to `GET /calendars/{calendarId}/users` (D14, 10.1, route 21) and `DELETE /users/{username}` is removed, the deleted-user marker staying in the library with no handler that writes it (10.2). The Cognito permission of a calendar function is `AdminGetUser` alone (14.1, 14.4). The journeys make their people straight in the local stack; AC-29 and AC-32 have no journey (18.2, 18.3); the smoke test of 18.4 is not yet brought to the new accounts. |
 | v25 | 2026-11-29, open | `docs/MULTI_CALENDAR_PLAN.md` step cal8: **every route under its calendar** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.4; `docs/ARCHITECTURE.md` sections 3 and 4). The 20 routes of 11.1 move to `/calendars/{calendarId}/…`, and the view, route 15, is `GET /calendars/{calendarId}/view` where it was `GET /calendar`; bodies, answers and the rules of sections 5 to 9 are unchanged. A handler reads the calendar of its path (`400 invalid_request` when it is not a ULID, 11.2), asks the gate for that calendar and answers `404 calendar_not_found` before any other part of the request is read (4, R-PERM-01, 11, 14.2, 17). Every path of this document is the new one, but those of section 16 (the front-end services), 18.4 (the smoke test), 19 and 21, which describe work not yet brought to the new paths or work that is finished. |
+| v26 | 2026-11-29, open | `docs/MULTI_CALENDAR_PLAN.md` step cal9: **busy in another calendar, removing a User and leaving** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 4.4, 6.2, 6.3, 10.3 and 10.4; `docs/ARCHITECTURE.md` sections 4, 5.3 and 6.4). R-BOOK-12, `user_busy`, is checked over every calendar of the person, on the person's booked times, with one answer wherever the appointment in the way is; a booking and a change take two locks, the calendar's and the person's (8.2, 8.4, 13.4). R-BOOK-10 is the link's check, in the place of the deleted-user marker, which is gone (8.2, 13.2, 13.4). The view gains `busyElsewhere`, and a User is offered no slot at a time they are busy in another calendar (R-SLOT-03, R-VIEW-01, R-VIEW-02, 11.6 and its example). Section 10.2 is the removal of a User and a User's leaving, inside one calendar, in chunks of 30, with `cancelReason` `user_removed`, which takes the place of `user_deleted`, and the new rules R-DEL-03 to R-DEL-05 (8.1, 10.2, 11.5, 15.1, 17, AC-29). The items of a person's lock and booked times, and the sizes of the transactions: booking 7, change 9, cancel 4, a removal's chunk at most 94 (13.2, 13.4). The life of an appointment in 8.1 is redrawn as a flowchart. Decision D19 and trade-off T10 keep their words, of a deleted User and of the marker: they record what was decided then. |
 
 ---
 
@@ -458,7 +459,8 @@ appointments (D8). With a capacity of 1 a slot is free exactly when it overlaps 
 appointment.
 
 **R-SLOT-03 — Bookable by a User.** A free slot can be booked by a User when, in addition:
-- it overlaps none of the User's own active appointments (R-BOOK-12);
+- it overlaps none of the User's own active appointments, in this calendar or in another
+  (R-BOOK-12; the view's `busyElsewhere`, 11.6);
 - `start > now` and `start − now ≥ minBookingNoticeHours` (R-BOOK-04);
 - `localDateOf(start) ≤ today + bookingHorizonDays` (R-BOOK-05).
 
@@ -508,7 +510,7 @@ her there again, forced or not (R-BOOK-12).
 | `status` | `booked` or `cancelled` |
 | `createdAt`, `createdBy` | instant; `{ id, role }` of whoever booked, `id` the caller's `sub` |
 | `updatedAt`, `updatedBy` | last change of any kind (note or status) |
-| `cancelledAt`, `cancelledBy`, `cancelReason` | set when cancelled; `cancelReason` ∈ `cancelled` (an explicit cancel), `changed` (replaced by a change), `user_deleted` (D19) |
+| `cancelledAt`, `cancelledBy`, `cancelReason` | set when cancelled; `cancelReason` ∈ `cancelled` (an explicit cancel), `changed` (replaced by a change), `user_removed` (its User removed from the calendar, by the Administrator or by leaving it: section 10.2, D19) |
 | `replaces`, `replacedBy` | appointment ids linking the two halves of a change, or `null` |
 | `cancellableUntil` | in responses only, for a User caller on a `booked` appointment: `start − cancellationNoticeHours`, i.e. the last instant at which the User may cancel or change (already in the past once that moment has passed, ended appointments included); `null` on a `cancelled` appointment and in every answer to the Administrator (v10) |
 | `version` | internal optimistic-locking counter |
@@ -516,19 +518,36 @@ her there again, forced or not (R-BOOK-12).
 Lifecycle:
 
 ```mermaid
-stateDiagram-v2
-    [*] --> booked: book (User or Administrator)
-    booked --> booked: edit note (until end)
-    booked --> cancelled: cancel (reason cancelled)
-    booked --> cancelled: change (reason changed, replacedBy = new id)
-    booked --> cancelled: User deleted (reason user_deleted)
-    booked --> ended: time passes (end ≤ now)
-    cancelled --> [*]
-    ended --> [*]
-    note right of ended: not a stored status, a read-only view of a booked appointment
+%%{init: {'theme': 'default'}}%%
+flowchart LR
+  subgraph life [The life of an appointment]
+    N([no appointment])
+    B[booked<br/>its note may be edited until its end]
+    C[cancelled]
+    E[ended<br/>not stored]
+    N -- 1 book --> B
+    B -- 2 cancel --> C
+    B -- 3 change --> C
+    B -- 4 User removed --> C
+    B -- 5 time passes --> E
+  end
 ```
 
-"Ended" is derived from the clock, not stored. An ended appointment cannot be changed in any way.
+| Arrow | Who | What happens |
+|---|---|---|
+| 1 | a User, or the Administrator for a User | The appointment is written `booked` (8.2) |
+| 2 | its User, or the Administrator | `cancelled`, with `cancelReason` `cancelled` (8.3) |
+| 3 | its User, or the Administrator | `cancelled`, with `cancelReason` `changed` and `replacedBy` the new appointment's id (8.4) |
+| 4 | the Administrator removes the User, or the User leaves the calendar | `cancelled`, with `cancelReason` `user_removed`, when it has not ended (10.2) |
+| 5 | nobody | `end ≤ now`: the appointment has ended. It stays `booked` |
+
+"Ended" is derived from the clock, not stored: it is a read-only look at a booked appointment. An
+ended appointment cannot be changed in any way.
+
+**An appointment `booked` has exactly one booked time of its person** (section 13.2): an item
+that says "this person is taken from `start` to `end`", written with the booking and deleted with
+the cancellation, whatever the arrow. A person's booked times, over every calendar, are what
+R-BOOK-12 is checked on.
 
 ### 8.2 Booking
 
@@ -545,9 +564,9 @@ Request: `{ start, end?, userId?, note?, overbook? }` (section 11.7).
 | **R-BOOK-07** Places | the people in `[start, end)` (R-SLOT-02) are fewer than the capacity of the window's type (R-BOOK-06) | same, unless `overbook` is `true` (R-BOOK-13) | `409 slot_taken` |
 | **R-BOOK-08** Custom times | — (forbidden by R-BOOK-02) | allowed, subject to R-BOOK-06/07/12 (D12) | — |
 | **R-BOOK-09** Limit | the User's active appointments with `start > now`, **before** this booking, are fewer than `maxFutureAppointmentsPerUser` (when not `null`) | exempt | `409 appointment_limit_reached` |
-| **R-BOOK-10** Account still alive | the target User has not been deleted (section 10.2) | same | `404 user_not_found` |
+| **R-BOOK-10** Still a User of the calendar | at the moment of the write, the target User holds an accepted link with the role `user` to the calendar: the link's check, a condition of the transaction (13.4). It refuses a User removed, or who left, between the reads and the write (section 10.2) | same | `404 user_not_found` |
 | **R-BOOK-11** Note | optional; trimmed; empty → `null`; at most 500 characters (counted as in 11.4); no control characters except line feed | same | `400 invalid_request` |
-| **R-BOOK-12** One place per person | no active appointment of the target User overlaps `[start, end)` (D27) | same; `overbook` does not lift it | `409 user_busy` |
+| **R-BOOK-12** One place per person | no active appointment of the target User overlaps `[start, end)`, **in this calendar or in any other calendar of the person** (D27; `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6.2). It is checked on the person's booked times (13.2) | same; `overbook` does not lift it | `409 user_busy`, the same code and sentence wherever the appointment in the way is, with no appointment named |
 | **R-BOOK-13** Going over the capacity | `overbook` absent or `false` | `overbook: true` lifts R-BOOK-07, and nothing else (D26) | `403 forbidden` (a User sending `true`) |
 
 
@@ -561,11 +580,13 @@ first that fails decides the answer, so the same request always gets the same er
    `overbook: true` (`403 forbidden`);
 3. R-BOOK-02 (`400`);
 4. the Administrator's target, looked for by its `sub` as a link to the calendar (R-BOOK-01:
-   `404 user_not_found` unless the link is accepted with the role `user`), before the calendar
-   lock, so a lock retry does not repeat it;
-5. inside the locked attempt, on the data read in it: R-BOOK-03, 04, 05, 06, 12, 07, 09; for a
-   User, R-BOOK-06 includes that `start` is a slot of the window found, so a start on the step that
-   is not a slot and a start outside every window get the same `409 outside_availability`;
+   `404 user_not_found` unless the link is accepted with the role `user`), before the locks, so
+   a lock retry does not repeat it;
+5. inside the locked attempt, under the calendar's lock and the person's (13.4), on the data read
+   in it: R-BOOK-03, 04, 05, 06, 12, 07, 09; for a User, R-BOOK-06 includes that `start` is a slot
+   of the window found, so a start on the step that is not a slot and a start outside every window
+   get the same `409 outside_availability`; R-BOOK-12 is checked on the person's booked times in
+   every calendar, read in the same attempt;
 6. R-BOOK-10, as a condition of the booking transaction itself (13.4): a cancellation on that item
    answers `404 user_not_found` without a retry.
 
@@ -573,11 +594,20 @@ R-BOOK-12 comes before R-BOOK-07, so that the Administrator is never offered to 
 capacity for a refusal that `overbook` cannot lift. `overbook: true` on a slot that has a place
 left is not an error: the booking is made as without it.
 
-R-BOOK-08 is a permission, not a check: R-BOOK-02 applies it. A User books on the `sub` of their
-token, which is also the `sub` the marker is checked on.
+**Busy in another calendar.** A person is one person in every calendar: nobody is booked twice
+at one time. So R-BOOK-12 looks at every calendar the person has appointments in, and the two
+locks make two bookings of one person at the same moment, in two calendars, take turns: exactly
+one is written. The refusal tells nothing of the other calendar. It is the same `409 user_busy`
+and the same sentence, "The User already has an appointment at this time", as for an appointment
+of this calendar, and no appointment is named. It is the one thing an Administrator can learn of
+a User's other calendars: that the User is taken at a time the Administrator tried to book
+(section 17).
 
-Success: `201` with the appointment. A calendar event `appointment.booked` is written in the same
-transaction (section 15).
+R-BOOK-08 is a permission, not a check: R-BOOK-02 applies it. A User books on the `sub` of their
+token, which is also the `sub` whose link R-BOOK-10 checks.
+
+Success: `201` with the appointment. A calendar event `appointment.booked` and the person's booked
+time are written in the same transaction (sections 13.4 and 15).
 
 ### 8.3 Cancelling
 
@@ -609,7 +639,9 @@ The 404 comes first, so a User learns nothing about the status of someone else's
 lookup by id (13.2) runs inside the locked attempt: the pointer never changes, but the `APPT` item
 does, and a retry must re-check it. The cancel writes, with the lock update and the event, an
 `Update` of the `APPT` item that sets `status` `cancelled`, `cancelledAt` and `updatedAt` now,
-`cancelledBy` and `updatedBy` the caller, `cancelReason` `cancelled` and `version` + 1 (13.4).
+`cancelledBy` and `updatedBy` the caller, `cancelReason` `cancelled` and `version` + 1, and the
+`Delete` of the person's booked time (13.4). A cancellation frees time, so it takes the
+calendar's lock alone, not the person's.
 
 ### 8.4 Changing (D16)
 
@@ -624,8 +656,8 @@ Administrator cancels it and books a new one.
   in a full slot;
 - the limit (R-BOOK-09) does not count the old appointment.
 
-Both adjustments are one: the new appointment is checked against the state with the old one left
-out, by id (v11). The old one is always in that state (it passed R-CAN-02, so it has not ended). A
+Both adjustments are one: the new appointment is checked against the state, and against the
+person's booked times, with the old one left out of both, by id (v11). The old one is always in that state (it passed R-CAN-02, so it has not ended). A
 User at a limit of 1 can therefore move their only future appointment.
 
 What the booking rules mean in a change (v11):
@@ -637,9 +669,10 @@ What the booking rules mean in a change (v11):
 - R-BOOK-06: for a User, the new start is a slot of the window it lies in, as in a booking. The
   new appointment takes the type of the window it lies in, which may differ from the
   old one's; `typeNameAtBooking` is that type's name at the time of the change.
-- R-BOOK-10: checked on the old appointment's `userId`. A change by the Administrator of an
-  appointment whose User has been deleted (still `booked` only if the deletion stopped before its
-  cancellations, R-DEL-01) answers `404 user_not_found`.
+- R-BOOK-10: the link's check, on the old appointment's `userId`. A change by the Administrator
+  of an appointment whose User has been removed (still `booked` only if the removal stopped
+  before its cancellations, R-DEL-01) answers `404 user_not_found`.
+- R-BOOK-12: over every calendar of the person, as in a booking, the old appointment left out.
 - R-BOOK-13: `overbook` as in a booking; the Administrator may move an appointment into a full
   slot with `overbook: true`.
 - A change to exactly the old times (and note) is allowed and written like any other: a new
@@ -655,7 +688,8 @@ The checks run in this order, and the first that fails decides (v11):
    invalid_json` / `invalid_request`);
 3. R-BOOK-13, a User sending `overbook: true` (`403 forbidden`);
 4. R-BOOK-02 for the caller's role (`400`);
-5. inside the locked attempt, on the data read in it, the old appointment as in 8.3: R-CAN-01 /
+5. inside the locked attempt, under the calendar's lock and the lock of the old appointment's
+   User (13.4), on the data read in it, the old appointment as in 8.3: R-CAN-01 /
    R-PERM-01 (`404 appointment_not_found`), R-CAN-02 (`409 appointment_not_active`), for a User
    R-CAN-03 (`403 cancellation_notice_too_short`, "Too late to change this appointment");
 6. then the new one: R-BOOK-03, 04, 05, 06 (for a User, a slot's start), 12, 07, 09, with the
@@ -665,13 +699,13 @@ The checks run in this order, and the first that fails decides (v11):
 
 The old appointment comes first: the 404 of R-PERM-01 must come before anything that depends on the
 calendar, and the new appointment's checks depend on the old one (which appointment to leave out,
-whose limit, whose marker). An appointment already changed is `cancelled`, so a second change of it
+whose limit, whose booked times, whose link). An appointment already changed is `cancelled`, so a second change of it
 is `409 appointment_not_active`. `replaces` and `replacedBy` are stored and answered, never followed:
 no rule or read walks a chain in v1.
 
 **R-CHG-02** Atomic: one transaction cancels the old appointment (`cancelReason: "changed"`,
-`replacedBy` = new id) and creates the new one (`replaces` = old id). If any rule fails, nothing
-changes. Errors are those of 8.2 and 8.3.
+`replacedBy` = new id) and creates the new one (`replaces` = old id); it deletes the old booked
+time of the person and writes the new one. If any rule fails, nothing changes. Errors are those of 8.2 and 8.3.
 
 **R-CHG-03** The note is carried over from the old appointment unless the request sets `note`
 (`null` clears it).
@@ -702,9 +736,12 @@ event is therefore a real change.
 
 - **R-VIEW-01** A User sees their own appointments in every status and every time range: their
   history. Of others' active appointments they see only the places left of a slot and, where a
-  time is full, anonymous `busy` intervals in the calendar view (D29). "Ended" is not a status: a booked appointment that has ended is listed as `booked` (v10).
+  time is full, anonymous `busy` intervals in the calendar view (D29). Of their own appointments
+  in **other** calendars they see, in the view, `busyElsewhere`: the times and nothing else, and
+  no slot is offered at such a time (11.6). "Ended" is not a status: a booked appointment that has ended is listed as `booked` (v10).
   A history longer than 92 days is read through several ranges.
-- **R-VIEW-02** The Administrator sees every appointment, in every status.
+- **R-VIEW-02** The Administrator sees every appointment of the calendar, in every status, and
+  nothing of any other calendar: their view's `busyElsewhere` is always empty.
 - **R-VIEW-03** Past dates can be viewed. Their windows are shown as the *current* rules define
   them, which may differ from what applied at the time (assumption A3); their slots are empty. A
   window of a type that has since been deleted is not shown (it can only lie in the past, R-TYPE-03).
@@ -752,48 +789,70 @@ ULID is `400 invalid_request`; a person who is nothing on the calendar gets
 `404 calendar_not_found` and a User of it `403 forbidden`. A broken time zone answers `500` here
 too (R-TIME-01), before the path is looked at.
 
-### 10.2 Deleting a User (D19)
+### 10.2 Removing a User, leaving a calendar (D19)
 
-The route `DELETE /users/{username}` was removed, and no route deletes an account or takes a User
-out of a calendar. Its successor is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6
-(removing a User from a calendar, and a User's own leaving; the routes are in its section 9) and
-is not built yet. Until it is, D19 has no route that carries it out. The invitation that brings a
-User into a calendar is built (`docs/ARCHITECTURE.md` section 6.3).
+A User stops being a User of a calendar in two ways, which do the same work
+(`docs/ARCHITECTURE.md` sections 4 and 6.4; `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6.3):
 
-The calendar's part of the removed route stays in the library, `markUserDeleted` of
-`backend/src/lib/calendarDb.ts`, called by no handler, and a booking still checks its marker
-(R-BOOK-10):
+- **the Administrator removes them**: `DELETE /calendars/{calendarId}/users/{userId}`, the
+  calendar's Administrator or a super-user, `204`. The same route withdraws an invitation: it
+  removes a link with the role `user` whatever its state, `pending` and `declined` included;
+- **the User leaves**: `DELETE /me/calendars/{calendarId}`, the person themself, `200` with the
+  person as `GET /me` answers them, or `204` when their account was ended (R-DEL-05).
 
-1. It writes a **deleted-user marker** keyed by the User's `sub` (section 13.2). From that moment
-   every booking for this `sub` fails (R-BOOK-10), even with an access token that is still valid.
-2. It cancels every active appointment of the User with `end > now`: `cancelReason:
-   "user_deleted"`, `cancelledBy` = the actor it is given, one `appointment.cancelled` event each.
-   This happens in transactions of at most 40 appointments each (DynamoDB's limit is 100 items per
-   transaction; each appointment needs two items).
+Both work inside **one calendar**. Nothing of the person's other calendars is read or written.
 
-Past appointments (and cancelled ones) are kept: history (D17), as Hello World messages are.
-"Active with `end > now`" includes an appointment in progress; an ended one keeps everything.
+1. The person's **link** to the calendar is deleted. From that moment the calendar answers them
+   `404 calendar_not_found`, and every booking for them fails (R-BOOK-10), even with an access
+   token that is still valid.
+2. Every active appointment of the person in that calendar with `end > now` is cancelled:
+   `cancelReason: "user_removed"`, `cancelledBy` = whoever removed (the Administrator, the
+   super-user, or the User who leaves), one `appointment.cancelled` event each, and the person's
+   booked time deleted. This happens in transactions of at most 30 appointments each (DynamoDB's
+   limit is 100 items per transaction; each appointment needs three items).
 
-**How the two steps are written.** Each chunk is its own transaction under the lock (13.4), reading
-inside its locked attempt the appointments from now − 24 h and keeping in code those of the User's
-`sub` (R-DEL-02), `booked`, with `end > now`. The marker is written in the
-**first** chunk, with the lock update and up to 40 cancellations (at most 82 items); each later
-chunk re-reads and cancels the next 40. A User without appointments writes one transaction: the lock
-update and the marker. A booking at the same moment is serialized by the lock: before the first
-chunk, its appointment is read and cancelled; after it, the marker refuses it. The marker is a plain
-`Put` (`deletedAt` the "now" it is given, `deletedBy` the actor), so a repeated
-deletion writes it again. Each cancellation sets what a cancel sets (13.2), with `cancelReason`
-`user_deleted`; its `appointment.cancelled` event has that actor as `actor` and the deleted
-User and the Administrator as `recipients`. One event id is made per appointment on first sight and
-kept across lock retries and chunks, so a retry writes the same one.
+Past appointments (and cancelled ones) are kept: history (D17). "Active with `end > now`" includes
+an appointment in progress; an ended one keeps everything. The Administrator's answers show the
+person's appointments with `user: null` (8.1).
 
-**R-DEL-01 — Failure handling.** A failure in any chunk is thrown to the caller, a lock busy three
-times in a row as a concurrent update. The chunks already written stay written, and the two steps
-can be repeated safely: the marker is written again, and appointments already cancelled are
-skipped, so a repeated deletion finds the rest.
+**How the two steps are written.** Each chunk is its own transaction (13.4), reading inside its
+locked attempt the appointments from now − 24 h and keeping in code those of the person's `sub`
+(R-DEL-02), `booked`, with `end > now`. The **first** chunk runs under two locks, the calendar's
+and the person's, and also reads the link: it writes the two lock updates, the `Delete` of the
+link's two items and up to 30 cancellations (at most 94 items). Each later chunk runs under the
+calendar's lock alone, re-reads and cancels the next 30 (at most 91 items). A User without
+appointments writes one transaction: the two lock updates and the link's two items. A booking at
+the same moment is serialized by the locks: before the first chunk, its appointment is read and
+cancelled; after it, the link's check refuses it (R-BOOK-10). Each cancellation sets what a cancel
+sets (13.2), with `cancelReason` `user_removed`; its `appointment.cancelled` event has whoever
+removed as `actor` and the removed User and the Administrator as `recipients`. One event id is
+made per appointment on first sight and kept across lock retries and chunks, so a retry writes the
+same one.
 
-**R-DEL-02** The marker is keyed by the person's `sub`, never by a name or an address: an account
-made later gets a new `sub`, so the marker does not affect it.
+**R-DEL-01 — Failure handling.** A failure in any chunk is answered to the caller, a lock busy
+three times in a row as `409 concurrent_update`. The chunks already written stay written, and the
+request can be repeated safely: appointments already cancelled are skipped. A repeated removal
+that finds no link, because the first chunk deleted it, and still finds appointments to cancel,
+cancels them and answers as a removal. With no link and nothing to cancel the answer is `404`:
+`user_not_found` for a removal, `calendar_not_found` for a leaving.
+
+**R-DEL-02** A person is found by their `sub`, never by a name or an address: an account made
+later for the same address gets a new `sub`, so nothing stored for the earlier one is theirs.
+
+**R-DEL-03 — The Administrator stays.** The link of a calendar's Administrator is never removed
+and never left: `403 forbidden` on both routes, nothing written. It ends only with the calendar.
+
+**R-DEL-04 — One calendar.** A removal and a leaving read and write the link and the appointments
+of the calendar in the path, and no other. A person removed from one calendar keeps their other
+calendars, with their appointments there. The removal's `404 user_not_found` is the same for a
+person of another calendar and for an identifier nobody has.
+
+**R-DEL-05 — An account with no link.** After a removal or a leaving, when the person has **no
+link left, of any state, to any calendar**, their account is ended: signed out everywhere, then
+deleted. A super-user's account is never ended. A link that is `pending` or `declined` counts as
+a link, so declining an invitation ends no account: that account goes when its last link is
+removed. The Administrator's `204` does not say what became of the account, so they cannot learn
+whether the person had another calendar. A person invited again later gets a new account.
 
 ---
 
@@ -988,7 +1047,7 @@ type Appointment = {
   createdAt: string; createdBy: Actor;
   updatedAt: string; updatedBy: Actor;
   cancelledAt: string | null; cancelledBy: Actor | null;
-  cancelReason: 'cancelled' | 'changed' | 'user_deleted' | null;
+  cancelReason: 'cancelled' | 'changed' | 'user_removed' | null;
   replaces: string | null; replacedBy: string | null;
   cancellableUntil: string | null; // User callers on a booked appointment; null on a cancelled one and for the Administrator
 };
@@ -1008,6 +1067,7 @@ type CalendarView = {
   generatedAt: string;           // "now" of the request: slots are valid as of this instant
   days: CalendarDay[];           // one per date from..to, in order
   appointments: Appointment[];   // active appointments starting in the range: all (admin) or own (user)
+  busyElsewhere: Interval[];     // users only: the caller's own booked times in other calendars; [] for admin
 };
 
 type CalendarDay = {
@@ -1063,7 +1123,8 @@ this JSON once compacted):
     "cancelledAt": null, "cancelledBy": null, "cancelReason": null,
     "replaces": null, "replacedBy": null,
     "cancellableUntil": "2026-11-15T10:00:00.000Z"
-  }]
+  }],
+  "busyElsewhere": []
 }
 ```
 
@@ -1072,7 +1133,21 @@ someone else's appointment (busy), 11:00–12:00 local is alice's own, so the fr
 10:00 local at the Studio and 14:00, 15:00, 16:00 and 17:00 local at the Swimming Pool. alice may
 cancel or change her appointment until 2026-11-15 11:00 local (`cancellableUntil`, 24 h of notice).
 Both types have a capacity of 1, so each free slot has one place left; the hour 09:00–10:00 is full
-and is therefore `busy`, and alice's own hour is left out of `busy` (D29).
+and is therefore `busy`, and alice's own hour is left out of `busy` (D29). alice has no
+appointment in another calendar that day, so `busyElsewhere` is empty.
+
+**`busyElsewhere`** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6.2). For a User: the caller's
+own booked times in **other** calendars that overlap the range of the view, each as its `start`
+and its `end` and nothing else (no calendar, no id, no type, no note), sorted by start. The times
+of this calendar are not in it: they are in `appointments`. They are found by the `sub` of the
+token, never by anything in the request. A slot that overlaps one of them is not offered
+(R-SLOT-03): a booking there would answer `409 user_busy` (R-BOOK-12). The page shows such a
+time as "you have another appointment". For the Administrator and a super-user the list is
+always `[]`, and the person's times are not read: the Administrator's view holds nothing of any
+other calendar. If alice had an appointment in another calendar from 08:00 to 09:00 local on
+that day, the answer above would end with
+`"busyElsewhere": [{ "start": "2026-11-16T07:00:00.000Z", "end": "2026-11-16T08:00:00.000Z" }]`
+and would not offer the slot that starts at `07:00:00.000Z`.
 
 ### 11.7 Examples
 
@@ -1140,7 +1215,7 @@ kinds of item (single-table design). This is the reason `hello-messages`, with i
 | Name | `calendar` (logical id `CalendarTable`); in the cloud named after the stack, `<stack>-calendar` (`docs/RENAME_PLAN.md` decision R2) | two stacks can then share one account |
 | Keys | partition key `PK` (S), sort key `SK` (S) | |
 | Secondary indexes | **none** | Every query the feature needs is served by the keys below with strongly consistent reads, which the concurrency design relies on (13.4). Indexes are only eventually consistent. |
-| Capacity | provisioned 10 RCU / 10 WCU | A transaction costs 2 WCU per item; a booking writes ~5 items. With `hello-messages` (1/1) the total stays inside the always-free 25/25. Provisioned capacity cannot scale into cost (architecture section 10). |
+| Capacity | provisioned 10 RCU / 10 WCU | A transaction costs 2 WCU per item; a booking writes 7 items. With `hello-messages` (1/1) the total stays inside the always-free 25/25. Provisioned capacity cannot scale into cost (architecture section 10). |
 | Deletion protection | on | as `hello-messages` |
 | Encryption | AWS-owned key | as `hello-messages` |
 | TTL | none | history is kept |
@@ -1151,7 +1226,10 @@ kinds of item (single-table design). This is the reason `hello-messages`, with i
 Every item belongs to one calendar (v22; `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.1): its
 `PK` starts with `CAL#<calendarId>#`, then the kind of item. In the access patterns, in 13.3 and
 in 13.4 a partition is named by its kind alone for short: `PK = APPT` reads "the partition
-`CAL#<calendarId>#APPT` of the calendar at hand", and `LOCK` is that calendar's lock.
+`CAL#<calendarId>#APPT` of the calendar at hand", and `LOCK` is that calendar's lock. Two items
+belong to a person and to no calendar: their `PK` starts with `PERSON#<sub>#`
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.2). The items of the calendars themselves and
+of the links between people and calendars are in `docs/ARCHITECTURE.md` section 5.3.
 
 | Item | `PK` | `SK` | Other attributes |
 |---|---|---|---|
@@ -1164,7 +1242,8 @@ in 13.4 a partition is named by its kind alone for short: `PK = APPT` reads "the
 | Appointment | `CAL#<calendarId>#APPT` | `<start instant>#<appointmentId>` | the fields of 8.1 except `appointmentId` (the `SK` after `#`), `typeName` and `cancellableUntil` (responses only); `version` starts at 1; at creation `updatedAt`/`updatedBy` equal `createdAt`/`createdBy`. Names in architecture 5.3 |
 | Appointment pointer | `CAL#<calendarId>#APPTID#<appointmentId>` | `APPTID` | `sk` (the appointment's `SK`) |
 | Calendar event | `CAL#<calendarId>#EVENT` | `<occurredAt>#<eventId>` | section 15.2 |
-| Deleted-user marker | `CAL#<calendarId>#DELETEDUSER#<sub>` | `DELETEDUSER` | `deletedAt`, `deletedBy` |
+| Person's lock | `PERSON#<sub>#LOCK` | `LOCK` | `version` (N). Taken, with the calendar's, by a booking and a change for that person (13.4), and by every write of a link of theirs |
+| Person's booked time | `PERSON#<sub>#BUSY` | `<start instant>#<appointmentId>` | `end`, `calendarId`. One for every appointment in the status `booked`, in whatever calendar, and none for any other: written in the transaction that books the appointment, deleted in the one that cancels it. Nothing else of the appointment is in it |
 
 Access patterns, every one a `GetItem` or a `Query` on the base table with `ConsistentRead`:
 
@@ -1176,6 +1255,8 @@ Access patterns, every one a `GetItem` or a `Query` on the base table with `Cons
 | Appointments in a time range (view, overlap check) | `Query PK = APPT, SK BETWEEN <rangeStart> AND <rangeEnd>`; filter `status` in code. `rangeEnd` is exclusive (for the view, the local midnight after `to`): an `SK` is `<start>#<appointmentId>` and instants have one length, so an appointment starting exactly at `rangeEnd` has an `SK` that sorts after `<rangeEnd>` and is not taken. |
 | Active appointments not yet ended (conflict check R-AV-03, `upcoming`, limit R-BOOK-09) | `Query PK = APPT, SK ≥ <now − longest window>`, filter `status = booked` and `end > now`. An appointment lasts at most one day, so `SK ≥ (now − 24 h)` is enough. |
 | Appointment by id | `GetItem APPTID#<id>` → `GetItem APPT / sk`; for a write, both inside the locked attempt (v10). A pointer without its item is treated as absent (it cannot happen: both are written in one transaction, and an appointment is never deleted) |
+| A person's booked times not yet ended, in every calendar (R-BOOK-12) | `Query PK = PERSON#<sub>#BUSY, SK ≥ <now − 24 h>`, inside the locked attempt of a booking or a change |
+| A person's booked times in a range, in every calendar (the view's `busyElsewhere`) | `Query PK = PERSON#<sub>#BUSY, SK BETWEEN <rangeStart − 24 h> AND <rangeEnd>`, keeping in code those with `end > rangeStart` and a `calendarId` other than the view's. `rangeEnd` is exclusive, as for the appointments. No lock: a read |
 | A User's appointments | the range queries above, filtered on `userId`: the token's `sub` for a User caller, the identifier named for the Administrator's filter (11.1). Ranges are bounded to 92 days, or "upcoming" (v10) |
 
 **Scale note.** All appointments share one partition (`APPT`). That is fine for N6: a partition
@@ -1203,17 +1284,37 @@ Design: **one optimistic lock for the whole calendar**, each calendar its own (v
 
 ```
 1. v = GetItem(LOCK).version (consistent; 0 if absent)
+   a booking, a change: also p = GetItem(the person's LOCK).version
 2. read what the rules need (consistent reads only)
+   a booking, a change: also the person's booked times in every calendar
 3. check the rules → on failure answer 4xx, nothing written
 4. TransactWriteItems [
      Update LOCK  SET version = v + 1  IF version = v (or attribute_not_exists on first use),
+     Update the person's LOCK  SET version = p + 1  IF version = p  (a booking, a change),
      …the writes of the operation…,
      Put EVENT …  (appointment operations),
-     ConditionCheck DELETEDUSER#<sub> attribute_not_exists  (bookings)
+     Put or Delete of the person's booked time  (a booking, a cancellation, a change: both),
+     ConditionCheck the person's link: state = accepted AND role = user  (a booking, a change)
    ]
-5. if the transaction is cancelled because of the LOCK condition: wait 50–150 ms (random) and
-   repeat from 1, at most 3 attempts in total; then answer 409 concurrent_update
+5. if the transaction is cancelled because of a LOCK condition, the calendar's or the person's:
+   wait 50–150 ms (random) and repeat from 1, at most 3 attempts in total; then answer
+   409 concurrent_update
 ```
+
+**The two locks.** The calendar's lock makes the writes of one calendar take turns. It cannot
+stop one person being booked at the same moment in two calendars: each of the two bookings would
+pass the checks of its own calendar. Hence a second optimistic lock, one per person, the item
+`PERSON#<sub>#LOCK/LOCK`, read and written with the calendar's by every write that **takes** a
+person's time: a booking and a change. Two bookings of one person in two calendars at once
+therefore take turns too: the first is written, the second loses the person's lock, reads again,
+finds the first one's booked time and answers `409 user_busy`. A write that **frees** time, a
+cancellation, takes the calendar's lock alone. The person is the one the appointment is for, not
+the caller: for a change, the old appointment's User, read once before the locks.
+
+**The link's check** (R-BOOK-10). The last item of a booking and of a change is a
+`ConditionCheck` on the person's link to the calendar: it must exist, `accepted`, with the role
+`user`. A transaction cancelled by it answers `404 user_not_found` and is not retried. It closes
+the moment between the reads and the write, in which a User could be removed (section 10.2).
 
 Why this design: it is the simplest one that is **serializable** (every write sees the result of
 the previous one). It needs no per-slot lock items and works the same way for bookings,
@@ -1221,21 +1322,29 @@ availability edits, settings and type deletion. Its cost, all writes of the cale
 does not matter at ≤ 10 users who almost never act at the same time (N6). The scale note of 13.2
 applies here too: per-day locks would be the next step.
 
-Transaction sizes: booking 5 items, change 6, cancel 3, note 3, availability writes 2–3,
-user-deletion chunk ≤ 82 (the first: lock, marker, 40 × (`Update APPT` + `Put EVENT`); a later one
-≤ 81, without the marker; v12). All are under DynamoDB's limit of 100.
+Transaction sizes: booking 7 items, change 9, cancel 4, note 3, availability writes 2–3, a chunk
+of a User's removal ≤ 94 (the first: the two locks, the link's two items, 30 × (`Update APPT` +
+`Put EVENT` + `Delete` of the booked time); a later one ≤ 91, with the calendar's lock alone and
+without the link). All are under DynamoDB's limit of 100.
+
+The seven items of a booking, in this order: the calendar's lock update; the person's lock
+update; `Put` of the `APPT`; `Put` of its `APPTID`; `Put EVENT` `appointment.booked`; `Put` of the
+person's booked time; the `ConditionCheck` of the link, last. The four of a cancel: the calendar's
+lock update; the `Update` of the `APPT`; `Put EVENT` `appointment.cancelled`; the `Delete` of the
+person's booked time.
 
 A cancel, a note and a change (its old appointment) write the `APPT` item as an `Update` of the
 changed attributes only, so an attribute the code does not know is kept, and without a condition
 of its own: every appointment write takes the lock, so a condition on `version` could never fail.
 `version` still goes to `v + 1` (v10).
 
-The six items of a change, in this order (v11): the lock update; `Update` of the old `APPT` (`status`
+The nine items of a change, in this order: the calendar's lock update; the person's lock update; `Update` of the old `APPT` (`status`
 `cancelled`, `cancelledAt` and `updatedAt` now, `cancelledBy` and `updatedBy` the caller,
 `cancelReason` `changed`, `replacedBy` the new id, `version` + 1); `Put` of the new `APPT` (`replaces`
 the old id, `userId` the old one's, `createdAt`/`updatedAt` now and
 `createdBy`/`updatedBy` the caller, `version` 1); `Put` of its `APPTID`; `Put EVENT`
-`appointment.changed`; the `ConditionCheck` on `DELETEDUSER#<userId>`, last, as in a booking.
+`appointment.changed`; the `Delete` of the old booked time; the `Put` of the new one; the
+`ConditionCheck` of the link of the old appointment's User, last, as in a booking.
 
 DynamoDB Local supports `TransactWriteItems` and `ConditionCheck`, so the integration tests
 exercise the real path.
@@ -1390,8 +1499,8 @@ transaction as the change**. This is the "transactional outbox" pattern.
 | who did it | `actor` `{ id, role }` |
 | who must be told | `recipients`: the User's `userId`, and `administrator: true` |
 | what the appointment was / became | `appointment` (the snapshot after the change), and `previous` for `changed` |
-| why (for the wording) | `cancelReason` on the snapshot (`cancelled`, `changed`, `user_deleted`) |
-| the recipient's address | not stored by the calendar: it will be the Cognito `email` attribute, found through `userId` (`sub`). The pool already allows `email` (architecture 7.4 option C). A deleted User's account is gone seconds after the `user_deleted` events are written, so a notifier cannot look the address up then: the future feature must copy it before the delete (onto the marker or the events). v1 stores no address, so nothing changes now (v12) |
+| why (for the wording) | `cancelReason` on the snapshot (`cancelled`, `changed`, `user_removed`) |
+| the recipient's address | not stored by the calendar: it will be the Cognito `email` attribute, found through `userId` (`sub`). The pool already allows `email` (architecture 7.4 option C). The account of a User removed from their last calendar is gone seconds after the `user_removed` events are written, so a notifier cannot look the address up then: the future feature must copy it before the account is ended (onto the events). v1 stores no address, so nothing changes now (v12) |
 | reminders ("your appointment is tomorrow") | the `APPT` partition is sorted by start, so a scheduled job can query "appointments starting in the next 24–25 h" without a new index |
 
 ### 15.2 Event item
@@ -1537,7 +1646,8 @@ route through its own address (`docs/FRONTEND_ARCHITECTURE.md` section 13.3).
 | Authentication | unchanged: every route behind the Lambda authorizer |
 | Authorization | the gate in every handler, asked about the calendar of the path (the role, read from the caller's link at every request; `404 calendar_not_found` for a person who is nothing on the calendar), then the role check; ownership check on appointment routes (R-PERM-01: 404 for others' appointments) |
 | Privacy between Users | a User never receives another User's identifier, name, note or appointment id; only the places left of a slot and anonymous `busy` intervals where a time is full (D29) |
-| A person whose link is gone, still holding a valid token | the link is read at every request, so the next one answers `404 calendar_not_found`. The deleted-user marker would block bookings too (10.2), but no route writes it. |
+| A person whose link is gone, still holding a valid token | the link is read at every request, so the next one answers `404 calendar_not_found`. A booking or a change already past that read fails the link's check in its transaction (R-BOOK-10) |
+| An Administrator learning of a User's other calendars | nothing of another calendar is answered to an Administrator: their view's `busyElsewhere` is always empty, and a removal's `204` does not say what became of the account (R-DEL-05). The one thing they can learn is `409 user_busy` for a time at which the User is taken elsewhere (R-BOOK-12), with the body of a User busy in their own calendar, one time at a time and only by trying to book it |
 | Privilege boundary | unchanged: no calendar route touches Cognito groups or passwords; `GET /calendars/{calendarId}/users` is read-only |
 | Input validation | `zod` `.strict()` schemas from `shared/` on body, path and query; size limits on every list and string |
 | Abuse / cost | existing stage throttling; count limits (types, patterns, windows per date, appointments per User when set); provisioned capacity |
@@ -1593,9 +1703,9 @@ the integration journeys (18.2), with the same shape on dates counted from the r
 "the next Monday at least 8 days ahead") and settings chosen to make the timing rule decidable
 (e.g. a notice of 720 h to prove `cancellation_notice_too_short`). An appointment that has already ended
 cannot be booked through the API (R-BOOK-03), so the journey of AC-31 writes it directly
-into DynamoDB Local, as the existing journeys already read the table directly. AC-29 has no
-journey while no route removes a User (10.2): the unit tests of `markUserDeleted` prove its
-cancellations, and a journey that writes the marker directly proves R-BOOK-10.
+into DynamoDB Local, as the existing journeys already read the table directly. The unit tests of
+`removeUser` prove the cancellations of AC-29, and a journey that deletes a User's link directly
+proves R-BOOK-10.
 
 | Id | Given | When | Then |
 |---|---|---|---|
@@ -1627,7 +1737,7 @@ cancellations, and a journey that writes the marker directly proves R-BOOK-10.
 | AC-26 | AC-25 | admin changes the pattern's type to Pool | 409 `availability_conflict` |
 | AC-27 | AC-25 | admin extends the pattern to 07:00–12:00 | 200 |
 | AC-28 | Studio used by a pattern | admin deletes Studio | 409 `type_in_use` |
-| AC-29 | alice holds two future and one past appointment | alice is marked deleted (`markUserDeleted`, 10.2: no route does it) | both future ones `cancelled` / `user_deleted`, two events (one in progress would be cancelled too: `end > now`, v12); the past one unchanged; alice's still-valid token gets 404 `user_not_found` when booking |
+| AC-29 | alice holds two future and one past appointment | alice is removed from the calendar, or leaves it (10.2) | both future ones `cancelled` / `user_removed`, two events, their two booked times gone (one in progress would be cancelled too: `end > now`); the past one unchanged; alice's still-valid token gets 404 `calendar_not_found` when booking |
 | AC-30 | alice's appointment id | bob cancels it | 404 `appointment_not_found` |
 | AC-31 | an ended appointment | admin cancels | 409 `appointment_not_active` |
 | AC-32 | alice and bob are Users of the calendar | admin `GET /calendars/{calendarId}/users` | alice, bob, by address; not admin (proven by the journey of the calendar's Users, in `tests/integration/journeys.test.ts`) |

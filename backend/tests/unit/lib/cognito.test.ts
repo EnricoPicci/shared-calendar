@@ -1,6 +1,14 @@
-import { AdminCreateUserCommand, AdminGetUserCommand, CognitoIdentityProviderClient, UserNotFoundException } from '@aws-sdk/client-cognito-identity-provider';
+import {
+  AdminCreateUserCommand,
+  AdminDeleteUserCommand,
+  AdminGetUserCommand,
+  AdminListGroupsForUserCommand,
+  AdminUserGlobalSignOutCommand,
+  CognitoIdentityProviderClient,
+  UserNotFoundException,
+} from '@aws-sdk/client-cognito-identity-provider';
 import { mockClient } from 'aws-sdk-client-mock';
-import { createInvitedPerson, findPersonByEmail, getPerson, peopleByIds, PersonNotFoundError, resendCognitoInvitation } from '../../../src/lib/cognito';
+import { createInvitedPerson, deletePerson, findPersonByEmail, getPerson, peopleByIds, PersonNotFoundError, resendCognitoInvitation } from '../../../src/lib/cognito';
 
 // The people, read in Cognito by identifier (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 4 and
 // 4.2), and the two calls of an invitation, which start from the address
@@ -176,6 +184,63 @@ describe('peopleByIds', () => {
   it('throws any other failure', async () => {
     cognito.on(AdminGetUserCommand, { Username: BOB }).rejects(new Error('boom'));
     await expect(peopleByIds([ADA, BOB])).rejects.toThrow('boom');
+  });
+});
+
+// The end of an account with no link left (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4).
+describe('deletePerson', () => {
+  const account = { UserPoolId: POOL, Username: BOB };
+  const sent = () => cognito.calls().map((call) => [call.args[0].constructor.name, call.args[0].input]);
+
+  beforeEach(() => {
+    cognito.on(AdminListGroupsForUserCommand).resolves({ Groups: [] });
+    cognito.on(AdminUserGlobalSignOutCommand).resolves({});
+    cognito.on(AdminDeleteUserCommand).resolves({});
+  });
+
+  it('skips the sign-out, and nothing else, where the local emulator has none (SKIP_GLOBAL_SIGN_OUT)', async () => {
+    vi.stubEnv('SKIP_GLOBAL_SIGN_OUT', 'true');
+    await expect(deletePerson(BOB)).resolves.toBe('deleted');
+    expect(sent().map(([name]) => name)).toEqual(['AdminListGroupsForUserCommand', 'AdminDeleteUserCommand']);
+  });
+
+  it('reads the groups, signs the person out everywhere, then deletes the account, in this order, by identifier', async () => {
+    await expect(deletePerson(BOB)).resolves.toBe('deleted');
+    expect(sent()).toEqual([
+      ['AdminListGroupsForUserCommand', account],
+      ['AdminUserGlobalSignOutCommand', account],
+      ['AdminDeleteUserCommand', account],
+    ]);
+  });
+
+  it('an account in no group at all, or in another group, is deleted', async () => {
+    cognito.on(AdminListGroupsForUserCommand).resolves({});
+    await expect(deletePerson(BOB)).resolves.toBe('deleted');
+    cognito.on(AdminListGroupsForUserCommand).resolves({ Groups: [{ GroupName: 'testers' }] });
+    await expect(deletePerson(BOB)).resolves.toBe('deleted');
+    expect(cognito.commandCalls(AdminDeleteUserCommand)).toHaveLength(2);
+  });
+
+  it('a super-user is never deleted, nor signed out: the groups are read and nothing else is sent', async () => {
+    cognito.on(AdminListGroupsForUserCommand).resolves({ Groups: [{ GroupName: 'testers' }, { GroupName: 'superuser' }] });
+    await expect(deletePerson(BOB)).resolves.toBe('superuser');
+    expect(sent()).toEqual([['AdminListGroupsForUserCommand', account]]);
+  });
+
+  it.each([
+    ['at the read of the groups', AdminListGroupsForUserCommand, 1],
+    ['at the sign-out', AdminUserGlobalSignOutCommand, 2],
+    ['at the deletion', AdminDeleteUserCommand, 3],
+  ] as const)('an account that is not there %s is gone', async (_name, command, calls) => {
+    cognito.on(command as typeof AdminDeleteUserCommand).rejects(notFound());
+    await expect(deletePerson(BOB)).resolves.toBe('gone');
+    expect(cognito.calls()).toHaveLength(calls);
+  });
+
+  it('any other failure is thrown as it is, and a failed sign-out deletes nothing', async () => {
+    cognito.on(AdminUserGlobalSignOutCommand).rejects(new Error('boom'));
+    await expect(deletePerson(BOB)).rejects.toThrow('boom');
+    expect(cognito.commandCalls(AdminDeleteUserCommand)).toHaveLength(0);
   });
 });
 

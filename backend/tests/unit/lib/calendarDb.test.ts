@@ -1383,12 +1383,18 @@ describe('bookAppointment', () => {
     });
   });
 
-  it('writes the exact five-item transaction: lock, APPT, APPTID, EVENT, the marker check', async () => {
+  it('writes the exact seven-item transaction: the calendar’s lock, the person’s lock, APPT, APPTID, EVENT, the booked time, the check of the link', async () => {
+    ddb.on(GetCommand, { Key: { PK: 'PERSON#sub-alice#LOCK', SK: 'LOCK' } }).resolves({ Item: { PK: 'PERSON#sub-alice#LOCK', SK: 'LOCK', version: 4 } });
     await db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
     expect(transactions()).toHaveLength(1);
-    const [lock, appt, pointer, event, marker, ...rest] = transactions()[0]!.TransactItems!;
+    const [lock, personLock, appt, pointer, event, busy, link, ...rest] = transactions()[0]!.TransactItems!;
     expect(rest).toEqual([]);
-    expect(lock!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
+    expect(lock!.Update).toMatchObject({ Key: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' }, ConditionExpression: 'attribute_not_exists(PK)' });
+    expect(personLock!.Update).toMatchObject({
+      Key: { PK: 'PERSON#sub-alice#LOCK', SK: 'LOCK' },
+      ConditionExpression: '#version = :current',
+      ExpressionAttributeValues: { ':current': 4, ':next': 5 },
+    });
     expect(appt).toEqual({ Put: { TableName: TABLE, Item: { PK: 'CAL#00000000000000000000000000#APPT', SK: `${START}#${APPT_ID}`, ...stored } } });
     expect(pointer).toEqual({ Put: { TableName: TABLE, Item: { PK: `CAL#00000000000000000000000000#APPTID#${APPT_ID}`, SK: 'APPTID', sk: `${START}#${APPT_ID}` } } });
     expect(event).toEqual({
@@ -1407,9 +1413,24 @@ describe('bookAppointment', () => {
         },
       },
     });
-    expect(marker).toEqual({
-      ConditionCheck: { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-alice', SK: 'DELETEDUSER' }, ConditionExpression: 'attribute_not_exists(PK)' },
+    expect(busy).toEqual({ Put: { TableName: TABLE, Item: { PK: 'PERSON#sub-alice#BUSY', SK: `${START}#${APPT_ID}`, end: END, calendarId: CAL } } });
+    expect(link).toEqual({
+      ConditionCheck: {
+        TableName: TABLE,
+        Key: { PK: 'CAL#00000000000000000000000000#LINK', SK: 'sub-alice' },
+        ConditionExpression: '#state = :accepted AND #role = :user',
+        ExpressionAttributeNames: { '#state': 'state', '#role': 'role' },
+        ExpressionAttributeValues: { ':accepted': 'accepted', ':user': 'user' },
+      },
     });
+  });
+
+  it('the Administrator’s booking takes the lock, the booked time and the link of the User it is for, not the caller’s', async () => {
+    await db.bookAppointment(CAL, { ...booking, userId: 'sub-dave', by: ADMIN }, BOOK_TODAY, BOOK_NOW, () => studioWindow);
+    const items = transactions()[0]!.TransactItems!;
+    expect(items[1]!.Update!.Key).toEqual({ PK: 'PERSON#sub-dave#LOCK', SK: 'LOCK' });
+    expect(items[5]!.Put!.Item!.PK).toBe('PERSON#sub-dave#BUSY');
+    expect(items[6]!.ConditionCheck!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LINK', SK: 'sub-dave' });
   });
 
   it('answers the stored appointment as response fields with the owner’s identifier (no username, no version) and the settings it read', async () => {
@@ -1447,19 +1468,23 @@ describe('bookAppointment', () => {
   it('stores the date as the local date of start (a 00:30 local start is the next UTC day’s date)', async () => {
     const late = { ...booking, start: '2026-11-15T23:30:00.000Z', end: '2026-11-16T00:30:00.000Z' };
     await db.bookAppointment(CAL, late, BOOK_TODAY, BOOK_NOW, () => studioWindow);
-    expect(transactions()[0]!.TransactItems![1]!.Put!.Item!.date).toBe('2026-11-16');
+    expect(transactions()[0]!.TransactItems![2]!.Put!.Item!.date).toBe('2026-11-16');
   });
 
   it('copies the actor field by field and stores a null note as null', async () => {
     const by = { id: 'sub-admin', role: 'admin', extra: 'x' } as unknown as typeof ALICE;
     await db.bookAppointment(CAL, { ...booking, note: null, by }, BOOK_TODAY, BOOK_NOW, () => studioWindow);
-    const item = transactions()[0]!.TransactItems![1]!.Put!.Item!;
+    const item = transactions()[0]!.TransactItems![2]!.Put!.Item!;
     expect(item.note).toBeNull();
     expect(item.createdBy).toEqual(ADMIN);
     expect(item.updatedBy).toEqual(ADMIN);
   });
 
-  it('reads the settings and the state inside the attempt, consistently, appointments from now − 24 h', async () => {
+  it('reads the two locks, then the settings, the state and the person’s booked times inside the attempt, consistently, appointments and booked times from now − 24 h', async () => {
+    const other = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'PERSON#sub-alice#BUSY' } }).resolves({
+      Items: [{ PK: 'PERSON#sub-alice#BUSY', SK: '2026-11-17T08:00:00.000Z#B7', end: '2026-11-17T09:00:00.000Z', calendarId: other }],
+    });
     ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } }).resolves({
       Items: [{ PK: 'CAL#00000000000000000000000000#APPT', SK: `${START}#A9`, userId: 'sub-bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked', note: 'private' }],
     });
@@ -1467,6 +1492,7 @@ describe('bookAppointment', () => {
     await db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, check);
     expect(ddb.commandCalls(GetCommand).map((c) => c.args[0].input)).toEqual([
       { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' }, ConsistentRead: true },
+      { TableName: TABLE, Key: { PK: 'PERSON#sub-alice#LOCK', SK: 'LOCK' }, ConsistentRead: true },
       { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' }, ConsistentRead: true },
     ]);
     const conditions = Object.fromEntries(queries().map((q) => [q.ExpressionAttributeValues![':pk'], [q.KeyConditionExpression, q.ExpressionAttributeValues![':from']]]));
@@ -1476,14 +1502,17 @@ describe('bookAppointment', () => {
       'CAL#00000000000000000000000000#OVERRIDE': ['PK = :pk AND SK >= :from', BOOK_TODAY],
       'CAL#00000000000000000000000000#WINDOW': ['PK = :pk AND SK >= :from', BOOK_TODAY],
       'CAL#00000000000000000000000000#APPT': ['PK = :pk AND SK >= :from', '2026-11-09T09:00:00.000Z'],
+      'PERSON#sub-alice#BUSY': ['PK = :pk AND SK >= :from', '2026-11-09T09:00:00.000Z'],
     });
     expect(queries().every((q) => q.ConsistentRead)).toBe(true);
-    // The check gets the state with the owner's userId, never the note, and the default settings.
+    // The check gets the state with the owner's userId, never the note, the default settings, and
+    // the person's booked times, those of another calendar among them.
     expect(check).toHaveBeenCalledWith(
       expect.objectContaining({
         appointments: [{ appointmentId: 'A9', userId: 'sub-bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked' }],
       }),
       { timeZone: 'Europe/Rome', cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: null, updatedBy: null },
+      [{ start: '2026-11-17T08:00:00.000Z', end: '2026-11-17T09:00:00.000Z', calendarId: other, appointmentId: 'B7' }],
     );
   });
 
@@ -1516,19 +1545,55 @@ describe('bookAppointment', () => {
     const pending = db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
     await vi.runAllTimersAsync();
     expect((await pending).attempts).toBe(2);
-    expect(transactions().map((t) => [t.TransactItems![1]!.Put!.Item!.SK, t.TransactItems![3]!.Put!.Item!.SK])).toEqual([
+    expect(transactions().map((t) => [t.TransactItems![2]!.Put!.Item!.SK, t.TransactItems![4]!.Put!.Item!.SK])).toEqual([
       [`${START}#${APPT_ID}`, `${BOOK_NOW}#${EVENT_ID}`],
       [`${START}#${APPT_ID}`, `${BOOK_NOW}#${EVENT_ID}`],
     ]);
   });
 
-  it('R-BOOK-10: a failed marker check answers user_not_found without a retry', async () => {
-    ddb.on(TransactWriteCommand).rejects(cancelled('None', 'None', 'None', 'None', 'ConditionalCheckFailed'));
+  it('a failed check of the link (no accepted link with the role user at the write) answers user_not_found without a retry', async () => {
+    ddb.on(TransactWriteCommand).rejects(cancelled('None', 'None', 'None', 'None', 'None', 'None', 'ConditionalCheckFailed'));
     expect(await db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow)).toEqual({
       result: { ok: false, error: 'user_not_found' },
       attempts: 1,
     });
     expect(transactions()).toHaveLength(1);
+  });
+
+  it('a failed condition of any other item is thrown: only the link’s check has an answer', async () => {
+    ddb.on(TransactWriteCommand).rejects(cancelled('None', 'None', 'ConditionalCheckFailed', 'None', 'None', 'None', 'None'));
+    await expect(db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow)).rejects.toThrow('Transaction cancelled');
+    expect(transactions()).toHaveLength(1);
+  });
+
+  it.each([
+    ['the person’s lock lost', ['None', 'ConditionalCheckFailed', 'None', 'None', 'None', 'None', 'None']],
+    ['the person’s lock being written by another transaction', ['None', 'TransactionConflict', 'None', 'None', 'None', 'None', 'None']],
+    ['the person’s lock lost and the link’s check failed in the same answer', ['None', 'ConditionalCheckFailed', 'None', 'None', 'None', 'None', 'ConditionalCheckFailed']],
+  ])('%s is a retry: the booked times are read and checked again', async (_name, codes) => {
+    vi.useFakeTimers();
+    ddb.on(TransactWriteCommand).rejectsOnce(cancelled(...codes)).resolves({});
+    const check = vi.fn(() => studioWindow);
+    const pending = db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, check);
+    await vi.runAllTimersAsync();
+    expect((await pending).attempts).toBe(2);
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(queries().filter((q) => q.ExpressionAttributeValues![':pk'] === 'PERSON#sub-alice#BUSY')).toHaveLength(2);
+    expect(ddb.commandCalls(GetCommand).filter((c) => c.args[0].input.Key!.PK === 'PERSON#sub-alice#LOCK')).toHaveLength(2);
+  });
+
+  it('the two locks lost in turn count together: three attempts in total, then ConcurrentUpdateError', async () => {
+    vi.useFakeTimers();
+    ddb
+      .on(TransactWriteCommand)
+      .rejectsOnce(lockBusy())
+      .rejectsOnce(cancelled('None', 'ConditionalCheckFailed'))
+      .rejectsOnce(lockBusy());
+    const pending = db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
+    const failed = expect(pending).rejects.toEqual(expect.objectContaining({ name: 'ConcurrentUpdateError', attempts: 3 }));
+    await vi.runAllTimersAsync();
+    await failed;
+    expect(transactions()).toHaveLength(3);
   });
 
   it('three lost attempts throw ConcurrentUpdateError', async () => {

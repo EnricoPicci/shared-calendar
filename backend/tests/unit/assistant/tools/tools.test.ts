@@ -203,6 +203,7 @@ describe('get_calendar (3, 8.3)', () => {
         { date: '2026-11-26', weekday: 4, hasOverride: false, slots: [], busy: [], windows: [] },
       ],
       appointments: [],
+      busyElsewhere: [],
     };
     expect(getCalendar.toModel(view, ADMIN, TYPES).list?.items).toEqual([
       {
@@ -268,6 +269,7 @@ describe('get_calendar (3, 8.3)', () => {
       },
     ],
     appointments: [],
+    busyElsewhere: [],
   });
 
   it('the night the clocks go forward (29 March 2026): 02:00 does not exist, and the day ends at 24:00', () => {
@@ -300,6 +302,7 @@ describe('get_calendar and the capacity of a type (8.3, R-SLOT-02, D29, D30)', (
     generatedAt: '2026-11-21T10:00:00.000Z',
     days: [{ date: '2026-11-24', weekday: 2, slots, busy: [], windows: [{ start: '2026-11-24T08:00:00.000Z', end: '2026-11-24T11:00:00.000Z', typeId: POOL, typeName: 'Swimming Pool' }] }],
     appointments: [],
+    busyElsewhere: [],
   });
   const types = (capacity: number) => ({ types: [{ typeId: POOL, name: 'Swimming Pool', capacity, createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }] });
   const POOL_DAY = view([slot('2026-11-24T08:00:00.000Z', 2), slot('2026-11-24T09:00:00.000Z', 3), slot('2026-11-24T10:00:00.000Z', 0)]);

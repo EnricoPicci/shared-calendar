@@ -1,4 +1,5 @@
-import { CALENDARS_LIMITS, localDateOf } from '@shared-calendar/shared';
+import { addDays, CALENDARS_LIMITS, localDateOf, toInstant } from '@shared-calendar/shared';
+import { ulid } from 'ulid';
 import {
   ADMIN,
   ADMIN_PASSWORD,
@@ -19,14 +20,18 @@ import {
   calendarPath,
   createPerson,
   deleteMailItem,
+  detailsOf,
   forgetMailsTo,
   getCalendarItem,
   getMailItem,
   idOf,
   mailsTo,
+  putCalendarItem,
   putLink,
   putMailItem,
+  queryCalendarPartition,
   removePersonIfPresent,
+  removeTypesAndTheirs,
   scanMessages,
   setPasswordOf,
   signIn,
@@ -39,8 +44,9 @@ import {
 // sign-in, the route POST /hello for each kind of caller, and what API Gateway answers a request
 // with no token or a wrong one. Then the blocks of the people: what a person reads about themself,
 // the list of a calendar's Users, and the invitations: one accepted and one declined, a person
-// invited by two calendars, an invitation sent again, and the day's limit. The tests run in order
-// and share tokens.
+// invited by two calendars, an invitation sent again, and the day's limit; then a User removed from a
+// calendar and a User leaving one, with what becomes of their appointments and of their account.
+// The tests run in order and share tokens.
 //
 // The people are the seeded ones, who sign in with their e-mail address, throw-away people made
 // straight in the local stack (createPerson), and throw-away people the invitation route makes; all
@@ -117,6 +123,67 @@ const INVITATION_NOT_FOUND = { status: 404, body: { error: 'invitation_not_found
 const ALREADY_INVITED = { status: 409, body: { error: 'already_invited', message: 'This calendar already has an invitation for this address' } };
 const LIMIT_REACHED = { status: 429, body: { error: 'invitation_limit_reached', message: 'No more invitations can be sent today' } };
 const USER_NOT_FOUND = { status: 404, body: { error: 'user_not_found', message: 'No user of this calendar with this identifier' } };
+
+// ── What the journeys of a removal and of a leaving share ───────────────────────────────────────
+
+type Calendar = { id: string; name: string };
+// The zone both local calendars keep their dates in.
+const ZONE = 'Europe/Rome';
+const NO_CONTENT = { status: 204, body: undefined };
+const removePath = (calendarId: string, userId: string) => `${invitePath(calendarId)}/${userId}`;
+const leavePath = (calendarId: string) => `/me/calendars/${calendarId}`;
+
+// Opens a calendar for a journey, as its Administrator: one availability type of the given name,
+// and under it a window from 16:00 to 20:00 on each date. Gives the type's identifier.
+async function openAfternoons(calendar: Calendar, token: string, typeName: string, dates: string[]): Promise<string> {
+  const type = await api('POST', calendarPath('/types', calendar), token, { name: typeName });
+  expect(type.status).toBe(201);
+  const typeId = type.body?.typeId as string;
+  for (const date of dates) {
+    expect((await api('POST', calendarPath('/windows', calendar), token, { date, start: '16:00', end: '20:00', typeId })).status).toBe(201);
+  }
+  return typeId;
+}
+
+/** An appointment a journey made: where its item lies in the table. */
+type Made = { calendar: Calendar; appointmentId: string; start: string; end: string };
+
+// A calendar's Administrator books a User of theirs, which must answer 201: no setting of the
+// calendar limits an Administrator's booking. One hour unless an end is given.
+async function bookFor(calendar: Calendar, token: string, userId: string, start: string, end?: string): Promise<Made> {
+  const res = await api('POST', calendarPath('/appointments', calendar), token, { userId, start, ...(end ? { end } : {}) });
+  expect(res.status, `the booking at ${start}`).toBe(201);
+  return { calendar, appointmentId: res.body?.appointmentId as string, start, end: res.body?.end as string };
+}
+
+// An appointment as stored, and a person's booked time for it as stored (undefined when it has none).
+const appointmentItem = (made: Made) => getCalendarItem(`CAL#${made.calendar.id}#APPT`, `${made.start}#${made.appointmentId}`);
+const busyItem = (personId: string, made: Made) => ({ PK: `PERSON#${personId}#BUSY`, SK: `${made.start}#${made.appointmentId}`, end: made.end, calendarId: made.calendar.id });
+// Every booked time of a person, in every calendar, read straight in the table.
+const busyOf = (personId: string) => queryCalendarPartition(`PERSON#${personId}#BUSY`);
+// The types of the events a calendar stored about one appointment, oldest first.
+async function eventTypesOf(made: Made): Promise<unknown[]> {
+  const events = await queryCalendarPartition(`CAL#${made.calendar.id}#EVENT`);
+  return events.filter((event) => (event.appointment as { appointmentId?: string }).appointmentId === made.appointmentId).map((event) => event.type);
+}
+// A person whose last link has gone loses their account: the route signs them out everywhere, then
+// deletes the account (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4). This checks that it is
+// gone: no account holds the address, the address signs in no more, and no link of any state is
+// left. The local stack skips the sign-out, which cognito-local does not implement
+// (docs/COMMANDS.md section 3.1): the deletion is what these journeys prove, the sign-out is not run.
+async function accountIsGone(person: MadePerson): Promise<void> {
+  expect(await idOf(person.email)).toBeUndefined();
+  await expect(signIn(person.email, person.password)).rejects.toThrow();
+  expect(await queryCalendarPartition(`PERSON#${person.id}#LINK`)).toEqual([]);
+}
+
+// What a removal or a leaving makes of an appointment not yet ended, cancelled by the given actor.
+const removedBy = (id: string, role: 'admin' | 'user') => ({
+  status: 'cancelled',
+  cancelReason: 'user_removed',
+  cancelledBy: { id, role },
+  cancelledAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown,
+});
 
 beforeAll(async () => {
   // A run that was interrupted leaves the throw-away person behind; making it again would fail.
@@ -920,5 +987,286 @@ describe('the day\'s limit of invitations', () => {
     await invite(SECOND_CALENDAR.id, await signIn(BRUNO, BRUNO_PASSWORD), OTHER);
     expect(await invitationsCounted(SECOND_CALENDAR.id)).toBe(1);
     expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(LIMIT);
+  });
+});
+
+// A User removed from a calendar by its Administrator, DELETE /calendars/{calendarId}/users/{userId}
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 4.4, 6.3 and 9.3). The first calendar's
+// Administrator opens two afternoons of its own, 44 and 45 days ahead, under a type of this block,
+// and the second calendar's one; every appointment is booked by an Administrator. Five throw-away
+// people are made straight in the local stack: `remove-only`, a User of the first calendar alone;
+// `remove-both`, a User of both; `remove-pending` and `remove-declined`, invited to the first and
+// not Users of it; `remove-many`, a User of the first with 33 appointments. Before and after, the
+// block takes away the type with its windows and appointments in both calendars, and the people.
+// The tests share state and run in order.
+//
+// Explained in simple words in docs/journeys/backend/user-removed.md.
+describe('a User removed from a calendar', () => {
+  const ONLY = 'remove-only';
+  const BOTH = 'remove-both';
+  const PENDING = 'remove-pending';
+  const DECLINED = 'remove-declined';
+  const MANY = 'remove-many';
+  const TYPE = 'Removal journey';
+  const DAY = () => addDays(today, 44);
+  const MANY_DAY = () => addDays(today, 45);
+  const at = (date: string, time: string) => toInstant(date, time, ZONE);
+  let brunoToken: string;
+  let typeId: string;
+  // The first calendar's list of Users once the first person is removed.
+  let listAfterFirst: unknown;
+
+  const cleanUp = async () => {
+    await removeTypesAndTheirs(FIRST_CALENDAR, adminToken, [TYPE], DAY(), MANY_DAY());
+    await removeTypesAndTheirs(SECOND_CALENDAR, brunoToken, [TYPE], DAY(), MANY_DAY());
+    for (const name of [ONLY, BOTH, PENDING, DECLINED, MANY]) await removePersonIfPresent(name);
+  };
+  beforeAll(async () => {
+    brunoToken = await signIn(BRUNO, BRUNO_PASSWORD);
+    await cleanUp();
+    typeId = await openAfternoons(FIRST_CALENDAR, adminToken, TYPE, [DAY(), MANY_DAY()]);
+    await openAfternoons(SECOND_CALENDAR, brunoToken, TYPE, [DAY()]);
+  });
+  afterAll(cleanUp);
+
+  it('a User of this calendar alone, with two appointments to come and one ended: 204; the two cancelled as user_removed, the ended one untouched, their booked times and the link gone, the calendar 404 to their token, and the account gone', async () => {
+    const person = await createPerson(ONLY);
+    const token = await signIn(person.email, person.password);
+    const coming = [await bookFor(FIRST_CALENDAR, adminToken, person.id, at(DAY(), '16:00')), await bookFor(FIRST_CALENDAR, adminToken, person.id, at(DAY(), '17:00'))];
+    // An appointment that ended yesterday, written straight in the table as a booking stores it:
+    // the appointment, its pointer and the person's booked time.
+    const yesterday = addDays(today, -1);
+    const ended: Made = { calendar: FIRST_CALENDAR, appointmentId: ulid(), start: at(yesterday, '09:00'), end: at(yesterday, '10:00') };
+    const by = { id: person.id, role: 'user' };
+    const endedItem = {
+      PK: `CAL#${FIRST_CALENDAR.id}#APPT`, SK: `${ended.start}#${ended.appointmentId}`, userId: person.id, start: ended.start, end: ended.end, date: yesterday,
+      typeId, typeNameAtBooking: TYPE, note: null, status: 'booked', createdAt: at(addDays(today, -8), '09:00'), createdBy: by, updatedAt: at(addDays(today, -8), '09:00'),
+      updatedBy: by, cancelledAt: null, cancelledBy: null, cancelReason: null, replaces: null, replacedBy: null, version: 1,
+    };
+    await putCalendarItem(endedItem);
+    await putCalendarItem({ PK: `CAL#${FIRST_CALENDAR.id}#APPTID#${ended.appointmentId}`, SK: 'APPTID', sk: endedItem.SK });
+    await putCalendarItem(busyItem(person.id, ended));
+    expect(await busyOf(person.id)).toEqual([busyItem(person.id, ended), ...coming.map((made) => busyItem(person.id, made))]);
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, person.email)).toMatchObject({ userId: person.id, status: 'accepted' });
+
+    expect(await api('DELETE', removePath(FIRST_CALENDAR.id, person.id), adminToken)).toEqual(NO_CONTENT);
+
+    // The Administrator's list has no row of the person, and the calendar is closed to their token.
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, person.email)).toBeUndefined();
+    listAfterFirst = (await api('GET', invitePath(FIRST_CALENDAR.id), adminToken)).body;
+    expect(await api('GET', calendarPath('/settings'), token)).toEqual(CALENDAR_NOT_FOUND);
+    // It was their only link: the account is gone, and the address signs in no more.
+    await accountIsGone(person);
+
+    // In the table: the two appointments to come are cancelled by the Administrator, each with its
+    // event; the ended one is as it was written; the person's booked times to come and the link are gone.
+    for (const made of coming) {
+      expect(await appointmentItem(made)).toMatchObject({ userId: person.id, ...removedBy(subOf(adminToken), 'admin') });
+      expect(await eventTypesOf(made)).toEqual(['appointment.booked', 'appointment.cancelled']);
+    }
+    expect(await appointmentItem(ended)).toEqual(endedItem);
+    expect(await busyOf(person.id)).toEqual([busyItem(person.id, ended)]);
+    expect(await linkItems(FIRST_CALENDAR.id, person.id)).toEqual([undefined, undefined]);
+  });
+
+  it('a User of both calendars removed from the first: the same 204 and the same list; the account stays, and in the second calendar the link, the appointment and the booked time are as they were', async () => {
+    const person = await createPerson(BOTH);
+    await putLink(SECOND_CALENDAR.id, person.id);
+    const token = await signIn(person.email, person.password);
+    const inFirst = await bookFor(FIRST_CALENDAR, adminToken, person.id, at(DAY(), '18:00'));
+    const inSecond = await bookFor(SECOND_CALENDAR, brunoToken, person.id, at(DAY(), '16:00'));
+    const secondLink = await linkItems(SECOND_CALENDAR.id, person.id);
+    const secondAppointment = await appointmentItem(inSecond);
+    const secondRow = await listedRow(SECOND_CALENDAR.id, brunoToken, person.email);
+    expect(secondRow).toMatchObject({ userId: person.id, status: 'accepted' });
+
+    // The answer of the first removal, and the list the first removal left: nothing tells the
+    // Administrator that this person has another calendar and an account that stays.
+    expect(await api('DELETE', removePath(FIRST_CALENDAR.id, person.id), adminToken)).toEqual(NO_CONTENT);
+    expect((await api('GET', invitePath(FIRST_CALENDAR.id), adminToken)).body).toEqual(listAfterFirst);
+
+    // The account stays, with the second calendar alone; the first is closed to the same token.
+    expect(await idOf(person.email)).toBe(person.id);
+    expect((await api('GET', '/me', token)).body).toMatchObject({ id: person.id, calendars: [calendarAs(SECOND_CALENDAR, 'user')], invitations: [] });
+    expect(await api('GET', calendarPath('/settings'), token)).toEqual(CALENDAR_NOT_FOUND);
+    expect((await api('GET', calendarPath('/settings', SECOND_CALENDAR), token)).status).toBe(200);
+    expect(await listedRow(SECOND_CALENDAR.id, brunoToken, person.email)).toEqual(secondRow);
+    // Removed, the person is nobody of the first calendar: a second removal finds no User.
+    expect(await api('DELETE', removePath(FIRST_CALENDAR.id, person.id), adminToken)).toEqual(USER_NOT_FOUND);
+
+    // In the table: the first calendar's appointment is cancelled and its link gone; everything of
+    // the second calendar is as it was, and the person's one booked time is the one there.
+    expect(await appointmentItem(inFirst)).toMatchObject(removedBy(subOf(adminToken), 'admin'));
+    expect(await linkItems(FIRST_CALENDAR.id, person.id)).toEqual([undefined, undefined]);
+    expect(await linkItems(SECOND_CALENDAR.id, person.id)).toEqual(secondLink);
+    expect(await appointmentItem(inSecond)).toEqual(secondAppointment);
+    expect(secondAppointment).toMatchObject({ status: 'booked' });
+    expect(await eventTypesOf(inSecond)).toEqual(['appointment.booked']);
+    expect(await busyOf(person.id)).toEqual([busyItem(person.id, inSecond)]);
+  });
+
+  it('an invitation not answered and one declined are removed the same way: 204, the link and the row gone, and the account, which had no other link', async () => {
+    for (const [name, state] of [[PENDING, 'pending'], [DECLINED, 'declined']] as const) {
+      const person = await createPerson(name, { link: { state } });
+      expect(await listedRow(FIRST_CALENDAR.id, adminToken, person.email)).toMatchObject({ userId: person.id, status: state });
+
+      expect(await api('DELETE', removePath(FIRST_CALENDAR.id, person.id), adminToken), state).toEqual(NO_CONTENT);
+
+      expect(await listedRow(FIRST_CALENDAR.id, adminToken, person.email)).toBeUndefined();
+      expect(await linkItems(FIRST_CALENDAR.id, person.id)).toEqual([undefined, undefined]);
+      // The invitation was the person's only link.
+      await accountIsGone(person);
+    }
+  });
+
+  it('who may not remove, and whom: a User 403; the Administrator themself 403; an identifier nobody has and a person of the second calendar alone the same 404 user_not_found; the other Administrator 404 calendar_not_found; a malformed identifier 400', async () => {
+    const carlaId = (await idOf(CARLA)) as string;
+    const darioId = (await idOf(DARIO)) as string;
+    const links = [await linkItems(FIRST_CALENDAR.id, carlaId), await linkItems(SECOND_CALENDAR.id, darioId), await linkItems(FIRST_CALENDAR.id, subOf(adminToken))];
+
+    expect(await api('DELETE', removePath(FIRST_CALENDAR.id, carlaId), aliceToken)).toEqual(FORBIDDEN);
+    expect(await api('DELETE', removePath(FIRST_CALENDAR.id, subOf(adminToken)), adminToken)).toEqual({
+      status: 403,
+      body: { error: 'forbidden', message: 'The Administrator of a calendar cannot be removed from it' },
+    });
+    // An account that exists and is a User of the other calendar is answered as nobody is.
+    expect(await api('DELETE', removePath(FIRST_CALENDAR.id, '00000000-0000-4000-8000-000000000000'), adminToken)).toEqual(USER_NOT_FOUND);
+    expect(await api('DELETE', removePath(FIRST_CALENDAR.id, darioId), adminToken)).toEqual(USER_NOT_FOUND);
+    // The second calendar's Administrator is nothing on the first, and the first's nothing on the second.
+    expect(await api('DELETE', removePath(FIRST_CALENDAR.id, carlaId), brunoToken)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('DELETE', removePath(SECOND_CALENDAR.id, darioId), adminToken)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('DELETE', removePath(FIRST_CALENDAR.id, 'not-a-person'), adminToken)).toEqual({ status: 400, body: { error: 'invalid_request', message: 'Invalid input: userId' } });
+    expect((await api('DELETE', removePath(FIRST_CALENDAR.id, carlaId))).status).toBe(401);
+
+    // Nobody was removed, and every account is there.
+    expect([await linkItems(FIRST_CALENDAR.id, carlaId), await linkItems(SECOND_CALENDAR.id, darioId), await linkItems(FIRST_CALENDAR.id, subOf(adminToken))]).toEqual(links);
+    expect(links.flat()).not.toContain(undefined);
+    for (const email of [CARLA, DARIO, ADMIN]) expect(await idOf(email)).toEqual(expect.any(String));
+  });
+
+  it('a User with 33 appointments to come, more than the 30 one write cancels: one 204, every appointment cancelled as user_removed, no booked time left', async () => {
+    const person = await createPerson(MANY);
+    // 33 appointments of five minutes, one after the other from 16:00, booked through the API.
+    const made: Made[] = [];
+    const first = Date.parse(at(MANY_DAY(), '16:00'));
+    for (let index = 0; index < 33; index += 1) {
+      const start = new Date(first + index * 5 * 60_000).toISOString();
+      made.push(await bookFor(FIRST_CALENDAR, adminToken, person.id, start, new Date(Date.parse(start) + 5 * 60_000).toISOString()));
+    }
+    expect(await busyOf(person.id)).toHaveLength(33);
+
+    expect(await api('DELETE', removePath(FIRST_CALENDAR.id, person.id), adminToken)).toEqual(NO_CONTENT);
+
+    await accountIsGone(person);
+    // In the table: all 33 cancelled, each with its own event, and no booked time of the person.
+    const items = await Promise.all(made.map(appointmentItem));
+    expect(items.filter((item) => item?.status === 'cancelled' && item.cancelReason === 'user_removed')).toHaveLength(33);
+    const events = (await queryCalendarPartition(`CAL#${FIRST_CALENDAR.id}#EVENT`)).filter((event) => event.type === 'appointment.cancelled' && (event.appointment as { userId?: string }).userId === person.id);
+    expect(events.map((event) => (event.appointment as { appointmentId: string }).appointmentId).sort()).toEqual(made.map((appointment) => appointment.appointmentId).sort());
+    expect(await busyOf(person.id)).toEqual([]);
+    expect(await linkItems(FIRST_CALENDAR.id, person.id)).toEqual([undefined, undefined]);
+  }, 120_000);
+});
+
+// A User leaving a calendar themself, DELETE /me/calendars/{calendarId}
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 4.4, 6.3 and 9.2). Each Administrator opens one
+// afternoon, 46 days ahead, under a type of this block, and books the people. Two throw-away people
+// are made straight in the local stack: `leave-both`, a User of both calendars, and `leave-only`, a
+// User of the first alone. Before and after, the block takes away the type with its windows and
+// appointments in both calendars, and the two people.
+//
+// Explained in simple words in docs/journeys/backend/user-leaving.md.
+describe('a User leaving a calendar', () => {
+  const BOTH = 'leave-both';
+  const ONLY = 'leave-only';
+  const TYPE = 'Leaving journey';
+  const DAY = () => addDays(today, 46);
+  const at = (time: string) => toInstant(DAY(), time, ZONE);
+  let brunoToken: string;
+
+  const cleanUp = async () => {
+    await removeTypesAndTheirs(FIRST_CALENDAR, adminToken, [TYPE], DAY(), DAY());
+    await removeTypesAndTheirs(SECOND_CALENDAR, brunoToken, [TYPE], DAY(), DAY());
+    for (const name of [BOTH, ONLY]) await removePersonIfPresent(name);
+  };
+  beforeAll(async () => {
+    brunoToken = await signIn(BRUNO, BRUNO_PASSWORD);
+    await cleanUp();
+    await openAfternoons(FIRST_CALENDAR, adminToken, TYPE, [DAY()]);
+    await openAfternoons(SECOND_CALENDAR, brunoToken, TYPE, [DAY()]);
+  });
+  afterAll(cleanUp);
+
+  it('a User of both calendars leaves the first: 200, the person as GET /me answers them, without that calendar; their appointment there cancelled as user_removed by themself; the second calendar untouched', async () => {
+    const person = await createPerson(BOTH);
+    await putLink(SECOND_CALENDAR.id, person.id);
+    const token = await signIn(person.email, person.password);
+    const inFirst = await bookFor(FIRST_CALENDAR, adminToken, person.id, at('16:00'));
+    const inSecond = await bookFor(SECOND_CALENDAR, brunoToken, person.id, at('17:00'));
+    const secondLink = await linkItems(SECOND_CALENDAR.id, person.id);
+    const secondAppointment = await appointmentItem(inSecond);
+    expect((await api('GET', '/me', token)).body).toMatchObject({ calendars: [calendarAs(FIRST_CALENDAR, 'user'), calendarAs(SECOND_CALENDAR, 'user')] });
+
+    const left = await api('DELETE', leavePath(FIRST_CALENDAR.id), token);
+    expect(left.status).toBe(200);
+    expect(left.body).toEqual({ id: person.id, email: person.email, ...detailsOf(BOTH), superuser: false, calendars: [calendarAs(SECOND_CALENDAR, 'user')], invitations: [] });
+    expect(await api('GET', '/me', token)).toEqual(left);
+
+    // The calendar is closed to them at once, and its Administrator's list has no row of them.
+    expect(await api('GET', calendarPath('/settings'), token)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, person.email)).toBeUndefined();
+    // The second calendar is theirs as before.
+    expect((await api('GET', calendarPath('/settings', SECOND_CALENDAR), token)).status).toBe(200);
+    expect(await listedRow(SECOND_CALENDAR.id, brunoToken, person.email)).toMatchObject({ userId: person.id, status: 'accepted' });
+    // A calendar already left is one the person has no link to.
+    expect(await api('DELETE', leavePath(FIRST_CALENDAR.id), token)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await idOf(person.email)).toBe(person.id);
+
+    // In the table: the appointment of the calendar left is cancelled by the person, with its
+    // event, and the link is gone; everything of the second calendar is as it was.
+    expect(await appointmentItem(inFirst)).toMatchObject(removedBy(person.id, 'user'));
+    expect(await eventTypesOf(inFirst)).toEqual(['appointment.booked', 'appointment.cancelled']);
+    expect(await linkItems(FIRST_CALENDAR.id, person.id)).toEqual([undefined, undefined]);
+    expect(await linkItems(SECOND_CALENDAR.id, person.id)).toEqual(secondLink);
+    expect(await appointmentItem(inSecond)).toEqual(secondAppointment);
+    expect(await busyOf(person.id)).toEqual([busyItem(person.id, inSecond)]);
+  });
+
+  it('a User of one calendar alone leaves it: 204 with no body, the appointment cancelled, the link gone, and the account gone', async () => {
+    const person = await createPerson(ONLY);
+    const token = await signIn(person.email, person.password);
+    const made = await bookFor(FIRST_CALENDAR, adminToken, person.id, at('18:00'));
+
+    // The account is ended, so there is nobody left to describe: no body.
+    expect(await api('DELETE', leavePath(FIRST_CALENDAR.id), token)).toEqual(NO_CONTENT);
+
+    await accountIsGone(person);
+    // The token is still a valid one, of an account that is gone: the calendar is closed to it.
+    expect(await api('GET', calendarPath('/settings'), token)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, person.email)).toBeUndefined();
+    expect(await appointmentItem(made)).toMatchObject(removedBy(person.id, 'user'));
+    expect(await busyOf(person.id)).toEqual([]);
+    expect(await linkItems(FIRST_CALENDAR.id, person.id)).toEqual([undefined, undefined]);
+  });
+
+  it('who cannot leave: the Administrator 403; a person with no link, a person of the other calendar alone, the super-user and a calendar that does not exist 404 calendar_not_found; a malformed identifier 400', async () => {
+    const adminLink = await linkItems(FIRST_CALENDAR.id, subOf(adminToken));
+    expect(await api('DELETE', leavePath(FIRST_CALENDAR.id), adminToken)).toEqual({
+      status: 403,
+      body: { error: 'forbidden', message: 'The Administrator of a calendar cannot leave it' },
+    });
+    expect(await linkItems(FIRST_CALENDAR.id, subOf(adminToken))).toEqual(adminLink);
+
+    expect(await api('DELETE', leavePath(FIRST_CALENDAR.id), newPersonToken)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('DELETE', leavePath(FIRST_CALENDAR.id), await signIn(DARIO, DARIO_PASSWORD))).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('DELETE', leavePath(FIRST_CALENDAR.id), superuserToken)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('DELETE', leavePath('0000000000000000000000000Z'), aliceToken)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('DELETE', leavePath('not-a-calendar'), aliceToken)).toEqual({ status: 400, body: { error: 'invalid_request', message: 'Invalid input: calendarId' } });
+    expect((await api('DELETE', leavePath(FIRST_CALENDAR.id))).status).toBe(401);
+
+    // The person with no link was refused before anything was looked at: their account is there.
+    expect(await idOf(newPerson.email)).toBe(newPerson.id);
+    expect(await idOf(DARIO)).toEqual(expect.any(String));
+    expect((await linkItems(FIRST_CALENDAR.id, subOf(aliceToken)))[0]).toMatchObject({ state: 'accepted' });
   });
 });

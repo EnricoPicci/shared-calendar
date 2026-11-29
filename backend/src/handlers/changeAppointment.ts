@@ -41,13 +41,20 @@ const OUTCOME = { 404: 'not_found', 409: 'conflict', 403: 'too_late' } as const;
 //      exact instant form (400);
 //   4. docs/SHARED_CALENDAR_SPEC.md R-BOOK-13, a User sending `overbook: true` (403);
 //   5. docs/SHARED_CALENDAR_SPEC.md R-BOOK-02, the new times for the role (400), before the lock;
-//   6. under the calendar's lock, on the data read inside the attempt, in the path's calendar
-//      (checkChange): the old appointment as a cancel (404, 409, 403 for a User), then the new one
-//      as a booking for the old one's User (409), the old appointment left out of the User's own
-//      times, the places and the limit (docs/SHARED_CALENDAR_SPEC.md R-CHG-01), the
-//      Administrator's `overbook` passed on;
-//   7. docs/SHARED_CALENDAR_SPEC.md R-BOOK-10 in the transaction: a deleted-user marker for the old
-//      appointment's `sub` (404).
+//   6. under two locks, the calendar's and the one of the old appointment's User
+//      (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.4), on the data read inside the attempt, in
+//      the path's calendar (checkChange): the old appointment as a cancel (404, 409, 403 for a
+//      User), then the new one as a booking for the old one's User (409), the old appointment
+//      left out of the User's own times, the places and the limit (docs/SHARED_CALENDAR_SPEC.md
+//      R-CHG-01), the Administrator's `overbook` passed on. `user_busy` is checked over the
+//      User's booked times in every calendar, and answers the same body whether the appointment
+//      in the way is in this calendar or in another (docs/MULTI_CALENDAR_ARCHITECTURE.md section
+//      6.2);
+//   7. in the transaction (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.3), which writes the two
+//      locks, the old appointment cancelled, the new one, its pointer, the event, the old booked
+//      time deleted and the new one: a check that the User's link to the calendar is accepted
+//      with the role `user`, so that the appointment of a User removed between the reads and the
+//      write is not moved (404 user_not_found).
 // The User is not looked up: it is the old appointment's (docs/SHARED_CALENDAR_SPEC.md section
 // 8.4); Cognito is read only for the names of the Administrator's answer, once, before the write.
 // The note: absent keeps the old one, null clears it (docs/SHARED_CALENDAR_SPEC.md R-CHG-03). One
@@ -132,13 +139,13 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     // The names of the Administrator's answer are read before the write: a failure of the
     // directory then refuses the request with nothing stored, never after the change is made.
     const names = role === 'admin' ? await usersOfCalendar(calendarId) : null;
-    const { result, attempts } = await changeAppointment(calendarId, change, today, now, (appointment, state, settings) =>
-      checkChange({ appointment, caller: who, start: times.start, end: times.end, overbook, settings, state, now, today, zone: timeZone }),
+    const { result, attempts } = await changeAppointment(calendarId, change, today, now, (appointment, state, settings, personBusy) =>
+      checkChange({ appointment, caller: who, start: times.start, end: times.end, overbook, settings, state, personBusy, now, today, zone: timeZone }),
     );
     const logged = { ...fields, lockAttempts: attempts };
     if (!result.ok) {
       const status = STATUS[result.error];
-      const message = result.error === 'user_not_found' ? 'The user has been deleted' : result.message!;
+      const message = result.error === 'user_not_found' ? 'No user with this identifier' : result.message!;
       return done(OUTCOME[status], error(status, result.error, message), logged);
     }
     const { cancelled, booked, settings } = result.value;

@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/calendar.test.ts` |
 | `describe` | `booking (route 17)` |
-| Tests | 1. "prepares the settings, two types and the Wednesday pattern 08:00–12:00 from a past Wednesday"<br>2. "AC-10: dave books W 09:00: 201, end + 60 min, the type, cancellableUntil; APPT, APPTID and EVENT items written"<br>3. "AC-11: erin books the same slot: 409 slot_taken"<br>4. "AC-12: erin’s view of W has the busy interval and no slot at 09:00, and nothing of dave’s"<br>5. "AC-13: dave books 09:30, on the step but not a slot: 409 outside_availability"<br>6. "AC-14: the Administrator books dave W2 09:15–10:00: 201, cancellableUntil null"<br>7. "AC-15: dave then books W2 09:00: 409 user_busy, the hour overlaps dave’s own 09:15 in part; erin is refused slot_taken"<br>8. "AC-16: dave books 12:00, outside the window: 409 outside_availability"<br>9. "AC-17: horizon 7, W 11:00 (8 or more days ahead): dave 409 booking_beyond_horizon; the Administrator books it for dave: 201"<br>10. "AC-18: notice 720 h: dave books W 10:00: 409 booking_notice_too_short"<br>11. "AC-19: limit 1 while dave holds future appointments: dave 409 appointment_limit_reached; the Administrator books for dave: 201"<br>12. "a User naming someone else is 403; the Administrator booking without a userId is 400, for the Administrator’s own identifier or one no account has 404 user_not_found; a userId that is not an identifier, or a username, is 400"<br>13. "AC-25: an empty override on W is 409 availability_conflict listing dave’s appointments; a User gets 403 and no conflicts"<br>14. "AC-26: changing the pattern’s type is 409 availability_conflict; AC-27: extending it to 07:00–12:00 is 200"<br>15. "AC-34: two bookings of the same slot at the same moment: exactly one 201, the other 409 slot_taken"<br>16. "R-BOOK-10: a deleted-user marker for dave’s sub makes his booking 404 user_not_found and writes nothing"<br>17. "every booking wrote exactly one event; the settings are restored to what the earlier journeys left" |
+| Tests | 1. "prepares the settings, two types and the Wednesday pattern 08:00–12:00 from a past Wednesday"<br>2. "AC-10: dave books W 09:00: 201, end + 60 min, the type, cancellableUntil; APPT, APPTID and EVENT items written"<br>3. "AC-11: erin books the same slot: 409 slot_taken"<br>4. "AC-12: erin’s view of W has the busy interval and no slot at 09:00, and nothing of dave’s"<br>5. "AC-13: dave books 09:30, on the step but not a slot: 409 outside_availability"<br>6. "AC-14: the Administrator books dave W2 09:15–10:00: 201, cancellableUntil null"<br>7. "AC-15: dave then books W2 09:00: 409 user_busy, the hour overlaps dave’s own 09:15 in part; erin is refused slot_taken"<br>8. "AC-16: dave books 12:00, outside the window: 409 outside_availability"<br>9. "AC-17: horizon 7, W 11:00 (8 or more days ahead): dave 409 booking_beyond_horizon; the Administrator books it for dave: 201"<br>10. "AC-18: notice 720 h: dave books W 10:00: 409 booking_notice_too_short"<br>11. "AC-19: limit 1 while dave holds future appointments: dave 409 appointment_limit_reached; the Administrator books for dave: 201"<br>12. "a User naming someone else is 403; the Administrator booking without a userId is 400, for the Administrator’s own identifier or one no account has 404 user_not_found; a userId that is not an identifier, or a username, is 400"<br>13. "AC-25: an empty override on W is 409 availability_conflict listing dave’s appointments; a User gets 403 and no conflicts"<br>14. "AC-26: changing the pattern’s type is 409 availability_conflict; AC-27: extending it to 07:00–12:00 is 200"<br>15. "AC-34: two bookings of the same slot at the same moment: exactly one 201, the other 409 slot_taken"<br>16. "R-BOOK-10: with dave’s link to the calendar removed, the Administrator’s booking for dave is 404 user_not_found, dave’s own 404 calendar_not_found, and nothing is written"<br>17. "every booking wrote exactly one event; the settings are restored to what the earlier journeys left" |
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT` (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys: [the settings](../concepts.md#the-settings),
@@ -26,14 +26,16 @@ Ideas used here, explained once for all journeys: [the settings](../concepts.md#
 - Booking (`POST /calendars/{calendarId}/appointments`) applies the rules R-BOOK-01, 02, 04 to 07, 09, 10 and 12
   of `docs/SHARED_CALENDAR_SPEC.md` section 8.2, for a User and for the Administrator, with the error
   code of each (scenarios AC-10 to AC-19 of `docs/SHARED_CALENDAR_SPEC.md` section 18.3).
-- A successful booking stores three items, in the same transaction as the lock update and the
-  marker check: the appointment, its pointer and one `appointment.booked` event
-  (`docs/SHARED_CALENDAR_SPEC.md` sections 13.2, 13.4 and 15.2).
+- A successful booking stores the appointment, its pointer and one `appointment.booked` event
+  (`docs/SHARED_CALENDAR_SPEC.md` sections 13.2, 13.4 and 15.2), in one transaction with the
+  updates of the two locks, [the person's booked time](../concepts.md#a-persons-booked-times) and
+  the check of the person's link (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.3).
 - Once appointments exist, the Administrator cannot take their window away or change its type,
   but can extend it (`docs/SHARED_CALENDAR_SPEC.md` AC-25 to AC-27, R-AV-03 and R-AV-04).
 - Two bookings of the same slot at the same moment give exactly one appointment
-  (`docs/SHARED_CALENDAR_SPEC.md` AC-34), and a deleted-user marker stops every booking for that
-  User (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-10).
+  (`docs/SHARED_CALENDAR_SPEC.md` AC-34), and a person whose link to the calendar is gone is
+  booked by nobody, themself included (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-10,
+  `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6.3).
 
 ## Who takes part
 
@@ -47,10 +49,9 @@ The scenarios of `docs/SHARED_CALENDAR_SPEC.md` section 18.3 speak of `alice` an
 - **`dave`**: a User of the calendar. Books for themself, gets most of the refusals, and owns most of the
   appointments.
 - **`erin`**: a second User of the calendar. Tries the slot `dave` took, looks at the calendar through
-  other eyes, and shows that the limit and the marker are counted per User.
+  other eyes, and shows that the limit and the link are each User's own.
 - **The test itself**, reading and writing the `calendar` table directly in DynamoDB Local (the
-  helpers `getCalendarItem()`, `queryCalendarPartition()`, `putCalendarItem()`,
-  `deleteCalendarItem()`).
+  helpers `getCalendarItem()`, `queryCalendarPartition()`, `removeLink()`, `putLink()`).
 
 ## Before the block starts
 
@@ -107,17 +108,24 @@ either date (test 10), and the default horizon of 56 days reaches both.
 ## Test 2 (AC-10): `dave` books `W` 09:00
 
 ```mermaid
+%%{init: {'theme': 'default'}}%%
 sequenceDiagram
+    box rgb(250, 250, 247)
     participant D as dave
     participant API as API (local)
     participant T as calendar table
     participant J as the test
-    D->>API: POST …/appointments { start: W 09:00, note: "  First lesson " }
-    API->>T: read LOCK, SETTINGS, types, patterns, overrides, windows, appointments
-    API->>T: one transaction: LOCK +1, Put APPT, Put APPTID, Put EVENT, check no DELETEDUSER
+    end
+    D->>API: POST …/appointments, start W 09:00 and a note
+    API->>T: read the two locks, the settings, the calendar, dave's booked times
+    API->>T: one transaction (the table under the diagram)
     API-->>D: 201 the appointment
     J->>T: GetItem APPT, GetItem APPTID, Query EVENT
 ```
+
+The one transaction holds: the calendar's lock and `dave`'s own, each moved on by one; `Put
+APPT`; `Put APPTID`; `Put EVENT`; `dave`'s booked time; and a check that `dave`'s link to the
+calendar is still an accepted User's.
 
 `dave` sends only `start` and a note with spaces around it. A User's booking is always one hour, so
 `end` may be left out. The test checks the answer, exactly:
@@ -324,19 +332,22 @@ the other booking may write. Without a guard, both could see a free slot and bot
 the same time:
 
 ```mermaid
+%%{init: {'theme': 'default'}}%%
 sequenceDiagram
+    box rgb(250, 250, 247)
     participant D as dave's request
     participant E as erin's request
     participant T as calendar table
-    D->>T: read LOCK: version v; read the calendar: 11:00 free
-    E->>T: read LOCK: version v; read the calendar: 11:00 free
-    D->>T: transaction: LOCK v → v+1 (if still v), APPT, APPTID, EVENT
+    end
+    D->>T: read the lock at version v, and the calendar, 11:00 free
+    E->>T: read the lock at version v, and the calendar, 11:00 free
+    D->>T: transaction, the lock v to v+1 if still v, APPT, APPTID, EVENT
     T-->>D: written
-    E->>T: transaction: LOCK v → v+1 (if still v), APPT, APPTID, EVENT
-    T-->>E: cancelled: the version is v+1 now
-    Note over E: wait 50–150 ms, start again
-    E->>T: read LOCK: version v+1; read the calendar: 11:00 taken
-    Note over E: 409 slot_taken, nothing written
+    E->>T: transaction, the lock v to v+1 if still v, APPT, APPTID, EVENT
+    T-->>E: cancelled, the version is v+1
+    Note over E,T: erin's request waits 50–150 ms and starts again
+    E->>T: read the lock at version v+1, and the calendar, 11:00 taken
+    Note over E,T: 409 slot_taken, nothing written
 ```
 
 `sam local` may also serve the two requests one after the other. Then the second one reads the
@@ -344,41 +355,53 @@ first one's appointment at once and answers `slot_taken` without a retry. The te
 two paths apart, and either User may win. The retry itself is proven by the unit tests of
 `withCalendarLock()` (`docs/SHARED_CALENDAR_SPEC.md` AC-34).
 
-## Test 16 (R-BOOK-10): a deleted-user marker
+## Test 16 (R-BOOK-10): a person whose link is gone
 
 ```mermaid
+%%{init: {'theme': 'default'}}%%
 sequenceDiagram
+    box rgb(250, 250, 247)
     participant J as the test
     participant D as dave
     participant A as admin
     participant API as API (local)
     participant T as calendar table
-    J->>T: Put DELETEDUSER#<dave's sub>
-    D->>API: book W2 07:00
-    API->>T: transaction … check no DELETEDUSER#<dave's sub>
-    T-->>API: cancelled at the marker check
-    API-->>D: 404 user_not_found
+    end
+    J->>T: delete dave's link, both items
     A->>API: book W2 07:00 for dave
+    API->>T: read dave's link to the calendar
     API-->>A: 404 user_not_found
-    J->>T: count APPT and EVENT: unchanged
-    J->>T: Delete DELETEDUSER#<dave's sub>
+    D->>API: book W2 07:00
+    API->>T: the gate reads dave's link
+    API-->>D: 404 calendar_not_found
+    J->>T: count APPT, EVENT, dave's booked times, unchanged
+    J->>T: write dave's link back
 ```
 
-The marker says that a User was deleted
-([the deleted-user marker](../concepts.md#the-deleted-user-marker)). No route writes it: the
-test writes it by hand (`putCalendarItem()`, with `deletedAt` and `deletedBy`, the
-Administrator as `{ id, role }`) and leaves `dave`'s account and link
-alone. It counts the `APPT` and `EVENT` items first. Then:
+A removal deletes the person's link in its first write
+([removing a User, and leaving](../concepts.md#removing-a-user-and-leaving)); the account, and a
+token already given, may live a little longer. This test plays that moment by hand: it deletes
+`dave`'s link straight in the table (`removeLink()`, both items) and leaves the account and the
+token alone. It first counts the `APPT` items, the `EVENT` items and `dave`'s booked times. Then:
 
-1. `dave` books `W2` 07:00, the slot test 14 opened, and the Administrator books the same for
-   `dave`, by `userId`. Both pass every rule, and both transactions are cancelled by the marker check. The test
-   checks, for each, `404` with exactly `{ error: 'user_not_found', message: 'The user has been
-   deleted' }`. For the Administrator, `dave` is still a User of the calendar: only the marker refuses.
-2. In the table, the test checks that the numbers of `APPT` and `EVENT` items are unchanged: a
-   cancelled transaction writes nothing.
-3. `erin` books `W2` 07:00. The test checks `201`: the marker is keyed by `dave`'s `sub` only.
-4. In a `finally`, so even if a check failed, the test deletes the marker. In the table, the test
-   checks that it is gone.
+1. The Administrator books `W2` 07:00, the slot test 14 opened, for `dave`, by `userId`. The
+   test checks `404` with exactly `{ error: 'user_not_found', message: 'No user with this
+   identifier' }`: the person named is no User of the calendar.
+2. `dave` books the same slot with their own token, which is still valid. The test checks `404`
+   with exactly `{ error: 'calendar_not_found', message: 'No calendar with this identifier' }`:
+   [the gate](../concepts.md#the-gate-of-a-calendar) reads the link at every request, so the
+   calendar is closed to `dave` at once.
+3. In the table, the test checks that the numbers of `APPT` items, of `EVENT` items and of
+   `dave`'s booked times are unchanged.
+4. `erin` books `W2` 07:00. The test checks `201`: only `dave`'s link was removed.
+5. In a `finally`, so even if a check failed, the test writes `dave`'s link back (`putLink()`).
+   It then checks that `dave` reads the settings again, `200`.
+
+Both refusals come before the lock: the Administrator's from the handler's own read of the
+target's link, `dave`'s from the gate. The booking's transaction checks the link once more, for
+a removal that lands between that read and the write; that check needs two requests at the same
+moment and is proved by the unit tests of `bookAppointment()`
+(`backend/tests/unit/lib/calendarDb.test.ts`), not here.
 
 ## Test 17: one event per booking, and the settings put back
 
@@ -408,7 +431,7 @@ and so does the Wednesday pattern, now 07:00–12:00 "Booking room". On the two 
 
 Seven appointments, seven events, all booked. The `afterAll` then removes `dave` and `erin`
 with `removePersonIfPresent()`: their links and their accounts, straight in the table and in
-cognito-local, through no route. So no marker is written and nothing is
+cognito-local, through no route. So nothing is
 cancelled: the seven appointments stay booked, as history under the `sub`s of the two removed accounts,
 which no account has any more. The next block, "listing, note and cancel", makes a new `dave`
 and `erin` (new `sub`s) and books on Thursdays; it relies on these seven: the Administrator's list
@@ -420,26 +443,26 @@ answers them with `user: null`.
   share state, so one failure often makes the next ones fail too. Read the first failure first.
 - **Settings may stay changed.** Tests 9, 10 and 11 put the settings back at their end, and
   test 17 restores the leftover values; a failed check before those lines skips them. The blocks
-  after this one then run with whatever was left. The marker of test 16 is the exception: it is
-  removed in a `finally`.
+  after this one then run with whatever was left. The link test 16 removes is the exception: it is
+  written back in a `finally`.
 - **The Users go.** The `afterAll` removes `dave` and `erin` whatever happened, and the next run's
   `beforeAll` removes them again before creating them.
 - **The table starts empty next time.** The next run of the file empties the `calendar` table
-  first (and writes the seeded calendars and links again), so leftover appointments, types, the pattern, changed settings or a stray marker are all
+  first (and writes the seeded calendars and links again), so leftover appointments, types, the pattern, changed settings are all
   gone, and the run starts from the defaults.
 
 ## Where in the code
 
 | What | Where |
 |---|---|
-| The route | `POST /calendars/{calendarId}/appointments`: `backend/src/handlers/bookAppointment.ts`. The checks in the order of `docs/SHARED_CALENDAR_SPEC.md` section 8.2: the gate (the caller's own link to the calendar), the body, who books for whom, the times, the link of the Administrator's target, then under the lock the calendar rules, and last the marker |
+| The route | `POST /calendars/{calendarId}/appointments`: `backend/src/handlers/bookAppointment.ts`. The checks in the order of `docs/SHARED_CALENDAR_SPEC.md` section 8.2: the gate (the caller's own link to the calendar), the body, who books for whom, the times, the link of the Administrator's target, then under the two locks, the calendar's and the person's, the calendar rules, and last, in the transaction, the link of the person booked |
 | Times, before the lock | `checkBookingTimes()` in `backend/src/lib/calendarRules.ts` (tests 5, 6: both pass it) |
 | Rules under the lock | `checkBooking()` in `backend/src/lib/calendarRules.ts` (tests 3, 5, 7–11, 15) |
 | `cancellableUntil` | `cancellableUntilFor()` in `backend/src/lib/calendarRules.ts` (tests 2, 6) |
 | The transaction | `bookAppointment()` and `withCalendarLock()` in `backend/src/lib/calendarDb.ts`; the event item from `appointmentEvent()` in `backend/src/lib/calendarEvents.ts` |
 | The Administrator's target, and the names in the Administrator's answer | `readLink()` in `backend/src/lib/calendarDb.ts` and `usersOfCalendar()` in `backend/src/lib/calendarPeople.ts` (tests 6, 12); `toResponse()` in `backend/src/lib/calendarRules.ts` puts `user` in the answer |
 | Availability writes | `PUT /calendars/{calendarId}/overrides/{date}`, `PUT /calendars/{calendarId}/patterns/{patternId}`, checked by `checkAvailabilityWrite()` (tests 13, 14) |
-| Test helpers | in the block: `W()`, `W2()`, `at()`, `plus()`, `book()`, `setSettings()`, `pattern()`; at the top of the file: `actor()`, `adminActor()`, `person()`, `freshUser()` and `NOBODY`; in `backend/tests/integration/setup.ts`: `subOf()`, `detailsOf()`, `api()`, `createPerson()`, `signIn()`, `removePersonIfPresent()`, `resetCalendarTable()`, `getCalendarItem()`, `queryCalendarPartition()`, `putCalendarItem()`, `deleteCalendarItem()` |
+| Test helpers | in the block: `W()`, `W2()`, `at()`, `plus()`, `book()`, `setSettings()`, `pattern()`; at the top of the file: `actor()`, `adminActor()`, `person()`, `freshUser()` and `NOBODY`; in `backend/tests/integration/setup.ts`: `subOf()`, `detailsOf()`, `api()`, `createPerson()`, `signIn()`, `removePersonIfPresent()`, `resetCalendarTable()`, `getCalendarItem()`, `queryCalendarPartition()`, `removeLink()`, `putLink()` |
 | Constants | `BOOKING_SETTINGS`, `ZONE` (`Europe/Rome`), `ULID` (the id pattern); the state `room`, `booked`, `patternId`, `leftover` |
 
 ## Background: which test proves which rule
@@ -459,10 +482,10 @@ is answered `404 calendar_not_found` ([the gate journey](calendar-gate.md)).
 | | R-BOOK-04 notice (User only) | `409 booking_notice_too_short` | 10 |
 | | R-BOOK-05 horizon (User only) | `409 booking_beyond_horizon` | 9 |
 | | R-BOOK-06 inside one window, and for a User a slot's start | `409 outside_availability` | 8; 5 (on the step, not a slot) |
-| | R-BOOK-12 no appointment of the same User overlapping | `409 user_busy` | 7 |
+| | R-BOOK-12 no appointment of the same User overlapping, in this calendar or another | `409 user_busy` | 7; another calendar in [the journey of two Administrators](two-administrators.md) |
 | | R-BOOK-07 a place left (the types here hold one person) | `409 slot_taken` | 3, 7, 15 |
 | | R-BOOK-09 limit (User only) | `409 appointment_limit_reached` | 11 |
-| 6 | R-BOOK-10 no deleted-user marker, in the transaction | `404 user_not_found` | 16 |
+| 6 | R-BOOK-10 the person booked still holds an accepted link as a User, checked in the transaction | `404 user_not_found` | 16 meets the same answer at order 4, before the lock; the check in the transaction is proved by the unit tests |
 
 `409 concurrent_update` (the lock busy three times in a row) is not reached here: two requests are
 not enough.

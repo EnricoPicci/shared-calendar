@@ -115,7 +115,7 @@ printf '%s' 'Alice-Local-Pass-1!' | COGNITO_URL=http://localhost:9229 \
 - cognito-local compares an e-mail address letter by letter, where the cloud's pool does not
   mind the case: sign in with small letters, as the seed and the scripts write every address
   (`docs/ARCHITECTURE.md` section 8, note on Cognito emulation).
-- cognito-local does not implement `AdminUserGlobalSignOut`; no function calls it.
+- cognito-local does not implement `AdminUserGlobalSignOut`: `local:up` gives the two functions that end an account, `removeUser` and `leaveCalendar`, `SKIP_GLOBAL_SIGN_OUT` `true`, so locally they skip that call and still delete the account.
 - cognito-local gives an account with a temporary password the challenge `NEW_PASSWORD_REQUIRED`
   and takes the answer, but checks neither the challenge's session (a made-up one gets tokens,
   so its 3 minutes never end) nor the pool's rule for the new password
@@ -145,8 +145,8 @@ calendar function needs no seed line, unless it also calls Cognito (the six func
 `UpdateAppointmentNoteFunction`, `CancelAppointmentFunction` and `ChangeAppointmentFunction`,
 read there the names in the Administrator's answer: each has its own section with
 `USER_POOL_ID`, `COGNITO_ENDPOINT` and the dummy credentials, like
-`CreateUserFunction`; `DeleteUserFunction` declares the calendar variables too and keeps its own
-section; `ListUsersFunction` has a section of its own and no calendar variable; the three
+`CreateUserFunction`; `RemoveUserFunction` and `LeaveCalendarFunction`, which end in Cognito an
+account left with no link, each have such a section too; `ListUsersFunction` has a section of its own and no calendar variable; the three
 assistant functions that run tools, `SendAssistantMessageFunction`, `ContinueAssistantFunction`
 and `ConfirmProposalFunction`, each have one, because their tools call the users' list and the
 booking route, which ask Cognito).

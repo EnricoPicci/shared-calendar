@@ -65,7 +65,8 @@ const keysRead = () => ddb.calls().map((call) => (call.args[0].input as { Key?: 
 type Sent = { Key?: { PK?: unknown }; Item?: { PK?: unknown }; ExpressionAttributeValues?: Record<string, unknown> };
 /**
  * The partition keys a request sent (of a key, of an item, of a query, of each item of a
- * transaction) that belong neither to the second calendar nor to the list of the calendars.
+ * transaction) that belong neither to the second calendar nor to the list of the calendars: of a
+ * cancellation, the booked times of the appointment's User and no other.
  */
 const strayPartitions = () =>
   ddb
@@ -131,9 +132,13 @@ describe('cancelAppointment handler', () => {
     expect(Object.keys(body)).not.toContain('version');
     expect(people.cognito.calls()).toHaveLength(0);
     const items = transactions()[0]!.TransactItems!;
-    expect(items).toHaveLength(3);
+    // The calendar's lock alone, the appointment, the event, and the User's booked time deleted.
+    expect(items).toHaveLength(4);
+    expect(items[0]!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
     expect(items[1]!.Update!.ExpressionAttributeValues).toMatchObject({ ':status': 'cancelled', ':cancelReason': 'cancelled', ':version': 2 });
     expect(items[2]!.Put!.Item).toMatchObject({ type: 'appointment.cancelled', eventId: expect.any(String), actor: { id: 'sub-alice', role: 'user' } });
+    expect(items[3]!.Delete!.Key).toEqual({ PK: 'PERSON#sub-alice#BUSY', SK: `${START}#${APPT_ID}` });
+    expect(JSON.stringify(items)).not.toContain('PERSON#sub-alice#LOCK');
   });
 
   it('the log line: the caller’s identifier, appointmentId, outcome, attempts; no note, no body, nothing of the owner', async () => {
@@ -371,7 +376,8 @@ describe('cancelAppointment handler, the calendar of the path', () => {
     const items = transactions()[0]!.TransactItems!;
     expect(items[1]!.Update!.Key).toEqual({ PK: other('APPT'), SK: carlas.SK });
     expect(items[2]!.Put!.Item).toMatchObject({ PK: other('EVENT'), type: 'appointment.cancelled', actor: { id: 'sub-carla', role: 'user' } });
-    expect(strayPartitions()).toEqual([]);
+    expect(items[3]!.Delete!.Key).toEqual({ PK: 'PERSON#sub-carla#BUSY', SK: carlas.SK });
+    expect(strayPartitions()).toEqual(['PERSON#sub-carla#BUSY']);
     expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-carla', calendarId: OTHER, role: 'user', appointmentId: APPT_ID, outcome: 'cancelled', status: 200 })]);
   });
 

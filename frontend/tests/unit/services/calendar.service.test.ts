@@ -16,6 +16,7 @@ const VIEW: CalendarView = {
   generatedAt: '2026-11-15T09:00:00.000Z',
   days: [{ date: FROM, weekday: 1, windows: [], slots: [], busy: [] }],
   appointments: [],
+  busyElsewhere: [],
 };
 const PATH = `/calendar?from=${FROM}&to=${TO}`;
 const CODES = ['forbidden', 'invalid_request', 'internal_error'] as const;

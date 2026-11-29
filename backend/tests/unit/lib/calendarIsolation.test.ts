@@ -6,8 +6,12 @@ import * as mailDb from '../../../src/lib/mailDb';
 // Two calendars in one table (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 10.1 and 10.5): every
 // function of the two modules that know the tables, called for calendar A, reads and writes
 // partitions of A only, and the same call for calendar B touches none of them. The functions of
-// the links also touch what belongs to no calendar: the list of the calendars, where each has its
-// own item, and the person's own partitions (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2).
+// the links, a booking, a change, a cancellation and a removal also touch what belongs to no
+// calendar: the list of the calendars, where each has its own item, and the person's own
+// partitions, their lock, their links and their booked times, which start with `PERSON#`
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2). A person's partition is never a calendar's:
+// the booked times of a person hold the times of every calendar of theirs, and the functions that
+// read them for an answer (`readPersonBusy`) take no calendar and are not in this list.
 const ddb = mockClient(DynamoDBDocumentClient);
 const A = '01M6DMBE008N3QKX5R2D7W9VT4';
 const B = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
@@ -42,7 +46,7 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
   cancelAppointment: (c) => calendarDb.cancelAppointment(c, { appointmentId: ID, eventId: ID, by: ADMIN }, NOW, refuse),
   updateAppointmentNote: (c) => calendarDb.updateAppointmentNote(c, { appointmentId: ID, eventId: ID, by: ADMIN, note: null }, NOW, () => ({ error: 'appointment_not_found' as const })),
   changeAppointment: (c) => calendarDb.changeAppointment(c, { appointmentId: ID, newAppointmentId: ID, eventId: ID, start: NOW, end: NOW, note: undefined, by: ADMIN }, TODAY, NOW, refuse),
-  markUserDeleted: (c) => calendarDb.markUserDeleted(c, { userId: 'sub-alice' }, ADMIN, NOW, () => ID),
+  removeUser: (c) => calendarDb.removeUser(c, PERSON, ADMIN, NOW, () => ID),
   withCalendarLock: (c) => calendarDb.withCalendarLock(c, async () => ({ write: [], result: null })),
   readCalendar: (c) => calendarDb.readCalendar(c),
   readLink: (c) => calendarDb.readLink(c, PERSON),
@@ -72,7 +76,7 @@ function partitions(): string[] {
 }
 
 // A partition of some calendar: one of its kinds, or its invitations of a day in the table `mail`.
-// The others belong to no calendar: a person's, or the list of the calendars.
+// The others belong to no calendar: a person's (`PERSON#…`), or the list of the calendars.
 const ofACalendar = (pk: string) => pk.startsWith('CAL#') || pk.startsWith('INVITES#');
 const ofCalendar = (pk: string, calendarId: string) => pk.startsWith(`CAL#${calendarId}#`) || pk === `INVITES#${calendarId}`;
 
@@ -112,5 +116,15 @@ describe('two calendars in one table', () => {
     const ofB = partitions();
     expect(ofB.length).toBe(ofA.size > 0 ? ofB.length : -1);
     for (const pk of ofB.filter(ofACalendar)) expect(ofA.has(pk), pk).toBe(false);
+  });
+
+  it('the writes that take a person\'s lock name the person\'s partitions and those of their calendar, and no other', async () => {
+    for (const name of ['bookAppointment', 'changeAppointment', 'removeUser', 'inviteUser']) {
+      ddb.resetHistory();
+      await CALLS[name]!(A);
+      const touched = partitions();
+      expect(touched.some((pk) => pk.startsWith('PERSON#')), name).toBe(name !== 'changeAppointment');
+      for (const pk of touched) expect(pk.startsWith(`CAL#${A}#`) || pk.startsWith('PERSON#') || pk === 'CALENDARS', `${name}: ${pk}`).toBe(true);
+    }
   });
 });

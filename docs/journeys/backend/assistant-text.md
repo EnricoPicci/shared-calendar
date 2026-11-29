@@ -174,8 +174,8 @@ The blocks after this one play other accounts and never look at these items.
   with the `conversationId` that test 3 keeps: when test 3 fails before keeping it, they fail too.
   Test 7 only needs the two messages of tests 3 and 6 to have been saved, for its counts.
 - The `afterAll` removes `chat-text` whatever happened, and the next run's `beforeAll` removes it
-  again before making it. `removePersonIfPresent()` deletes straight in the local stack, its link in the `calendar` table and its account in cognito-local: no
-  deleted-user marker is written and nothing else of the calendar is touched.
+  again before making it. `removePersonIfPresent()` deletes straight in the local stack, its link in the `calendar` table and its account in cognito-local:
+  nothing else of the calendar is touched.
 - The next run starts clean without any clean-up of the table: the new `chat-text` has a new
   `sub`. What the failed run stored stays as history.
 

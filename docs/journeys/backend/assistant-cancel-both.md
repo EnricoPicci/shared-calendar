@@ -10,7 +10,6 @@
 Ideas used here, explained once for all journeys:
 [one local calendar, shared](../concepts.md#one-local-calendar-shared),
 [the `calendar` table and its items](../concepts.md#the-calendar-table-and-its-items),
-[the deleted-user marker](../concepts.md#the-deleted-user-marker),
 [the event log](../concepts.md#the-event-log),
 [the settings](../concepts.md#the-settings),
 [availability types](../concepts.md#availability-types),
@@ -270,8 +269,8 @@ one item of daily use with `messages` 1.
   file's `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from
   tomorrow to 28 days ahead, so a run started on a later date finds them too. What was left on
   a day that has since become today or passed is not looked at.
-- `chat-cancel` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: no
-  deleted-user marker is written and nothing is cancelled by it. The cancellation of `early` is
+- `chat-cancel` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local:
+  nothing is cancelled by it. The cancellation of `early` is
   the Administrator's, in `removeFromCalendar()`.
 
 ## Where in the code

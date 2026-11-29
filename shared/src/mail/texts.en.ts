@@ -50,7 +50,7 @@ export const MAIL_TEXTS_EN: MailTexts = {
     paragraphs: [`The calendar ${name} has been deleted, with everything it held.`, `Attached: ${file}, the last backup: its ${appointments(count)}, booked and cancelled.`],
   }),
   statuses: STATUSES,
-  reasons: { cancelled: 'cancelled', changed: 'changed', user_deleted: 'user deleted' },
+  reasons: { cancelled: 'cancelled', changed: 'changed', user_removed: 'user removed' },
   headings: {
     date: 'Date',
     start: 'Start',

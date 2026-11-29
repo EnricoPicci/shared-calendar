@@ -9,7 +9,6 @@
 
 Ideas used here, explained once for all journeys:
 [one local calendar, shared](../concepts.md#one-local-calendar-shared),
-[the deleted-user marker](../concepts.md#the-deleted-user-marker),
 [the calendar lock](../concepts.md#the-calendar-lock),
 [windows and slots](../concepts.md#windows-and-slots),
 [the assistant in the journeys](../concepts.md#the-assistant-in-the-journeys),
@@ -158,7 +157,7 @@ its one notice, and one item of daily use with `messages` 4.
   next run removes the window and the type first, in the file's `beforeAll` and again in the
   block's: `removeFromCalendar()` looks at every day from tomorrow to 28 days ahead, so a run
   started on a later date finds them too. `chat-decline` is removed
-  with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: no deleted-user marker, nothing
+  with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: nothing
   cancelled.
 
 ## Where in the code

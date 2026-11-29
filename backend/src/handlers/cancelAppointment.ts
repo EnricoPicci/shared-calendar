@@ -28,7 +28,9 @@ const OUTCOME = { 404: 'not_found', 409: 'conflict', 403: 'too_late' } as const;
 //   3. under the calendar's lock, on the appointment and settings read inside the attempt, in the
 //      path's calendar (checkCancel): docs/SHARED_CALENDAR_SPEC.md R-CAN-01 / R-PERM-01 (404, also
 //      for someone else's), R-CAN-02 (409), R-CAN-03 for a User (403).
-// The appointment is kept, cancelled; the `appointment.cancelled` event is written with it. The
+// The appointment is kept, cancelled; the `appointment.cancelled` event is written with it, and the
+// person's booked time is deleted in the same transaction. A cancellation frees time, so it takes
+// the calendar's lock alone (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.3). The
 // answer's `cancellableUntil` is null, since the appointment is cancelled. One log line with the
 // calendar, the appointmentId, the outcome and the lock attempts; never the note or the identifier
 // of the appointment's User (docs/SHARED_CALENDAR_SPEC.md section 14.5).

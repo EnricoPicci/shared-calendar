@@ -1,11 +1,15 @@
 import {
   AdminCreateUserCommand,
+  AdminDeleteUserCommand,
   AdminGetUserCommand,
+  AdminListGroupsForUserCommand,
   AdminUpdateUserAttributesCommand,
+  AdminUserGlobalSignOutCommand,
   type AttributeType,
   CognitoIdentityProviderClient,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { readLanguage, type Language } from '@shared-calendar/shared';
+import { SUPERUSER_GROUP } from './access';
 
 // The people, in Cognito, the only store of people (docs/MULTI_CALENDAR_ARCHITECTURE.md section
 // 4). A person signs in with their e-mail address and is named everywhere else by the identifier
@@ -170,6 +174,33 @@ export async function updatePersonDetails(id: string, details: PersonDetails): P
     );
   } catch (err) {
     if ((err as { name?: unknown } | null)?.name === 'UserNotFoundException') throw new PersonNotFoundError();
+    throw err;
+  }
+}
+
+/**
+ * Deletes a person's account (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4): the groups are
+ * read first, and a member of the super-users' group is never deleted (`superuser`, nothing done);
+ * anyone else is signed out everywhere, so that the tokens to renew a session stop working, and
+ * then the account is deleted (`deleted`). An account that is not there, at any of the three
+ * calls, is `gone`: somebody deleted it first, and the end is the same.
+ *
+ * SKIP_GLOBAL_SIGN_OUT exists only because the local Cognito emulator (cognito-local 5.3.0) does
+ * not implement AdminUserGlobalSignOut and answers "Unsupported": no account could ever be ended
+ * on the local stack. scripts/local-seed.sh sets it to 'true' for sam local only; template.yaml
+ * leaves it empty, so in the cloud the sign-out always runs. Never set it in the cloud: the tokens
+ * of an ended account would keep renewing sessions until they expire.
+ */
+export async function deletePerson(id: string): Promise<'deleted' | 'superuser' | 'gone'> {
+  const account = { UserPoolId: userPoolId(), Username: id };
+  try {
+    const { Groups } = await cognitoClient.send(new AdminListGroupsForUserCommand(account));
+    if (Groups?.some((group) => group.GroupName === SUPERUSER_GROUP)) return 'superuser';
+    if (process.env.SKIP_GLOBAL_SIGN_OUT !== 'true') await cognitoClient.send(new AdminUserGlobalSignOutCommand(account));
+    await cognitoClient.send(new AdminDeleteUserCommand(account));
+    return 'deleted';
+  } catch (err) {
+    if ((err as { name?: unknown } | null)?.name === 'UserNotFoundException') return 'gone';
     throw err;
   }
 }

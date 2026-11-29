@@ -21,8 +21,10 @@ Paths in this file are relative to `backend/`.
   `removePersonIfPresent()` for a throw-away person, `putLink()`, `resetCalendarTable()`,
   `putCalendarItem()`, `getCalendarItem()`, `deleteCalendarItem()`,
   `queryCalendarPartition()`), `journeys.test.ts` (the sign-in, hello, `GET /me`, the Users of a calendar, the invitations),
-  `calendar.test.ts` (the calendar's journeys), `assistant.test.ts` (the assistant's),
-  `mail.test.ts` (the mail's, which also need `local:lambda` and the fake mail).
+  `calendar.test.ts` (the calendar's journeys), `two-administrators.test.ts` (two calendars
+  whose Administrators must learn nothing of each other; it empties no table),
+  `assistant.test.ts` (the assistant's), `mail.test.ts` (the mail's, which also need
+  `local:lambda` and the fake mail).
 - `scripts/`: shell scripts behind the npm scripts (`local-seed.sh`, `local-api.sh`,
   `local-lambda.sh`, `mail-send.sh`, `mail-daily.sh`, `verify.sh`, `deploy.sh`, `bootstrap-superuser.sh`, `test-user.sh`, `smoke.sh`,
   `assistant-key.sh`, `assistant-eval.sh`, `budget.sh`, `check-sam.sh`; `target.sh`,
@@ -34,9 +36,18 @@ Paths in this file are relative to `backend/`.
 
 ## `src/lib/`
 
-- `calendarDb.ts` is the only module that knows the `calendar` table's item layout and the
-  calendar lock (`withCalendarLock`); its configuration (`calendarConfig()`) is read once per
-  container. Every exported function takes the calendar's identifier first.
+- `calendarDb.ts` is the only module that knows the `calendar` table's item layout and its two
+  locks, the calendar's (`withCalendarLock`) and a person's; its configuration
+  (`calendarConfig()`) is read once per container. Every exported function that works inside
+  one calendar takes the calendar's identifier first.
+  - **An appointment `booked` has exactly one booked time of its person**, the item
+    `PERSON#<userId>#BUSY` / `<start>#<appointmentId>` (`end`, `calendarId`): every write that
+    books an appointment puts it and every write that cancels one deletes it, in the same
+    transaction (`putBusy`, `deleteBusy`). A new write of an appointment's status keeps this.
+  - A write that takes a person's time (a booking, a change) runs under two locks, the
+    calendar's and the person's, and checks `user_busy` over the person's booked times in
+    every calendar; one that frees time (a cancellation) under the calendar's alone
+    (`docs/ARCHITECTURE.md` section 5.3, "The two locks of a booking").
 - `calendarKeys.ts`: `calendarPartition`, the one function that builds a partition key from a
   calendar's identifier (`CAL#<calendarId>#<kind>`), for `calendarDb.ts`, `calendarEvents.ts`
   and `mailDb.ts`: none of them writes a partition key of a calendar itself. Also
@@ -65,21 +76,31 @@ Paths in this file are relative to `backend/`.
   - Availability writes: patterns, `setOverride`, `deleteOverride`, `createOneOffWindow`,
     `deleteOneOffWindow` (a window by id: the state first, the whole `WINDOW` partition only on
     a miss, to tell a past window, `date_in_past`, from an unknown one).
-  - Booking: `bookAppointment` (settings and state read inside the attempt; one transaction of
-    five items: lock, `APPT`, `APPTID`, `EVENT`, a `ConditionCheck` on the `DELETEDUSER#<sub>`
-    marker, whose failure `withCalendarLock` answers through the plan's `onConditionFailed`,
-    without a retry).
+  - Booking: `bookAppointment` (settings, state and the person's booked times read inside the
+    attempt, the check callback on the three; one transaction of seven items: the two locks,
+    `APPT`, `APPTID`, `EVENT`, the booked time, and a `ConditionCheck` that the person's link
+    to the calendar is accepted with the role `user`, whose failure the lock answers through
+    the plan's `onConditionFailed`, `user_not_found`, without a retry).
   - Appointments by id (`readAppointment`, internal: `GetItem APPTID#<id>` → `GetItem APPT`,
     inside the locked attempt): `cancelAppointment` and `updateAppointmentNote` (check callback
-    on the appointment or `null`; three items: lock, an `Update` of the changed `APPT`
-    attributes, `EVENT`; an unchanged note writes nothing).
-  - `changeAppointment` (settings, state and the old appointment read inside the attempt,
-    check callback on the three; six items: lock, an `Update` of the old `APPT`, `Put` of the
-    new `APPT` and its `APPTID`, `EVENT`, the marker `ConditionCheck` on the old one's `userId`).
-  - User deletion: `markUserDeleted` (`docs/SHARED_CALENDAR_SPEC.md` section 10.2; chunks of
-    `DELETION_CHUNK` = 40, each under the lock: the `sub`'s `booked` `APPT` with `end > now`;
-    the first chunk also writes the `DELETEDUSER#<sub>` marker; per appointment an `Update`
-    with `cancelReason` `user_deleted` and `Put EVENT`, its event id kept across retries).
+    on the appointment or `null`; the calendar's lock, an `Update` of the changed `APPT`
+    attributes, `EVENT`, and for a cancel the `Delete` of the booked time: four items, three
+    for a note; an unchanged note writes nothing).
+  - `changeAppointment` (the old appointment read once before the locks, to learn whose lock
+    to take; settings, state, the old appointment and its User's booked times read inside the
+    attempt, check callback on the four; nine items: the two locks, an `Update` of the old
+    `APPT`, `Put` of the new `APPT` and its `APPTID`, `EVENT`, the old booked time deleted,
+    the new one put, the `ConditionCheck` of the link of the old one's `userId`).
+  - Removing a User: `removeUser` (`docs/ARCHITECTURE.md` sections 5.3 and 6.4; chunks of
+    `REMOVAL_CHUNK` = 30: the `sub`'s `booked` `APPT` with `end > now`, per appointment an
+    `Update` with `cancelReason` `user_removed`, `Put EVENT` and the `Delete` of the booked
+    time, the event id kept across retries; the first chunk under both locks, with the link's
+    two items deleted, the later ones under the calendar's alone). It answers `removed`,
+    `not_found` or `administrator`; a failed chunk throws and what was written stays, and a
+    repeated call, which finds no link, cancels the rest.
+  - `readPersonBusy(personId, from, to)`: a person's booked times over a range, in every
+    calendar, a read without a lock, for a User's view. **Its answer names other calendars:
+    a handler passes on the times alone, never `calendarId` or `appointmentId`.**
   - Calendars and links (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.2), the part that
     lies outside any one calendar: `createCalendar` (the calendar, its name under the
     condition that nobody holds it, the Administrator's pending link), `readCalendar`,
@@ -87,6 +108,8 @@ Paths in this file are relative to `backend/`.
     `acceptLink`, `declineLink`, `deleteLink` (never the Administrator's). A link is two
     items written in one transaction; every write of a link runs under its person's lock and
     the condition that the calendar is `active`, and answers a `LinkWrite`.
+    `personHasNoLink(personId)`: under the person's lock, whether no link of any state is
+    left, the question asked before an account is ended.
   - `listAppointments` (a read: a range as the view, or upcoming `SK ≥ now − 24 h` with
     `end > now`; owner by the stored `userId`; status; by start).
   - A person is stored by identifier only (`userId`, actors `{ id, role }`): no username and
@@ -116,13 +139,17 @@ Paths in this file are relative to `backend/`.
   - `checkTypeName`, `checkTypeDelete`, `typeNameKey`, and `checkAvailabilityWrite` for every
     availability write: patterns, overrides, one-off windows.
   - `checkBookingTimes`, R-BOOK-02 before the lock, and `checkBooking`, R-BOOK-03..06, 12, 07
-    (the places, `peopleIn`) and 09 under it.
+    (the places, `peopleIn`) and 09 under it. R-BOOK-12 is checked on `personBusy`, the
+    person's booked times in every calendar, and refuses with one sentence wherever the
+    appointment in the way is.
   - `checkCancel` (R-CAN-01..03, R-PERM-01 by `sub`) and `checkNote` (R-NOTE-01, answers
     `unchanged`).
   - `checkChange` (its section 8.4: `checkCancel` on the old appointment, then `checkBooking`
-    for its User on the state without it).
+    for its User on the state and the booked times without it).
   - `cancellableUntilFor` (a User on a booked appointment, else `null`); `calendarView`, the
-    calendar view built for one caller's role from what `calendarDb.readCalendarRange` reads;
+    calendar view built for one caller's role from what `calendarDb.readCalendarRange` reads,
+    with `busyElsewhere`, a User's booked times in other calendars as start and end alone
+    (`[]` for the Administrator), at which a User is offered no slot;
     `toResponse`, an appointment as a response: with `user` (the name from the `names` passed
     in, `null` for an account that is gone) for the Administrator, without it when `names` is
     `null`, a User's own answer.
@@ -134,7 +161,14 @@ Paths in this file are relative to `backend/`.
   the caller has checked. By address, for an invitation only: `findPersonByEmail(email)` (`null`
   when no account has it), `createInvitedPerson(email)` (an account with no detail and no
   group; Cognito e-mails its invitation; answers the identifier) and
-  `resendCognitoInvitation(email)`. It never sets a password and never touches a group.
+  `resendCognitoInvitation(email)`. `deletePerson(id)` ends an account: it reads the groups
+  and never deletes a member of `superuser`, else signs the person out everywhere and deletes
+  the account (`deleted`, `superuser`, or `gone` for one already gone). It never sets a
+  password and never puts anybody in a group.
+- `accountEnd.ts`: `endAccountIfUnlinked(personId)`, the one way to `deletePerson`:
+  `personHasNoLink`, then the deletion (`kept` while a link of any state is left). Called
+  after a removal and a leaving; declining an invitation leaves a declined link and ends
+  nothing.
 - `me.ts`: `readMe(claims)`, the `PersonResponse` every route under `/me` answers: the caller's
   own account and links, each with its calendar's name. It asks no gate.
 - `calendarPeople.ts`: `usersOfCalendar(calendarId)`, the accepted Users of a calendar by
@@ -230,9 +264,14 @@ parameters → body →
   accepted link, while a declined one is made pending anew; logs `invitedId`, never the address) and
   `resendInvitation.ts` (`POST …/users/{userId}/invitation`; Cognito's invitation again for a
   person who has never signed in, the mailer's for any other). Both count in the calendar's 20
-  a day and answer `503 mail_unavailable` unless `MAIL_STAGE` is `on`.
+  a day and answer `503 mail_unavailable` unless `MAIL_STAGE` is `on`. `removeUser.ts`
+  (`DELETE …/users/{userId}`, `204`): `calendarDb.removeUser` on a link of any state, then
+  `endAccountIfUnlinked`. **Its answer and its log line say nothing of the account**
+  (kept, ended, a super-user's): that would tell the Administrator whether the person has
+  another calendar. An account that could not be ended is a warning, `account_not_ended`,
+  and still `204`.
 - `GATED_HANDLERS` of `eslint.config.js` lists every handler whose path names its calendar and
-  that asks the gate: the calendar's, the three of e-mail and these three. A new one is added
+  that asks the gate: the calendar's, the three of e-mail and these four. A new one is added
   there.
 - No calendar and no gate, a valid token only: `hello.ts`, `getMe.ts` (the caller's own account
   and links), `updateMe.ts` (`PUT /me`, the caller's own three details) and
@@ -241,8 +280,10 @@ parameters → body →
   (`POST /me/invitations/{calendarId}/accept`, `…/decline`). The caller is nothing on that
   calendar yet, so they act only on the caller's own link, found by the token's `sub`
   (`acceptLink`, `declineLink`), answer `404 invitation_not_found` for anything that is not a
-  pending invitation of the caller's, and are **not** in `GATED_HANDLERS`.
-- `calendarDb.markUserDeleted` and the marker's check in a booking are called by no handler.
+  pending invitation of the caller's, and are **not** in `GATED_HANDLERS`. Nor is
+  `leaveCalendar.ts` (`DELETE /me/calendars/{calendarId}`): `calendarDb.removeUser` on the
+  caller's own link, by the token's `sub`, then `endAccountIfUnlinked`; `200` as `GET /me`,
+  or `204` once the account is ended; `404 calendar_not_found` with no link.
 - A new calendar function: its variables, and when it needs a line in `scripts/local-seed.sh`
   (never `CALENDAR_TIME_ZONE`): `docs/COMMANDS.md` section 3.2.
 
@@ -271,7 +312,11 @@ parameters → body →
   `tests/unit/handlers/accessFixtures.ts` (`stubAccess`, the calendar and the links of `LINKS`;
   call it again after a stub for every `GetCommand` or `QueryCommand`), and the accounts in the
   mocked Cognito with `peopleFixtures.ts` (the names in an appointment's answer) or
-  `personFixtures.ts` (a person's own routes, the Users' list, the mail). The assistant's
+  `personFixtures.ts` (a person's own routes, the Users' list, the mail). The tests that play
+  whole writes against each other use the table in memory, `tests/unit/lib/tableFake.ts`,
+  with the two calendars of `tests/unit/lib/calendarFake.ts`; those of `removeUser.ts` and
+  `leaveCalendar.ts` add `removalFixtures.ts` (the three Cognito calls that end an account).
+  The assistant's
   handlers use `tests/unit/assistant/gate.ts` (`gateFake`, `tokenOf`). A new handler's test
   plays the refusals by link: none, pending, `user`, `admin`, a super-user.
 - The assistant's journeys (`assistant.test.ts`) run against the fake Claude: a sentence gets

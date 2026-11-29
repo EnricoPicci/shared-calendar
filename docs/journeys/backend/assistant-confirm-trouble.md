@@ -9,7 +9,6 @@
 
 Ideas used here, explained once for all journeys:
 [one local calendar, shared](../concepts.md#one-local-calendar-shared),
-[the deleted-user marker](../concepts.md#the-deleted-user-marker),
 [windows and slots](../concepts.md#windows-and-slots),
 [the calendar lock](../concepts.md#the-calendar-lock),
 [the life of an appointment](../concepts.md#the-life-of-an-appointment),
@@ -188,8 +187,8 @@ never talked to the assistant and has no item there.
   it, the next run removes the appointments, the window and the type first, in the file's
   `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from tomorrow
   to 28 days ahead, so a run started on a later date finds them too.
-- The two Users are removed with `removePersonIfPresent()`, straight in the local stack, each one's link in the `calendar` table and its account in cognito-local: no
-  deleted-user marker is written and nothing is cancelled by it.
+- The two Users are removed with `removePersonIfPresent()`, straight in the local stack, each one's link in the `calendar` table and its account in cognito-local:
+  nothing is cancelled by it.
 
 ## Where in the code
 

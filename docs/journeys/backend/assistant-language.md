@@ -122,7 +122,7 @@ one item of daily use with `messages` 5 (the refused message of test 6 is not co
   1: if test 1 did not start one, test 2 fails on the language. Tests 3 to 6 each end whatever
   conversation there is and stand on their own.
 - The `afterAll` removes `chat-lingua` whatever happened, and the next run removes it again
-  before making it, straight in the local stack (`removePersonIfPresent()`: its link and its account, no deleted-user marker,
+  before making it, straight in the local stack (`removePersonIfPresent()`: its link and its account,
   nothing else of the calendar touched). The new account has a new `sub`, so nothing of a failed run
   is seen again.
 

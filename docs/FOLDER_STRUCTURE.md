@@ -85,12 +85,15 @@ stays at the root.
 │   │   │                        # share), changeHandlers.ts (the handler of each change tool,
 │   │   │                        # imported by confirm.ts alone)
 │   │   └── lib/                 # the only place that touches the AWS SDK (calendarDb.ts:
-│   │                            # the calendar table's item layout and locks, the calendars and
-│   │                            # the links between people and calendars; calendarKeys.ts:
+│   │                            # the calendar table's item layout and locks, the calendars,
+│   │                            # the links between people and calendars and a person's
+│   │                            # booked times in every calendar; calendarKeys.ts:
 │   │                            # a calendar's and a person's partition keys; access.ts: the
 │   │                            # gate, what a caller is on a calendar; cognito.ts: a person
 │   │                            # read by identifier, an invited person's account made, the
-│   │                            # three details written; me.ts: the person as the routes
+│   │                            # three details written, an account ended; accountEnd.ts: the
+│   │                            # account of a person with no link left to any calendar
+│   │                            # ended; me.ts: the person as the routes
 │   │                            # under /me answer them; calendarPeople.ts: the Users of a
 │   │                            # calendar with their names; calendarRules.ts:
 │   │                            # the calendar's checks, pure, no AWS; assistantDb.ts: the

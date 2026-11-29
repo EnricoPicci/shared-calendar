@@ -54,7 +54,7 @@ export const MAIL_TEXTS_IT: MailTexts = {
     ],
   }),
   statuses: STATUSES,
-  reasons: { cancelled: 'annullato', changed: 'spostato', user_deleted: 'utente eliminato' },
+  reasons: { cancelled: 'annullato', changed: 'spostato', user_removed: 'utente rimosso' },
   headings: {
     date: 'Data',
     start: 'Inizio',

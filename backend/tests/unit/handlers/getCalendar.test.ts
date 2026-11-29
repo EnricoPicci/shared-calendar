@@ -296,6 +296,70 @@ describe('getCalendar handler logging', () => {
   });
 });
 
+// A User's own booked times in other calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.2).
+describe('getCalendar handler, busy in another calendar', () => {
+  // A third calendar, whose identifier is nowhere else in these tests.
+  const ELSEWHERE = '01M70Q0000Q7R2C9T5XH3KD8MV';
+  const ELSEWHERE_APPT = '01M70NR5E0Q7R2C9T5XH3KD8ZZ';
+  const busyPartition = (personId: string) => `PERSON#${personId}#BUSY`;
+  const busyItem = (personId: string, start: string, end: string, calendarId: string, appointmentId: string) => ({ PK: busyPartition(personId), SK: `${start}#${appointmentId}`, end, calendarId });
+  // What a person holds: 10:00–11:00 local in the other calendar, and alice's own 11:00 of this one.
+  const holds = (personId: string) =>
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': busyPartition(personId) } }).resolves({
+      Items: [
+        busyItem(personId, '2026-11-16T09:00:00.000Z', '2026-11-16T10:00:00.000Z', ELSEWHERE, ELSEWHERE_APPT),
+        busyItem(personId, a.start, a.end, CALENDAR_ID, a.appointmentId),
+      ],
+    });
+  const personReads = () => ddb.commandCalls(QueryCommand).map((call) => call.args[0].input).filter((input) => String(input.ExpressionAttributeValues?.[':pk']).startsWith('PERSON#'));
+
+  it('a User’s view holds the other calendar’s time as a start and an end alone, and offers no slot over it', async () => {
+    holds(ALICE_SUB);
+    const response = await handler(caller('alice'));
+    expect(response.statusCode).toBe(200);
+    const view = body(response) as { busyElsewhere: unknown; days: { slots: { start: string }[] }[] };
+    // This calendar's own appointment is not among them: it is in `appointments`.
+    expect(view.busyElsewhere).toEqual([{ start: '2026-11-16T09:00:00.000Z', end: '2026-11-16T10:00:00.000Z' }]);
+    expect(response.body).toContain('"busyElsewhere":[{"start":"2026-11-16T09:00:00.000Z","end":"2026-11-16T10:00:00.000Z"}]}');
+    // Nothing in the whole body says where: no calendar, and no appointment of the other calendar.
+    for (const secret of ['calendarId', ELSEWHERE, ELSEWHERE_APPT, 'PERSON#']) expect(response.body).not.toContain(secret);
+    expect(response.body!.match(/appointmentId/g)).toHaveLength(1);
+    // The slot of 10:00 local, free in the example, is not offered.
+    expect(view.days[0]!.slots.map((slot) => slot.start)).not.toContain('2026-11-16T09:00:00.000Z');
+    expect(view.days[0]!.slots).toHaveLength(5);
+    expect(output.join('')).not.toContain(ELSEWHERE);
+    expect(output.join('')).not.toContain(ELSEWHERE_APPT);
+  });
+
+  it('reads the caller’s own booked times, by the token’s identifier, over the instants the view covers', async () => {
+    await handler({ ...caller('alice', { from: '2026-11-16', to: '2026-11-22' }), body: JSON.stringify({ userId: 'sub-bob' }) });
+    // From the local midnight of `from`, less the 24 h an appointment may last, to the local
+    // midnight after `to`: Europe/Rome is one hour ahead of UTC in November.
+    expect(personReads()).toEqual([
+      expect.objectContaining({ ConsistentRead: true, ExpressionAttributeValues: { ':pk': busyPartition(ALICE_SUB), ':from': '2026-11-14T23:00:00.000Z', ':to': '2026-11-22T23:00:00.000Z' } }),
+    ]);
+  });
+
+  it.each(['admin', 'root'])('the view of %s of the same range holds `busyElsewhere: []`, and the person’s partition is not read', async (who) => {
+    // Whatever the Administrator, or anybody, holds elsewhere.
+    for (const personId of [`sub-${who}`, ALICE_SUB, 'sub-bob']) holds(personId);
+    const response = await handler(caller(who));
+    expect(response.statusCode).toBe(200);
+    expect(body(response).busyElsewhere).toEqual([]);
+    expect(response.body!.endsWith(',"busyElsewhere":[]}')).toBe(true);
+    expect(personReads()).toEqual([]);
+    expect(JSON.stringify(ddb.calls().map((call) => call.args[0].input))).not.toContain('PERSON#');
+    for (const secret of [ELSEWHERE, ELSEWHERE_APPT]) expect(response.body).not.toContain(secret);
+  });
+
+  it('answers a User 500 when the booked times cannot be read', async () => {
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': busyPartition(ALICE_SUB) } }).rejects(new Error('table down'));
+    const response = await handler(caller('alice'));
+    expect(response.statusCode).toBe(500);
+    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+  });
+});
+
 // The calendar is the one the path names, and the gate is asked for that one
 // (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 8.1 and 9.4).
 describe('getCalendar handler, the calendar of the path', () => {

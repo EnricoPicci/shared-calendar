@@ -21,6 +21,9 @@ Each section explains one idea in simple words and names the document that defin
 | `invite-accept`, `invite-decline`, `invite-nobody` | the people of the back end's journey of an invitation's answer: two addresses the Administrator invites through the route, one accepting and one declining, then invited again and accepting, and an address that is only ever refused, so it never gets an account ([invitations in the journeys](#invitations-in-the-journeys)) | `backend/tests/integration/journeys.test.ts` |
 | `invite-both` | the person both seeded calendars invite, through the route | `backend/tests/integration/journeys.test.ts` |
 | `resend-pending`, `resend-new` | two people invited through the route, whose invitation is sent again: one given a password, as a person who has signed in, one who never signs in | `backend/tests/integration/journeys.test.ts` |
+| `remove-only`, `remove-both`, `remove-pending`, `remove-declined`, `remove-many` | the people the first calendar's Administrator removes from it, made straight in the local stack: a User of that calendar alone, a User of both, a person invited and one who declined, and a User with 33 appointments ([removing a User, and leaving](#removing-a-user-and-leaving)) | `backend/tests/integration/journeys.test.ts` |
+| `leave-both`, `leave-only` | the two Users who leave the first calendar themselves: one of both calendars, one of the first alone | `backend/tests/integration/journeys.test.ts` |
+| `twoadm-pending`, `twoadm-b-user`, `twoadm-known`, `twoadm-fresh` | the people of the journey of two Administrators: a person the second calendar invited who has not answered, two Users of the second calendar alone, of whom the first calendar then invites one, and an address with no account that it invites too | `backend/tests/integration/two-administrators.test.ts` |
 | `limit-last`, `limit-over`, `limit-other` | the people of the journey of the day's limit of invitations: the last one invited, an address refused, which never gets an account, and one the second calendar invites | `backend/tests/integration/journeys.test.ts` |
 | `fe-profile` | a throw-away User of the front end's profiles journey | `frontend/tests/integration/profiles.test.ts` |
 | `fe-mail` | a throw-away User of the front end's mail journey, who asks for every mail of it | `frontend/tests/integration/mail.test.ts` |
@@ -80,8 +83,8 @@ Cognito gives the account, a UUID in lower case, which the person's token carrie
 (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.5 and 10.1). A person signs in with their e-mail
 address; no item of the `calendar` table holds an address, and no name either.
 
-- **Who did something** (`createdBy`, `updatedBy`, `cancelledBy`, an event's `actor`, a marker's
-  `deletedBy`) is `{ id, role }`: the identifier and the role at that moment.
+- **Who did something** (`createdBy`, `updatedBy`, `cancelledBy`, an event's `actor`) is
+  `{ id, role }`: the identifier and the role at that moment.
 - **Whose an appointment is** is stored as `userId` ([the appointment item](#the-appointment-item)).
   The Administrator is answered it as `user`: `{ userId, givenName, familyName }`, the first and
   last name the account holds when the answer is made, read in Cognito once per answer and never
@@ -167,7 +170,7 @@ straight in the local stack, with the helpers of `backend/tests/integration/setu
 the three details of `detailsOf(name)` (Throw, Away + the name, an address), and writes its link,
 an accepted User of the first calendar unless told otherwise; `putLink()` and `removeLink()` write
 and delete a link in any state; `removePersonIfPresent(name)` deletes the person's links, then the
-account. None of them cancels an appointment or writes a marker.
+account. None of them cancels an appointment.
 
 ## Invitations in the journeys
 
@@ -211,7 +214,8 @@ the person accepts or declines (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5
   seeded calendars; the journeys read it with the file's helper `invitationsCounted()`.
 - **The invited people are throw-away people too.** A journey invites addresses of the form
   `<name>@example.com`, and removes them before and after with `removePersonIfPresent(name)`,
-  straight in the local stack: no route removes a person from a calendar here.
+  straight in the local stack. The routes that take a person out of a calendar are played by
+  journeys of their own ([removing a User, and leaving](#removing-a-user-and-leaving)).
 
 ## One local calendar, shared
 
@@ -249,6 +253,14 @@ All journeys and the smoke test use the same local `calendar` table. They treat 
   type before it starts and after it ends (the file's helpers `open()` and `close()`), and looks
   only at what it made, whatever else its day holds.
 
+- **The journey of two Administrators, and the journeys of a removal and of a leaving, never
+  reset it.** They work in both seeded calendars. Each opens, under types of its own names,
+  windows from 16:00 to 20:00 on days of its own, 40 to 46 days from today, and has every
+  appointment booked by an Administrator, so that no setting decides an answer. Before it starts
+  and after it ends, each takes away the booked appointments, the windows, the patterns and the
+  types of its names with `removeTypesAndTheirs()` of `backend/tests/integration/setup.ts`,
+  through the API, as the calendar's Administrator.
+
 Appointments cannot be deleted through the API, only cancelled. So cancelled appointments and their
 events stay in the table as history.
 
@@ -261,8 +273,11 @@ sections 13.1 and 13.2). Every item has two keys:
   `CAL#<calendarId>#APPT` for every appointment of one calendar;
 - `SK`, the sort key: which one it is. The items of one partition come back sorted by `SK`.
 
-Every `PK` starts with `CAL#<calendarId>#`, the identifier of the item's calendar, so two
-calendars in the table never share a partition. This page, like the journeys' pages, names a
+Every `PK` of a calendar's item starts with `CAL#<calendarId>#`, the identifier of the item's
+calendar, so two calendars in the table never share a partition. The few items that belong to a
+person and not to one calendar start with `PERSON#<personId>#`: the person's side of each link
+([invitations in the journeys](#invitations-in-the-journeys)), the person's lock and the person's
+booked times ([below](#a-persons-booked-times)). This page, like the journeys' pages, names a
 partition by its kind alone for short: "the partition `APPT`" is `CAL#<calendarId>#APPT` of the
 calendar the journey works on, and the table below leaves the prefix out. The same holds for the
 settings and the day's mark of the daily mail, in the table `mail`.
@@ -283,7 +298,7 @@ layout in the code; the handlers never see it.
 | Appointment | `APPT` | `<start>#<appointmentId>` | the appointment ([below](#the-appointment-item)) |
 | Appointment pointer | `APPTID#<appointmentId>` | `APPTID` | `sk`: the `SK` of the appointment |
 | Event | `EVENT` | `<occurredAt>#<eventId>` | one change of one appointment ([the event log](#the-event-log)) |
-| Deleted-user marker | `DELETEDUSER#<sub>` | `DELETEDUSER` | `deletedAt`, `deletedBy` ([below](#the-deleted-user-marker)) |
+| A person's booked time | `PERSON#<personId>#BUSY` (the whole key: it is the person's, not a calendar's) | `<start>#<appointmentId>` | `end`, `calendarId` ([below](#a-persons-booked-times)) |
 
 ### The appointment item
 
@@ -319,21 +334,27 @@ would answer 404 for a moment. The pointer is written in the same transaction as
 and read consistently, so it is there as soon as the booking is (`docs/SHARED_CALENDAR_SPEC.md`
 section 13.3).
 
-### The deleted-user marker
+### A person's booked times
 
-The marker `DELETEDUSER#<sub>` says that a User was deleted: the deletion writes it first, then
-cancels the User's future appointments (`docs/SHARED_CALENDAR_SPEC.md` section 10.2). An access
-token stays valid for some minutes after its account is gone. The marker closes that gap: every
-booking transaction checks that no marker exists for the User's `sub`, and is refused with
-`404 user_not_found` if one does (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-10).
+Every appointment in the status `booked` has one more small item, outside its calendar: the
+**booked time** of its person, `PERSON#<personId>#BUSY` / `<start>#<appointmentId>`, holding the
+`end` and the `calendarId` (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 10.2 and 10.3). The
+booking writes it in its transaction; a cancellation, a change and a removal delete it in
+theirs. So the partition of one person lists, sorted by start, every time that person is taken,
+in whatever calendar, and nothing else: no type, no note, nobody's name.
 
-The marker is keyed by the `sub` and holds only `deletedAt` and `deletedBy`, the Administrator as
-`{ id, role }`: no name. A new account made later for the same person gets a new `sub`, so
-the marker does not affect it (`docs/SHARED_CALENDAR_SPEC.md` R-DEL-02).
+It is what lets a booking check one person across calendars without reading the other
+calendars ([busy in another calendar](#busy-in-another-calendar)). An appointment that has
+ended is still `booked`, so its booked time stays; the checks only read from 24 hours back.
 
-No route of the API writes the marker: the code that does (`markUserDeleted()` in
-`backend/src/lib/calendarDb.ts`) is called by no handler. The booking journey writes one by hand,
-to see the refusal.
+A write that takes a person's time, a booking or a change, runs under **two locks**: the
+calendar's ([the calendar lock](#the-calendar-lock)) and the person's own, the item
+`PERSON#<personId>#LOCK` / `LOCK`, which works the same way
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.4). Two bookings of one person in two
+calendars share no calendar lock; the person's lock is what makes them take turns, so the second
+reads the first one's booked time and is refused.
+
+The journeys read the partition with `queryCalendarPartition('PERSON#<id>#BUSY')`.
 
 ## The calendar lock
 
@@ -640,6 +661,67 @@ list for the whole range.
   appointments would add nothing.
 
 A range covers at most 31 days.
+
+### Busy in another calendar
+
+A person can be a User of several calendars, and cannot be in two places at once
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6.2 and decision K4). So one thing, and only one,
+crosses from a calendar to another: the times a person is taken
+([a person's booked times](#a-persons-booked-times)).
+
+| Where | What the other calendar's appointment does |
+|---|---|
+| A booking or a change, by the User or by the Administrator | `409 user_busy`, "The User already has an appointment at this time", when the person has a booked appointment that overlaps, in this calendar or in any other. The body is the same in both cases, and names no appointment |
+| The Administrator's `overbook` | nothing: it goes over a type's places, never over a person's time |
+| The view, for a User | `busyElsewhere`: the User's own booked times in *other* calendars inside the range, each as `{ start, end }` and nothing else, sorted by start. No slot is offered over them |
+| The view, for the Administrator or a super-user | `busyElsewhere` is always an empty list: nothing of any other calendar |
+
+The refusal is therefore the only thing an Administrator can learn about a User's life in
+another calendar, one time at a time, and each try is a booking they must be willing to make.
+
+## Removing a User, and leaving
+
+Two routes take a person out of a calendar, and do the same thing
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6.3):
+
+| Route | Who | The answer |
+|---|---|---|
+| `DELETE /calendars/{calendarId}/users/{userId}` | the calendar's Administrator, or a super-user | `204`, no body, whatever becomes of the account |
+| `DELETE /me/calendars/{calendarId}` | the User themself; no gate, the person is the token's | `200` and the person as `GET /me` answers them, or `204` with no body when their account ended with it |
+
+- **What happens.** The person's link to the calendar is deleted, whatever its state: an
+  invitation not answered or declined is withdrawn this way. Their appointments in that calendar
+  that have not ended are cancelled with `cancelReason` `user_removed`, each with its
+  `appointment.cancelled` event, and their booked times for them go. `cancelledBy` says who
+  began it: the Administrator (`role` `admin`), or the person (`role` `user`). An appointment
+  that has ended is left as it is. Nothing of the person's other calendars is read or written.
+- **In chunks.** One transaction cancels at most 30 appointments (`REMOVAL_CHUNK` in
+  `backend/src/lib/calendarDb.ts`). The first also deletes the link, so the calendar closes to
+  the person at once ([the gate](#the-gate-of-a-calendar) reads the link at every request) and
+  a booking for them fails; the next ones cancel the rest. One request does them all.
+- **Who is refused.** The Administrator's own link is never removed: `403 forbidden`. A person
+  with no link to the calendar is `404 user_not_found` for the Administrator, the same for a
+  User of another calendar and for nobody; and `404 calendar_not_found` for a person who tries
+  to leave a calendar they are not in, the same as for a calendar that does not exist.
+- **A booking for a person whose link is gone** answers `404 user_not_found`, "No user with this
+  identifier": the handler reads the link of the person the Administrator names, and the
+  booking's transaction checks it once more (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section
+  10.3).
+
+### An account with no link
+
+When a removal or a leaving takes away a person's **last** link, of any state, the same request
+ends their account: a sign-out everywhere, then the deletion (`docs/MULTI_CALENDAR_ARCHITECTURE.md`
+section 4.4, decision K23). A super-user's account is never ended this way. Invited again
+later, the address gets a new account, with a new identifier.
+
+The Administrator's `204` says nothing of it, so that a removal cannot tell whether the person
+had another calendar.
+
+**On the local stack the sign-out is skipped.** cognito-local does not implement it
+(`docs/COMMANDS.md` section 3.1), so `local:up` tells the two functions to leave that one call
+out. The journeys prove the deletion: no account for the address, a sign-in refused. The
+sign-out is exercised by no journey.
 
 ## Mail in the journeys
 

@@ -9,7 +9,6 @@
 
 Ideas used here, explained once for all journeys:
 [one local calendar, shared](../concepts.md#one-local-calendar-shared),
-[the deleted-user marker](../concepts.md#the-deleted-user-marker),
 [why a pointer item](../concepts.md#why-a-pointer-item),
 [the event log](../concepts.md#the-event-log),
 [the settings](../concepts.md#the-settings),
@@ -267,8 +266,8 @@ message came after the confirmation; its seven entries; and one item of daily us
   `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from tomorrow
   to 28 days ahead, so a run started on a later date finds them too. What was left on a day that
   has since become today or passed is not looked at.
-- `chat-move` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: no
-  deleted-user marker is written and nothing is cancelled by it. The cancellation of the new
+- `chat-move` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local:
+  nothing is cancelled by it. The cancellation of the new
   appointment is the Administrator's, in `removeFromCalendar()`.
 
 ## Where in the code

@@ -49,6 +49,9 @@ const state = (more: Partial<CalendarState> = {}): CalendarState => ({
 const old = { appointmentId: OLD_ID, userId: 'sub-alice', start: H0900, end: H1000, status: 'booked' as const };
 
 type Request = Partial<Omit<ChangeInput, 'settings'>> & { settings?: Partial<ChangeInput['settings']> };
+// The booked times of the old appointment's User as calendarDb keeps them for one calendar alone:
+// one for each of their booked appointments in the state, the old one among them.
+const busyOf = (calendar: CalendarState, userId: string) => calendar.appointments.filter((a) => a.status === 'booked' && a.userId === userId);
 const change = (start: string, end: string, more: Request = {}) =>
   checkChange({
     appointment: old,
@@ -56,6 +59,7 @@ const change = (start: string, end: string, more: Request = {}) =>
     start,
     end,
     state: state(),
+    personBusy: busyOf(more.state ?? state(), (more.appointment ?? old).userId),
     now: NOW,
     today: TODAY,
     zone: ZONE,
@@ -216,6 +220,20 @@ describe('checkChange: the capacity (R-CHG-01, R-BOOK-07, R-BOOK-12, R-BOOK-13)'
       expect(change(H1000, H1100, { caller: ADMIN, overbook, state: studioOf(2, [OLD, second]) })).toEqual(refused('user_busy'));
     }
     expect(change(H0900, H1030, { caller: ADMIN, state: studioOf(2, [OLD]) })).not.toHaveProperty('error');
+  });
+
+  it('onto a booked time of the same User in another calendar: user_busy with the same body, forced or not; the old one’s own booked time is left out', () => {
+    const elsewhere = { appointmentId: OTHER_ID, start: H1030, end: at('11:30') };
+    const own = { appointmentId: OLD_ID, start: H0900, end: H1000 };
+    const here = change(H1000, H1100, { caller: ADMIN, state: studioOf(2, [OLD, stateAppt(OTHER_ID, H1000, H1100)]) });
+    for (const overbook of [false, true]) {
+      const refusal = change(H1000, H1100, { caller: ADMIN, overbook, personBusy: [own, elsewhere] });
+      expect(refusal).toEqual({ error: 'user_busy', message: 'The User already has an appointment at this time' });
+      expect(refusal).toEqual(here);
+    }
+    expect(change(H1000, H1100, { personBusy: [own, elsewhere] })).toEqual(refused('user_busy'));
+    // Its own booked time alone is never in its way, also when the new time overlaps the old.
+    expect(change(H0900, H1030, { caller: ADMIN, personBusy: [own] })).toEqual(studio);
   });
 
   it('the old appointment is checked before the new one: someone else’s is 404 even into a full slot', () => {

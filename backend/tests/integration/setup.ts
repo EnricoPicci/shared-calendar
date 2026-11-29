@@ -737,3 +737,36 @@ export async function deleteMailItem(PK: string, SK: string): Promise<void> {
 export async function setPasswordOf(who: string, password: string): Promise<void> {
   await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId: localPool().userPoolId, Username: who, Password: password, Permanent: true }));
 }
+
+// ── What a journey opened in a calendar, taken away again ──────────────────────────────────────
+
+/**
+ * Takes out of a calendar, through the API and as its Administrator, everything that hangs on the
+ * availability types of the given names: their booked appointments from `from` to `to` (local
+ * dates, at most 31 days) are cancelled, their one-off windows of those dates and their weekly
+ * patterns are deleted, then the types themselves. For a journey that does not empty the table:
+ * called before it starts, it removes what an interrupted run left, and a calendar that holds no
+ * such type is left alone. Any refusal is an error.
+ */
+export async function removeTypesAndTheirs(calendar: { id: string }, administratorToken: string, typeNames: string[], from: string, to: string): Promise<void> {
+  const call = async (method: string, rest: string, expected: number): Promise<Record<string, unknown>> => {
+    const res = await api(method, calendarPath(rest, calendar), administratorToken);
+    if (res.status !== expected) throw new Error(`${method} ${rest} answered ${res.status} (${String(res.body?.error)}), not ${expected}`);
+    return res.body ?? {};
+  };
+  const types = ((await call('GET', '/types', 200)).types as { typeId: string; name: string }[]).filter((type) => typeNames.includes(type.name));
+  if (types.length === 0) return;
+  const theirs = (item: { typeId: string }) => types.some((type) => type.typeId === item.typeId);
+
+  const appointments = (await call('GET', `/appointments?from=${from}&to=${to}&status=booked`, 200)).appointments as { appointmentId: string; typeId: string }[];
+  for (const appointment of appointments.filter(theirs)) await call('POST', `/appointments/${appointment.appointmentId}/cancel`, 200);
+
+  const days = (await call('GET', `/view?from=${from}&to=${to}`, 200)).days as { windows: { typeId: string; source?: string; sourceId?: string }[] }[];
+  const windowIds = new Set(days.flatMap((day) => day.windows).filter((window) => window.source === 'one_off' && theirs(window)).map((window) => window.sourceId as string));
+  for (const windowId of windowIds) await call('DELETE', `/windows/${windowId}`, 204);
+
+  const patterns = (await call('GET', '/patterns', 200)).patterns as { patternId: string; typeId: string }[];
+  for (const pattern of patterns.filter(theirs)) await call('DELETE', `/patterns/${pattern.patternId}`, 204);
+
+  for (const type of types) await call('DELETE', `/types/${type.typeId}`, 204);
+}

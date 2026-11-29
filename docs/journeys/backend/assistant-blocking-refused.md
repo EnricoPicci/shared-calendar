@@ -9,7 +9,6 @@
 
 Ideas used here, explained once for all journeys:
 [one local calendar, shared](../concepts.md#one-local-calendar-shared),
-[the deleted-user marker](../concepts.md#the-deleted-user-marker),
 [why a pointer item](../concepts.md#why-a-pointer-item),
 [the calendar lock](../concepts.md#the-calendar-lock),
 [the event log](../concepts.md#the-event-log),
@@ -231,8 +230,8 @@ use with `messages` 1, which stays until a block next calls `forgetDailyUse()`.
   ahead, and finds the pattern and the type by the type's name. An appointment left on a day
   that has since passed is not looked at. The next run also ends the
   Administrator's conversation before it starts.
-- `chat-in-the-way` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: no
-  deleted-user marker is written and nothing is cancelled by it. The cancellation is the
+- `chat-in-the-way` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local:
+  nothing is cancelled by it. The cancellation is the
   Administrator's, in `removeFromCalendar()`, which runs first.
 
 ## Where in the code

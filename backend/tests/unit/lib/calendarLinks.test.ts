@@ -241,3 +241,78 @@ describe('a write of a link that is refused leaves the two items as they were', 
     expect(JSON.stringify(stored(A, BOB))).toBe(link);
   });
 });
+
+describe('personHasNoLink', () => {
+  beforeEach(async () => {
+    await makeA();
+  });
+
+  const lockOf = (personId: string) => table.get(`PERSON#${personId}#LOCK`, 'LOCK')?.version;
+
+  it('a person with no link: true, and the person\'s lock is moved on in a transaction of its own', async () => {
+    await db.inviteUser(A, BOB, adminOf(A), NOW);
+    await db.deleteLink(A, BOB);
+    const version = lockOf(BOB) as number;
+    const sent = table.transactions().length;
+    expect(await db.personHasNoLink(BOB)).toBe(true);
+    const [write, ...rest] = table.transactions().slice(sent);
+    expect(rest).toEqual([]);
+    expect(write).toHaveLength(1);
+    expect(write![0]!.Update).toMatchObject({ Key: { PK: `PERSON#${BOB}#LOCK`, SK: 'LOCK' }, ConditionExpression: '#version = :current', ExpressionAttributeValues: { ':current': version, ':next': version + 1 } });
+    expect(lockOf(BOB)).toBe(version + 1);
+  });
+
+  it('a person the table has never seen has no link either', async () => {
+    expect(await db.personHasNoLink(CARL)).toBe(true);
+    expect(lockOf(CARL)).toBe(1);
+  });
+
+  it.each(['pending', 'accepted', 'declined'] as const)('a %s link is a link: false, and nothing is written', async (state) => {
+    await db.inviteUser(A, BOB, adminOf(A), NOW);
+    if (state === 'accepted') await db.acceptLink(A, BOB, LATER);
+    if (state === 'declined') await db.declineLink(A, BOB, LATER);
+    const sent = table.transactions().length;
+    expect(await db.personHasNoLink(BOB)).toBe(false);
+    expect(table.transactions()).toHaveLength(sent);
+  });
+
+  it('reads the links of the person alone, by person, consistently, after the lock', async () => {
+    table.ddb.resetHistory();
+    await db.personHasNoLink(BOB);
+    const reads = table.ddb.calls().slice(0, 2).map((call) => call.args[0].input as { Key?: unknown; ExpressionAttributeValues?: unknown; ConsistentRead?: boolean });
+    expect(reads.map((input) => [input.Key ?? input.ExpressionAttributeValues, input.ConsistentRead])).toEqual([
+      [{ PK: `PERSON#${BOB}#LOCK`, SK: 'LOCK' }, true],
+      [{ ':pk': `PERSON#${BOB}#LINK` }, true],
+    ]);
+  });
+
+  it('an invitation written between its read and its write: it loses the lock, reads again and answers false', async () => {
+    await db.inviteUser(A, BOB, adminOf(A), NOW);
+    await db.deleteLink(A, BOB);
+    table.meanwhile(async () => {
+      table.meanwhile(null);
+      await db.inviteUser(A, BOB, adminOf(A), LATER);
+    });
+    expect(await db.personHasNoLink(BOB)).toBe(false);
+    expect(stored(A, BOB).map((item) => item?.state)).toEqual(['pending', 'pending']);
+  });
+
+  it('an invitation that reads before it and writes after it: the invitation loses the lock and is written at its second attempt', async () => {
+    await db.inviteUser(A, BOB, adminOf(A), NOW);
+    await db.deleteLink(A, BOB);
+    let none: boolean | undefined;
+    table.meanwhile(async () => {
+      table.meanwhile(null);
+      none = await db.personHasNoLink(BOB);
+    });
+    const invited = await db.inviteUser(A, BOB, adminOf(A), LATER);
+    expect(none).toBe(true);
+    expect(invited).toMatchObject({ attempts: 2, result: { ok: true } });
+  });
+
+  it('a lock busy three times is ConcurrentUpdateError', async () => {
+    let version = 9;
+    table.meanwhile(() => table.put({ PK: `PERSON#${CARL}#LOCK`, SK: 'LOCK', version: version++ }));
+    await expect(db.personHasNoLink(CARL)).rejects.toMatchObject({ name: 'ConcurrentUpdateError', attempts: 3 });
+  });
+});

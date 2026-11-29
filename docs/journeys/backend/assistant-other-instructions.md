@@ -150,8 +150,8 @@ item of daily use with `messages` 3. Nothing is left in the `calendar` table.
   and the fake answers with the settings: test 3 fails on the `conversationId` and on the text.
 - The block needs three of the day's messages: `LIMIT` at 3 or above.
 - The `afterAll` removes `chat-mark` whatever happened, and the next run removes it again
-  before making it, straight in the local stack (`removePersonIfPresent()`: its link and its account, no deleted-user
-  marker, nothing else of the calendar touched). The new account has a new `sub`, so a conversation
+  before making it, straight in the local stack (`removePersonIfPresent()`: its link and its account,
+  nothing else of the calendar touched). The new account has a new `sub`, so a conversation
   left with the other mark is never met again.
 
 ## Where in the code

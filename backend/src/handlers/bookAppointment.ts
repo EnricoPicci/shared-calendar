@@ -28,11 +28,17 @@ import { validate } from '../lib/validation';
 //      path's calendar with the role `user` (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5),
 //      else 404 user_not_found, also for a User of another calendar only. A User books for
 //      themself, on the `sub` of their token, whose link the gate has just read;
-//   6. under the calendar's lock, on the data read inside the attempt:
+//   6. under two locks, the calendar's and the one of the person the appointment is for
+//      (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.4), on the data read inside the attempt:
 //      docs/SHARED_CALENDAR_SPEC.md R-BOOK-03 to R-BOOK-06, R-BOOK-12, R-BOOK-07 (which the
-//      Administrator's `overbook` lifts) and R-BOOK-09 (409);
-//   7. docs/SHARED_CALENDAR_SPEC.md R-BOOK-10 in the transaction: a deleted-user marker for the
-//      `sub` (404).
+//      Administrator's `overbook` lifts) and R-BOOK-09 (409). The refusal `user_busy` is checked
+//      over the person's booked times in every calendar, and answers the same body whether the
+//      appointment in the way is in this calendar or in another
+//      (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.2);
+//   7. in the transaction (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.3), which writes the two
+//      locks, the appointment, its pointer, its event and the person's booked time: a check that
+//      the person's link to the calendar is accepted with the role `user`, so that a User removed
+//      between the reads and the write is not booked (404 user_not_found, the same answer as 5).
 // One log line with the calendar, the appointmentId on success, the lock attempts and, for the
 // Administrator, the identifier of the User the appointment is for. Never the note, the body or a
 // name (docs/SHARED_CALENDAR_SPEC.md section 14.5 and AC-36). The Administrator's answer names the
@@ -134,13 +140,13 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     // The names of the Administrator's answer are read before the write: a failure of the
     // directory then refuses the request with nothing stored, never after the change is made.
     const names = role === 'admin' ? await usersOfCalendar(calendarId) : null;
-    const { result, attempts } = await bookAppointment(calendarId, booking, today, now, (state, settings) =>
-      checkBooking({ start: times.start, end: times.end, role, userId: target.sub, overbook, settings, state, now, today, zone: timeZone }),
+    const { result, attempts } = await bookAppointment(calendarId, booking, today, now, (state, settings, personBusy) =>
+      checkBooking({ start: times.start, end: times.end, role, userId: target.sub, overbook, settings, state, personBusy, now, today, zone: timeZone }),
     );
     const fields = { ...caller, ...targetField, lockAttempts: attempts };
     if (!result.ok) {
       if (result.error === 'user_not_found') {
-        return done('not_found', error(404, 'user_not_found', 'The user has been deleted'), fields);
+        return done('not_found', error(404, 'user_not_found', 'No user with this identifier'), fields);
       }
       return done('conflict', error(409, result.error, result.message!), fields);
     }

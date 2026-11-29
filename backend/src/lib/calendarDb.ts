@@ -43,9 +43,11 @@ import { documentClient } from './db';
 // (docs/SHARED_CALENDAR_SPEC.md section 13.4). Every read is strongly consistent: the lock relies
 // on it. Every exported function that works inside one calendar takes the calendar's identifier
 // first, and every item of a calendar it reads or writes lies in a partition of that calendar
-// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.1). The last part of the module holds what lies
-// outside any one calendar: the list of the calendars, their names, and the links between people
-// and calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2).
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.1). What lies outside any one calendar
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2) is a person's: their lock, their booked times
+// in every calendar, which a booking, a change and a cancellation keep in step with the
+// appointments; and, in the last part of the module, the list of the calendars, their names, and
+// the links between people and calendars.
 
 // ── Configuration ──────────────────────────────────────────────────────────────────────────────
 
@@ -91,16 +93,16 @@ const scopeOf = (calendarId: string): Scope => ({ table: calendarConfig().table,
 // The partition key of one kind of item of the scope's calendar.
 const pk = (scope: Scope, kind: string) => calendarPartition(scope.calendarId, kind);
 
-// ── The calendar lock (docs/SHARED_CALENDAR_SPEC.md section 13.4) ──────────────────────────────
+// ── The locks (docs/SHARED_CALENDAR_SPEC.md section 13.4) ──────────────────────────────────────
 
 export type TransactItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
 
 // What one attempt of a locked operation decided, after its reads and checks:
-// - write: the operation's items, written in one transaction after the lock update. When one of
-//   them carries a condition the checks cannot see beforehand (a booking's deleted-user marker,
-//   docs/SHARED_CALENDAR_SPEC.md R-BOOK-10), `onConditionFailed` names it (its index in `write`)
-//   and the result to answer if that condition fails: the transaction is cancelled, nothing is
-//   written, and there is no retry;
+// - write: the operation's items, written in one transaction after the lock updates. When one of
+//   them carries a condition the checks cannot see beforehand (a booking's check of the User's
+//   link, docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.3), `onConditionFailed` names it (its
+//   index in `write`) and the result to answer if that condition fails: the transaction is
+//   cancelled, nothing is written, and there is no retry;
 // - stop: a check failed; nothing is written and the result goes back to the caller as is.
 export type LockedPlan<T> =
   | { write: TransactItem[]; result: T; onConditionFailed?: { item: number; result: T } }
@@ -108,7 +110,7 @@ export type LockedPlan<T> =
 
 export type Locked<T> = { result: T; attempts: number };
 
-// The lock was busy on every attempt. The handlers answer 409 concurrent_update.
+// A lock was busy on every attempt. The handlers answer 409 concurrent_update.
 export class ConcurrentUpdateError extends Error {
   constructor(readonly attempts: number) {
     super(`The lock was busy ${attempts} times in a row`);
@@ -125,8 +127,9 @@ type LockKey = { PK: string; SK: 'LOCK' };
 const lockKey = (scope: Scope): LockKey => ({ PK: pk(scope, 'LOCK'), SK: 'LOCK' });
 const personLockKey = (personId: string): LockKey => ({ PK: personPartition(personId, 'LOCK'), SK: 'LOCK' });
 
-// Codes of CancellationReasons[0] that mean "another write took the lock first": the version
-// condition failed, or (real DynamoDB, two transactions at once) the item was being written.
+// Codes of a lock update's cancellation reason that mean "another write took the lock first": the
+// version condition failed, or (real DynamoDB, two transactions at once) the item was being
+// written.
 const LOCK_BUSY = new Set(['ConditionalCheckFailed', 'TransactionConflict']);
 
 async function readLockVersion(table: string, key: LockKey): Promise<number> {
@@ -153,9 +156,10 @@ function lockUpdate(table: string, key: LockKey, version: number): TransactItem 
       };
 }
 
-// The lock update is always item 0 of the transaction, so its reason is index 0.
-function lockWasBusy(err: unknown): boolean {
-  return err instanceof TransactionCanceledException && LOCK_BUSY.has(err.CancellationReasons?.[0]?.Code ?? '');
+// The lock updates are the first `locks` items of the transaction, so theirs are the first `locks`
+// reasons: one of them busy is enough.
+function lockWasBusy(err: unknown, locks: number): boolean {
+  return err instanceof TransactionCanceledException && (err.CancellationReasons ?? []).slice(0, locks).some((reason) => LOCK_BUSY.has(reason.Code ?? ''));
 }
 
 // Whether the transaction was cancelled because the condition of item `index` failed.
@@ -170,30 +174,32 @@ export function lockWaitMs(random: () => number = Math.random): number {
   return LOCK_WAIT_MS.min + Math.floor(random() * (LOCK_WAIT_MS.max - LOCK_WAIT_MS.min + 1));
 }
 
-// Runs one write under a lock (docs/SHARED_CALENDAR_SPEC.md section 13.4): read the lock
-// version, let `attempt` read what its rules need and check them, then write the lock update and
-// the attempt's items in one transaction. If another write took the lock in between, wait and start
-// again from the reads, at most LOCK_MAX_ATTEMPTS times in total. The lock is looked at first: when
-// it was lost, any other reason in the same answer is stale and the retry re-reads. Otherwise a
-// failed condition the plan named answers its result (`onConditionFailed`), and any other failure
-// is thrown at once.
-async function withLock<T>(table: string, key: LockKey, attempt: () => Promise<LockedPlan<T>>): Promise<Locked<T>> {
+// Runs one write under one lock or several (docs/SHARED_CALENDAR_SPEC.md section 13.4,
+// docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.4): read the version of every lock, let `attempt`
+// read what its rules need and check them, then write every lock's update and the attempt's items
+// in one transaction, the locks first. If another write took any of the locks in between, wait and
+// start again from the reads, at most LOCK_MAX_ATTEMPTS times in total. The locks are looked at
+// first: when one was lost, any other reason in the same answer is stale and the retry re-reads.
+// Otherwise a failed condition the plan named answers its result (`onConditionFailed`), and any
+// other failure is thrown at once.
+async function withLock<T>(table: string, keys: readonly LockKey[], attempt: () => Promise<LockedPlan<T>>): Promise<Locked<T>> {
   for (let attempts = 1; ; attempts++) {
-    const version = await readLockVersion(table, key);
+    const versions = await Promise.all(keys.map((key) => readLockVersion(table, key)));
     const plan = await attempt();
     if (plan.write === null) return { result: plan.result, attempts };
     try {
-      await documentClient.send(new TransactWriteCommand({ TransactItems: [lockUpdate(table, key, version), ...plan.write] }));
+      const locks = keys.map((key, i) => lockUpdate(table, key, versions[i]!));
+      await documentClient.send(new TransactWriteCommand({ TransactItems: [...locks, ...plan.write] }));
       return { result: plan.result, attempts };
     } catch (err) {
-      if (lockWasBusy(err)) {
+      if (lockWasBusy(err, keys.length)) {
         if (attempts === LOCK_MAX_ATTEMPTS) throw new ConcurrentUpdateError(attempts);
         await wait(lockWaitMs());
         continue;
       }
-      // The plan's items follow the lock update, so item i of `write` is reason i + 1.
+      // The plan's items follow the lock updates, so item i of `write` is reason i + the locks.
       const failed = plan.onConditionFailed;
-      if (failed && conditionFailedAt(err, failed.item + 1)) return { result: failed.result, attempts };
+      if (failed && conditionFailedAt(err, failed.item + keys.length)) return { result: failed.result, attempts };
       throw err;
     }
   }
@@ -202,7 +208,14 @@ async function withLock<T>(table: string, key: LockKey, attempt: () => Promise<L
 // One calendar's writes take turns under the calendar's lock.
 export function withCalendarLock<T>(calendarId: string, attempt: () => Promise<LockedPlan<T>>): Promise<Locked<T>> {
   const scope = scopeOf(calendarId);
-  return withLock(scope.table, lockKey(scope), attempt);
+  return withLock(scope.table, [lockKey(scope)], attempt);
+}
+
+// A write that takes a person's time, a booking or a change, holds two locks: the calendar's, and
+// the person's, which makes the writes of one person in two calendars take turns
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.4).
+function withCalendarAndPersonLock<T>(scope: Scope, personId: string, attempt: () => Promise<LockedPlan<T>>): Promise<Locked<T>> {
+  return withLock(scope.table, [lockKey(scope), personLockKey(personId)], attempt);
 }
 
 // ── Settings (docs/SHARED_CALENDAR_SPEC.md section 9) ──────────────────────────────────────────
@@ -848,8 +861,70 @@ export async function readCalendarRange(calendarId: string, from: string, to: st
   };
 }
 
+// ── A person's booked times (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 10.2 and 10.3) ───────
+// Item PERSON#<userId>#BUSY / <start>#<appointmentId>: one for every appointment in the status
+// `booked`, in whatever calendar, and none for any other. It is written in the transaction that
+// books the appointment and deleted in the one that cancels it, so the two never disagree.
+
+/** A booked time of a person: its times, the calendar it is in and its appointment there. */
+export type BusyInterval = { start: string; end: string; calendarId: string; appointmentId: string };
+
+const BUSY_KIND = 'BUSY';
+const busyKey = (a: { userId: string; start: string; appointmentId: string }) => ({
+  PK: personPartition(a.userId, BUSY_KIND),
+  SK: `${a.start}#${a.appointmentId}`,
+});
+
+// The booked time of an appointment of the scope's calendar: the start and the id are in the key.
+const putBusy = (scope: Scope, a: AppointmentSnapshot): TransactItem => ({
+  Put: { TableName: scope.table, Item: { ...busyKey(a), end: a.end, calendarId: scope.calendarId } },
+});
+
+// The booked time of an appointment that stops being `booked`.
+const deleteBusy = (scope: Scope, a: AppointmentSnapshot): TransactItem => ({ Delete: { TableName: scope.table, Key: busyKey(a) } });
+
+function toBusy(item: Item): BusyInterval {
+  const sk = item.SK as string;
+  return { start: sk.slice(0, sk.indexOf('#')), end: item.end as string, calendarId: item.calendarId as string, appointmentId: idOf(sk) };
+}
+
+// A person's booked times that started at most 24 h before `now` (none lasts longer), so every one
+// not yet ended, in every calendar: what a booking and a change check `user_busy` on
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.4). A consistent read, in the order of the starts.
+async function readBusySince(table: string, personId: string, now: string): Promise<BusyInterval[]> {
+  const since = new Date(Date.parse(now) - DAY_MS).toISOString();
+  return (await queryKey(table, personPartition(personId, BUSY_KIND), since)).map(toBusy);
+}
+
+/**
+ * A person's booked times that overlap `[from, to)` (instants), in every calendar, sorted by start:
+ * what a User's view shows of the other calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md section
+ * 6.2), once the caller has left out the calendar of the view. The read starts 24 h before `from`
+ * (no appointment lasts longer) and ends before `to`: the key is `<start>#<appointmentId>`, so one
+ * that starts at `to` sorts after it. Consistent, without a lock (a read).
+ */
+export async function readPersonBusy(personId: string, from: string, to: string): Promise<BusyInterval[]> {
+  const since = new Date(Date.parse(from) - DAY_MS).toISOString();
+  const items = await queryKey(calendarConfig().table, personPartition(personId, BUSY_KIND), since, to);
+  return items.map(toBusy).filter((busy) => busy.end > from);
+}
+
+// The last item of a booking and of a change (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.3):
+// the person the appointment is for holds an accepted link to the calendar with the role `user`.
+// A link that is not there fails it too.
+const linkIsAcceptedUser = (scope: Scope, userId: string): TransactItem => ({
+  ConditionCheck: {
+    TableName: scope.table,
+    Key: linkByCalendarKey(scope.calendarId, userId),
+    ConditionExpression: '#state = :accepted AND #role = :user',
+    ExpressionAttributeNames: { '#state': 'state', '#role': 'role' },
+    ExpressionAttributeValues: { ':accepted': 'accepted' satisfies LinkState, ':user': 'user' satisfies LinkRole },
+  },
+});
+
 // ── Booking (docs/SHARED_CALENDAR_SPEC.md section 8.2) ───────────────────────────────────────────
-// The APPT, APPTID, EVENT and DELETEDUSER items of docs/SHARED_CALENDAR_SPEC.md section 13.2.
+// The APPT, APPTID and EVENT items of docs/SHARED_CALENDAR_SPEC.md section 13.2, and the person's
+// booked time.
 
 /** What the handler decided before the lock: the ids (made once per request), the User, the times. */
 export type NewBooking = {
@@ -866,10 +941,15 @@ export type NewBooking = {
 };
 
 /**
- * The booking check (calendarRules.checkBooking), on the settings and the state read inside the
- * locked attempt: a refusal, or the effective window that holds the appointment.
+ * The booking check (calendarRules.checkBooking), on the settings, the state and the User's booked
+ * times in every calendar, all read inside the locked attempt: a refusal, or the effective window
+ * that holds the appointment.
  */
-export type BookingCheck<C extends ApiErrorCode> = (state: CalendarState, settings: CalendarSettings) => Refusal<C> | { window: { typeId: string } };
+export type BookingCheck<C extends ApiErrorCode> = (
+  state: CalendarState,
+  settings: CalendarSettings,
+  personBusy: BusyInterval[],
+) => Refusal<C> | { window: { typeId: string } };
 
 /**
  * A stored appointment as the handler answers it: the response fields but `cancellableUntil`, and
@@ -877,18 +957,19 @@ export type BookingCheck<C extends ApiErrorCode> = (state: CalendarState, settin
  */
 export type StoredAppointment = { appointment: StoredFields; settings: CalendarSettings };
 
-const deletedUserKey = (scope: Scope, sub: string) => ({ PK: pk(scope, `DELETEDUSER#${sub}`), SK: 'DELETEDUSER' });
-
 /**
- * Books an appointment under the lock (docs/SHARED_CALENDAR_SPEC.md sections 8.2 and 13.4). Inside
- * each attempt it reads the settings and the availability state (types, patterns, overrides and
- * one-off windows from today, appointments from now − 24 h), and `check` decides on them, so a
- * retry re-reads and re-checks. Then one transaction of five items: the lock update; `Put APPT`
- * (`SK` `<start>#<appointmentId>`, the attributes of docs/ARCHITECTURE.md section 5.3, `version` 1,
- * `updatedAt`/`updatedBy` = `createdAt`/`createdBy`); `Put APPTID` (the pointer, `sk`); `Put EVENT`
- * (`appointment.booked`, calendarEvents); and a `ConditionCheck` that `DELETEDUSER#<userId>` does
- * not exist (docs/SHARED_CALENDAR_SPEC.md R-BOOK-10), whose failure answers `user_not_found`
- * without a retry. The type's name is the appointment's `typeName` and its snapshot.
+ * Books an appointment under the calendar's lock and the person's (docs/SHARED_CALENDAR_SPEC.md
+ * sections 8.2 and 13.4, docs/MULTI_CALENDAR_ARCHITECTURE.md sections 10.3 and 10.4). Inside each
+ * attempt it reads the settings, the availability state (types, patterns, overrides and one-off
+ * windows from today, appointments from now − 24 h) and the person's booked times from now − 24 h
+ * in every calendar, and `check` decides on them, so a retry re-reads and re-checks. Then one
+ * transaction of seven items: the two lock updates; `Put APPT` (`SK` `<start>#<appointmentId>`, the
+ * attributes of docs/ARCHITECTURE.md section 5.3, `version` 1, `updatedAt`/`updatedBy` =
+ * `createdAt`/`createdBy`); `Put APPTID` (the pointer, `sk`); `Put EVENT` (`appointment.booked`,
+ * calendarEvents); `Put` of the person's booked time; and a `ConditionCheck` that the person's
+ * link to the calendar is accepted with the role `user`, whose failure answers `user_not_found`
+ * without a retry: a User removed between the reads and the write is not booked. The type's name
+ * is the appointment's `typeName` and its snapshot.
  */
 export async function bookAppointment<C extends ApiErrorCode>(
   calendarId: string,
@@ -901,21 +982,26 @@ export async function bookAppointment<C extends ApiErrorCode>(
   const scope = scopeOf(calendarId);
   const { appointmentId, eventId, userId, start, end, note, by } = booking;
   const date = localDateOf(start, timeZone);
-  return withCalendarLock<Checked<StoredAppointment, C | 'user_not_found'>>(calendarId, async () => {
-    const [settings, state] = await Promise.all([readSettings(scope, timeZone), readState(scope, today, now)]);
-    const outcome = check(state, settings);
+  return withCalendarAndPersonLock<Checked<StoredAppointment, C | 'user_not_found'>>(scope, userId, async () => {
+    const [settings, state, personBusy] = await Promise.all([
+      readSettings(scope, timeZone),
+      readState(scope, today, now),
+      readBusySince(scope.table, userId, now),
+    ]);
+    const outcome = check(state, settings, personBusy);
     if ('error' in outcome) return { write: null, result: refused(outcome) };
     // The check found the window among the existing types only, so the type is there.
     const type = state.types.find((t) => t.typeId === outcome.window.typeId)!;
     const stored = newAppointment({ appointmentId, userId, start, end, date, type, note, by, now, replaces: null });
-    const marker = 3;
+    const write = [
+      ...putAppointment(scope, stored),
+      eventPut(scope, { type: 'appointment.booked', eventId, occurredAt: now, actor: by, appointment: stored }),
+      putBusy(scope, stored),
+      linkIsAcceptedUser(scope, userId),
+    ];
     return {
-      write: [
-        ...putAppointment(scope, stored),
-        eventPut(scope, { type: 'appointment.booked', eventId, occurredAt: now, actor: by, appointment: stored }),
-        markerCheck(scope, userId),
-      ],
-      onConditionFailed: { item: marker, result: notFound('user_not_found') },
+      write,
+      onConditionFailed: { item: write.length - 1, result: notFound('user_not_found') },
       result: { ok: true, value: { appointment: toResponseFields(stored, type.name), settings } },
     };
   });
@@ -971,12 +1057,6 @@ function putAppointment(scope: Scope, stored: AppointmentSnapshot): TransactItem
 }
 
 const eventPut = (scope: Scope, event: EventInput): TransactItem => ({ Put: { TableName: scope.table, Item: appointmentEvent(scope.calendarId, event) } });
-
-// The check of docs/SHARED_CALENDAR_SPEC.md R-BOOK-10: the User has not been deleted. Last item of
-// a booking and of a change.
-const markerCheck = (scope: Scope, userId: string): TransactItem => ({
-  ConditionCheck: { TableName: scope.table, Key: deletedUserKey(scope, userId), ConditionExpression: 'attribute_not_exists(PK)' },
-});
 
 // The response fields of a stored appointment (docs/SHARED_CALENDAR_SPEC.md section 11.5) but
 // `cancellableUntil`: no userId, no version.
@@ -1057,7 +1137,8 @@ export async function listAppointments(calendarId: string, selection: Appointmen
 }
 
 // ── Cancelling and the note (docs/SHARED_CALENDAR_SPEC.md sections 8.3 and 8.5) ──────────────────
-// Items APPTID, APPT, EVENT of docs/SHARED_CALENDAR_SPEC.md section 13.2.
+// Items APPTID, APPT, EVENT of docs/SHARED_CALENDAR_SPEC.md section 13.2, and the person's booked
+// time, which a cancellation deletes.
 
 /** An appointment write by id: the ids the handler made once per request, and who writes. */
 export type AppointmentChange = { appointmentId: string; eventId: string; by: Actor };
@@ -1130,10 +1211,11 @@ function appointmentWrite(scope: Scope, after: AppointmentSnapshot, set: Record<
   return [appointmentUpdate(scope, after, set), eventPut(scope, event)];
 }
 
-// The old appointment of a cancel or a change, or one cancelled by a user deletion, as stored after
-// it (docs/SHARED_CALENDAR_SPEC.md sections 8.3, 8.4 and 10.2): `cancelled` now by `by` with
-// `reason`, `version` + 1; `replacedBy` the new id in a change. `set` is what the `Update` writes:
-// exactly the attributes that changed.
+// The old appointment of a cancel or a change, or one cancelled by the removal of its User, as
+// stored after it (docs/SHARED_CALENDAR_SPEC.md sections 8.3 and 8.4,
+// docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.3): `cancelled` now by `by` with `reason`,
+// `version` + 1; `replacedBy` the new id in a change. `set` is what the `Update` writes: exactly
+// the attributes that changed.
 function cancelled(
   before: AppointmentSnapshot,
   by: Actor,
@@ -1158,13 +1240,15 @@ function cancelled(
 export type CancelCheck<C extends ApiErrorCode> = (appointment: AppointmentSnapshot | null, settings: CalendarSettings) => Refusal<C> | null;
 
 /**
- * Cancels an appointment under the lock (docs/SHARED_CALENDAR_SPEC.md section 8.3). Inside each
- * attempt: the pointer and the settings, then the `APPT` item; `check` decides on them, so a retry
- * re-reads and re-checks (an appointment cancelled meanwhile answers what the check says of it).
- * Then one transaction of three items: the lock update; `Update APPT` SET `status` `cancelled`,
- * `cancelledAt` and `updatedAt` now, `cancelledBy` and `updatedBy` the caller, `cancelReason`
- * `cancelled`, `version` + 1; `Put EVENT` `appointment.cancelled`. Answers the appointment as
- * stored after the cancel.
+ * Cancels an appointment under the calendar's lock (docs/SHARED_CALENDAR_SPEC.md section 8.3).
+ * Inside each attempt: the pointer and the settings, then the `APPT` item; `check` decides on them,
+ * so a retry re-reads and re-checks (an appointment cancelled meanwhile answers what the check
+ * says of it). Then one transaction of four items: the lock update; `Update APPT` SET `status`
+ * `cancelled`, `cancelledAt` and `updatedAt` now, `cancelledBy` and `updatedBy` the caller,
+ * `cancelReason` `cancelled`, `version` + 1; `Put EVENT` `appointment.cancelled`; `Delete` of the
+ * person's booked time. A cancellation frees time, so it takes no person's lock
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.3). Answers the appointment as stored after the
+ * cancel.
  */
 export async function cancelAppointment<C extends ApiErrorCode>(
   calendarId: string,
@@ -1181,8 +1265,9 @@ export async function cancelAppointment<C extends ApiErrorCode>(
     const by = actorItem(change.by);
     // The check refuses a missing appointment, so it is there.
     const { after, set } = cancelled(before!, by, now, 'cancelled');
+    const event: EventInput = { type: 'appointment.cancelled', eventId: change.eventId, occurredAt: now, actor: by, appointment: after };
     return {
-      write: appointmentWrite(scope, after, set, { type: 'appointment.cancelled', eventId: change.eventId, occurredAt: now, actor: by, appointment: after }),
+      write: [...appointmentWrite(scope, after, set, event), deleteBusy(scope, after)],
       result: { ok: true, value: { appointment: toResponseFields(after, await typeNameOf(scope, after)), settings } },
     };
   });
@@ -1232,7 +1317,8 @@ export async function updateAppointmentNote(
 }
 
 // ── Changing (docs/SHARED_CALENDAR_SPEC.md section 8.4) ──────────────────────────────────────────
-// The APPTID, APPT, EVENT and DELETEDUSER items of docs/SHARED_CALENDAR_SPEC.md section 13.2.
+// The APPTID, APPT and EVENT items of docs/SHARED_CALENDAR_SPEC.md section 13.2, and the person's
+// booked times.
 
 /** What the handler decided before the lock: the ids (made once per request), the new times, the note. */
 export type NewChange = {
@@ -1252,13 +1338,16 @@ export type NewChange = {
 };
 
 /**
- * The change check (calendarRules.checkChange), on the old appointment (or null), the state and the
- * settings read inside the locked attempt: a refusal, or the effective window of the new appointment.
+ * The change check (calendarRules.checkChange), on the old appointment (or null), the state, the
+ * settings and the booked times of the old appointment's User in every calendar (none when there
+ * is no old appointment), all read inside the locked attempt: a refusal, or the effective window
+ * of the new appointment.
  */
 export type ChangeCheck<C extends ApiErrorCode> = (
   appointment: AppointmentSnapshot | null,
   state: CalendarState,
   settings: CalendarSettings,
+  personBusy: BusyInterval[],
 ) => Refusal<C> | { window: { typeId: string } };
 
 /** What a change answers before `cancellableUntil`: both appointments as stored, and the settings. */
@@ -1269,16 +1358,22 @@ export type ChangedAppointments = {
 };
 
 /**
- * Changes an appointment under the lock (docs/SHARED_CALENDAR_SPEC.md sections 8.4 and 13.4).
- * Inside each attempt it reads the settings, the availability state and the old appointment by id
- * (pointer, then `APPT`), and `check` decides on them, so a retry re-reads and re-checks. Then one
- * transaction of six items: the lock update; `Update` of the old `APPT` (cancelled, `cancelReason`
- * `changed`, `replacedBy` the new id, `version` + 1); `Put` of the new `APPT` (`replaces` the old
- * id, the old one's User, the note of docs/SHARED_CALENDAR_SPEC.md R-CHG-03, the window's type) and
- * its `APPTID`; `Put EVENT` `appointment.changed` with `previous`, the old one as stored after the
- * change; the `ConditionCheck` on the User's marker (docs/SHARED_CALENDAR_SPEC.md R-BOOK-10), whose
- * failure answers `user_not_found` without a retry. Each `typeName` is the current name from the
- * state's types, or the snapshot once the type is gone.
+ * Changes an appointment under the calendar's lock and the person's (docs/SHARED_CALENDAR_SPEC.md
+ * sections 8.4 and 13.4, docs/MULTI_CALENDAR_ARCHITECTURE.md sections 10.3 and 10.4). The person
+ * is the old appointment's User, who never changes, so the appointment is read once before the
+ * locks to learn whose lock to take; an appointment not there at that read is absent for the
+ * whole request, which then takes the calendar's lock alone and writes nothing. Inside each
+ * attempt it reads the settings, the availability state, the old appointment by id (pointer, then
+ * `APPT`) and the person's booked times from now − 24 h in every calendar, and `check` decides on
+ * them, so a retry re-reads and re-checks. Then one transaction of nine items: the two lock
+ * updates; `Update` of the old `APPT` (cancelled, `cancelReason` `changed`, `replacedBy` the new
+ * id, `version` + 1); `Put` of the new `APPT` (`replaces` the old id, the old one's User, the note
+ * of docs/SHARED_CALENDAR_SPEC.md R-CHG-03, the window's type) and its `APPTID`; `Put EVENT`
+ * `appointment.changed` with `previous`, the old one as stored after the change; `Delete` of the
+ * old booked time and `Put` of the new one; the `ConditionCheck` that the User's link to the
+ * calendar is accepted with the role `user`, whose failure answers `user_not_found` without a
+ * retry. Each `typeName` is the current name from the state's types, or the snapshot once the
+ * type is gone.
  */
 export async function changeAppointment<C extends ApiErrorCode>(
   calendarId: string,
@@ -1291,13 +1386,16 @@ export async function changeAppointment<C extends ApiErrorCode>(
   const scope = scopeOf(calendarId);
   const { newAppointmentId, eventId, start, end } = change;
   const by = actorItem(change.by);
-  return withCalendarLock<Checked<ChangedAppointments, C | 'user_not_found'>>(calendarId, async () => {
-    const [settings, state, before] = await Promise.all([
+  const owner = (await readAppointment(scope, change.appointmentId))?.userId;
+  const locks = owner === undefined ? [lockKey(scope)] : [lockKey(scope), personLockKey(owner)];
+  return withLock<Checked<ChangedAppointments, C | 'user_not_found'>>(scope.table, locks, async () => {
+    const [settings, state, before, personBusy] = await Promise.all([
       readSettings(scope, timeZone),
       readState(scope, today, now),
-      readAppointment(scope, change.appointmentId),
+      owner === undefined ? null : readAppointment(scope, change.appointmentId),
+      owner === undefined ? [] : readBusySince(scope.table, owner, now),
     ]);
-    const outcome = check(before, state, settings);
+    const outcome = check(before, state, settings, personBusy);
     if ('error' in outcome) return { write: null, result: refused(outcome) };
     // The check refuses a missing appointment and finds the window among the existing types only.
     const old = before!;
@@ -1316,15 +1414,17 @@ export async function changeAppointment<C extends ApiErrorCode>(
     });
     const { after, set } = cancelled(old, by, now, 'changed', newAppointmentId);
     const oldTypeName = state.types.find((t) => t.typeId === after.typeId)?.name ?? after.typeNameAtBooking;
-    const marker = 4;
+    const write = [
+      appointmentUpdate(scope, after, set),
+      ...putAppointment(scope, booked),
+      eventPut(scope, { type: 'appointment.changed', eventId, occurredAt: now, actor: by, appointment: booked, previous: after }),
+      deleteBusy(scope, after),
+      putBusy(scope, booked),
+      linkIsAcceptedUser(scope, old.userId),
+    ];
     return {
-      write: [
-        appointmentUpdate(scope, after, set),
-        ...putAppointment(scope, booked),
-        eventPut(scope, { type: 'appointment.changed', eventId, occurredAt: now, actor: by, appointment: booked, previous: after }),
-        markerCheck(scope, old.userId),
-      ],
-      onConditionFailed: { item: marker, result: notFound('user_not_found') },
+      write,
+      onConditionFailed: { item: write.length - 1, result: notFound('user_not_found') },
       result: {
         ok: true,
         value: { cancelled: toResponseFields(after, oldTypeName), booked: toResponseFields(booked, type.name), settings },
@@ -1333,40 +1433,46 @@ export async function changeAppointment<C extends ApiErrorCode>(
   });
 }
 
-// ── Deleting a User (docs/SHARED_CALENDAR_SPEC.md section 10.2) ──────────────────────────────────
-// The DELETEDUSER marker, APPT and EVENT items of docs/SHARED_CALENDAR_SPEC.md section 13.2.
-
-/** The account being deleted: its identifier, the appointments' `userId`. */
-export type DeletedUser = { userId: string };
+// ── Removing a User from a calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.3) ───────────
+// The link's two items, and the APPT and EVENT items and the booked times of the person's
+// appointments in the calendar.
 
 /**
- * What a user deletion did in the calendar: the appointments it cancelled, and the lock attempts
- * over every chunk.
+ * What a removal did. `removed`: the link, of a User in whatever state, was deleted, or there was
+ * no link and appointments of the person were still there to cancel, left by a removal that
+ * failed after its first chunk. `not_found`: no link and nothing to cancel. `administrator`: the
+ * link is the calendar's Administrator's, and nothing was done. `cancelledCount` counts the
+ * appointments cancelled, `attempts` the lock attempts over every chunk.
  */
-export type UserDeletion = { cancelledCount: number; attempts: number };
+export type UserRemoval = { outcome: 'removed' | 'not_found' | 'administrator'; cancelledCount: number; attempts: number };
 
 /**
- * Appointments cancelled per transaction: two items each, plus the lock and the marker, ≤ 82
- * (docs/SHARED_CALENDAR_SPEC.md section 13.4).
+ * Appointments cancelled per transaction: three items each, plus two locks and the link's two
+ * items in the first one, 94, inside DynamoDB's limit of 100 items a transaction
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.3).
  */
-export const DELETION_CHUNK = 40;
+export const REMOVAL_CHUNK = 30;
 
 /**
- * Writes the deleted-user marker and cancels the User's active appointments not yet ended
- * (docs/SHARED_CALENDAR_SPEC.md section 10.2, steps 2 and 3), in chunks, each under the lock as its
- * own transaction. Inside each attempt it reads `APPT` from now − 24 h and keeps, in code, those
- * with `userId` = the User's `sub` (docs/SHARED_CALENDAR_SPEC.md R-DEL-02), `status` `booked` and `end > now`, one in
- * progress included; an ended or cancelled one is left as it is. The first chunk writes the lock
- * update, `Put DELETEDUSER#<sub>` (`deletedAt`, `deletedBy`; a plain Put, so a repeated
- * deletion writes it again) and up to 40 × (`Update APPT` cancelled with `cancelReason`
- * `user_deleted`, `Put EVENT` `appointment.cancelled`); each later chunk the lock update and the
- * next 40. A chunk re-reads, so a retry or the next chunk skips what is already cancelled.
- * `newEventId` is called once per appointment, on first sight: a retry writes the same event id. A
- * failure in any chunk is thrown (ConcurrentUpdateError after three lost locks); the chunks already
- * written stay written, and a repeated deletion finds the rest (docs/SHARED_CALENDAR_SPEC.md
- * R-DEL-01).
+ * Removes a User from a calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.3): deletes the
+ * link and cancels the person's appointments of this calendar that are `booked` and not yet ended
+ * (`end > now`, one in progress included), in chunks, each its own transaction. No other calendar
+ * of the person is read or written.
+ *
+ * The first chunk runs under the calendar's lock and the person's. Inside the attempt it reads the
+ * link and `APPT` from now − 24 h, kept in code by `userId`. An Administrator's link stops the
+ * removal. Otherwise it writes the two lock updates, the `Delete` of the link's two items, and up
+ * to 30 × (`Update APPT` cancelled with `cancelReason` `user_removed`, `Put EVENT`
+ * `appointment.cancelled`, `Delete` of the booked time): with the link gone in this transaction, a
+ * booking for the person that races with it fails its check of the link. Each later chunk runs
+ * under the calendar's lock alone, a cancellation freeing time, and writes the next 30. A chunk
+ * re-reads, so a retry or the next chunk skips what is already cancelled.
+ *
+ * `newEventId` is called once per appointment, on first sight: a retry writes the same event id.
+ * A failure in any chunk is thrown (ConcurrentUpdateError after three lost locks); the chunks
+ * already written stay written, and a repeated removal, which finds no link, cancels the rest.
  */
-export async function markUserDeleted(calendarId: string, user: DeletedUser, by: Actor, now: string, newEventId: () => string): Promise<UserDeletion> {
+export async function removeUser(calendarId: string, userId: string, by: Actor, now: string, newEventId: () => string): Promise<UserRemoval> {
   const scope = scopeOf(calendarId);
   const actor = actorItem(by);
   const since = new Date(Date.parse(now) - DAY_MS).toISOString();
@@ -1375,30 +1481,41 @@ export async function markUserDeleted(calendarId: string, user: DeletedUser, by:
     if (!eventIds.has(appointmentId)) eventIds.set(appointmentId, newEventId());
     return eventIds.get(appointmentId)!;
   };
-  const marker: TransactItem = {
-    Put: { TableName: scope.table, Item: { ...deletedUserKey(scope, user.userId), deletedAt: now, deletedBy: actor } },
+  // The next appointments to cancel, read inside an attempt, with the items that cancel them.
+  const nextChunk = async () => {
+    const items = await queryPartition(scope, APPT_PK, since);
+    const active = items.filter((item) => item.userId === userId && item.status === 'booked' && (item.end as string) > now).map(toSnapshot);
+    const taken = active.slice(0, REMOVAL_CHUNK);
+    const writes = taken.flatMap((before) => {
+      const { after, set } = cancelled(before, actor, now, 'user_removed');
+      const event: EventInput = { type: 'appointment.cancelled', eventId: eventIdOf(after.appointmentId), occurredAt: now, actor, appointment: after };
+      return [...appointmentWrite(scope, after, set, event), deleteBusy(scope, after)];
+    });
+    return { writes, count: taken.length, more: active.length > taken.length };
   };
-  let cancelledCount = 0;
-  let attempts = 0;
-  for (let first = true; ; first = false) {
+
+  type Chunk = { outcome: UserRemoval['outcome']; count: number; more: boolean };
+  const first = await withCalendarAndPersonLock<Chunk>(scope, userId, async () => {
+    const [link, chunk] = await Promise.all([readLink(calendarId, userId), nextChunk()]);
+    if (link?.role === 'admin') return { write: null, result: { outcome: 'administrator', count: 0, more: false } };
+    if (!link && chunk.count === 0) return { write: null, result: { outcome: 'not_found', count: 0, more: false } };
+    return {
+      write: [...(link ? deleteLinkItems(scope.table, calendarId, userId) : []), ...chunk.writes],
+      result: { outcome: 'removed', count: chunk.count, more: chunk.more },
+    };
+  });
+  let cancelledCount = first.result.count;
+  let attempts = first.attempts;
+  for (let more = first.result.more; more; ) {
     const chunk = await withCalendarLock(calendarId, async () => {
-      const items = await queryPartition(scope, APPT_PK, since);
-      const active = items
-        .filter((item) => item.userId === user.userId && item.status === 'booked' && (item.end as string) > now)
-        .map(toSnapshot);
-      const taken = active.slice(0, DELETION_CHUNK);
-      const writes = taken.flatMap((before) => {
-        const { after, set } = cancelled(before, actor, now, 'user_deleted');
-        const event: EventInput = { type: 'appointment.cancelled', eventId: eventIdOf(after.appointmentId), occurredAt: now, actor, appointment: after };
-        return appointmentWrite(scope, after, set, event);
-      });
-      const result = { count: taken.length, more: active.length > taken.length };
-      return writes.length === 0 && !first ? { write: null, result } : { write: first ? [marker, ...writes] : writes, result };
+      const next = await nextChunk();
+      return { write: next.count === 0 ? null : next.writes, result: next };
     });
     cancelledCount += chunk.result.count;
     attempts += chunk.attempts;
-    if (!chunk.result.more) return { cancelledCount, attempts };
+    more = chunk.result.more;
   }
+  return { outcome: first.result.outcome, cancelledCount, attempts };
 }
 
 // ── Calendars and links (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2) ──────────────────────
@@ -1518,7 +1635,7 @@ export async function createCalendar(calendar: NewCalendar, now: string): Promis
   const record: CalendarRecord = { calendarId, name, nameKey: calendarNameKey(name), state: 'active', administratorId, createdAt: now, createdBy: { id: by.id, role: by.role } };
   const link: LinkRecord = { calendarId, personId: administratorId, role: 'admin', state: 'pending', invitedAt: now, invitedBy: record.createdBy, acceptedAt: null, declinedAt: null };
   const unused = 'attribute_not_exists(PK)';
-  return withLock<Checked<CalendarRecord, 'calendar_name_taken'>>(table, personLockKey(administratorId), async () => ({
+  return withLock<Checked<CalendarRecord, 'calendar_name_taken'>>(table, [personLockKey(administratorId)], async () => ({
     write: [
       { Put: { TableName: table, Item: { PK: calendarNamePartition(record.nameKey), SK: 'CALNAME', calendarId }, ConditionExpression: unused } },
       { Put: { TableName: table, Item: { ...calendarKey(calendarId), name, nameKey: record.nameKey, state: record.state, administratorId, createdAt: now, createdBy: record.createdBy }, ConditionExpression: unused } },
@@ -1568,7 +1685,7 @@ function writeLinkLocked(
   decide: (table: string, link: LinkRecord | null) => Extract<LinkWrite, { ok: false }> | { write: TransactItem[]; link: LinkRecord },
 ): Promise<Locked<LinkWrite>> {
   const table = calendarConfig().table;
-  return withLock<LinkWrite>(table, personLockKey(personId), async () => {
+  return withLock<LinkWrite>(table, [personLockKey(personId)], async () => {
     const decided = decide(table, await readLink(calendarId, personId));
     if ('ok' in decided) return { write: null, result: decided };
     return {
@@ -1622,4 +1739,19 @@ export function deleteLink(calendarId: string, personId: string): Promise<Locked
     if (link.role === 'admin') return { ok: false, reason: 'administrator' };
     return { write: deleteLinkItems(table, calendarId, personId), link };
   });
+}
+
+/**
+ * Whether a person has no link left, of any state, to any calendar: the question asked before
+ * their account is deleted (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4). The links are read
+ * under the person's lock, and a "none" moves the lock on in a transaction of its own: a link
+ * written for the person at the same moment takes the same lock, so one of the two loses it and
+ * tries again, and this one then sees the link. With a link left nothing is written.
+ */
+export async function personHasNoLink(personId: string): Promise<boolean> {
+  const { result } = await withLock<boolean>(calendarConfig().table, [personLockKey(personId)], async () => {
+    const none = (await linksOfPerson(personId)).length === 0;
+    return none ? { write: [], result: true } : { write: null, result: false };
+  });
+  return result;
 }

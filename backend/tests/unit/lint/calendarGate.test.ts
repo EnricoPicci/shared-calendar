@@ -92,9 +92,10 @@ tester.run('calendar-gate', rule as never, {
 });
 
 // The list the rule is switched on for (eslint.config.js) against the routes of the template: the
-// handler of every route whose path names a calendar is in the list, and nothing else is. The two
-// routes under /me/invitations name a calendar the caller has no access to yet: they ask no gate
-// and act only on the caller's own link (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
+// handler of every route whose path names a calendar is in the list, and nothing else is. The
+// routes under /me that name a calendar, a person's answer to an invitation and their leaving,
+// ask no gate: they act only on the caller's own link
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
 describe('the handlers the rule is switched on for', () => {
   it('are the handlers of every route of the template under /calendars/{calendarId}', async () => {
     const root = new URL('../../../../', import.meta.url);
@@ -109,8 +110,8 @@ describe('the handlers the rule is switched on for', () => {
     }
     expect(named.length).toBeGreaterThan(20);
     expect([...GATED_HANDLERS].sort()).toEqual(named.sort());
-    // No route names a calendar anywhere else in its path but the two of a person's own invitation.
+    // No route names a calendar anywhere else in its path but those of a person's own link.
     const others = [...template.matchAll(/\n {12}Path: (\S+)/g)].map((m) => m[1]!).filter((p) => p.includes('{calendarId}') && !p.startsWith('/calendars/{calendarId}'));
-    expect(others.sort()).toEqual(['/me/invitations/{calendarId}/accept', '/me/invitations/{calendarId}/decline']);
+    expect(others.sort()).toEqual(['/me/calendars/{calendarId}', '/me/invitations/{calendarId}/accept', '/me/invitations/{calendarId}/decline']);
   });
 });

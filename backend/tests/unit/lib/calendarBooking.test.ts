@@ -45,6 +45,9 @@ const appt = (start: string, end: string, more: Partial<StateAppointment> = {}):
 const SETTINGS = { ...DEFAULT_SETTINGS };
 
 type Request = Partial<Omit<BookingInput, 'settings'>> & { settings?: Partial<BookingInput['settings']> };
+// The person's booked times as calendarDb keeps them for one calendar alone: one for each booked
+// appointment of the person in the state. A test of another calendar passes its own `personBusy`.
+const busyOf = (calendar: CalendarState, userId: string) => calendar.appointments.filter((a) => a.status === 'booked' && a.userId === userId);
 const book = (start: string, end: string, more: Request = {}) =>
   checkBooking({
     start,
@@ -52,6 +55,7 @@ const book = (start: string, end: string, more: Request = {}) =>
     role: 'user',
     userId: ALICE,
     state: state(),
+    personBusy: busyOf(more.state ?? state(), more.userId ?? ALICE),
     now: NOW,
     today: TODAY,
     zone: ZONE,
@@ -180,6 +184,24 @@ describe('checkBooking (R-BOOK-03..09)', () => {
         error: 'slot_taken',
         message: 'The time is already booked',
       });
+    });
+
+    it('user_busy is read in the person’s booked times, whatever their calendar: one of another calendar refuses with the same body as one of this calendar', () => {
+      const here = appt(MON_0900, MON_1000);
+      const elsewhere = { appointmentId: 'B7', start: '2026-11-16T08:30:00.000Z', end: '2026-11-16T09:30:00.000Z' };
+      const sameCalendar = book(MON_0900, MON_1000, { role: 'admin', state: state({ appointments: [here] }) });
+      const otherCalendar = book(MON_0900, MON_1000, { role: 'admin', personBusy: [elsewhere] });
+      expect(otherCalendar).toEqual({ error: 'user_busy', message: 'The User already has an appointment at this time' });
+      expect(otherCalendar).toEqual(sameCalendar);
+      // Forced or not, and for the User themself.
+      expect(book(MON_0900, MON_1000, { role: 'admin', overbook: true, personBusy: [elsewhere] })).toEqual(sameCalendar);
+      expect(book(MON_0900, MON_1000, { personBusy: [elsewhere] })).toEqual(sameCalendar);
+      // One that only touches the time is not in the way.
+      expect(book(MON_0900, MON_1000, { personBusy: [{ appointmentId: 'B8', start: MON_1000, end: MON_1100 }] })).toEqual(studio('2026-11-16T07:00:00.000Z', MON_1200));
+    });
+
+    it('user_busy is not read in the calendar’s own appointments: with no booked time of the person, their appointment there counts as a place taken', () => {
+      expect(book(MON_0900, MON_1000, { state: state({ appointments: [appt(MON_0900, MON_1000)] }), personBusy: [] })).toEqual(refused('slot_taken'));
     });
 
     it('AC-14: the Administrator books alice 09:15–10:00 local', () => {

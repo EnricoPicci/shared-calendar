@@ -15,6 +15,7 @@ Ideas used here, explained once for all journeys:
 [availability types](../concepts.md#availability-types),
 [windows and slots](../concepts.md#windows-and-slots),
 [the `calendar` table and its items](../concepts.md#the-calendar-table-and-its-items),
+[busy in another calendar](../concepts.md#busy-in-another-calendar),
 [the calendar lock](../concepts.md#the-calendar-lock).
 
 ## What this block proves
@@ -27,6 +28,9 @@ Ideas used here, explained once for all journeys:
 - A person with no accepted link to a calendar is `404 calendar_not_found` on its paths, also
   when the path names something that exists in it (`docs/MULTI_CALENDAR_ARCHITECTURE.md`
   section 8.1 and decision K17).
+- A User's time in one calendar is, in the other, a time busy elsewhere: a start and an end in
+  that User's own view, no slot offered over it, and nothing in the Administrator's view
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6.2).
 - A calendar identifier that is malformed is `400 invalid_request`; a well-formed one that no
   calendar has is `404 calendar_not_found`; a path with no calendar is no route at all.
 
@@ -36,7 +40,7 @@ Ideas used here, explained once for all journeys:
   **the Administrator of the second** (the seeded `bruno@example.com`, `BRUNO`): each prepares
   their own calendar, reads it, and tries the other's paths.
 - **`alice@example.com`** (seeded, `ALICE`): a User of **both** calendars. One token, two
-  calendars: she books in each.
+  calendars: alice books in each.
 - **`dario@example.com`** (seeded, `DARIO`): a User of the second calendar only.
 - **The super-user** (`SUPERUSER`): one of the callers of test 6.
 
@@ -51,8 +55,9 @@ and the note and the hour of alice's appointment in it.
 | Window on `X` | 20:00–22:00 | 20:00–22:00 |
 | alice books | 20:00, note `two calendars: in the first` | 21:00, note `two calendars: in the second` |
 
-`X` is the date 50 days after today. alice books two different hours on purpose: one person in
-two places at the same time is not this block's subject.
+`X` is the date 50 days after today. alice books two different hours on purpose: the same hour
+in both would be refused `409 user_busy`, which is the subject of
+[the journey of two Administrators](two-administrators.md), not of this block.
 
 ## Before the block starts
 
@@ -106,9 +111,11 @@ exactly `['Bruno evening']`, and their view of `X` has exactly one window.
      exactly this calendar's one, by identifier and note, for alice and for the Administrator;
    - alice's upcoming appointments (`?upcoming=true`) hold this calendar's identifier and not
      the other's;
-   - alice's view of `X` lists exactly this calendar's appointment, and offers, for this
-     calendar's type, one slot only: the hour she booked in the *other* calendar, since the hour
-     she booked here is taken;
+   - alice's view of `X` lists exactly this calendar's appointment, and offers no slot of this
+     calendar's type: the hour alice booked here is taken, and the hour alice booked in the
+     *other* calendar is not offered either;
+   - `busyElsewhere` in alice's view is exactly that other hour, as `{ start, end }`, and in the
+     Administrator's view of this calendar it is empty;
    - alice's view and the Administrator's view hold this calendar's appointment identifier, and
      nowhere the other calendar's appointment identifier, note, type identifier or type name.
 3. `dario@example.com` reads the view of `X` on the second calendar. The test checks that the
@@ -150,7 +157,7 @@ nothing tells an item of another calendar from one that does not exist.
 Then alice, who holds the other calendar's appointment, edits its note and cancels it on this
 calendar's path. The test checks both answers are exactly
 `404 { error: 'appointment_not_found', message: 'No appointment with this id' }`: on this path
-the appointment is not hers either.
+the appointment is not alice's either.
 
 Then the Administrator opens a window 22:00–23:00 on `X` under the other calendar's type
 (`POST …/windows`). The test checks `409` with `type_not_found`, equal to the answer for a type
@@ -206,7 +213,7 @@ still this block's.
 
 ## Test 8: the block's own data goes
 
-For each calendar: alice cancels her appointment (`200`), the Administrator deletes the window
+For each calendar: alice cancels the appointment (`200`), the Administrator deletes the window
 and the type (`204` twice). The test checks that the Administrator's view of `X` has no window
 and no slot of this block's type; on the first calendar `X` may still show the weekly patterns
 of the blocks before, which the test does not look at. Then the Administrator writes back the

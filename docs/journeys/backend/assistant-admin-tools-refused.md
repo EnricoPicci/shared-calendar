@@ -139,8 +139,8 @@ text); and one item of daily use with `messages` 1.
   It compares the whole answer, `updatedAt` included, so a save of the very same values would
   fail it. The integration files run one at a time (`fileParallelism: false` in
   `backend/vitest.config.ts`), so no other journey writes the settings meanwhile.
-- `chat-notadmin` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: no
-  deleted-user marker is written, and there is no appointment to cancel. If the run is stopped
+- `chat-notadmin` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local:
+  there is no appointment to cancel. If the run is stopped
   before the `afterAll`, the next run's `newUser()` removes the account first and makes it
   again, with a new `sub`.
 

@@ -22,6 +22,7 @@ export const GATED_HANDLERS = [
   'listAvailabilityTypes',
   'listCalendarUsers',
   'listPatterns',
+  'removeUser',
   'renameAvailabilityType',
   'resendInvitation',
   'sendCalendarMail',

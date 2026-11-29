@@ -56,10 +56,11 @@ export type OneOffWindow = OneOffWindowBody & { windowId: string; createdAt: str
 
 export type AppointmentStatus = 'booked' | 'cancelled';
 /**
- * Why an appointment was cancelled: an explicit cancel, replaced by a change, or its User deleted
- * (docs/SHARED_CALENDAR_SPEC.md decision D19).
+ * Why an appointment was cancelled: an explicit cancel, replaced by a change, or its User removed
+ * from the calendar, by the Administrator or by leaving it
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.3).
  */
-export type CancelReason = 'cancelled' | 'changed' | 'user_deleted';
+export type CancelReason = 'cancelled' | 'changed' | 'user_removed';
 
 export type Appointment = {
   appointmentId: string;
@@ -135,6 +136,10 @@ export type CalendarView = {
   generatedAt: string; // the "now" of the request: the slots are valid as of this instant
   days: CalendarDay[]; // one per date from..to, in order
   appointments: Appointment[]; // active appointments starting in the range: all (admin) or own (user)
+  // For a User, the User's own booked times in other calendars that overlap the range, as bare
+  // intervals sorted by start: no calendar, no type, no note
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.2). [] for the Administrator and a super-user.
+  busyElsewhere: Interval[];
 };
 
 // ── Events ──────────────────────────────────────────────────────────────────────────────────

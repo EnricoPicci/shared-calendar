@@ -80,7 +80,7 @@ of the application and its answer), and one item of daily use with `messages` eq
   fails on `remainingToday` and stops before it sends `One too many`. Test 3 expects the day to be
   used up, and fails as well.
 - The `afterAll` removes `chat-limit` whatever happened, and the next run removes it again before
-  making it, straight in the local stack (`removePersonIfPresent()`: its link and its account, no deleted-user marker,
+  making it, straight in the local stack (`removePersonIfPresent()`: its link and its account,
   nothing else of the calendar touched). **This is what lets the block run many times a day**: the day's
   count is stored under the `sub`, and the new account has a new one.
 

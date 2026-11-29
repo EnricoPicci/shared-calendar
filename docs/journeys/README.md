@@ -120,11 +120,14 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`backend/invitation-two-calendars.md`](backend/invitation-two-calendars.md) | `backend/tests/integration/journeys.test.ts`, `a person invited by two calendars has one account, and the two answers look the same` |
 | [`backend/invitation-sent-again.md`](backend/invitation-sent-again.md) | `backend/tests/integration/journeys.test.ts`, `an invitation sent again` |
 | [`backend/invitation-daily-limit.md`](backend/invitation-daily-limit.md) | `backend/tests/integration/journeys.test.ts`, `the day's limit of invitations` |
+| [`backend/user-removed.md`](backend/user-removed.md) | `backend/tests/integration/journeys.test.ts`, `a User removed from a calendar` |
+| [`backend/user-leaving.md`](backend/user-leaving.md) | `backend/tests/integration/journeys.test.ts`, `a User leaving a calendar` |
 | [`backend/calendar-booking.md`](backend/calendar-booking.md) | `backend/tests/integration/calendar.test.ts`, `booking (route 17)` |
 | [`backend/calendar-gate.md`](backend/calendar-gate.md) | `backend/tests/integration/calendar.test.ts`, `who may enter the calendar (the gate)` |
 | [`backend/calendar-capacity.md`](backend/calendar-capacity.md) | `backend/tests/integration/calendar.test.ts`, `the capacity of a type (AC-37 to AC-44)` |
 | [`backend/calendar-time-step.md`](backend/calendar-time-step.md) | `backend/tests/integration/calendar.test.ts`, `times on 5-minute steps and windows of whole hours (AC-45 to AC-52)` |
 | [`backend/calendar-two-calendars.md`](backend/calendar-two-calendars.md) | `backend/tests/integration/calendar.test.ts`, `two calendars, each with its own data (the calendar in the path)` |
+| [`backend/two-administrators.md`](backend/two-administrators.md) | `backend/tests/integration/two-administrators.test.ts`, `two Administrators who must not see each other` |
 | [`backend/assistant-text.md`](backend/assistant-text.md) | `backend/tests/integration/assistant.test.ts`, `a conversation in text (5.6, 6)` |
 | [`backend/assistant-language.md`](backend/assistant-language.md) | `backend/tests/integration/assistant.test.ts`, `the language of a conversation (4.2)` |
 | [`backend/assistant-reading.md`](backend/assistant-reading.md) | `backend/tests/integration/assistant.test.ts`, `reading the calendar (5.1, 8)` |

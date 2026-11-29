@@ -120,6 +120,12 @@ describe('the mails and the files in each language', () => {
     });
   });
 
+
+  it('the reasons of a cancellation, each with its word in both languages: a User removed from the calendar is "user removed", "utente rimosso"', () => {
+    expect(mailTexts('en').reasons).toEqual({ cancelled: 'cancelled', changed: 'changed', user_removed: 'user removed' });
+    expect(mailTexts('it').reasons).toEqual({ cancelled: 'annullato', changed: 'spostato', user_removed: 'utente rimosso' });
+  });
+
   it('Italian: one and several, the dates in Italian, the list of a User\'s appointments with its statuses', () => {
     const [one, four, calendarOne, calendarMany, mine, none, waiting, closedOne, closedMany] = mails('it');
     expect(waiting!.subject).toBe('Un invito la sta aspettando');

@@ -30,7 +30,8 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
   of a calendar's name and `calendarNameKey`, `CALENDARS_LIMITS`, the bodies and answers of the
   calendars' routes and of a calendar's Users; `time.ts`, the time-zone helpers; `schemas.ts`,
   the zod schemas: primitives, request bodies, path and query parameters; `types.ts`, the response and
-  event types; `rules.ts`, the pure rules: defined and effective windows, slots, overlap,
+  event types (`CancelReason`, whose third value is `user_removed`; `CalendarView` with
+  `busyElsewhere`); `rules.ts`, the pure rules: defined and effective windows, slots, overlap,
   the people in an interval (`peopleIn`), the 5-minute step (`isOnTimeStep`), windows of whole
   hours (`lastsWholeHours`), `cancellableUntil`; `defaults.ts`, default
   settings, limits, settings ranges and the type's capacity range.

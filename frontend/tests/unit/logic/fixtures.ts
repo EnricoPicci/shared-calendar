@@ -53,6 +53,7 @@ export function view(monday: string, over: Partial<CalendarView> = {}, days: Par
     generatedAt: '2026-11-10T09:00:00.000Z',
     days: dates.map((date, i) => ({ date, weekday: i + 1, windows: [], slots: [], busy: [], ...days.find((d) => d.date === date) })),
     appointments: [],
+    busyElsewhere: [],
     ...over,
   };
 }

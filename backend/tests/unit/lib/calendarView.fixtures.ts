@@ -88,6 +88,7 @@ export const EXAMPLE: CalendarViewInput = {
   oneOffs: [],
   appointments: [BOB_09, ALICE_11],
   names: null,
+  busyElsewhere: [],
 };
 
 /**

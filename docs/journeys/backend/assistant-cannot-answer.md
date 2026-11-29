@@ -151,7 +151,7 @@ answered: the blocks after this one are not affected.
   test 4's message is refused with `409 assistant_busy`.
 - Test 5 fails when any message before it was not saved.
 - The `afterAll` removes `chat-down` whatever happened, and the next run removes it again before
-  making it, straight in the local stack (`removePersonIfPresent()`: its link and its account, no deleted-user marker,
+  making it, straight in the local stack (`removePersonIfPresent()`: its link and its account,
   nothing else of the calendar touched). A conversation left `working` stays in the table under the
   old `sub` and is never met again.
 

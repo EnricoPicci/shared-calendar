@@ -366,6 +366,12 @@ export type BookingRefusal = Refusal<
   | 'appointment_limit_reached'
 >;
 
+/**
+ * A booked time of a person, in whatever calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section
+ * 10.2): the check reads its times, and its appointment's identifier to leave one out in a change.
+ */
+export type PersonBusyTime = { start: string; end: string; appointmentId: string };
+
 export type BookingInput = {
   /** The times docs/SHARED_CALENDAR_SPEC.md R-BOOK-02 accepted, `end` filled in. */
   start: string;
@@ -380,6 +386,11 @@ export type BookingInput = {
   overbook?: boolean;
   settings: Pick<CalendarSettings, 'minBookingNoticeHours' | 'bookingHorizonDays' | 'maxFutureAppointmentsPerUser'>;
   state: CalendarState;
+  /**
+   * The booked times of the User the appointment is for, in every calendar, this one included,
+   * read inside the locked attempt (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.4).
+   */
+  personBusy: readonly PersonBusyTime[];
   now: string;
   today: string;
   zone: string;
@@ -400,10 +411,13 @@ export type BookingInput = {
  *   (docs/SHARED_CALENDAR_SPEC.md R-SLOT-01, decision D33: the hours counted from the window's
  *   start): `outside_availability`, the same answer for a start on the step that is not a slot as
  *   for a time outside every window;
- * - docs/SHARED_CALENDAR_SPEC.md R-BOOK-12 no booked appointment of the target User (by `userId`)
- *   overlaps, compared as instants: `user_busy`. Nothing lifts it, `overbook` included, and it
- *   comes before the capacity, so the Administrator is never asked to force a booking the force
- *   cannot make;
+ * - docs/SHARED_CALENDAR_SPEC.md R-BOOK-12 no booked time of the target User overlaps, compared as
+ *   instants: `user_busy`. The times are `personBusy`, the User's in every calendar
+ *   (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.2), and the refusal is the same code and the
+ *   same sentence whether the appointment in the way is in this calendar or in another, so that
+ *   it tells nothing of another calendar. Nothing lifts it, `overbook` included, and it comes
+ *   before the capacity, so the Administrator is never asked to force a booking the force cannot
+ *   make;
  * - docs/SHARED_CALENDAR_SPEC.md R-BOOK-07 the people in `[start, end)`, the booked appointments
  *   counted at their peak (docs/SHARED_CALENDAR_SPEC.md R-SLOT-02), are fewer than the capacity of
  *   the window's type: `slot_taken`. The Administrator's `overbook` lifts it; on a time with a
@@ -416,7 +430,7 @@ export type BookingInput = {
  * Answers the effective window that holds the appointment: its type is the appointment's.
  */
 export function checkBooking(input: BookingInput): { window: EffectiveWindow } | BookingRefusal {
-  const { start, end, role, userId, settings, state, now, today, zone } = input;
+  const { start, end, role, userId, settings, state, personBusy, now, today, zone } = input;
   const admin = role === 'admin';
   const ahead = Date.parse(start) - Date.parse(now);
   if (ahead <= 0) return refuse('booking_in_past', 'The start is not in the future');
@@ -430,10 +444,10 @@ export function checkBooking(input: BookingInput): { window: EffectiveWindow } |
   const window = effectiveWindows(toInstantWindows(date, defined, zone)).find((w) => w.start <= start && end <= w.end);
   if (!window || (!admin && !slotsOf(window).some((s) => s.start === start))) return refuse('outside_availability', 'The time is not inside the availability');
 
-  const booked = state.appointments.filter((a) => a.status === 'booked');
-  if (booked.some((a) => a.userId === userId && overlaps(a, { start, end }))) {
+  if (personBusy.some((busy) => overlaps(busy, { start, end }))) {
     return refuse('user_busy', 'The User already has an appointment at this time');
   }
+  const booked = state.appointments.filter((a) => a.status === 'booked');
   // The window's type exists: the check of docs/SHARED_CALENDAR_SPEC.md R-BOOK-06 above kept only
   // the windows of existing types.
   const capacity = state.types.find((t) => t.typeId === window.typeId)!.capacity;
@@ -550,6 +564,8 @@ export type ChangeInput = {
   overbook?: boolean;
   settings: Pick<CalendarSettings, 'cancellationNoticeHours' | 'minBookingNoticeHours' | 'bookingHorizonDays' | 'maxFutureAppointmentsPerUser'>;
   state: CalendarState;
+  /** The booked times of the old appointment's User in every calendar, the old appointment's own among them. */
+  personBusy: readonly PersonBusyTime[];
   now: string;
   today: string;
   zone: string;
@@ -562,21 +578,24 @@ export type ChangeInput = {
  *   (`appointment_not_found`), R-CAN-02 (`appointment_not_active`, also for one already changed),
  *   for a User R-CAN-03 (`cancellation_notice_too_short`, with a change's wording);
  * - the new one, as a booking (checkBooking) for the old appointment's User
- *   (docs/SHARED_CALENDAR_SPEC.md R-BOOK-01: its `userId`), on the state with the old appointment
- *   left out by id: that is both adjustments of docs/SHARED_CALENDAR_SPEC.md R-CHG-01, R-BOOK-12
- *   and R-BOOK-07 ignore it and R-BOOK-09 does not count it. `overbook` is passed on.
- * docs/SHARED_CALENDAR_SPEC.md R-BOOK-10 is not here: the marker is a condition of the transaction.
+ *   (docs/SHARED_CALENDAR_SPEC.md R-BOOK-01: its `userId`), on the state and the User's booked
+ *   times with the old appointment left out of both by id: that is both adjustments of
+ *   docs/SHARED_CALENDAR_SPEC.md R-CHG-01, R-BOOK-12 and R-BOOK-07 ignore it and R-BOOK-09 does
+ *   not count it. `overbook` is passed on.
+ * Whether the User is still a User of the calendar is not here: it is a condition of the
+ * transaction, on the link (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.3).
  * Answers the effective window that holds the new appointment: its type is the new appointment's.
  */
 export function checkChange(input: ChangeInput): { window: EffectiveWindow } | ChangeRefusal {
-  const { appointment, caller, start, end, overbook, settings, state, now, today, zone } = input;
+  const { appointment, caller, start, end, overbook, settings, state, personBusy, now, today, zone } = input;
   const refusal = checkCancel(appointment, caller, settings, now);
   if (refusal) {
     return refusal.error === 'cancellation_notice_too_short' ? refuse(refusal.error, 'Too late to change this appointment') : refusal;
   }
   const old = appointment!;
   const others = { ...state, appointments: state.appointments.filter((a) => a.appointmentId !== old.appointmentId) };
-  return checkBooking({ start, end, role: caller.role, userId: old.userId, overbook, settings, state: others, now, today, zone });
+  const busy = personBusy.filter((b) => b.appointmentId !== old.appointmentId);
+  return checkBooking({ start, end, role: caller.role, userId: old.userId, overbook, settings, state: others, personBusy: busy, now, today, zone });
 }
 
 // ── The calendar view (docs/SHARED_CALENDAR_SPEC.md sections 11.6, 7, 8.6 and 17) ───────────
@@ -620,6 +639,12 @@ export type CalendarViewInput = {
   appointments: readonly ViewAppointment[];
   /** The Users' names for the Administrator's view; `null` for a User's. */
   names: Names;
+  /**
+   * For a User, the caller's own booked times in other calendars that overlap the range
+   * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.2), whatever else is stored with them; for the
+   * Administrator they are not read, and whatever is passed is left out.
+   */
+  busyElsewhere: readonly Interval[];
 };
 
 // The appointment as a response (docs/SHARED_CALENDAR_SPEC.md section 11.5), field by field in the
@@ -703,7 +728,8 @@ function busyOf(
  *   (docs/SHARED_CALENDAR_SPEC.md section 6.6), each with its type's capacity and its places left,
  *   the capacity minus the booked appointments in it counted at their peak, never below 0
  *   (docs/SHARED_CALENDAR_SPEC.md R-SLOT-02). A User gets those with a place left that overlap none
- *   of the User's own appointments and pass the timing of docs/SHARED_CALENDAR_SPEC.md R-SLOT-03
+ *   of the User's own appointments, in this calendar or in another (`busyElsewhere`: a booking
+ *   there would answer `user_busy`), and pass the timing of docs/SHARED_CALENDAR_SPEC.md R-SLOT-03
  *   (`start > now`, the minimum notice, the horizon); the Administrator every slot with
  *   `start > now`, the full ones included with `placesLeft: 0` (docs/SHARED_CALENDAR_SPEC.md
  *   R-SLOT-04, decision D30). A past date has windows and no slots (docs/SHARED_CALENDAR_SPEC.md
@@ -715,6 +741,9 @@ function busyOf(
  * A field that is "admin only" is absent for a User. `appointments`: the booked ones (active, an
  * ended one included) starting in the range, by start: all for the Administrator with
  * `cancellableUntil: null`, the caller's own (by `userId`) for a User with `cancellableUntil`.
+ * `busyElsewhere`: for a User, the booked times passed in, each as its start and its end and
+ * nothing else, by start (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.2); `[]` for the
+ * Administrator, who learns nothing of any other calendar.
  */
 export function calendarView(input: CalendarViewInput): CalendarView {
   const { from, to, now, zone, role, callerSub, settings, names } = input;
@@ -732,6 +761,10 @@ export function calendarView(input: CalendarViewInput): CalendarView {
   const capacities = new Map(input.types.map((t) => [t.typeId, t.capacity]));
   const bookedTimes = booked.map((a) => a.appointment);
   const own = booked.filter((a) => a.userId === callerSub).map((a) => a.appointment);
+  // Field by field, so that the calendar and the appointment of a booked time never reach the body.
+  const busyElsewhere: Interval[] = admin
+    ? []
+    : input.busyElsewhere.map((b) => ({ start: b.start, end: b.end })).sort((a, b) => byInstant(a.start, b.start) || byInstant(a.end, b.end));
 
   // A slot with its capacity and places left (docs/SHARED_CALENDAR_SPEC.md R-SLOT-02). Its window's
   // type exists: the windows of a deleted type were left out.
@@ -745,7 +778,7 @@ export function calendarView(input: CalendarViewInput): CalendarView {
     if (ahead <= 0) return false;
     if (admin) return true;
     if (ahead < settings.minBookingNoticeHours * HOUR_MS || localDateOf(slot.start, zone) > lastBookable) return false;
-    return slot.placesLeft > 0 && !own.some((a) => overlaps(slot, a));
+    return slot.placesLeft > 0 && ![...own, ...busyElsewhere].some((a) => overlaps(slot, a));
   };
 
   const days: CalendarDay[] = [];
@@ -777,5 +810,5 @@ export function calendarView(input: CalendarViewInput): CalendarView {
   const appointments = booked
     .filter((a) => admin || a.userId === callerSub)
     .map((a) => toResponse(a.appointment, cancellableUntilFor(a.appointment, role, settings), names));
-  return { timeZone: zone, from, to, generatedAt: now, days, appointments };
+  return { timeZone: zone, from, to, generatedAt: now, days, appointments, busyElsewhere };
 }

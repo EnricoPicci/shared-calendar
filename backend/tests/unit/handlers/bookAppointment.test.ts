@@ -66,7 +66,8 @@ const keysRead = () => ddb.calls().map((call) => (call.args[0].input as { Key?: 
 type Sent = { Key?: { PK?: unknown }; Item?: { PK?: unknown }; ExpressionAttributeValues?: Record<string, unknown> };
 /**
  * The partition keys a request sent (of a key, of an item, of a query, of each item of a
- * transaction) that belong neither to the second calendar nor to the list of the calendars.
+ * transaction) that belong neither to the second calendar nor to the list of the calendars: of a
+ * booking, the partitions of the person it is for and no other.
  */
 const strayPartitions = () =>
   ddb
@@ -77,6 +78,9 @@ const strayPartitions = () =>
     })
     .flatMap((sent) => [sent.Key?.PK, sent.Item?.PK, sent.ExpressionAttributeValues?.[':pk']])
     .filter((pk) => typeof pk === 'string' && pk !== 'CALENDARS' && !pk.startsWith(`CAL#${OTHER}#`));
+/** The partitions of a person a booking for them reads and writes: their lock and their booked times. */
+const ownPartitions = (personId: string) => [`PERSON#${personId}#BUSY`, `PERSON#${personId}#LOCK`];
+const sorted = (values: unknown[]) => [...new Set(values.map(String))].sort();
 const people = directory();
 const { cognito } = people;
 const ALICE_ID = '11111111-1111-4111-8111-111111111111';
@@ -128,6 +132,16 @@ const apptItem = (start: string, end: string, more: object = {}) => ({
   ...more,
 });
 
+/** A booked time of a person as stored (PERSON#<id>#BUSY), in this calendar unless another is given. */
+const busyItem = (personId: string, start: string, end: string, calendarId: string = CALENDAR_ID) => ({
+  PK: `PERSON#${personId}#BUSY`,
+  SK: `${start}#01M70NR5E0Q7R2C9T5XH3KD8B0`,
+  end,
+  calendarId,
+});
+/** Puts a person's booked times in the mocked table. */
+const holds = (personId: string, ...items: object[]) => onPartition(`PERSON#${personId}#BUSY`, items);
+
 const cancelled = (...codes: string[]) =>
   new TransactionCanceledException({ message: 'Transaction cancelled', $metadata: {}, CancellationReasons: codes.map((Code) => ({ Code })) });
 
@@ -170,14 +184,18 @@ describe('bookAppointment handler', () => {
       });
       expect(Object.keys(booked)).not.toContain('userId');
       expect(Object.keys(booked)).not.toContain('version');
-      // The token's sub is the owner and the marker checked; Cognito is not called.
+      // The token's sub is the owner, whose two locks are taken, whose time is booked and whose
+      // link is checked; Cognito is not called.
       const items = transactions()[0]!.TransactItems!;
-      expect(items[1]!.Put!.Item!.userId).toBe(ALICE_ID);
-      expect(items[1]!.Put!.Item).not.toHaveProperty('username');
-      expect(items[1]!.Put!.Item!.createdBy).toEqual({ id: ALICE_ID, role: 'user' });
-      expect(items[3]!.Put!.Item!.type).toBe('appointment.booked');
-      expect(items[3]!.Put!.Item!.recipients).toEqual({ userId: ALICE_ID, administrator: true });
-      expect(items[4]!.ConditionCheck!.Key).toEqual({ PK: `CAL#00000000000000000000000000#DELETEDUSER#${ALICE_ID}`, SK: 'DELETEDUSER' });
+      expect(items.slice(0, 2).map((item) => item.Update!.Key)).toEqual([{ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' }, { PK: `PERSON#${ALICE_ID}#LOCK`, SK: 'LOCK' }]);
+      expect(items[2]!.Put!.Item!.userId).toBe(ALICE_ID);
+      expect(items[2]!.Put!.Item).not.toHaveProperty('username');
+      expect(items[2]!.Put!.Item!.createdBy).toEqual({ id: ALICE_ID, role: 'user' });
+      expect(items[4]!.Put!.Item!.type).toBe('appointment.booked');
+      expect(items[4]!.Put!.Item!.recipients).toEqual({ userId: ALICE_ID, administrator: true });
+      expect(items[5]!.Put!.Item).toEqual({ PK: `PERSON#${ALICE_ID}#BUSY`, SK: `${START}#${String(booked.appointmentId)}`, end: END, calendarId: CALENDAR_ID });
+      expect(items[6]!.ConditionCheck).toMatchObject({ Key: { PK: LINK_PARTITION, SK: ALICE_ID }, ConditionExpression: '#state = :accepted AND #role = :user' });
+      expect(items).toHaveLength(7);
       expect(cognito.calls()).toHaveLength(0);
     });
 
@@ -201,7 +219,7 @@ describe('bookAppointment handler', () => {
       ['a null note', null],
     ])('stores %s as null', async (_name, note) => {
       expect(bodyOf(await post({ start: START, note })).note).toBeNull();
-      expect(transactions()[0]!.TransactItems![1]!.Put!.Item!.note).toBeNull();
+      expect(transactions()[0]!.TransactItems![2]!.Put!.Item!.note).toBeNull();
     });
 
     it('stores an absent note as null', async () => {
@@ -252,12 +270,13 @@ describe('bookAppointment handler', () => {
       expect(Object.keys(bodyOf(response))).not.toContain('username');
       expect(response.body).not.toContain('@example.com');
       const items = transactions()[0]!.TransactItems!;
-      expect(items[1]!.Put!.Item!.userId).toBe(DAVE_ID);
-      expect(items[1]!.Put!.Item).not.toHaveProperty('username');
+      expect(items[2]!.Put!.Item!.userId).toBe(DAVE_ID);
+      expect(items[2]!.Put!.Item).not.toHaveProperty('username');
       expect(JSON.stringify(items)).not.toContain('Verdi');
-      expect(items[3]!.Put!.Item!.actor).toEqual({ id: 'sub-admin', role: 'admin' });
-      expect(items[3]!.Put!.Item!.recipients).toEqual({ userId: DAVE_ID, administrator: true });
-      expect(items[4]!.ConditionCheck!.Key).toEqual({ PK: `CAL#00000000000000000000000000#DELETEDUSER#${DAVE_ID}`, SK: 'DELETEDUSER' });
+      expect(items[4]!.Put!.Item!.actor).toEqual({ id: 'sub-admin', role: 'admin' });
+      expect(items[4]!.Put!.Item!.recipients).toEqual({ userId: DAVE_ID, administrator: true });
+      expect(items[5]!.Put!.Item).toMatchObject({ PK: `PERSON#${DAVE_ID}#BUSY`, end: END, calendarId: CALENDAR_ID });
+      expect(items[6]!.ConditionCheck!.Key).toEqual({ PK: LINK_PARTITION, SK: DAVE_ID });
     });
 
     it('checks the target by its link, one read after the gate’s and no call to Cognito for it; the names are read once', async () => {
@@ -276,8 +295,8 @@ describe('bookAppointment handler', () => {
       const ROOT_ACTOR = { id: 'sub-root', role: 'superuser' };
       expect(bodyOf(response)).toEqual(expect.objectContaining({ user: DAVE_USER, createdBy: ROOT_ACTOR, updatedBy: ROOT_ACTOR, cancellableUntil: null }));
       const items = transactions()[0]!.TransactItems!;
-      expect(items[1]!.Put!.Item).toMatchObject({ userId: DAVE_ID, createdBy: ROOT_ACTOR });
-      expect(items[3]!.Put!.Item!.actor).toEqual(ROOT_ACTOR);
+      expect(items[2]!.Put!.Item).toMatchObject({ userId: DAVE_ID, createdBy: ROOT_ACTOR });
+      expect(items[4]!.Put!.Item!.actor).toEqual(ROOT_ACTOR);
       expect(accessReads(ddb)).toEqual([CALENDAR_KEY, { PK: LINK_PARTITION, SK: DAVE_ID }]);
       expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', role: 'superuser', target: DAVE_ID, outcome: 'created', status: 201 })]);
     });
@@ -414,12 +433,23 @@ describe('bookAppointment handler', () => {
       expect(logLines()).toEqual([expect.objectContaining({ outcome: 'conflict', status: 409, lockAttempts: 2 })]);
     });
 
-    it('R-BOOK-10: the deleted-user marker answers 404 user_not_found, without a retry', async () => {
-      ddb.on(TransactWriteCommand).rejects(cancelled('None', 'None', 'None', 'None', 'ConditionalCheckFailed'));
+    it('a User removed between the reads and the write: the link’s check answers 404 user_not_found, without a retry', async () => {
+      ddb.on(TransactWriteCommand).rejects(cancelled('None', 'None', 'None', 'None', 'None', 'None', 'ConditionalCheckFailed'));
       const response = await post({ start: START });
       expect(response.statusCode).toBe(404);
-      expect(bodyOf(response)).toEqual({ error: 'user_not_found', message: 'The user has been deleted' });
+      expect(bodyOf(response)).toEqual({ error: 'user_not_found', message: 'No user with this identifier' });
       expect(transactions()).toHaveLength(1);
+      // The same answer as the Administrator's target found missing before the lock.
+      ddb.on(TransactWriteCommand).resolves({});
+      expect((await post({ userId: GHOST_ID, start: START }, admin)).body).toBe(response.body);
+    });
+
+    it('the person’s lock lost once: the booking is tried again and written', async () => {
+      ddb.on(TransactWriteCommand).rejectsOnce(cancelled('None', 'ConditionalCheckFailed')).resolves({});
+      const pending = post({ start: START });
+      await vi.runAllTimersAsync();
+      expect((await pending).statusCode).toBe(201);
+      expect(logLines()).toEqual([expect.objectContaining({ outcome: 'created', lockAttempts: 2 })]);
     });
 
     it('409 concurrent_update when the lock stays busy', async () => {
@@ -575,8 +605,8 @@ describe('bookAppointment handler logging (AC-36)', () => {
     ]);
   });
 
-  it('the marker’s 404 and the target’s 404 are logged with their outcome', async () => {
-    ddb.on(TransactWriteCommand).rejects(cancelled('None', 'None', 'None', 'None', 'ConditionalCheckFailed'));
+  it('the 404 of the link’s check and the target’s 404 are logged with their outcome', async () => {
+    ddb.on(TransactWriteCommand).rejects(cancelled('None', 'None', 'None', 'None', 'None', 'None', 'ConditionalCheckFailed'));
     await post({ start: START });
     await post({ userId: GHOST_ID, start: START }, admin);
     await post({ userId: OTHER_ADMIN_ID, start: START }, admin);
@@ -620,13 +650,14 @@ describe('bookAppointment handler: the capacity (R-BOOK-07, R-BOOK-12, R-BOOK-13
     expect(forced.statusCode).toBe(201);
     expect(bodyOf(forced)).not.toHaveProperty('overbook');
     const items = transactions()[0]!.TransactItems!;
-    expect(items[1]!.Put!.Item).not.toHaveProperty('overbook');
-    expect(items[3]!.Put!.Item!.type).toBe('appointment.booked');
+    expect(items[2]!.Put!.Item).not.toHaveProperty('overbook');
+    expect(items[4]!.Put!.Item!.type).toBe('appointment.booked');
   });
 
   it('AC-40: the Administrator booking a User at a time the User holds: 409 user_busy, also with overbook: true', async () => {
     studioHolds(2);
     onPartition('CAL#00000000000000000000000000#APPT', [apptItem(START, END, { userId: DAVE_ID })]);
+    holds(DAVE_ID, busyItem(DAVE_ID, START, END));
     for (const overbook of [undefined, true]) {
       const response = await post({ userId: DAVE_ID, start: START, overbook }, admin);
       expect(response.statusCode).toBe(409);
@@ -637,7 +668,42 @@ describe('bookAppointment handler: the capacity (R-BOOK-07, R-BOOK-12, R-BOOK-13
 
   it('R-BOOK-12: a User booking over their own appointment: 409 user_busy', async () => {
     onPartition('CAL#00000000000000000000000000#APPT', [apptItem('2026-11-16T08:30:00.000Z', END, { userId: ALICE_ID })]);
+    holds(ALICE_ID, busyItem(ALICE_ID, '2026-11-16T08:30:00.000Z', END));
     expect(bodyOf(await post({ start: START }))).toEqual({ error: 'user_busy', message: 'The User already has an appointment at this time' });
+  });
+
+  // docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.2: the refusal tells nothing of another calendar.
+  it.each([
+    ['a User booking for themself', () => post({ start: START })],
+    ['the Administrator booking the User', () => post({ userId: ALICE_ID, start: START }, admin)],
+    ['the Administrator forcing the booking', () => post({ userId: ALICE_ID, start: START, overbook: true }, admin)],
+  ])('user_busy answers the same, byte for byte, whether the appointment in the way is in this calendar or in another (%s)', async (_name, ask) => {
+    // In this calendar: the appointment and its booked time.
+    onPartition('CAL#00000000000000000000000000#APPT', [apptItem(START, END, { userId: ALICE_ID })]);
+    holds(ALICE_ID, busyItem(ALICE_ID, START, END));
+    const here = await ask();
+    // In another calendar: this one holds nothing at that time, the person's booked time alone.
+    onPartition('CAL#00000000000000000000000000#APPT', []);
+    holds(ALICE_ID, busyItem(ALICE_ID, START, END, OTHER));
+    const elsewhere = await ask();
+    expect(here.statusCode).toBe(409);
+    expect(here.body).toBe(JSON.stringify({ error: 'user_busy', message: 'The User already has an appointment at this time' }));
+    expect(elsewhere.statusCode).toBe(here.statusCode);
+    expect(elsewhere.headers).toEqual(here.headers);
+    expect(elsewhere.body).toBe(here.body);
+    expect(elsewhere.body).not.toContain(OTHER);
+    expect(transactions()).toHaveLength(0);
+    // The log lines of the two differ in nothing but the time taken.
+    const lines = logLines().map(({ timestamp: _t, durationMs: _d, ...rest }) => rest);
+    expect(lines[1]).toEqual(lines[0]);
+    expect(output.join('')).not.toContain(OTHER);
+  });
+
+  it('reads the booked times of the person the appointment is for, from 24 h before now, with a consistent read', async () => {
+    await post({ userId: DAVE_ID, start: START }, admin);
+    const reads = ddb.commandCalls(QueryCommand).map((call) => call.args[0].input).filter((input) => String(input.ExpressionAttributeValues?.[':pk']).startsWith('PERSON#'));
+    expect(reads).toHaveLength(1);
+    expect(reads[0]).toMatchObject({ ConsistentRead: true, ExpressionAttributeValues: { ':pk': `PERSON#${DAVE_ID}#BUSY`, ':from': '2026-11-09T09:00:00.000Z' } });
   });
 
   it('AC-41: a User sending overbook: true is 403 forbidden, before the grid and with nothing touched', async () => {
@@ -707,9 +773,9 @@ describe('bookAppointment handler, the calendar of the path', () => {
     expect(response.statusCode).toBe(201);
     const { appointmentId } = bodyOf(response);
     const items = transactions()[0]!.TransactItems!;
-    expect(items[1]!.Put!.Item).toMatchObject({ PK: other('APPT'), SK: `${START}#${String(appointmentId)}`, userId: CARLA_ID });
-    expect(items[2]!.Put!.Item).toMatchObject({ PK: other(`APPTID#${String(appointmentId)}`) });
-    expect(strayPartitions()).toEqual([]);
+    expect(items[2]!.Put!.Item).toMatchObject({ PK: other('APPT'), SK: `${START}#${String(appointmentId)}`, userId: CARLA_ID });
+    expect(items[3]!.Put!.Item).toMatchObject({ PK: other(`APPTID#${String(appointmentId)}`) });
+    expect(sorted(strayPartitions())).toEqual(ownPartitions(CARLA_ID));
     expect(logLines()).toEqual([expect.objectContaining({ userId: CARLA_ID, calendarId: OTHER, role: 'user', appointmentId, outcome: 'created', status: 201 })]);
   });
 
@@ -727,8 +793,8 @@ describe('bookAppointment handler, the calendar of the path', () => {
     expect(response.statusCode).toBe(201);
     expect(bodyOf(response)).toMatchObject({ user: { userId: CARLA_ID, givenName: 'Carla', familyName: 'Neri' } });
     expect(people.reads()).toEqual([CARLA_ID]);
-    expect(transactions()[0]!.TransactItems![1]!.Put!.Item).toMatchObject({ PK: other('APPT'), userId: CARLA_ID, createdBy: { id: 'sub-bruno', role: 'admin' } });
-    expect(strayPartitions()).toEqual([]);
+    expect(transactions()[0]!.TransactItems![2]!.Put!.Item).toMatchObject({ PK: other('APPT'), userId: CARLA_ID, createdBy: { id: 'sub-bruno', role: 'admin' } });
+    expect(sorted(strayPartitions())).toEqual(ownPartitions(CARLA_ID));
     expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-bruno', calendarId: OTHER, role: 'admin', target: CARLA_ID, outcome: 'created', status: 201 })]);
   });
 });

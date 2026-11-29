@@ -1,6 +1,7 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v9 (2026-11-29): step cal8 done, every route of the calendar and of e-mail under
+**Version:** v10 (2026-11-29): step cal9 done, busy elsewhere, the removal of a User and the
+leaving, and the journey of two Administrators green: Stop 2. v9 (2026-11-29): step cal8 done, every route of the calendar and of e-mail under
 its calendar. v8 (2026-11-29): step cal7 done, the invitations, accepting and declining, and a
 person's own details. v7 (2026-11-29): step cal6 done, the accounts in the pool of people and the roles
 from the links. v6 (2026-11-29): step cal5 done, calendars, links and the gate in the library.
@@ -765,7 +766,83 @@ What differs from the plan and the design, or was decided in the step:
   `docs/SHARED_CALENDAR_SPEC.md` sections 8, 10 and 13.
 - **Stop 2.**
 
-**As done (step cal9).**
+**As done (step cal9).** Done on 2026-11-29. **The person's lock and booked times:** every
+appointment `booked` has one item `PERSON#<id>#BUSY`; a booking and a change take the
+calendar's lock and the person's, check `user_busy` over the person's booked times in every
+calendar, and end with the check of the person's link, in the place of the deleted-user
+marker, which is gone. A booking is 7 items, a change 9, a cancellation 4. **The view** of a
+User holds `busyElsewhere`, intervals and nothing else; the Administrator's holds an empty
+list. **Two routes:** `DELETE /calendars/{calendarId}/users/{userId}` (`removeUser`, through
+the gate) and `DELETE /me/calendars/{calendarId}` (`leaveCalendar`, on the caller's own link),
+both by `removeUser` of the library: the link deleted in the first chunk, the appointments
+not yet ended cancelled with the reason `user_removed` in chunks of 30 (at most 94 items the
+first, 91 the later ones). **An account with no link** is ended by
+`backend/src/lib/accountEnd.ts`: never a super-user's. **Check:** typecheck and lint green;
+unit tests 717 (shared), 2639 (back end), 3327 (front end), 100 % lines; `sam validate --lint`
+green; **every journey file of the back end green, each run alone:** `journeys` 47,
+`calendar` 105, `mail` 24, `assistant` 115, `two-administrators` 10. New pages:
+`docs/journeys/backend/two-administrators.md`, `user-removed.md`, `user-leaving.md`.
+**F10:** the first request with 42 functions took 0.88, 0.77 and 0.64 s. One stall after a
+restart in this step (every request hanging at the authorizer, with seven Lambda containers of
+the earlier start still up); a clean restart with those containers removed cleared it, and it
+did not come back.
+
+**The seven checks of the design's section 12.3**, in `two-administrators.test.ts`:
+
+1. The 33 routes under `/calendars/{calendarId}`, read from `backend/template.yaml`, called on
+   B by A's Administrator, A's User and a person with a pending invitation to B: each answer
+   is the 404 of a calendar that does not exist, in status, body and headers, with a good
+   request and with a bad one, and B is unchanged. A route the test cannot build fails it.
+2. An invitation of an address with an account and of one without: the same status, headers
+   and body. The time the answer takes is not compared.
+3. A's list of Users: the same fields for the person of two calendars and of one, nothing of B.
+4. An identifier of B in a route of A: that route's own 404, equal to an unknown identifier's.
+5. Busy in B seen from A: `busyElsewhere` in the User's view, nothing in the
+   Administrator's, and `user_busy` byte for byte the body of a User busy in A.
+6. Two bookings of one person in A and B sent together, six times, and a booking against a
+   change, four times: always exactly one appointment. The loser answered `user_busy` every
+   time. `sam local` runs two calls of one function one after the other, so the pair of
+   bookings does not contest the locks there; the booking against the change does, and the
+   unit tests play the race on the in-memory table.
+7. **`GET /calendars` answers 403, and proves nothing yet:** the route is step cal11's, and
+   the 403 is the local API's answer for a path with no route. The test and its page say so.
+   The check becomes real in cal11.
+
+What differs from the plan and the design, or was decided in the step:
+
+- **Declining ends no account; the design's section 4.4 says it does.** A declined link stays,
+  for the inviter to see (the design's section 3.2), so the person still has a link. Ending
+  the account at the decline would also make the declined row vanish from the Administrator's
+  list for a person of one calendar and stay for a person of two: a difference between them,
+  which check 3 forbids. Built: an account is ended when the person has no link of any state,
+  so at the removal of the declined link. **To decide at Stop 2**, with the design's wording.
+- **Leaving answers `204`** when the account was ended, since nobody is left to describe; the
+  design lists only `200`. Both routes remove a link of any state, so a person can also drop
+  their own pending or declined invitation by leaving.
+- **A removal continued:** with no link left but appointments of the person still to cancel,
+  both routes go on and answer as a removal; with nothing left they answer their 404.
+- **The end of the account is not atomic with the last link's removal** (the design's section
+  4.4 accepts the order): a link written between the re-read under the person's lock and
+  Cognito's deletion is left pointing at no account, and the Users' list leaves it out. An
+  account whose ending failed after the removal stays, with a warning in the log, and nothing
+  picks it up again. Both are for the operator's command of step cal11 or cal16 to sweep.
+- **A User's slots leave out the times they are busy elsewhere**, in the API and not only on
+  the page: a booking there would be refused anyway.
+- **The first chunk of a removal is 94 items**, not the 92 of the design's section 10.3: two
+  locks and both items of the link. It carries no check that the calendar is active.
+- **Roles beside the design's section 12.2:** cancelling and changing gain the delete set (the
+  booked time); the two new roles read the account's groups (`AdminListGroupsForUser`), so
+  that a super-user's account is never ended; leaving also reads the caller's account.
+- **`SKIP_GLOBAL_SIGN_OUT`** is back, for the local stack alone: cognito-local has no
+  `AdminUserGlobalSignOut`. The sign-out is run by no journey; the look in the cloud of step
+  cal16 must try it.
+- **The booked time of an ended appointment stays** after a removal and after the account's
+  end: a few small items per person, in the past, read by nothing.
+- **Left behind on purpose (decision D4):** eleven pages under `docs/journeys/frontend/` still
+  describe the deleted-user marker and link a section of `docs/journeys/concepts.md` that is
+  gone; the page has no word for `user_removed` yet (it tells only `changed` from the rest).
+- **The diagrams of `docs/ARCHITECTURE.md` sections 6.4 and 6.6 to 6.8** are redrawn by
+  `.claude/rules/diagrams.md`.
 
 ### Part C. The back end completed
 

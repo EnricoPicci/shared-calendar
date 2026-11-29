@@ -8,8 +8,9 @@ import type { CalendarState } from '../../../src/lib/calendarRules';
 const CAL = '00000000000000000000000000';
 
 // calendarDb.changeAppointment (docs/SHARED_CALENDAR_SPEC.md section 8.4): the reads inside the
-// locked attempt, the six-item transaction (docs/SHARED_CALENDAR_SPEC.md section 13.4), the marker,
-// the event's `previous` (docs/SHARED_CALENDAR_SPEC.md section 15.2), the retry. The scenario of
+// locked attempt, the nine-item transaction under the calendar's lock and the person's
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 10.3 and 10.4), the check of the link, the event's
+// `previous` (docs/SHARED_CALENDAR_SPEC.md section 15.2), the retry. The scenario of
 // docs/SHARED_CALENDAR_SPEC.md AC-22: now 2026-11-10T09:00Z; alice moves Monday 2026-11-16 09:00
 // local (08:00Z) to 10:00 local (09:00Z). The module reads its configuration once per container, so
 // every test imports a fresh copy.
@@ -43,7 +44,13 @@ const transactionCancelled = (...codes: string[]) =>
     $metadata: {},
     CancellationReasons: codes.map((Code) => (Code === 'None' ? { Code } : { Code, Message: 'The conditional request failed' })),
   });
-const lockBusy = () => transactionCancelled('ConditionalCheckFailed', 'None', 'None', 'None', 'None', 'None');
+const NONE = Array.from({ length: 9 }, () => 'None');
+const lockBusy = () => transactionCancelled('ConditionalCheckFailed', ...NONE.slice(1));
+const personLockBusy = () => transactionCancelled('None', 'ConditionalCheckFailed', ...NONE.slice(2));
+const CAL_LOCK = { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' };
+const PERSON_LOCK = { PK: 'PERSON#sub-alice#LOCK', SK: 'LOCK' };
+const LINK = { PK: 'CAL#00000000000000000000000000#LINK', SK: 'sub-alice' };
+const OLD_BUSY = { PK: 'PERSON#sub-alice#BUSY', SK: OLD_SK };
 
 async function load(): Promise<CalendarDb> {
   vi.stubEnv('CALENDAR_TABLE', TABLE);
@@ -120,6 +127,7 @@ const onPointer = () => ddb.on(GetCommand, { Key: { PK: `CAL#0000000000000000000
 const onAppt = () => ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#APPT', SK: OLD_SK } });
 const onTypes = () => ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#TYPE' } });
 const onAppts = () => ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } });
+const onBusy = () => ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'PERSON#sub-alice#BUSY' } });
 const typeItem = (typeId: string, name: string) => ({ PK: 'CAL#00000000000000000000000000#TYPE', SK: typeId, name, nameKey: name.toLowerCase(), createdAt: BOOKED_AT, updatedAt: BOOKED_AT });
 
 const change = (more: Partial<Parameters<CalendarDb['changeAppointment']>[1]> = {}) => ({
@@ -143,6 +151,7 @@ beforeEach(async () => {
   onAppt().resolves({ Item: apptItem() });
   onTypes().resolves({ Items: [typeItem(STUDIO, 'Studio'), typeItem(POOL, 'Pool')] });
   onAppts().resolves({ Items: [apptItem()] });
+  onBusy().resolves({ Items: [{ ...OLD_BUSY, end: OLD_END, calendarId: CAL }] });
   db = await load();
 });
 
@@ -153,10 +162,13 @@ afterEach(() => {
 
 // Test names: section numbers and R-… rules are those of docs/SHARED_CALENDAR_SPEC.md.
 describe('changeAppointment (8.4, 13.4)', () => {
-  it('reads inside the attempt, consistently: the lock, the settings, the pointer, the old APPT, and the state', async () => {
+  it('reads the old appointment to learn whose lock to take, then, consistently: the two locks and, inside the attempt, the settings, the pointer, the old APPT, the state and the person’s booked times', async () => {
     await db.changeAppointment(CAL, change(), TODAY, NOW, studio);
     expect(gets().map((g) => [g.Key, g.ConsistentRead])).toEqual([
-      [{ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' }, true],
+      [{ PK: `CAL#00000000000000000000000000#APPTID#${OLD_ID}`, SK: 'APPTID' }, true],
+      [{ PK: 'CAL#00000000000000000000000000#APPT', SK: OLD_SK }, true],
+      [CAL_LOCK, true],
+      [PERSON_LOCK, true],
       [{ PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' }, true],
       [{ PK: `CAL#00000000000000000000000000#APPTID#${OLD_ID}`, SK: 'APPTID' }, true],
       [{ PK: 'CAL#00000000000000000000000000#APPT', SK: OLD_SK }, true],
@@ -169,13 +181,20 @@ describe('changeAppointment (8.4, 13.4)', () => {
       [{ ':pk': 'CAL#00000000000000000000000000#OVERRIDE', ':from': TODAY }, true],
       [{ ':pk': 'CAL#00000000000000000000000000#WINDOW', ':from': TODAY }, true],
       [{ ':pk': 'CAL#00000000000000000000000000#APPT', ':from': '2026-11-09T09:00:00.000Z' }, true],
+      [{ ':pk': 'PERSON#sub-alice#BUSY', ':from': '2026-11-09T09:00:00.000Z' }, true],
     ]);
   });
 
-  it('hands the check the old appointment as stored, the state and the settings', async () => {
+  it('hands the check the old appointment as stored, the state, the settings and the person’s booked times in every calendar', async () => {
+    const other = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
+    onBusy().resolves({ Items: [{ ...OLD_BUSY, end: OLD_END, calendarId: CAL }, { PK: OLD_BUSY.PK, SK: `${NEW_START}#B7`, end: NEW_END, calendarId: other }] });
     const check = vi.fn(studio);
     await db.changeAppointment(CAL, change(), TODAY, NOW, check);
-    const [appointment, state, settings] = check.mock.calls[0]! as unknown as [AppointmentSnapshot, CalendarState, unknown];
+    const [appointment, state, settings, personBusy] = check.mock.calls[0]! as unknown as [AppointmentSnapshot, CalendarState, unknown, unknown];
+    expect(personBusy).toEqual([
+      { start: OLD_START, end: OLD_END, calendarId: CAL, appointmentId: OLD_ID },
+      { start: NEW_START, end: NEW_END, calendarId: other, appointmentId: 'B7' },
+    ]);
     expect(appointment).toEqual(oldSnapshot());
     expect(state.appointments).toEqual([
       { appointmentId: OLD_ID, userId: 'sub-alice', start: OLD_START, end: OLD_END, date: '2026-11-16', typeId: STUDIO, status: 'booked' },
@@ -184,21 +203,26 @@ describe('changeAppointment (8.4, 13.4)', () => {
     expect(settings).toEqual(SETTINGS);
   });
 
-  it('no pointer hands the check null; a refusal is answered as is and nothing is written', async () => {
+  it('no pointer hands the check null and no booked time, under the calendar’s lock alone; a refusal is answered as is and nothing is written', async () => {
     onPointer().resolves({});
     const check = vi.fn((_a: AppointmentSnapshot | null) => ({ error: 'appointment_not_found' as const, message: 'No appointment with this id' }));
     const { result } = await db.changeAppointment(CAL, change(), TODAY, NOW, check);
     expect(check.mock.calls[0]![0]).toBeNull();
+    expect((check.mock.calls[0]! as unknown[])[3]).toEqual([]);
     expect(result).toEqual({ ok: false, error: 'appointment_not_found', message: 'No appointment with this id' });
     expect(transactions()).toHaveLength(0);
+    expect(gets().map((g) => g.Key!.PK)).toEqual([`CAL#00000000000000000000000000#APPTID#${OLD_ID}`, CAL_LOCK.PK, 'CAL#00000000000000000000000000#SETTINGS']);
+    expect(queries().some((q) => String(q.ExpressionAttributeValues![':pk']).startsWith('PERSON#'))).toBe(false);
   });
 
-  it('writes the exact six-item transaction: lock, Update old APPT, Put new APPT, Put APPTID, Put EVENT, marker', async () => {
+  it('writes the exact nine-item transaction: the two locks, Update old APPT, Put new APPT, Put APPTID, Put EVENT, Delete old booked time, Put new booked time, the check of the link', async () => {
+    ddb.on(GetCommand, { Key: CAL_LOCK }).resolves({ Item: { ...CAL_LOCK, version: 7 } });
     await db.changeAppointment(CAL, change(), TODAY, NOW, studio);
     expect(transactions()).toHaveLength(1);
-    const [lock, update, put, pointer, event, marker, ...rest] = transactions()[0]!.TransactItems!;
+    const [lock, personLock, update, put, pointer, event, oldBusy, newBusy, link, ...rest] = transactions()[0]!.TransactItems!;
     expect(rest).toEqual([]);
-    expect(lock!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
+    expect(lock!.Update).toMatchObject({ Key: CAL_LOCK, ConditionExpression: '#version = :current', ExpressionAttributeValues: { ':current': 7, ':next': 8 } });
+    expect(personLock!.Update).toMatchObject({ Key: PERSON_LOCK, ConditionExpression: 'attribute_not_exists(PK)', ExpressionAttributeValues: { ':next': 1 } });
     expect(update).toEqual({
       Update: {
         TableName: TABLE,
@@ -249,8 +273,16 @@ describe('changeAppointment (8.4, 13.4)', () => {
         },
       },
     });
-    expect(marker).toEqual({
-      ConditionCheck: { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-alice', SK: 'DELETEDUSER' }, ConditionExpression: 'attribute_not_exists(PK)' },
+    expect(oldBusy).toEqual({ Delete: { TableName: TABLE, Key: OLD_BUSY } });
+    expect(newBusy).toEqual({ Put: { TableName: TABLE, Item: { PK: 'PERSON#sub-alice#BUSY', SK: NEW_SK, end: NEW_END, calendarId: CAL } } });
+    expect(link).toEqual({
+      ConditionCheck: {
+        TableName: TABLE,
+        Key: LINK,
+        ConditionExpression: '#state = :accepted AND #role = :user',
+        ExpressionAttributeNames: { '#state': 'state', '#role': 'role' },
+        ExpressionAttributeValues: { ':accepted': 'accepted', ':user': 'user' },
+      },
     });
   });
 
@@ -272,7 +304,7 @@ describe('changeAppointment (8.4, 13.4)', () => {
     const { result } = await db.changeAppointment(CAL, change(), TODAY, NOW, () => ({ window: { typeId: POOL } }));
     expect(result.ok && result.value.cancelled.typeName).toBe('Old studio name');
     expect(result.ok && result.value.booked).toMatchObject({ typeId: POOL, typeName: 'Pool' });
-    expect(transactions()[0]!.TransactItems![2]!.Put!.Item).toMatchObject({ typeId: POOL, typeNameAtBooking: 'Pool' });
+    expect(transactions()[0]!.TransactItems![3]!.Put!.Item).toMatchObject({ typeId: POOL, typeNameAtBooking: 'Pool' });
   });
 
   it('R-CHG-03: the note absent is kept, null clears it, a string replaces it', async () => {
@@ -280,7 +312,7 @@ describe('changeAppointment (8.4, 13.4)', () => {
     for (const note of [undefined, null, 'new note']) {
       ddb.resetHistory();
       const { result } = await db.changeAppointment(CAL, change({ note }), TODAY, NOW, studio);
-      notes.push([result.ok && result.value.booked.note, transactions()[0]!.TransactItems![2]!.Put!.Item!.note]);
+      notes.push([result.ok && result.value.booked.note, transactions()[0]!.TransactItems![3]!.Put!.Item!.note]);
     }
     expect(notes).toEqual([
       ['my note', 'my note'],
@@ -293,23 +325,45 @@ describe('changeAppointment (8.4, 13.4)', () => {
     const by = { id: 'sub-admin', role: 'admin', extra: 'x' } as unknown as typeof ADMIN;
     await db.changeAppointment(CAL, change({ by }), TODAY, NOW, studio);
     const items = transactions()[0]!.TransactItems!;
-    expect(items[1]!.Update!.ExpressionAttributeValues![':cancelledBy']).toEqual(ADMIN);
-    expect(items[2]!.Put!.Item).toMatchObject({ userId: 'sub-alice', createdBy: ADMIN, updatedBy: ADMIN });
-    expect(items[4]!.Put!.Item).toMatchObject({ actor: ADMIN, previous: oldAfter(ADMIN) });
-    expect(items[5]!.ConditionCheck!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-alice', SK: 'DELETEDUSER' });
+    expect(items[2]!.Update!.ExpressionAttributeValues![':cancelledBy']).toEqual(ADMIN);
+    expect(items[3]!.Put!.Item).toMatchObject({ userId: 'sub-alice', createdBy: ADMIN, updatedBy: ADMIN });
+    expect(items[5]!.Put!.Item).toMatchObject({ actor: ADMIN, previous: oldAfter(ADMIN) });
+    // The lock, the booked times and the link are the old appointment's User's, not the caller's.
+    expect(items[1]!.Update!.Key).toEqual(PERSON_LOCK);
+    expect(items[7]!.Put!.Item!.PK).toBe('PERSON#sub-alice#BUSY');
+    expect(items[8]!.ConditionCheck!.Key).toEqual(LINK);
   });
 
-  it('R-BOOK-10: a failed marker check answers user_not_found without a retry', async () => {
-    ddb.on(TransactWriteCommand).rejects(transactionCancelled('None', 'None', 'None', 'None', 'None', 'ConditionalCheckFailed'));
+  it('a failed check of the link (the User removed between the reads and the write) answers user_not_found without a retry', async () => {
+    ddb.on(TransactWriteCommand).rejects(transactionCancelled(...NONE.slice(0, 8), 'ConditionalCheckFailed'));
     const { result, attempts } = await db.changeAppointment(CAL, change(), TODAY, NOW, studio);
     expect(result).toEqual({ ok: false, error: 'user_not_found' });
     expect(attempts).toBe(1);
     expect(transactions()).toHaveLength(1);
   });
 
+  it('the person’s lock lost is a retry as the calendar’s is, also when the link’s check failed in the same answer: the booked times are read again', async () => {
+    ddb.on(TransactWriteCommand).rejectsOnce(transactionCancelled('None', 'ConditionalCheckFailed', ...NONE.slice(2, 8), 'ConditionalCheckFailed')).rejectsOnce(personLockBusy()).resolves({});
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    vi.useFakeTimers();
+    try {
+      const check = vi.fn(studio);
+      const pending = db.changeAppointment(CAL, change(), TODAY, NOW, check);
+      await vi.runAllTimersAsync();
+      const { result, attempts } = await pending;
+      expect(attempts).toBe(3);
+      expect(result.ok).toBe(true);
+      expect(check).toHaveBeenCalledTimes(3);
+      expect(queries().filter((q) => q.ExpressionAttributeValues![':pk'] === 'PERSON#sub-alice#BUSY')).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a retry re-reads and re-checks: the old one cancelled by someone else meanwhile answers what the check says', async () => {
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy());
-    onAppt().resolvesOnce({ Item: apptItem() }).resolves({ Item: apptItem({ status: 'cancelled', version: 4 }) });
+    // The read before the locks, the first attempt's, then the retry's.
+    onAppt().resolvesOnce({ Item: apptItem() }).resolvesOnce({ Item: apptItem() }).resolves({ Item: apptItem({ status: 'cancelled', version: 4 }) });
     vi.spyOn(Math, 'random').mockReturnValue(0);
     vi.useFakeTimers();
     try {

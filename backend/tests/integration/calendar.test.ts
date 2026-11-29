@@ -12,7 +12,6 @@ import {
   createPerson,
   DARIO,
   DARIO_PASSWORD,
-  deleteCalendarItem,
   detailsOf,
   FIRST_CALENDAR,
   getCalendarItem,
@@ -995,25 +994,34 @@ describe('booking (route 17)', () => {
     expect((await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).filter((a) => a.start === start)).toHaveLength(1);
   });
 
-  it('R-BOOK-10: a deleted-user marker for dave’s sub makes his booking 404 user_not_found and writes nothing', async () => {
-    const marker = { PK: `CAL#00000000000000000000000000#DELETEDUSER#${subOf(daveToken)}`, SK: 'DELETEDUSER' };
-    await putCalendarItem({ ...marker, deletedAt: new Date().toISOString(), deletedBy: adminActor() });
+  it('R-BOOK-10: with dave’s link to the calendar removed, the Administrator’s booking for dave is 404 user_not_found, dave’s own 404 calendar_not_found, and nothing is written', async () => {
+    const dave = subOf(daveToken);
     const before = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length;
     const events = (await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).length;
+    const busy = (await queryCalendarPartition(`PERSON#${dave}#BUSY`)).length;
+    // The link is deleted straight in the table, both items, as a removal's first write does; the
+    // account and the token stay.
+    await removeLink(FIRST_CALENDAR.id, dave);
     try {
       const start = at(W2(), '07:00');
-      for (const res of [await book(daveToken, { start }), await book(adminToken, { userId: subOf(daveToken), start })]) {
-        expect(res.status).toBe(404);
-        expect(res.body).toEqual({ error: 'user_not_found', message: 'The user has been deleted' });
-      }
+      // The Administrator names a person who is no User of the calendar: the booking's check of the link.
+      const forDave = await book(adminToken, { userId: dave, start });
+      expect(forDave.status).toBe(404);
+      expect(forDave.body).toEqual({ error: 'user_not_found', message: 'No user with this identifier' });
+      // dave's token is still valid, and opens nothing: the gate reads the link at every request.
+      const own = await book(daveToken, { start });
+      expect(own.status).toBe(404);
+      expect(own.body).toEqual({ error: 'calendar_not_found', message: 'No calendar with this identifier' });
       expect(await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).toHaveLength(before);
       expect(await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).toHaveLength(events);
+      expect(await queryCalendarPartition(`PERSON#${dave}#BUSY`)).toHaveLength(busy);
       // erin is not affected.
       expect((await book(erinToken, { start })).status).toBe(201);
     } finally {
-      await deleteCalendarItem(marker.PK, marker.SK);
+      await putLink(FIRST_CALENDAR.id, dave);
     }
-    expect(await getCalendarItem(marker.PK, marker.SK)).toBeUndefined();
+    // The link is back: dave is a User of the calendar again.
+    expect((await api('GET', calendarPath('/settings'), daveToken)).status).toBe(200);
   });
 
   it('every booking wrote exactly one event; the settings are restored to what the earlier journeys left', async () => {
@@ -2272,9 +2280,12 @@ describe('two calendars, each with its own data (the calendar in the path)', () 
 
       const aliceView = await viewOf(s, aliceToken);
       expect((aliceView.appointments as { appointmentId: string }[]).map((a) => a.appointmentId)).toEqual([s.appointmentId]);
-      // The hour alice took in this calendar is no slot for her here; the hour she took in the
-      // other calendar still is.
-      expect((aliceView.days as ViewDay[])[0]!.slots.filter((slot) => slot.typeId === s.typeId).map((slot) => slot.start)).toEqual([at(other.hour)]);
+      // The hour alice took in this calendar is no slot for her here, and neither is the hour she
+      // took in the other calendar: that one is her time busy elsewhere, a start and an end.
+      expect((aliceView.days as ViewDay[])[0]!.slots.filter((slot) => slot.typeId === s.typeId).map((slot) => slot.start)).toEqual([]);
+      expect(aliceView.busyElsewhere).toEqual([{ start: at(other.hour), end: at(String(Number(other.hour.slice(0, 2)) + 1) + ':00') }]);
+      // The Administrator of this calendar is told nothing of it.
+      expect((await viewOf(s, administratorOf(s))).busyElsewhere).toEqual([]);
       for (const view of [aliceView, await viewOf(s, administratorOf(s))]) {
         const text = JSON.stringify(view);
         expect(text).toContain(s.appointmentId);
