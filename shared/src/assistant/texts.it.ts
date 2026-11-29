@@ -122,6 +122,7 @@ export const ASSISTANT_TEXTS_IT: AssistantTexts = {
     deleteOneOffWindow: ({ date, start, end, type }) => `Eliminare la finestra aggiuntiva di ${fullDate(date)}, dalle ${start} alle ${end} (${type}).`,
     sendCalendarMail: mailOf,
   },
+  inCalendar: (calendar, change) => `Nel calendario «${calendar}»: ${change}`,
   working: 'Ci sto lavorando…',
   reading: {
     settings: 'Sto guardando le impostazioni del calendario…',

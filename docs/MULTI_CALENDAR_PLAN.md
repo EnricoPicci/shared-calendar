@@ -1,11 +1,12 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v2 (2026-11-29): step cal1 done, the facts tried and every one holding; item R12
+**Version:** v3 (2026-11-29): step cal2 done, the contract of several calendars in `shared/`.
+v2 (2026-11-29): step cal1 done, the facts tried and every one holding; item R12
 written by what the trial's deletion showed; finding F10's base measured. v1 (2026-11-28): the
 plan, after the Product Owner's decisions of the brief, the confirmation of K26 to K32 and the
 answers to two questions of planning (section 2).
 **Brief:** `prompts/cal-c02-revise-design-and-plan.md`; `prompts/cal-c03-step-cal1-the-facts.md`
-for step cal1.
+for step cal1; `prompts/cal-c04-part-b-the-back-end-to-the-gate.md` for part B.
 **Governed by:** `docs/MULTI_CALENDAR_ARCHITECTURE.md` (decisions K1 to K32, points Q1 to Q6),
 and through it `docs/ARCHITECTURE.md`, `docs/SHARED_CALENDAR_SPEC.md`,
 `docs/EMAIL_ARCHITECTURE.md`, `docs/MULTILANGUAGE_ARCHITECTURE.md` (decisions L1 to L16),
@@ -302,7 +303,23 @@ finds the invitation's sentence settled (the design's section 5.5) and nothing e
 - **Documents:** `shared/CLAUDE.md` (its folder map). Section 7 of this plan gains the Italian
   Claude Code is not sure of.
 
-**As done (step cal2).**
+**As done (step cal2).** Done on 2026-11-29, in `shared/` alone; nothing in use was changed or
+removed, and no other package's file was touched. New: `shared/src/calendar/calendars.ts` (the
+link's roles `LINK_ROLES`, the three roles of a caller on a calendar `ACCESS_ROLES`, the states
+of a link and of a calendar, `CalendarId` and its path, `CalendarName` with `calendarNameKey`,
+`CALENDARS_LIMITS` with the name's 60 characters and the 20 invitations a day, the bodies of
+`POST`, `PUT` and `DELETE /calendars…` and of an invitation, the answers of the design's
+sections 9.1 and 9.3) and `shared/src/person.ts` (`PersonId`, `UpdateMeBody`,
+`PersonResponse`). `ApiErrorCode` gains the eight codes. `MailTexts` gains
+`waitingInvitation`, `closing` and the closing file's name, with `waitingInvitationMailText` and
+`closingMailText`; `AssistantTexts` gains `inCalendar`, which puts the calendar's name before a
+change's sentence. **Differed from the plan**: `Role` and `MeResponse` are left as they are,
+since both are in use, and the new names stand beside them (`AccessRole`, `PersonResponse`)
+until step cal6 turns the code to them; the closing mail's body, which the design does not
+word, is two sentences written here; the closing file's name carries the date and not the
+calendar's name, which may hold any character; the new kind of the assistant's line
+"reading…" waits for step cal12, with its tool. 715 tests in `shared/` (42 new), 100 % lines.
+Three Italian wordings in section 7. Step cal3 finds the names it needs: `CalendarId`.
 
 ### Step cal3 — Every key gains its calendar
 
@@ -729,7 +746,13 @@ Nothing is ever reset or amended.
 
 ## 7. The Italian wordings to review
 
-Empty until step cal2. Each line: the text's key, the English, the Italian written, the doubt.
+Each line: the text's key, the English, the Italian written, the doubt.
+
+| Key | English | Italian | The doubt |
+|---|---|---|---|
+| `MailTexts.waitingInvitation`, subject | An invitation is waiting for you | Un invito la sta aspettando | Or "C'è un invito per lei": the first is closer, the second plainer |
+| `MailTexts.closing`, second paragraph, one appointment | Attached: {file}, the last backup: its 1 appointment, booked and cancelled. | In allegato: {file}, l'ultima copia di sicurezza: il suo appuntamento, prenotato o annullato. | "il suo" reads as the calendar's and could be read as the reader's; the plural, "i suoi 12 appuntamenti, prenotati e annullati", has the same doubt |
+| `AssistantTexts.inCalendar` | In the calendar "{name}": {change} | Nel calendario «{name}»: {change} | The change's sentence starts with a capital after the colon ("Nel calendario «Studio»: Prenotare…"), in both languages |
 
 ---
 

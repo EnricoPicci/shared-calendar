@@ -1,0 +1,41 @@
+import { z } from 'zod';
+import type { CalendarId, LinkRole } from './calendar/calendars';
+import { PersonName, PostalAddress } from './user';
+
+// A person: one account, whatever calendars it is linked to (docs/MULTI_CALENDAR_ARCHITECTURE.md
+// sections 4.2 and 9.2). A person signs in with their e-mail address and is named everywhere else
+// by an identifier Cognito makes, the `sub` of their token.
+
+/** A person's identifier: the `sub` Cognito gives the account, a UUID in lower case. */
+export const PersonId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, 'expected a person identifier');
+export type PersonId = z.infer<typeof PersonId>;
+
+/**
+ * PUT /me: the three details a person types about themself, all of them, which replace the stored
+ * ones. No e-mail address, which is the sign-in name and is never changed, and no language, which
+ * the person writes straight at Cognito: either is an unknown field, a 400.
+ */
+export const UpdateMeBody = z.object({ givenName: PersonName, familyName: PersonName, address: PostalAddress }).strict();
+export type UpdateMeBody = z.infer<typeof UpdateMeBody>;
+
+/** A calendar the person holds an accepted link to, with their role in it. */
+export type MyCalendar = { calendarId: CalendarId; name: string; role: LinkRole };
+/** An invitation waiting for the person's Accept or Decline: a pending link. */
+export type MyInvitation = { calendarId: CalendarId; name: string; role: LinkRole; invitedAt: string };
+
+/**
+ * The person as the routes under /me answer them: 200 of GET /me, of PUT /me, of accepting and
+ * declining an invitation and of leaving a calendar. A detail not typed yet is null. `superuser`
+ * says whether the account is in the group of that name; a super-user is linked to no calendar, so
+ * both lists are empty for one.
+ */
+export type PersonResponse = {
+  id: PersonId;
+  email: string;
+  givenName: string | null;
+  familyName: string | null;
+  address: string | null;
+  superuser: boolean;
+  calendars: MyCalendar[];
+  invitations: MyInvitation[];
+};

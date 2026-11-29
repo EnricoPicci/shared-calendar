@@ -18,11 +18,16 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
 - `src/roles.ts`: `Role`, `resolveRole`.
 - `src/user.ts`: the username pattern and schemas; the four facts of a person (`UserProfile`,
   `PROFILE_LIMITS`), `CreateUserBody`, `UpdateUserBody`, `UserSummary`, `MeResponse`.
+- `src/person.ts`: a person of several calendars: `PersonId`, `UpdateMeBody` (the three details
+  of `PUT /me`), `PersonResponse` with the person's calendars and invitations.
 - `src/password.ts`: the pool's password rule (`PASSWORD_POLICY`, `PASSWORD_SYMBOLS`,
   `passwordProblems`, `Password`); a unit test of the back end holds it to
   `backend/template.yaml`, so a change of the pool's policy is a change of both.
-- `src/calendar/`: the shared calendar. `time.ts`, the time-zone helpers; `schemas.ts`, the zod
-  schemas: primitives, request bodies, path and query parameters; `types.ts`, the response and
+- `src/calendar/`: the shared calendar. `calendars.ts`, calendars and links: the roles
+  (`LINK_ROLES`, `ACCESS_ROLES`), the states of a link and of a calendar, `CalendarId`, the rule
+  of a calendar's name and `calendarNameKey`, `CALENDARS_LIMITS`, the bodies and answers of the
+  calendars' routes and of a calendar's Users; `time.ts`, the time-zone helpers; `schemas.ts`,
+  the zod schemas: primitives, request bodies, path and query parameters; `types.ts`, the response and
   event types; `rules.ts`, the pure rules: defined and effective windows, slots, overlap,
   the people in an interval (`peopleIn`), the 5-minute step (`isOnTimeStep`), windows of whole
   hours (`lastsWholeHours`), `cancellableUntil`; `defaults.ts`, default
@@ -30,13 +35,15 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
 - `src/assistant/`: the assistant's contract. `types.ts`, `AssistantReply` and its parts;
   `schemas.ts`, the body of a message, with the page's language; `limits.ts`; `texts.ts`, the
   type `AssistantTexts`, with one object per language in `texts.en.ts` and `texts.it.ts`,
-  the notes Claude gets of each language included.
+  the notes Claude gets of each language included, and `inCalendar`, a change's sentence with its
+  calendar's name.
 - `src/language/`: `languages.ts`, the one list (`SUPPORTED_LANGUAGES`, `Language`, each
   language's own name, `readLanguage`, `chooseLanguage`); `formats.ts`, a language's date
   writers, with its names in `formats.en.ts` and `formats.it.ts`.
 - `src/mail/`: the mail's contract. `schemas.ts`, the mail settings and `MailCalendarBody`;
   `limits.ts`; `texts.ts`, the type `MailTexts` and the functions that take a language (each
-  mail's subject, text and HTML, the Excel file's words and names, the invitation), with the
+  mail's subject, text and HTML, the Excel file's words and names, Cognito's invitation, the
+  mailer's invitation and the closing mail of a deleted calendar), with the
   words in `texts.en.ts` and `texts.it.ts`; `mask.ts`, `maskAddress`.
 - `src/index.ts`: re-exports.
 - `tests/` mirrors `src/`. Generated, git-ignored: `coverage/`.

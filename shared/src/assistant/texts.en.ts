@@ -118,6 +118,7 @@ export const ASSISTANT_TEXTS_EN: AssistantTexts = {
     deleteOneOffWindow: ({ date, start, end, type }) => `Delete the extra window of ${fullDate(date)}, from ${start} to ${end} (${type}).`,
     sendCalendarMail: mailOf,
   },
+  inCalendar: (calendar, change) => `In the calendar "${calendar}": ${change}`,
   working: 'Working…',
   reading: {
     settings: "Looking at the calendar's settings…",

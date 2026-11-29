@@ -66,6 +66,10 @@ export type AssistantTexts = {
     deleteOneOffWindow: (window: WindowSummary) => string;
     sendCalendarMail: (mail: MailSummary) => string;
   };
+  // A change's sentence with the name of the calendar it is for put before it, so that a calendar
+  // chosen wrongly is seen before the person confirms (docs/MULTI_CALENDAR_ARCHITECTURE.md section
+  // 11.1). `change` is one of the sentences of `changes`, whole.
+  inCalendar: (calendar: string, change: string) => string;
   // The line of progress of a step that has none of its own.
   working: string;
   // The line of progress after a read, by what was read: the screen shows it while the next step

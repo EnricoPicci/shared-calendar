@@ -5,7 +5,8 @@ import { MAIL_TEXTS_IT } from './texts.it';
 
 // The texts of the mails the mailer sends and of the Excel files it attaches, in each language of
 // the calendar (docs/MULTILANGUAGE_ARCHITECTURE.md section 8, docs/EMAIL_ARCHITECTURE.md section
-// 6.6 and decision M17). A mail is a subject, a plain-text body and an HTML body with the same
+// 6.6 and decision M17; the invitation to a person who has an account and the closing mail,
+// docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.5). A mail is a subject, a plain-text body and an HTML body with the same
 // words, marked with its language. The invitation is Cognito's mail, worded here and answered to
 // Cognito by the invitation function (docs/MULTILANGUAGE_ARCHITECTURE.md section 7).
 
@@ -31,6 +32,12 @@ export type ExcelColumn = (typeof EXCEL_COLUMNS)[number];
 /** The invitation: where Cognito puts the username and the temporary password, and the page's address. */
 export type InvitationFacts = { username: string; password: string; page: string };
 
+/** The mailer's invitation, to a person who already has an account: the page's address. */
+export type WaitingInvitationFacts = { page: string };
+
+/** The closing mail of a deleted calendar: its name, the count of its appointments, the file. */
+export type ClosingMailFacts = { name: string; count: number; file: string };
+
 /** A mail before it is put together: its subject, its paragraphs, and the items of a list after the first paragraph. */
 export type MailParts = { subject: string; paragraphs: string[]; items?: string[] };
 
@@ -53,6 +60,13 @@ export type MailTexts = {
   daily: (facts: DailyMailFacts) => MailParts;
   calendar: (facts: CalendarMailFacts) => MailParts;
   mine: (facts: MineMailFacts) => MailParts;
+  // The mailer's invitation, to a person who already has an account. It names no calendar and no
+  // inviter: a mail is read on lock screens and forwarded, and the page shows both after the
+  // sign-in (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.5).
+  waitingInvitation: (facts: WaitingInvitationFacts) => MailParts;
+  // The last backup of a deleted calendar, to its Administrator and to every super-user
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2).
+  closing: (facts: ClosingMailFacts) => MailParts;
   // The words of an appointment's status and of the reason of a cancellation, in a mail's list and
   // in a file.
   statuses: Record<AppointmentStatus, string>;
@@ -67,6 +81,9 @@ export type MailTexts = {
     mine: (from: string, to: string) => string;
     next7Days: (date: string) => string;
     backup: (from: string) => string;
+    // The closing mail's file, by the local date of the deletion. A calendar's name may hold any
+    // character, so the file's name does not carry it.
+    closing: (date: string) => string;
   };
 };
 
@@ -126,4 +143,14 @@ export function calendarMailText(language: Language, facts: CalendarMailFacts): 
 /** A User's own appointments between two dates, listed in the mail and in the file. */
 export function mineMailText(language: Language, facts: MineMailFacts): MailText {
   return mail(language, mailTexts(language).mine(facts));
+}
+
+/** The mailer's invitation: an invitation to a calendar is waiting, and where to sign in. */
+export function waitingInvitationMailText(language: Language, facts: WaitingInvitationFacts): MailText {
+  return mail(language, mailTexts(language).waitingInvitation(facts));
+}
+
+/** The closing mail of a deleted calendar, with its last backup. */
+export function closingMailText(language: Language, facts: ClosingMailFacts): MailText {
+  return mail(language, mailTexts(language).closing(facts));
 }

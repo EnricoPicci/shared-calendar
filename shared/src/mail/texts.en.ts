@@ -42,6 +42,14 @@ export const MAIL_TEXTS_EN: MailTexts = {
       items: lines.map((a) => `${shortDate(a.date)}, ${a.start}–${a.end}, ${a.type}, ${STATUSES[a.status]}`),
     };
   },
+  waitingInvitation: ({ page }) => ({
+    subject: 'An invitation is waiting for you',
+    paragraphs: [`Hello, you have been invited to a calendar. Sign in at ${page} to accept or decline.`],
+  }),
+  closing: ({ name, count, file }) => ({
+    subject: `Calendar ${name}: deleted, last backup`,
+    paragraphs: [`The calendar ${name} has been deleted, with everything it held.`, `Attached: ${file}, the last backup: its ${appointments(count)}, booked and cancelled.`],
+  }),
   statuses: STATUSES,
   reasons: { cancelled: 'cancelled', changed: 'changed', user_deleted: 'user deleted' },
   headings: {
@@ -63,5 +71,6 @@ export const MAIL_TEXTS_EN: MailTexts = {
     mine: (from, to) => `my-appointments-${from}-to-${to}.xlsx`,
     next7Days: (date) => `calendar-next-7-days-${date}.xlsx`,
     backup: (from) => `calendar-backup-from-${from}.xlsx`,
+    closing: (date) => `calendar-last-backup-${date}.xlsx`,
   },
 };

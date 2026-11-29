@@ -50,7 +50,17 @@ export type ApiErrorCode =
   | 'not_invited' // 409, POST /users/{username}/invitation for an account that has already chosen its password
   | 'no_email_address' // 409, the person asking for a mail has no e-mail address
   | 'mail_limit_reached' // 429, the person has asked for their mails of today
-  | 'mail_unavailable'; // 503, e-mail is not switched on in this stack: the mail routes, POST /users and POST /users/{username}/invitation
+  | 'mail_unavailable' // 503, e-mail is not switched on in this stack: the mail routes, POST /users and POST /users/{username}/invitation
+  // The codes of several calendars, with the routes that answer each one
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 9.1 to 9.3).
+  | 'calendar_not_found' // 404, a calendar that does not exist or is not the caller's: the same answer for both
+  | 'calendar_name_taken' // 409, another calendar has this name, compared without case
+  | 'name_mismatch' // 409, DELETE /calendars/{calendarId}: the name typed is not the calendar's
+  | 'invitation_not_found' // 404, the person has no pending invitation to this calendar
+  | 'already_invited' // 409, this calendar already has a link to the address
+  | 'not_pending' // 409, an invitation is sent again only while it is pending
+  | 'details_required' // 409, accepting an invitation needs the person's three details first
+  | 'invitation_limit_reached'; // 429, the calendar has sent its invitations for today
 
 // An appointment that an availability write would leave outside the availability
 // (docs/SHARED_CALENDAR_SPEC.md R-AV-03).

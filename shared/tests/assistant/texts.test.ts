@@ -101,6 +101,7 @@ const SAMPLES: Record<string, unknown[][]> = {
   'changes.createOneOffWindow': [[WINDOW]],
   'changes.deleteOneOffWindow': [[WINDOW]],
   'changes.sendCalendarMail': [[MAIL_MINE], [MAIL_CALENDAR], [MAIL_ONE_DAY]],
+  inCalendar: [['Studio Rossi', 'Delete the appointment type "Visit".']],
 };
 
 // Every text of one language as `path -> the strings it gives`: a string as itself, a function
@@ -403,6 +404,13 @@ describe('assistantTexts', () => {
     expect(it(MAIL_MINE)).toBe("Inviare i suoi appuntamenti da lunedì 30 novembre 2026 a domenica 6 dicembre 2026 all'indirizzo a•••@example.com.");
     expect(it(MAIL_CALENDAR)).toBe("Inviare il calendario da lunedì 30 novembre 2026 a domenica 6 dicembre 2026 all'indirizzo a•••@example.com.");
     expect(it(MAIL_ONE_DAY)).toBe("Inviare i suoi appuntamenti di lunedì 30 novembre 2026 all'indirizzo a•••@example.com.");
+  });
+
+  it('a change is named with its calendar first, the change whole after it: both languages', () => {
+    const change = ASSISTANT_TEXTS_EN.changes.cancelAppointment(OWN);
+    expect(ASSISTANT_TEXTS_EN.inCalendar('Studio Rossi', change)).toBe(`In the calendar "Studio Rossi": ${change}`);
+    const modifica = ASSISTANT_TEXTS_IT.changes.cancelAppointment(OWN);
+    expect(ASSISTANT_TEXTS_IT.inCalendar('Studio Rossi', modifica)).toBe(`Nel calendario «Studio Rossi»: ${modifica}`);
   });
 
   it('the longest sentence of a day (ten stretches of hours as it is, ten as it would become, ten extra windows, the longest names) stays under 2 000 characters', () => {

@@ -46,6 +46,17 @@ export const MAIL_TEXTS_IT: MailTexts = {
       items: lines.map((a) => `${shortDate(a.date)}, ${a.start}–${a.end}, ${a.type}, ${STATUSES[a.status]}`),
     };
   },
+  waitingInvitation: ({ page }) => ({
+    subject: 'Un invito la sta aspettando',
+    paragraphs: [`Buongiorno, ha ricevuto un invito a un calendario. Acceda da ${page} per accettarlo o rifiutarlo.`],
+  }),
+  closing: ({ name, count, file }) => ({
+    subject: `Calendario ${name}: eliminato, ultima copia di sicurezza`,
+    paragraphs: [
+      `Il calendario ${name} è stato eliminato, con tutto ciò che conteneva.`,
+      `In allegato: ${file}, l'ultima copia di sicurezza: ${count === 1 ? 'il suo appuntamento, prenotato o annullato' : `i suoi ${appointments(count)}, prenotati e annullati`}.`,
+    ],
+  }),
   statuses: STATUSES,
   reasons: { cancelled: 'annullato', changed: 'spostato', user_deleted: 'utente eliminato' },
   headings: {
@@ -67,5 +78,6 @@ export const MAIL_TEXTS_IT: MailTexts = {
     mine: (from, to) => `miei-appuntamenti-dal-${from}-al-${to}.xlsx`,
     next7Days: (date) => `calendario-prossimi-7-giorni-${date}.xlsx`,
     backup: (from) => `calendario-copia-dal-${from}.xlsx`,
+    closing: (date) => `calendario-ultima-copia-${date}.xlsx`,
   },
 };

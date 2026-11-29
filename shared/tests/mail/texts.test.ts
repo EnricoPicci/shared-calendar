@@ -1,4 +1,15 @@
-import { calendarMailText, dailyMailText, EXCEL_COLUMNS, invitationMailText, mailTexts, mineMailText, SUPPORTED_LANGUAGES, type Language } from '../../src/index';
+import {
+  calendarMailText,
+  closingMailText,
+  dailyMailText,
+  EXCEL_COLUMNS,
+  invitationMailText,
+  mailTexts,
+  mineMailText,
+  SUPPORTED_LANGUAGES,
+  waitingInvitationMailText,
+  type Language,
+} from '../../src/index';
 
 const MAIL_FOOTER = mailTexts('en').footer;
 
@@ -70,6 +81,9 @@ describe('the mails and the files in each language', () => {
     calendarMailText(language, { from: '2026-12-01', to: '2026-12-07', count: 12, file: 'calendar.xlsx' }),
     mineMailText(language, { from: '2026-12-01', to: '2026-12-07', file: 'mine.xlsx', appointments: LINES }),
     mineMailText(language, { from: '2026-12-01', to: '2026-12-07', file: 'mine.xlsx', appointments: [] }),
+    waitingInvitationMailText(language, { page: 'https://calendar.example.com/?a&b' }),
+    closingMailText(language, { name: 'Studio <b> Rossi', count: 1, file: 'last.xlsx' }),
+    closingMailText(language, { name: 'Studio Rossi', count: 12, file: 'last.xlsx' }),
   ];
   // The HTML read back as text: the tags gone, the entities written out, a list item as the plain text writes it.
   const readBack = (html: string) =>
@@ -107,7 +121,12 @@ describe('the mails and the files in each language', () => {
   });
 
   it('Italian: one and several, the dates in Italian, the list of a User\'s appointments with its statuses', () => {
-    const [one, four, calendarOne, calendarMany, mine, none] = mails('it');
+    const [one, four, calendarOne, calendarMany, mine, none, waiting, closedOne, closedMany] = mails('it');
+    expect(waiting!.subject).toBe('Un invito la sta aspettando');
+    expect(waiting!.text.startsWith('Buongiorno, ha ricevuto un invito a un calendario. Acceda da https://calendar.example.com/?a&b per accettarlo o rifiutarlo.\n\n')).toBe(true);
+    expect(closedOne!.text).toContain("In allegato: last.xlsx, l'ultima copia di sicurezza: il suo appuntamento, prenotato o annullato.");
+    expect(closedMany!.subject).toBe('Calendario Studio Rossi: eliminato, ultima copia di sicurezza');
+    expect(closedMany!.text).toContain('i suoi 12 appuntamenti, prenotati e annullati.');
     expect(one!.text.startsWith("Nei prossimi 7 giorni c'è 1 appuntamento.\n\n")).toBe(true);
     expect(four!.text.startsWith('Nei prossimi 7 giorni ci sono 4 appuntamenti.\n\n')).toBe(true);
     expect(one!.subject).toBe('Calendario: prossimi 7 giorni e copia di sicurezza, gio 26 nov 2026');
@@ -154,5 +173,32 @@ describe('the invitation', () => {
 
   it('a page address with markup is written as text', () => {
     expect(invitationMailText('en', { ...FACTS, page: 'https://x.example/"><b>' }).html).toContain('href="https://x.example/&quot;&gt;&lt;b&gt;"');
+  });
+});
+
+// The two mails of several calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.5).
+describe('the invitation to a person who has an account, and the closing mail', () => {
+  it('the invitation says that one is waiting and where to sign in, and names no calendar and no inviter', () => {
+    const mail = waitingInvitationMailText('en', { page: 'https://calendar.example.com' });
+    expect(mail.subject).toBe('An invitation is waiting for you');
+    expect(mail.text).toBe(`Hello, you have been invited to a calendar. Sign in at https://calendar.example.com to accept or decline.\n\n${MAIL_FOOTER}\n`);
+    expect(mail.html.split('\n')).toHaveLength(2);
+  });
+
+  it('the closing mail names the calendar in its subject and its file in its body, one appointment and several', () => {
+    const mail = closingMailText('en', { name: 'Studio Rossi', count: 1, file: 'calendar-last-backup-2026-12-01.xlsx' });
+    expect(mail.subject).toBe('Calendar Studio Rossi: deleted, last backup');
+    expect(mail.text).toBe(
+      'The calendar Studio Rossi has been deleted, with everything it held.\n\n' +
+        'Attached: calendar-last-backup-2026-12-01.xlsx, the last backup: its 1 appointment, booked and cancelled.\n\n' +
+        `${MAIL_FOOTER}\n`,
+    );
+    expect(closingMailText('en', { name: 'Studio Rossi', count: 3, file: 'f.xlsx' }).text).toContain('its 3 appointments, booked and cancelled.');
+  });
+
+  it.each(SUPPORTED_LANGUAGES)("%s: the closing file's name holds the date, in plain letters, digits and \"-\", and is no other file's", (language) => {
+    const { files } = mailTexts(language);
+    expect(files.closing('2026-12-01')).toMatch(/^[a-z0-9-]+-2026-12-01\.xlsx$/);
+    expect([files.backup('2026-12-01'), files.next7Days('2026-12-01')]).not.toContain(files.closing('2026-12-01'));
   });
 });
