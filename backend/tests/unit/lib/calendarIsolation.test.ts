@@ -69,6 +69,7 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
   renameCalendar: (c) => calendarDb.renameCalendar(c, 'Nuovo'),
   markCalendarDeleting: (c) => calendarDb.markCalendarDeleting(c),
   markClosingMailSent: (c) => calendarDb.markClosingMailSent(c, NOW),
+  markClosingMailRecipient: (c) => calendarDb.markClosingMailRecipient(c, PERSON),
   eraseCalendarPage: async (c) => {
     for (const kind of calendarDb.ERASE_KINDS) await calendarDb.eraseCalendarPage(c, kind);
   },

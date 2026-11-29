@@ -1,4 +1,4 @@
-import { AdminCreateUserCommand, AdminGetUserCommand } from '@aws-sdk/client-cognito-identity-provider';
+import { AdminCreateUserCommand, AdminDeleteUserCommand, AdminGetUserCommand, AdminListGroupsForUserCommand, AdminUserGlobalSignOutCommand } from '@aws-sdk/client-cognito-identity-provider';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
@@ -10,7 +10,7 @@ import { account, ADA, BOB, calendarItem, directory, eventOf, linkItems, logCapt
 // "Studio Ada" (ada its Administrator, bob its User). Eve has an account and no link; nobody has
 // the address new@example.com, and Cognito gives the account made for it the identifier NEW. Root
 // is the super-user. "Now" is 2026-11-25T23:30Z, already 2026-11-26 in Europe/Rome: the invitation
-// is counted on the local day.
+// is counted on the local day. Root's account is in the group `superuser`, and no other is in any.
 const table = tableFake();
 const people = directory();
 const lambda = mockClient(LambdaClient);
@@ -33,6 +33,17 @@ const mailerStarts = () => lambda.commandCalls(InvokeCommand).map((call) => JSON
 const counts = () => table.ddb.commandCalls(UpdateCommand).map((call) => call.args[0].input);
 const created = () => people.cognito.commandCalls(AdminCreateUserCommand).map((call) => call.args[0].input);
 const calendars = () => table.all().filter((item) => item.PK === 'CALENDARS');
+// The calls that end an account, in order, each with the identifier it named.
+const accountCalls = () =>
+  people.cognito
+    .calls()
+    .filter((call) => [AdminListGroupsForUserCommand, AdminUserGlobalSignOutCommand, AdminDeleteUserCommand].some((command) => call.args[0] instanceof command))
+    .map((call) => [call.args[0].constructor.name, (call.args[0].input as { Username?: string }).Username]);
+const ENDED = [
+  ['AdminListGroupsForUserCommand', NEW],
+  ['AdminUserGlobalSignOutCommand', NEW],
+  ['AdminDeleteUserCommand', NEW],
+];
 // An account that is found by the address its person signs in with, as by its identifier.
 const known = (id: string, email: string) => {
   people.add(id, email);
@@ -56,6 +67,10 @@ beforeEach(() => {
   known(EVE, EVE_ADDRESS);
   known(ROOT, 'root@example.com');
   people.cognito.on(AdminCreateUserCommand).resolves({ User: { Username: NEW } });
+  people.cognito.on(AdminListGroupsForUserCommand).resolves({ Groups: [] });
+  people.cognito.on(AdminListGroupsForUserCommand, { Username: ROOT }).resolves({ Groups: [{ GroupName: 'superuser' }] });
+  people.cognito.on(AdminUserGlobalSignOutCommand).resolves({});
+  people.cognito.on(AdminDeleteUserCommand).resolves({});
   lambda.reset();
   lambda.on(InvokeCommand).resolves({ StatusCode: 202 });
   vi.stubEnv('MAIL_STAGE', 'on');
@@ -105,6 +120,8 @@ describe('createCalendar handler', () => {
     // One transaction: the calendar, its name and the link's two items, with the person's lock.
     expect(table.transactions()).toHaveLength(1);
     expect(mailerStarts()).toEqual([]);
+    // The account made stays: nothing asks about its groups, and nothing ends it.
+    expect(accountCalls()).toEqual([]);
   });
 
   it('an address with an account: nothing changes in Cognito, the calendar written, the mailer started with the kind invitation and the identifier', async () => {
@@ -175,20 +192,153 @@ describe('createCalendar handler', () => {
     expect(calendars()).toHaveLength(1);
     expect(table.all().filter((item) => String(item.PK).startsWith(`PERSON#${EVE}#LINK`))).toEqual([]);
     expect(mailerStarts()).toEqual([]);
+    // Eve's account existed before the request: it is asked about once, before the count, and not ended.
+    expect(accountCalls()).toEqual([['AdminListGroupsForUserCommand', EVE]]);
   });
 
-  it('a person may be invited as the Administrator of a second calendar, and a super-user’s own address is taken as any other', async () => {
+  it('a person may be invited as the Administrator of a second calendar', async () => {
     const second = await create({ name: 'Secondo', administratorEmail: 'ada@example.com' });
     expect(second.statusCode).toBe(201);
     expect(table.get('CALENDARS', bodyOf(second).calendarId as string)).toMatchObject({ administratorId: ADA });
+    expect(mailerStarts()).toEqual([{ kind: 'invitation', sub: ADA, requestId: 'req-1' }]);
+  });
 
-    const own = await create({ name: 'Terzo', administratorEmail: 'root@example.com' });
-    expect(own.statusCode).toBe(201);
-    expect(table.get(`CAL#${bodyOf(own).calendarId as string}#LINK`, ROOT)).toMatchObject({ role: 'admin', state: 'pending' });
-    expect(mailerStarts()).toEqual([
-      { kind: 'invitation', sub: ADA, requestId: 'req-1' },
-      { kind: 'invitation', sub: ROOT, requestId: 'req-1' },
-    ]);
+  describe("a super-user's address", () => {
+    it("is 409 administrator_not_allowed, the caller's own address and another super-user's alike: nothing counted, made or written, nobody mailed", async () => {
+      const OTHER_ROOT = '88888888-8888-4888-8888-888888888888';
+      known(OTHER_ROOT, 'root2@example.com');
+      people.cognito.on(AdminListGroupsForUserCommand, { Username: OTHER_ROOT }).resolves({ Groups: [{ GroupName: 'testers' }, { GroupName: 'superuser' }] });
+      const before = JSON.stringify(table.all());
+
+      for (const administratorEmail of ['root@example.com', '  Root2@Example.com ']) {
+        const response = await create({ name: NAME, administratorEmail });
+        expect(response.statusCode).toBe(409);
+        expect(bodyOf(response)).toEqual({ error: 'administrator_not_allowed', message: 'A super-user cannot be the Administrator of a calendar' });
+      }
+
+      expect(JSON.stringify(table.all())).toBe(before);
+      expect(counts()).toEqual([]);
+      expect(created()).toEqual([]);
+      expect(table.transactions()).toEqual([]);
+      expect(mailerStarts()).toEqual([]);
+      expect(accountCalls()).toEqual([
+        ['AdminListGroupsForUserCommand', ROOT],
+        ['AdminListGroupsForUserCommand', OTHER_ROOT],
+      ]);
+      expect(log.lines()).toEqual([
+        expect.objectContaining({ level: 'info', userId: ROOT, invitedId: ROOT, outcome: 'administrator_not_allowed', status: 409 }),
+        expect.objectContaining({ level: 'info', userId: ROOT, invitedId: OTHER_ROOT, outcome: 'administrator_not_allowed', status: 409 }),
+      ]);
+      expect(log.lines()[0]).not.toHaveProperty('calendarId');
+    });
+
+    it('comes after the name: a name that is taken answers calendar_name_taken, and no account is asked about', async () => {
+      const response = await create({ name: 'Studio Ada', administratorEmail: 'root@example.com' });
+      expect(bodyOf(response).error).toBe('calendar_name_taken');
+      expect(people.cognito.calls()).toHaveLength(0);
+    });
+
+    it('an address with no account is asked nothing about groups before its account is made', async () => {
+      expect((await create()).statusCode).toBe(201);
+      expect(accountCalls()).toEqual([]);
+    });
+
+    it('when the groups cannot be read the answer is 500 and nothing is counted, made or written', async () => {
+      people.cognito.on(AdminListGroupsForUserCommand, { Username: EVE }).rejects(Object.assign(new Error('eve@example.com'), { name: 'TooManyRequestsException' }));
+      const response = await create({ name: NAME, administratorEmail: EVE_ADDRESS });
+      expect(response.statusCode).toBe(500);
+      expect([counts(), created(), table.transactions(), mailerStarts()]).toEqual([[], [], [], []]);
+      expect(log.lines()).toEqual([expect.objectContaining({ level: 'error', outcome: 'error', reason: 'TooManyRequestsException' })]);
+    });
+  });
+
+  // No account left with no calendar: the account this request made is ended again when the
+  // calendar is not written (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4).
+  describe('the account made by a request whose calendar is then not written', () => {
+    const accountLeft = () => table.all().filter((item) => String(item.PK).startsWith(`PERSON#${NEW}#`) && item.SK !== 'LOCK');
+
+    it('a name taken by another request meanwhile: 409 calendar_name_taken, and the account is ended, its groups read, signed out, deleted', async () => {
+      let taken = false;
+      table.meanwhile(() => {
+        if (!taken) table.put({ PK: 'CALNAME#piscina comunale', SK: 'CALNAME', calendarId: '01M70NR5E0Q7R2C9T5XH3KD8MV' });
+        taken = true;
+      });
+      const response = await create();
+      expect(response.statusCode).toBe(409);
+      expect(bodyOf(response)).toEqual({ error: 'calendar_name_taken', message: 'Another calendar has this name' });
+      expect(created()).toHaveLength(1);
+      expect(accountCalls()).toEqual(ENDED);
+      expect(calendars()).toHaveLength(1);
+      expect(accountLeft()).toEqual([]);
+      expect(log.lines()).toEqual([expect.objectContaining({ level: 'info', outcome: 'name_taken', status: 409, invitedId: NEW })]);
+    });
+
+    it("the person's lock busy every time: 409 concurrent_update; the account cannot be ended under the same lock, a warning with the identifier, and the answer stays", async () => {
+      let version = 100;
+      table.meanwhile(() => table.put({ PK: `PERSON#${NEW}#LOCK`, SK: 'LOCK', version: version++ }));
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      const response = await create();
+      expect(response.statusCode).toBe(409);
+      expect(bodyOf(response).error).toBe('concurrent_update');
+      expect(accountCalls()).toEqual([]);
+      expect(log.lines()).toEqual([
+        { timestamp: expect.any(String), level: 'warn', requestId: 'req-1', route: ROUTE, userId: ROOT, invitedId: NEW, outcome: 'account_not_ended', reason: 'ConcurrentUpdateError' },
+        expect.objectContaining({ level: 'info', outcome: 'conflict', status: 409, invitedId: NEW }),
+      ]);
+    });
+
+    it('the write fails: 500, and the account is ended', async () => {
+      // The one write that fails is the calendar's: the next, the person's lock, goes through.
+      let failed = false;
+      table.meanwhile(() => {
+        if (failed) return;
+        failed = true;
+        throw Object.assign(new Error('down'), { name: 'InternalServerError' });
+      });
+      const response = await create();
+      expect(response.statusCode).toBe(500);
+      expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not create the calendar' });
+      expect(calendars()).toHaveLength(1);
+      expect(accountCalls()).toEqual(ENDED);
+      expect(log.lines()).toEqual([expect.objectContaining({ level: 'error', outcome: 'error', status: 500, reason: 'InternalServerError' })]);
+    });
+
+    it('the account cannot be ended: a warning, account_not_ended, with the identifier and the failure\'s name only, and the answer is the same', async () => {
+      table.meanwhile(() => table.put({ PK: 'CALNAME#piscina comunale', SK: 'CALNAME', calendarId: '01M70NR5E0Q7R2C9T5XH3KD8MV' }));
+      people.cognito.on(AdminDeleteUserCommand).rejects(Object.assign(new Error('new@example.com cannot be deleted'), { name: 'TooManyRequestsException' }));
+      const response = await create();
+      expect(response.statusCode).toBe(409);
+      expect(bodyOf(response).error).toBe('calendar_name_taken');
+      expect(log.lines()).toEqual([
+        { timestamp: expect.any(String), level: 'warn', requestId: 'req-1', route: ROUTE, userId: ROOT, invitedId: NEW, outcome: 'account_not_ended', reason: 'TooManyRequestsException' },
+        expect.objectContaining({ level: 'info', outcome: 'name_taken', status: 409 }),
+      ]);
+    });
+
+    it('a link the person got meanwhile from another request keeps the account: nothing is ended', async () => {
+      table.meanwhile(() => {
+        table.put({ PK: 'CALNAME#piscina comunale', SK: 'CALNAME', calendarId: '01M70NR5E0Q7R2C9T5XH3KD8MV' });
+        linkItems(X, NEW, 'user', 'pending').forEach((item) => table.put(item));
+      });
+      const response = await create();
+      expect(response.statusCode).toBe(409);
+      expect(accountCalls()).toEqual([]);
+      expect(table.get(`PERSON#${NEW}#LINK`, X)).toBeDefined();
+    });
+
+    it('an account that existed before the request is never ended, whatever stops the calendar', async () => {
+      table.meanwhile(() => table.put({ PK: 'CALNAME#piscina comunale', SK: 'CALNAME', calendarId: '01M70NR5E0Q7R2C9T5XH3KD8MV' }));
+      expect((await create({ name: NAME, administratorEmail: EVE_ADDRESS })).statusCode).toBe(409);
+      expect(accountCalls()).toEqual([['AdminListGroupsForUserCommand', EVE]]);
+    });
+
+    it('a failure before the account is made, or in making it, ends nothing; nor does a mailer that cannot be started', async () => {
+      people.cognito.on(AdminCreateUserCommand).rejects(new Error('down'));
+      expect((await create()).statusCode).toBe(500);
+      lambda.on(InvokeCommand).rejects(new Error('throttled'));
+      expect((await create({ name: NAME, administratorEmail: EVE_ADDRESS })).statusCode).toBe(201);
+      expect(accountCalls()).toEqual([['AdminListGroupsForUserCommand', EVE]]);
+    });
   });
 
   it.each([

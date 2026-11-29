@@ -94,8 +94,10 @@ Paths in this file are relative to `backend/`.
     `personHasNoLink(personId)`: under the person's lock, whether no link of any state is
     left, the question asked before an account is ended.
   - The deletion of a calendar (`docs/ARCHITECTURE.md` sections 4, "A calendar being deleted",
-    and 5.3): `markCalendarDeleting` and `markClosingMailSent`, one conditional `Update` each
-    on the calendar's item; then the eraser's own functions, which refuse a calendar that is
+    and 5.3): `markCalendarDeleting`, `markClosingMailRecipient` (one identifier added to
+    `closingMailedTo`, the people the closing mail went to) and `markClosingMailSent`
+    (`closingMailAt`, once it went to all), one conditional `Update` each on the calendar's
+    item; then the eraser's own functions, which refuse a calendar that is
     not `deleting`: `eraseCalendarPage(calendarId, kind)` for each of `ERASE_KINDS`, one page
     in one transaction under the calendar's lock (an appointment goes with its pointer and
     its person's booked time), `eraseLinkUnderPerson`, `eraseLink` and, last,
@@ -172,13 +174,17 @@ Paths in this file are relative to `backend/`.
   when no account has it), `createInvitedPerson(email)` (an account with no detail and no
   group; Cognito e-mails its invitation; answers the identifier) and
   `resendCognitoInvitation(email)`. `listSuperusers()`: the members of the group `superuser`,
-  for the closing mail alone. `deletePerson(id)` ends an account: it reads the groups
+  for the closing mail alone. `isSuperuserAccount(id)`: whether an account is in that group,
+  false for one that is not there; asked by `createCalendar.ts` about the address it is given,
+  since the caller's token says nothing of somebody else's account. `deletePerson(id)` ends an account: it reads the groups
   and never deletes a member of `superuser`, else signs the person out everywhere and deletes
   the account (`deleted`, `superuser`, or `gone` for one already gone). It never sets a
   password and never puts anybody in a group.
 - `accountEnd.ts`: `endAccountIfUnlinked(personId)`, the one way to `deletePerson`:
   `personHasNoLink`, then the deletion (`kept` while a link of any state is left). Called
-  after a removal and a leaving, and by the eraser for each person of a deleted calendar; declining an invitation leaves a declined link and ends
+  after a removal and a leaving, by the eraser for each person of a deleted calendar, and by
+  `inviteUser.ts` and `createCalendar.ts` for the account they made when the link or the
+  calendar was then not written; declining an invitation leaves a declined link and ends
   nothing.
 - `me.ts`: `readMe(claims)`, the `PersonResponse` every route under `/me` answers: the caller's
   own account and links, each with its calendar's name. `widestRole(claims)`: `admin` for a
@@ -194,22 +200,30 @@ Paths in this file are relative to `backend/`.
   the settings'; `eraseCalendarMailPage`, a deleted calendar's items, a page at a time; "now"
   passed in); `excel.ts`, the only file that imports
   `write-excel-file` (`npm run lint`); `ses.ts`, one mail through SESv2; `lambdaInvoke.ts`, the
-  mailer and the eraser started with an `Event` invoke (`startMailer`, `startEraser`); `mailerEvent.ts`, the mailer's events (`MailerEvent`: the
+  mailer and the eraser started with an `Event` invoke (`startMailer`, also for one calendar's
+  daily mail, and `startEraser`); `mailerEvent.ts`, the mailer's events (`MailerEvent`: the
   `calendarId` of the route that asked, the `sub` and the role, never an address or a name;
-  `DailyEvent`, no person and no calendar; `InvitationEvent`, the `sub` alone, no calendar; `ClosingEvent`, the calendar alone; and
-  the eraser's `EraserEvent`) and the role's kind. Their handlers: `sendCalendarMail.ts` (`POST /calendars/{calendarId}/mail`),
+  `DailyEvent`, one calendar and no person; `InvitationEvent`, the `sub` alone, no calendar;
+  `ClosingEvent`, the calendar alone), the event of the starter of the daily mail
+  (`DailyStartEvent`, no calendar and no person), the eraser's `EraserEvent`, and the role's
+  kind. Their handlers: `sendCalendarMail.ts` (`POST /calendars/{calendarId}/mail`),
   `getMailSettings.ts` and `updateMailSettings.ts` (`/calendars/{calendarId}/mail/settings`,
   admin), all three through the gate as the calendar's handlers, and `mailer.ts` (no route;
   kinds `calendar` and `mine`, the appointments of the event's calendar, `no_calendar` for one
-  that is gone or being deleted; `daily`, the hourly timer's, which goes over every calendar
-  of `listCalendars()`, one after the other, each with its own settings, mark and
-  Administrator: a failed calendar does not stop the others, and the run throws once all were
-  tried; one log line per calendar and one for the run, never a calendar's name; and
+  that is gone or being deleted; `daily`, the daily mail of the one calendar its event names, with that
+  calendar's settings, mark and Administrator: a failure sets the mark `failed` and throws, so
+  that Lambda tries that calendar's run again; one log line a run, never a calendar's name; and
   `invitation`, one mail with no file to a person who has an account,
   with the page's address from `PAGE_ADDRESS`; and `closing`, the last backup of a calendar
   being deleted, one mail each to its Administrator and to the super-users, never twice
-  (`closingMailAt` on the calendar's item), after which it starts the eraser named in
+  (`closingMailedTo` on the calendar's item names who has theirs, and a later run skips them;
+  `closingMailAt` says all went), after which it starts the eraser named in
   `ERASER_FUNCTION`; the error's name only in its log, an SES message can quote an address).
+  `dailyStarter.ts` (no route; the hourly timer's, or `npm run mail:daily`): it lists the
+  calendars and starts the mailer with `{ kind: 'daily', calendarId }` for each `active` one,
+  `STARTS_AT_ONCE` (10) at a time, passing on a `now` where `MAIL_ALLOW_NOW` is `true`; it
+  reads no person, settings or mark and sends no mail; it throws once every calendar was tried
+  when a start failed; one log line a run, `kind: daily_start`, counts only.
 - `http.ts`: `parseJsonBody` for bodies, `parseQuery` for query strings (the object a
   `.strict()` query schema checks).
 
@@ -306,7 +320,9 @@ parameters → body →
   (`GET /calendars/{calendarId}/users`; the links with the role `user` and each person's
   account; logs `userCount`), `inviteUser.ts` (`POST` on the same path; one answer, `202`, for
   an address with an account and for one without; `409 already_invited` for a pending or an
-  accepted link, while a declined one is made pending anew; logs `invitedId`, never the address) and
+  accepted link, while a declined one is made pending anew; an account it made is ended again,
+  `endAccountIfUnlinked`, when the link was then not written, a failure of that being the
+  warning `account_not_ended`; logs `invitedId`, never the address) and
   `resendInvitation.ts` (`POST …/users/{userId}/invitation`; Cognito's invitation again for a
   person who has never signed in, the mailer's for any other). Both count in the calendar's 20
   a day and answer `503 mail_unavailable` unless `MAIL_STAGE` is `on`. `removeUser.ts`
@@ -319,7 +335,9 @@ parameters → body →
   no calendar in the path and no gate, `isSuperuser` and `403 forbidden` otherwise:
   `listCalendars.ts` (`GET /calendars`) and `createCalendar.ts` (`POST /calendars`; the
   Administrator invited as a User is, one answer, `201`, whether the address had an account
-  or not). Through the gate: `renameCalendar.ts` (`PUT /calendars/{calendarId}`, admin),
+  or not; a super-user's address is `409 administrator_not_allowed`, before anything is
+  counted, made or written; an account it made is ended again when the calendar was then not
+  written, as `inviteUser.ts` does). Through the gate: `renameCalendar.ts` (`PUT /calendars/{calendarId}`, admin),
   `deleteCalendar.ts` (`DELETE` on the same path, a super-user alone, the calendar's name in
   the body; it marks the calendar `deleting`, starts the mailer with the kind `closing` and
   deletes nothing itself) and `inviteAdministrator.ts`

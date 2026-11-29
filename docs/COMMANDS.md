@@ -117,7 +117,7 @@ printf '%s' 'Alice-Local-Pass-1!' | COGNITO_URL=http://localhost:9229 \
 - cognito-local compares an e-mail address letter by letter, where the cloud's pool does not
   mind the case: sign in with small letters, as the seed and the scripts write every address
   (`docs/ARCHITECTURE.md` section 8, note on Cognito emulation).
-- cognito-local does not implement `AdminUserGlobalSignOut`: `local:up` gives the three functions that end an account, `removeUser`, `leaveCalendar` and the eraser of a deleted calendar, `SKIP_GLOBAL_SIGN_OUT` `true`, so locally they skip that call and still delete the account.
+- cognito-local does not implement `AdminUserGlobalSignOut`: `local:up` gives the five functions that can end an account, `removeUser`, `leaveCalendar`, the eraser of a deleted calendar, `inviteUser` and `createCalendar`, `SKIP_GLOBAL_SIGN_OUT` `true`, so locally they skip that call and still delete the account.
 - cognito-local gives an account with a temporary password the challenge `NEW_PASSWORD_REQUIRED`
   and takes the answer, but checks neither the challenge's session (a made-up one gets tokens,
   so its 3 minutes never end) nor the pool's rule for the new password
@@ -148,7 +148,10 @@ calendar function needs no seed line, unless it also calls Cognito (the six func
 read there the names in the Administrator's answer: each has its own section with
 `USER_POOL_ID`, `COGNITO_ENDPOINT` and the dummy credentials, like
 `CreateUserFunction`; `RemoveUserFunction`, `LeaveCalendarFunction` and `EraserFunction`, which end in Cognito an
-account left with no link, each have such a section too, with `SKIP_GLOBAL_SIGN_OUT`; `ListUsersFunction` has a section of its own and no calendar variable; the three
+account left with no link, each have such a section too, with `SKIP_GLOBAL_SIGN_OUT`, and so do `InviteUserFunction` and
+`CreateCalendarFunction`, which end the account they made when the link or the calendar was then
+not written; `DailyStarterFunction`, which reads the list of the calendars and calls no Cognito,
+has a section with `MAIL_ALLOW_NOW` and the dummy credentials alone; `ListUsersFunction` has a section of its own and no calendar variable; the three
 assistant functions that run tools, `SendAssistantMessageFunction`, `ContinueAssistantFunction`
 and `ConfirmProposalFunction`, each have one, because their tools call the users' list and the
 booking route, which ask Cognito).
@@ -346,24 +349,28 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 8). To see a mail in Italian locally, choose
   "Italiano" in that person's "My details" on the local page, then send.
 - **The daily mail by hand**: `npm run mail:daily -w backend -- [<instant>]`. The hourly timer
-  of the cloud does not run locally; this starts the mailer's daily run once through
-  `local:lambda`, waits and prints its result. The run takes no calendar: it goes over every
-  local calendar and answers `{"outcome": "done", "date": …, "hour": …, "calendarCount": 2,
-  "sentCount": …, "skippedCount": …, "calendars": [{"calendarId": …, "outcome": "sent",
-  "mailCount": 1, …}, …]}`, one result per calendar, by identifier (`sent`, or why not:
-  `switched_off`, `not_the_hour`, `already_sent`, `no_recipient`, …). When a calendar fails, the
-  others are still tried and the command ends in an error; the terminal of `local:lambda` has
-  one line per calendar. Without an instant the run reads the clock; with one, a whole minute in
-  UTC such as `2026-12-01T06:00:00.000Z`, it runs as if it were that moment. A calendar gets its
+  of the cloud does not run locally; this starts the starter of the daily mail
+  (`DailyStarterFunction`) once through `local:lambda`, as the timer does, waits and prints its
+  result. It takes no calendar: the starter starts the mailer in the background once for every
+  local calendar that is not being deleted, and answers `{"outcome": "started",
+  "calendarCount": 2, "startedCount": 2, "failedCount": 0}`. What the mailer did for each
+  calendar is not in that answer: it is in the terminal of `local:lambda`, one line a calendar,
+  by identifier, with the outcome (`sent`, or why not: `switched_off`, `not_the_hour`,
+  `already_sent`, `no_recipient`, …), and the mails come to the fake mail a moment after the
+  command ends. When the mailer could not be started for a calendar, the others are still
+  started and the command ends in an error. Without an instant each run reads the clock; with
+  one, a whole minute in UTC such as `2026-12-01T06:00:00.000Z`, they run as if it were that
+  moment. A calendar gets its
   mail only at the hour of its own mail settings ("Settings", "Daily e-mail"; until saved,
   07:00, so both seeded calendars at once) in the calendars' time zone, at most once a local
   day: to send a calendar's mail again the same day, delete that day's mark (`PK`
   `CAL#<calendarId>#DAILY`, `SK` the date) in the table `mail` at http://localhost:8001. Nothing
   seeds the mail settings.
-- **`MAIL_ALLOW_NOW`**: `local:up` writes it `true` into `env.local.json` for the mailer alone,
-  so that the script and the journeys may give the daily run its "now". The template declares it
-  empty: in the cloud an event with a "now" is refused. A stack started before this variable
-  existed needs `local:up` again (tables and accounts are kept), then `local:api` and
+- **`MAIL_ALLOW_NOW`**: `local:up` writes it `true` into `env.local.json` for the mailer and for
+  the starter of the daily mail alone, so that the script and the journeys may give the daily
+  mail its "now", which the starter passes on to each calendar's run. The template declares it
+  empty: in the cloud an event with a "now" is refused. A stack whose `env.local.json` lacks the
+  variable, or the starter's section, needs `local:up` again (tables and accounts are kept), then `local:api` and
   `local:lambda` restarted.
 - **`MAIL_STAGE`**: `on` in `env.local.json` (under `Parameters`, so for every function that
   declares it: the mailer and the mail's routes). To see the page's "E-mail is not available

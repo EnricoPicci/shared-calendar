@@ -811,3 +811,20 @@ export async function itemsNaming(text: string): Promise<{ calendar: CalendarIte
   };
   return { calendar: await scan(CALENDAR_TABLE), mail: await scan(MAIL_TABLE) };
 }
+
+/** The event the starter of the daily mail is started with (backend/src/lib/mailerEvent.ts): no calendar. */
+export type DailyStartEventInput = { kind: 'daily'; now?: string };
+
+// Runs the starter of the daily mail once through `npm run local:lambda`, synchronously, as
+// `npm run mail:daily` does, and gives its result: the mailer is then started for every active
+// calendar, each in the background, so the mails may come after this returns.
+export async function runDailyStarter(event: DailyStartEventInput): Promise<Record<string, unknown>> {
+  const res = await fetch(`http://127.0.0.1:${LAMBDA_PORT}/2015-03-31/functions/DailyStarterFunction/invocations`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(event),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`The run of the daily mail's starter answered ${res.status}: ${text}`);
+  return JSON.parse(text) as Record<string, unknown>;
+}

@@ -236,7 +236,7 @@ A failed check skips the rest of its test; the next test still runs, and needs n
 one before (each forgets the mails first). A failure in test 3 after its first step leaves
 `mail-bob` Italian and may leave its mail in the fake mail; the account goes with the file's
 `afterAll`. Test 6's `finally` deletes its calendar item even when a check failed; a run killed
-before it leaves a calendar in the state `deleting`, which the daily run passes over and which
+before it leaves a calendar in the state `deleting`, for which the starter of the daily mail starts no run and which
 the next run of test 6 deletes first. The file's `afterAll` runs whatever happens: it
 removes what the file made in the calendar (`removeFromCalendar()`: as the Administrator, it
 cancels every appointment of the type `mail journey` still booked from today to 56 days ahead,

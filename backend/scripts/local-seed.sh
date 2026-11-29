@@ -282,7 +282,8 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # ListCalendarsFunction, CreateCalendarFunction and InviteAdministratorFunction (the account of a
 # calendar's Administrator),
 # RemoveUserFunction, LeaveCalendarFunction and EraserFunction (the end of an account left with
-# no link), which also get SKIP_GLOBAL_SIGN_OUT: cognito-local has no AdminUserGlobalSignOut and answers
+# no link), which, with InviteUserFunction and CreateCalendarFunction (the end of an account made
+# for an invitation that was then not written), also get SKIP_GLOBAL_SIGN_OUT: cognito-local has no AdminUserGlobalSignOut and answers
 # "Unsupported", so no account could be ended locally; in the cloud the variable stays empty
 # and the sign-out runs (deletePerson in src/lib/cognito.ts),
 # ListCalendarUsersFunction and the six appointment functions (the names of a
@@ -311,9 +312,11 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # a Lambda container at host.docker.internal (docs/EMAIL_PLAN.md finding F3), under the function's
 # name in template.yaml. The mailer starts the eraser of a calendar being deleted the same way,
 # under the name in ERASER_FUNCTION. The mailer and the mail route read Cognito too, each with a section of its
-# own below. The mailer's section also sets MAIL_ALLOW_NOW: the daily run takes its "now" from the
+# own below. The mailer's section also sets MAIL_ALLOW_NOW: the daily mail takes its "now" from the
 # event, so that the journeys and npm run mail:daily can run it at any hour; the template declares it
-# empty, and in the cloud the run reads the clock. The routes of the mail settings read the table
+# empty, and in the cloud the run reads the clock. DailyStarterFunction, which starts the mailer
+# once for each calendar, gets MAIL_ALLOW_NOW too, to pass a "now" on, and the dummy credentials;
+# the tables, MAILER_FUNCTION and LAMBDA_ENDPOINT reach it from "Parameters". The routes of the mail settings read the table
 # only, and get all they need from "Parameters". Nothing seeds the daily mail's settings: until the
 # Administrator saves them, the defaults apply.
 #
@@ -436,6 +439,7 @@ EOF
   },
   "InviteUserFunction": {
     "USER_POOL_ID": "$POOL_ID",
+    "SKIP_GLOBAL_SIGN_OUT": "true",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
@@ -454,6 +458,7 @@ EOF
   },
   "CreateCalendarFunction": {
     "USER_POOL_ID": "$POOL_ID",
+    "SKIP_GLOBAL_SIGN_OUT": "true",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
@@ -530,6 +535,11 @@ EOF
   "MailerFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
+    "MAIL_ALLOW_NOW": "true",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "DailyStarterFunction": {
     "MAIL_ALLOW_NOW": "true",
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"

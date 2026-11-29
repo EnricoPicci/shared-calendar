@@ -1,4 +1,4 @@
-import { AdminCreateUserCommand, AdminGetUserCommand } from '@aws-sdk/client-cognito-identity-provider';
+import { AdminCreateUserCommand, AdminDeleteUserCommand, AdminGetUserCommand, AdminListGroupsForUserCommand, AdminUserGlobalSignOutCommand } from '@aws-sdk/client-cognito-identity-provider';
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { UpdateCommand } from '@aws-sdk/lib-dynamodb';
@@ -33,6 +33,17 @@ const mailerStarts = () => lambda.commandCalls(InvokeCommand).map((call) => JSON
 const counts = () => table.ddb.commandCalls(UpdateCommand).map((call) => call.args[0].input);
 const created = () => people.cognito.commandCalls(AdminCreateUserCommand).map((call) => call.args[0].input);
 const linkOf = (personId: string, calendarId: string = X) => table.get(`CAL#${calendarId}#LINK`, personId);
+// The calls that end an account, in order, each with the identifier it named.
+const accountCalls = () =>
+  people.cognito
+    .calls()
+    .filter((call) => [AdminListGroupsForUserCommand, AdminUserGlobalSignOutCommand, AdminDeleteUserCommand].some((command) => call.args[0] instanceof command))
+    .map((call) => [call.args[0].constructor.name, (call.args[0].input as { Username?: string }).Username]);
+const ENDED = [
+  ['AdminListGroupsForUserCommand', NEW],
+  ['AdminUserGlobalSignOutCommand', NEW],
+  ['AdminDeleteUserCommand', NEW],
+];
 // An account that is found by the address its person signs in with, as by its identifier.
 const known = (id: string, email: string) => {
   people.add(id, email);
@@ -60,6 +71,9 @@ beforeEach(() => {
   known(DORA, 'dora@example.com');
   known(EVE, EVE_ADDRESS);
   people.cognito.on(AdminCreateUserCommand).resolves({ User: { Username: NEW } });
+  people.cognito.on(AdminListGroupsForUserCommand).resolves({ Groups: [] });
+  people.cognito.on(AdminUserGlobalSignOutCommand).resolves({});
+  people.cognito.on(AdminDeleteUserCommand).resolves({});
   lambda.reset();
   lambda.on(InvokeCommand).resolves({ StatusCode: 202 });
   vi.stubEnv('MAIL_STAGE', 'on');
@@ -92,6 +106,8 @@ describe('inviteUser handler', () => {
     expect(linkOf(NEW)).toEqual({ PK: `CAL#${X}#LINK`, SK: NEW, ...link });
     expect(table.get(`PERSON#${NEW}#LINK`, X)).toEqual({ PK: `PERSON#${NEW}#LINK`, SK: X, ...link });
     expect(mailerStarts()).toEqual([]);
+    // The account made stays: nothing ends it.
+    expect(accountCalls()).toEqual([]);
   });
 
   it('an address with an account: nothing changes in Cognito, the link written pending, the mailer started with the kind invitation and the identifier', async () => {
@@ -218,6 +234,78 @@ describe('inviteUser handler', () => {
     expect(bodyOf(response)).toEqual({ error: 'concurrent_update', message: 'The calendar is busy; try again' });
     expect(linkOf(EVE)).toBeUndefined();
     expect(log.lines()[0]).toMatchObject({ outcome: 'conflict', invitedId: EVE, lockAttempts: 3 });
+  });
+
+  // No account left with no calendar: the account this request made is ended again when the link
+  // is not written (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4).
+  describe('the account made by a request whose link is then not written', () => {
+    it('a calendar deleted while the invitation is written: 404 calendar_not_found, and the account is ended, its groups read, signed out, deleted', async () => {
+      table.meanwhile(() => table.put(calendarItem(X, 'X', ADA, 'deleting')));
+      const response = await handler(invite(ADA));
+      expect(response.statusCode).toBe(404);
+      expect(bodyOf(response).error).toBe('calendar_not_found');
+      expect(created()).toHaveLength(1);
+      expect(linkOf(NEW)).toBeUndefined();
+      expect(accountCalls()).toEqual(ENDED);
+      expect(log.lines()).toEqual([expect.objectContaining({ level: 'info', outcome: 'not_found', status: 404, invitedId: NEW })]);
+    });
+
+    it("the person's lock busy every time: 409 concurrent_update; the account cannot be ended under the same lock, a warning with the identifier, and the answer stays", async () => {
+      let version = 100;
+      table.meanwhile(() => table.put({ PK: `PERSON#${NEW}#LOCK`, SK: 'LOCK', version: version++ }));
+      vi.spyOn(Math, 'random').mockReturnValue(0);
+      const response = await handler(invite(ADA));
+      expect(response.statusCode).toBe(409);
+      expect(bodyOf(response).error).toBe('concurrent_update');
+      expect(accountCalls()).toEqual([]);
+      expect(log.lines()).toEqual([
+        { timestamp: expect.any(String), level: 'warn', requestId: 'req-1', route: ROUTE, userId: ADA, calendarId: X, role: 'admin', invitedId: NEW, outcome: 'account_not_ended', reason: 'ConcurrentUpdateError' },
+        expect.objectContaining({ level: 'info', outcome: 'conflict', status: 409, invitedId: NEW }),
+      ]);
+    });
+
+    it('the write fails: 500, and the account is ended', async () => {
+      // The one write that fails is the link's: the next, the person's lock, goes through.
+      let failed = false;
+      table.meanwhile(() => {
+        if (failed) return;
+        failed = true;
+        throw Object.assign(new Error('down'), { name: 'InternalServerError' });
+      });
+      const response = await handler(invite(ADA));
+      expect(response.statusCode).toBe(500);
+      expect(linkOf(NEW)).toBeUndefined();
+      expect(accountCalls()).toEqual(ENDED);
+      expect(log.lines()).toEqual([expect.objectContaining({ level: 'error', outcome: 'error', status: 500, reason: 'InternalServerError' })]);
+    });
+
+    it("the account cannot be ended: a warning, account_not_ended, with the identifier and the failure's name only, and the answer is the same", async () => {
+      table.meanwhile(() => table.put(calendarItem(X, 'X', ADA, 'deleting')));
+      people.cognito.on(AdminDeleteUserCommand).rejects(Object.assign(new Error('new@example.com cannot be deleted'), { name: 'TooManyRequestsException' }));
+      const response = await handler(invite(ADA));
+      expect(response.statusCode).toBe(404);
+      expect(log.lines()).toEqual([
+        expect.objectContaining({ level: 'warn', invitedId: NEW, outcome: 'account_not_ended', reason: 'TooManyRequestsException' }),
+        expect.objectContaining({ level: 'info', outcome: 'not_found', status: 404 }),
+      ]);
+      expect(log.lines()[0]).not.toHaveProperty('status');
+    });
+
+    it('a link another request wrote for the person meanwhile keeps the account: 409 already_invited, nothing ended', async () => {
+      linkItems(X, NEW, 'user', 'pending').forEach((item) => table.put(item));
+      expect((await handler(invite(ADA))).statusCode).toBe(409);
+      expect(accountCalls()).toEqual([]);
+    });
+
+    it('an account that existed before the request is never ended, whatever stops the link; nor is one whose making failed', async () => {
+      table.meanwhile(() => table.put(calendarItem(X, 'X', ADA, 'deleting')));
+      expect((await handler(invite(ADA, { email: EVE_ADDRESS }))).statusCode).toBe(404);
+      table.meanwhile(null);
+      table.put(calendarItem(X, 'X', ADA));
+      people.cognito.on(AdminCreateUserCommand).rejects(new Error('down'));
+      expect((await handler(invite(ADA))).statusCode).toBe(500);
+      expect(accountCalls()).toEqual([]);
+    });
   });
 
   it("the mailer's start fails after the link is written: the link stands, 202 all the same, a warning in the log", async () => {

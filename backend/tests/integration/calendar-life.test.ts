@@ -55,7 +55,8 @@ import {
 // Administrator of the first calendar made; carla, a seeded User, invited as the Administrator of
 // the second; `life-only`, invited as a User of the first and of no other calendar; alice, a
 // seeded User of both seeded calendars, invited as a User of the first; `life-ghost`, made
-// straight in the local stack as the Administrator of a calendar written by hand.
+// straight in the local stack as the Administrator of a calendar written by hand, twice: each
+// time the eraser ends the account with the calendar.
 //
 // cognito-local mails nothing and cannot send an invitation again, so the invitation Cognito sends
 // to an address with no account is not in the fake mail, and each invited account is given a
@@ -78,6 +79,8 @@ const NAME_ONE_BY_ADMIN = `${PREFIX} Uno bis`;
 const NAME_ONE_BY_SUPERUSER = `${PREFIX} Uno ter`;
 const NAME_TWO = `${PREFIX} Due`;
 const NAME_THREE = `${PREFIX} Tre`;
+const NAME_FOUR = `${PREFIX} Quattro`;
+const NAME_FIVE = `${PREFIX} Cinque`;
 const TYPE = 'Life journey visit';
 // The type the Administrator of the first seeded calendar opens at the end, to book alice.
 const TYPE_CHECK = 'Life journey check';
@@ -97,6 +100,7 @@ const FORBIDDEN = { status: 403, body: { error: 'forbidden', message: 'Not allow
 const CALENDAR_NOT_FOUND = { status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } };
 const NAME_TAKEN = { status: 409, body: { error: 'calendar_name_taken', message: 'Another calendar has this name' } };
 const NOT_PENDING = { status: 409, body: { error: 'not_pending', message: 'The invitation is not pending' } };
+const NOT_ALLOWED = { status: 409, body: { error: 'administrator_not_allowed', message: 'A super-user cannot be the Administrator of a calendar' } };
 const NAME_MISMATCH = { status: 409, body: { error: 'name_mismatch', message: 'The name is not the name of this calendar' } };
 const DELETING = { status: 202, body: { state: 'deleting' } };
 
@@ -656,5 +660,71 @@ describe('the life of a calendar: created, renamed, deleted, and nothing of it l
     // The mailer ran before the eraser and sent nothing: nobody got a closing mail.
     expect(await mailsTo(SUPERUSER)).toEqual([]);
     expect(await mailsTo(ghost.email)).toEqual([]);
+  }, 240_000);
+
+  it('14. a calendar asked for with the super-user’s own address as its Administrator: 409 administrator_not_allowed, and no calendar, no name, no link, no invitation counted and no mail', async () => {
+    await forgetMailsTo(SUPERUSER);
+    // Every count of invitations the table `mail` holds, of any calendar, before the requests.
+    const countsBefore = (await itemsNaming('INVITES#')).mail;
+    const linksBefore = await linksOf(superId);
+
+    expect(await api('POST', '/calendars', superToken, { name: NAME_FOUR, administratorEmail: SUPERUSER })).toEqual(NOT_ALLOWED);
+    // The address is compared as every address is: trimmed, in lower case.
+    expect(await api('POST', '/calendars', superToken, { name: NAME_FOUR, administratorEmail: ` ${SUPERUSER.toUpperCase()} ` })).toEqual(NOT_ALLOWED);
+
+    expect((await calendars()).filter((calendar) => calendar.name.startsWith(PREFIX))).toEqual([]);
+    // In the tables: no calendar and no name of it, no link of the super-user, no count of invitations.
+    expect((await queryCalendarPartition('CALENDARS')).filter((calendar) => calendar.name === NAME_FOUR)).toEqual([]);
+    expect(await getCalendarItem(`CALNAME#${NAME_FOUR.toLowerCase()}`, 'CALNAME')).toBeUndefined();
+    expect(await linksOf(superId)).toEqual(linksBefore);
+    expect((await itemsNaming('INVITES#')).mail).toEqual(countsBefore);
+    // The account is the one it was, a super-user's, and the mailer was not started for it.
+    expect(await idOf(SUPERUSER)).toBe(superId);
+    expect((await api('GET', '/me', superToken)).body).toMatchObject({ id: superId, superuser: true, invitations: [] });
+    await pause(3000);
+    expect(await mailsTo(SUPERUSER)).toEqual([]);
+  });
+
+  it('15. a calendar written by hand as deleting, its closing mail marked as sent to the super-user alone: a DELETE sends the closing mail to its Administrator, no second one to the super-user, and the calendar is erased', async () => {
+    await forgetMailsTo(SUPERUSER);
+    // The state a deletion leaves when its closing mail failed half way: the calendar `deleting`,
+    // the super-user named as already written to, no mark that every mail went, and the
+    // Administrator, whose link is accepted, still to write to.
+    const id = ulid();
+    await removePersonIfPresent(LIFE_GHOST);
+    const ghost = await createPerson(LIFE_GHOST, { calendarId: id, link: { role: 'admin' } });
+    await forgetMailsTo(ghost.email);
+    const now = new Date().toISOString();
+    await putCalendarItem({ PK: `CALNAME#${NAME_FIVE.toLowerCase()}`, SK: 'CALNAME', calendarId: id });
+    await putCalendarItem({
+      PK: 'CALENDARS',
+      SK: id,
+      name: NAME_FIVE,
+      nameKey: NAME_FIVE.toLowerCase(),
+      state: 'deleting',
+      // A set of strings, as backend/src/lib/calendarDb.ts stores it.
+      closingMailedTo: new Set([superId]),
+      administratorId: ghost.id,
+      createdAt: now,
+      createdBy: { id: superId, role: 'superuser' },
+    });
+    expect(await listed(id)).toMatchObject({ name: NAME_FIVE, state: 'deleting', administrator: { email: ghost.email, status: 'accepted' } });
+
+    expect(await deletion(id, superToken, NAME_FIVE)).toEqual(DELETING);
+    await waitUntilErased(id);
+
+    // The eraser is done, so the mailer is: the Administrator has the one mail, the super-user none.
+    const mails = await waitForMails(ghost.email, 1);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.to).toEqual([ghost.email]);
+    expect(mails[0]?.subject).toBe(`Calendar "${NAME_FIVE}": deleted, last backup`);
+    expect(await rowsOf(mails[0]!)).toEqual([]);
+    expect(await mailsTo(SUPERUSER)).toEqual([]);
+
+    expect(await itemsNaming(id)).toEqual({ calendar: [], mail: [] });
+    expect(await getCalendarItem(`CALNAME#${NAME_FIVE.toLowerCase()}`, 'CALNAME')).toBeUndefined();
+    // The Administrator's last link went with the calendar, and so did the account.
+    expect(await idOf(ghost.email)).toBeUndefined();
+    expect((await calendars()).filter((calendar) => calendar.name.startsWith(PREFIX))).toEqual([]);
   }, 240_000);
 });

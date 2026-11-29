@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/mail.test.ts` |
 | `describe` | `two calendars: a mail, the daily settings and the daily mail are each calendar's own` |
-| Tests | 1. "the second calendar's Administrator asks on its path: the file holds the second calendar's appointment with alice's name, and no word of the first calendar"<br>2. "the first calendar's Administrator asks on its path: the file holds the first calendar's three appointments, and no word of the second calendar"<br>3. "alice, a User of both, asks on each path: her appointments in that calendar, listed and in the file, and none of the other"<br>4. "the settings of the daily mail are each calendar's own: saved on one path, read unchanged on the other"<br>5. "the people of one calendar alone are 404 calendar_not_found on the other's mail routes: nothing is saved and no mail comes"<br>6. "the daily mail at two hours: at each calendar's hour one mail, to that calendar's Administrator, named after it and holding its appointments alone; between the two hours none"<br>7. "the daily mail in its Administrator's language: Italian for the second calendar, whose Administrator chose it, English for the first"<br>8. "a calendar whose Administrator has not accepted gets no daily mail, while the other calendars get theirs" |
+| Tests | 1. "the second calendar's Administrator asks on its path: the file holds the second calendar's appointment with alice's name, and no word of the first calendar"<br>2. "the first calendar's Administrator asks on its path: the file holds the first calendar's three appointments, and no word of the second calendar"<br>3. "alice, a User of both, asks on each path: her appointments in that calendar, listed and in the file, and none of the other"<br>4. "the settings of the daily mail are each calendar's own: saved on one path, read unchanged on the other"<br>5. "the people of one calendar alone are 404 calendar_not_found on the other's mail routes: nothing is saved and no mail comes"<br>6. "the daily mail at two hours: at each calendar's hour one mail, to that calendar's Administrator, named after it and holding its appointments alone; between the two hours none"<br>7. "the daily mail in its Administrator's language: Italian for the second calendar, whose Administrator chose it, English for the first"<br>8. "a calendar whose Administrator has not accepted gets no daily mail, while the other calendars get theirs"<br>9. "the starter of the daily mail, as the hourly timer starts it: it answers how many calendars it started the mailer for, then each calendar that is due gets its own mail and its own mark" |
 | Runs against | the local stack: the API on port 3000 (`sam local start-api`), the functions' invoke on port 3001 (`npm run local:lambda`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025 (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
@@ -25,12 +25,16 @@ Ideas used here, explained once for all journeys:
   (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
 - `GET` and `PUT /calendars/{calendarId}/mail/settings` read and save the settings of the daily
   mail of that calendar alone (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
-- The daily mail is per calendar: one run goes over every calendar, and each gets its mail at
-  the hour of its own settings, to its own Administrator, in that person's language, with the
-  calendar's name in the subject and that calendar's appointments alone in the two files. A
-  calendar whose Administrator has not accepted gets none, and the others still get theirs
-  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2, `docs/EMAIL_ARCHITECTURE.md` section
-  6.2, `docs/MULTILANGUAGE_ARCHITECTURE.md` section 8).
+- The daily mail is per calendar: each calendar's mail is a run of the mailer of its own, and
+  each gets its mail at the hour of its own settings, to its own Administrator, in that person's
+  language, with the calendar's name in the subject and that calendar's appointments alone in
+  the two files. A calendar whose Administrator has not accepted gets none, and the others still
+  get theirs (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2, `docs/EMAIL_ARCHITECTURE.md`
+  section 6.2, `docs/MULTILANGUAGE_ARCHITECTURE.md` section 8).
+- The starter of the daily mail, which the hourly timer starts, starts the mailer once for each
+  active calendar and answers how many it started; the mails follow, one for each calendar that
+  is due, and a second start in the same hour sends nothing twice
+  (`docs/EMAIL_ARCHITECTURE.md` section 6.2).
 - A person with no accepted link to a calendar is `404 calendar_not_found` on its three mail
   routes (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 8.1).
 
@@ -43,8 +47,9 @@ Ideas used here, explained once for all journeys:
 - **`mail-eva`** (`EVA`): a throw-away person of test 8, invited as the Administrator of a third
   calendar, `Studio Terzo` (`THIRD`, the identifier `00000000000000000000000002`), which the test
   writes straight in the table; their link stays `pending`.
-- **The routes**, the mailer they start through `npm run local:lambda`, the mailer's daily run,
-  invoked by `runDaily()` in tests 6 to 8, and **the fake mail**.
+- **The routes**, the mailer they start through `npm run local:lambda`, the mailer's run of one
+  calendar's daily mail, invoked by `runDaily()` in tests 6 to 8, **the starter of the daily
+  mail**, invoked by `runDailyStarter()` in test 9, and **the fake mail**.
 
 What tells the two calendars apart in a mail:
 
@@ -91,8 +96,8 @@ The block's `beforeAll`, in the second calendar:
    five of the day would run out), and makes the fake mail forget the mails of the four people;
 7. removes the third calendar, should an interrupted run have left it (`removeThird()`:
    `mail-eva` with their link, the calendar item, its name item and its daily settings), and
-   the daily marks of the three calendars on `D`, `D + 1` and `D + 2` (`removeMarks()`), the
-   dates of tests 6 to 8.
+   the daily marks of the three calendars on `D`, `D + 1`, `D + 2` and `D + 3`
+   (`removeMarks()`), the dates of tests 6 to 9.
 
 `everyWordOf()` gives everything a person reads in a mail as one text: the subject, the plain
 text, the HTML, the name of each file and every cell of each file.
@@ -166,12 +171,13 @@ hold no mail: nothing was started.
 
 ## Tests 6 to 8: the daily mail of each calendar
 
-The three tests run the mailer's daily run, which takes no calendar: each run goes over every
-calendar of the table. Each test wraps its runs in `atTwoHours()`, which reads the daily settings
-of both calendars as their Administrators (`200` checked), saves the first calendar's on at 6
-(`FIRST_HOUR`) and the second's on at 9 (`SECOND_HOUR`), each save `200` checked, runs the test's
-steps, and in a `finally` writes back what it read, `200` checked. What a run answers for one
-calendar is read with `dailyOf()` and compared with `sentDaily()` or `passedOver()`
+The three tests run the mailer for one calendar's daily mail at a time: `runDaily(calendar,
+date, hour)`, whose event names the calendar. Where a test speaks of several calendars at one
+hour, it runs the mailer once for each. Each test wraps its runs in `atTwoHours()`, which reads
+the daily settings of both calendars as their Administrators (`200` checked), saves the first
+calendar's on at 6 (`FIRST_HOUR`) and the second's on at 9 (`SECOND_HOUR`), each save `200`
+checked, runs the test's steps, and in a `finally` writes back what it read, `200` checked. What
+a run answers is compared with `sentDaily()` or `passedOver()`
 ([the page of the daily mail](mail-daily.md), "Before the block starts"). Each test first makes
 the fake mail forget the four people's mails.
 
@@ -187,26 +193,30 @@ sequenceDiagram
   participant L as local:lambda, the mailer
   participant F as the fake mail
   end
-  T->>L: 1 daily, D at 6
+  T->>L: 1 first calendar, D at 6
   L->>F: 2 a mail to admin
-  L-->>T: 3 first sent
-  T->>L: 4 daily, D at 8
-  L-->>T: 5 nothing sent
-  T->>L: 6 daily, D at 9
-  L->>F: 7 a mail to bruno
-  L-->>T: 8 second sent
+  L-->>T: 3 sent
+  T->>L: 4 second calendar, D at 6
+  L-->>T: 5 not_the_hour
+  T->>L: 6 each calendar, D at 8
+  L-->>T: 7 nothing sent
+  T->>L: 8 first calendar, D at 9
+  L-->>T: 9 already_sent
+  T->>L: 10 second calendar, D at 9
+  L->>F: 11 a mail to bruno
+  L-->>T: 12 sent
 ```
 
 | Step | What happens |
 |---|---|
-| 1 to 3 | at 6 the first calendar's hour has come and the second's has not: the mailer sends the first calendar's mail and passes the second over |
-| 4, 5 | at 8 the first calendar's mark of `D` is `sent`, and 9 has not come: no mail |
-| 6 to 8 | at 9 the first calendar is still done, and the second calendar gets its mail |
+| 1 to 5 | at 6 the first calendar's hour has come and the second's has not: the run for the first calendar sends its mail, the run for the second sends none |
+| 6, 7 | at 8, two runs, one for each calendar: the first calendar's mark of `D` is `sent`, and 9 has not come for the second: no mail |
+| 8 to 12 | at 9 the first calendar is still done, and the second calendar gets its mail |
 
-The run at 6. The test checks that:
+The two runs at 6. The test checks that:
 
-- the run is `done` with the date `D`, the hour 6 and `sentCount` 1; the first calendar's result
-  is `sent` with one mail, the second's exactly `{ calendarId, outcome: not_the_hour }`;
+- the first calendar's run answers exactly its identifier, the date `D`, the hour 6, `sent`, one
+  mail and two counts; the second's exactly `{ calendarId, date, hour: 6, outcome: not_the_hour }`;
 - exactly one mail came to `admin@example.com`, to that address alone, its subject starting
   `Calendar "Studio Ada": next 7 days and backup, `, with two files;
 - the first file, the next 7 days, has two rows with the note `MARK` (the booked two) and the
@@ -214,14 +224,16 @@ The run at 6. The test checks that:
 - the whole mail (`everyWordOf()`, both files) holds none of `ONLY_SECOND`;
 - `bruno@example.com` holds no mail.
 
-The run at 8. The test checks it is `done` with `sentCount` 0, the first calendar's result
-exactly `{ calendarId, outcome: already_sent }` and the second's `not_the_hour`. In the table,
-the test checks here that the second calendar has no mark of `D`.
+The two runs at 8. The test checks the first calendar's answers exactly
+`{ calendarId, date, hour: 8, outcome: already_sent }` and the second's exactly `not_the_hour`
+with its identifier, the date and the hour. In the table, the test checks here that the second
+calendar has no mark of `D`.
 
-The run at 9. The test checks that:
+The two runs at 9. The test checks that:
 
-- the run is `done` with the hour 9 and `sentCount` 1; the first calendar's result is
-  `already_sent`, the second's `sent` with one mail;
+- the first calendar's run answers exactly `already_sent` with its identifier, the date and the
+  hour 9; the second's exactly its identifier, the date, the hour 9, `sent`, one mail and two
+  counts;
 - exactly one mail came to `bruno@example.com`, to that address alone, its subject starting
   `Calendar "Studio Bruno": next 7 days and backup, `, with two files;
 - in each of the two files the rows with the note `SECOND_MARK` are exactly one, alice's
@@ -236,8 +248,8 @@ In the table, after the settings are written back, the test checks that each cal
 ## Test 7: each mail in its Administrator's language
 
 The date is `D + 1`. `setLanguageOf()` sets the language of `bruno@example.com` to Italian,
-straight in cognito-local. Inside `atTwoHours()` the test runs at 6 and checks the first
-calendar's result is `sent`, then at 9 and checks the second's is `sent`. A `finally` takes
+straight in cognito-local. Inside `atTwoHours()` the test runs the first calendar's mail at 6
+and checks its answer is `sent`, then the second calendar's at 9 and checks it is `sent`. A `finally` takes
 bruno's language away again (`clearLanguageOf()`): the account is as the seed made it, with no
 language of its own.
 
@@ -271,15 +283,15 @@ its Administrator accepts. The date is `D + 2`.
 2. `putCalendarItem()` writes the calendar's name item and the calendar itself: `Studio Terzo`,
    `active`, `mail-eva` as its Administrator. `putMailItem()` writes its daily settings: on, at
    6, the first calendar's hour.
-3. Inside `atTwoHours()`, a run at 6. The test checks it is `done` with `sentCount` 1; the first
-   calendar's result `sent`, the second's `not_the_hour`, and the third's exactly
-   `{ calendarId, outcome: no_recipient, mailCount: 0 }`; and that `admin@example.com` holds one
-   mail. The mailer took the third calendar's mark, read its Administrator's link, found it not
-   accepted, and finished the mark with no mail; the first calendar, gone through before it, had
-   its mail all the same.
-4. A run at 9. The test checks it is `done` with `sentCount` 1; the second calendar's result
-   `sent`, the first's and the third's exactly `already_sent`; and that `bruno@example.com`
-   holds one mail.
+3. Inside `atTwoHours()`, three runs at 6, one for each calendar. The test checks the first
+   calendar's answer is exactly `sent` with one mail, the second's exactly `not_the_hour`, and
+   the third's exactly `{ calendarId, date, hour: 6, outcome: no_recipient, mailCount: 0 }`; and
+   that `admin@example.com` holds one mail. The mailer took the third calendar's mark, read its
+   Administrator's link, found it not accepted, and finished the mark with no mail; the first
+   calendar had its mail all the same, from a run of its own.
+4. Three runs at 9. The test checks the second calendar's answer is exactly `sent` with one
+   mail, the first's and the third's exactly `already_sent`; and that `bruno@example.com` holds
+   one mail.
 5. After a second's wait, the test checks that `mail-eva@example.com` holds no mail; that
    `admin@example.com` holds exactly one, whose subject holds `Studio Ada`, and
    `bruno@example.com` exactly one, whose subject holds `Studio Bruno`; and that neither mail
@@ -289,14 +301,82 @@ its Administrator accepts. The date is `D + 2`.
 In the table, the test checks, before that removal, that the third calendar's mark of `D + 2` is
 `sent`, with `startedAt` 06:00 of that date and an empty list of SES message ids.
 
+## Test 9: the starter, as the hourly timer starts it
+
+Tests 6 to 8 ran the mailer for one calendar at a time. In the cloud nobody does that: every
+hour a timer starts the starter of the daily mail (`DailyStarterFunction`), which reads the
+calendars and starts the mailer once for each active one, in the background
+([the daily mail in the journeys](../concepts.md#the-daily-mail-in-the-journeys)). This test
+starts the starter itself, with `runDailyStarter()`. The date is `D + 3`, and the fake mail
+first forgets the four people's mails.
+
+```mermaid
+%%{init: {'theme': 'default'}}%%
+sequenceDiagram
+  box rgb(250, 250, 247)
+  participant T as the test
+  participant S as local:lambda, the starter
+  participant L as local:lambda, the mailer
+  participant M as DynamoDB Local
+  participant F as the fake mail
+  end
+  T->>S: 1 daily, D + 3 at 6
+  S->>M: 2 the calendars
+  S->>L: 3 start, first calendar
+  S->>L: 4 start, second calendar
+  S-->>T: 5 started, the counts
+  L->>F: 6 a mail to admin
+  L->>F: 7 a mail to bruno
+  L->>M: 8 both marks sent
+  T->>F: 9 waits for both mails
+  T->>M: 10 waits for both marks
+  T->>S: 11 the same event again
+  S-->>T: 12 started
+```
+
+| Step | What happens |
+|---|---|
+| 1 | inside `atTwoHours(steps, FIRST_HOUR)`, which saves both calendars' daily mail on at 6, the test reads the calendars the table holds (`queryCalendarPartition('CALENDARS')`), then `runDailyStarter({ kind: 'daily', now })`, `now` 06:00 of `D + 3`: the event the timer sends, which names no calendar |
+| 2 | the starter reads every calendar (`listCalendars()`) and keeps those that are `active` |
+| 3, 4 | for each of them it starts the mailer (`startMailer()`) with `{ kind: 'daily', calendarId, now }`, at most ten starts at a time. A start only hands the event over: the local endpoint answers it `202` at once and runs the mailer in the background |
+| 5 | the starter answers `{ outcome: started, calendarCount, startedCount, failedCount }` without waiting for any mail |
+| 6 to 8 | each run of the mailer does what tests 6 to 8 saw: both calendars are due at 6, so each sends its mail to its own Administrator and finishes its own mark |
+| 9, 10 | the test waits for one mail to `admin@example.com` and one to `bruno@example.com` (`waitForMails()`), then reads each calendar's mark of `D + 3` every half second, for 30 seconds at most, until it is `sent` |
+| 11, 12 | the starter again, with the same event, as a retry of the timer would run it: it starts both calendars again, and their marks, `sent`, stop both runs |
+
+The test checks that:
+
+- before the starter is started, the active calendars of the table include the two seeded ones;
+- the starter's answer is exactly `outcome` `started`, a `calendarCount` equal to the number of
+  calendars the table holds, a `startedCount` equal to the number of those that are `active`,
+  and `failedCount` 0;
+- exactly one mail came to `admin@example.com`, to that address alone, its subject starting
+  `Calendar "Studio Ada": next 7 days and backup, `, and the whole mail holds none of
+  `ONLY_SECOND`;
+- exactly one mail came to `bruno@example.com`, to that address alone, its subject starting
+  `Calendar "Studio Bruno": next 7 days and backup, `, and the whole mail holds none of
+  `ONLY_FIRST`;
+- the second start answers `started` with `failedCount` 0 and, five seconds later, each of the
+  two Administrators still holds exactly one mail.
+
+In the table, the test checks, after both mails came, that each calendar's mark of `D + 3` is
+`sent`, with `startedAt` 06:00 of that date.
+
+The test also writes one line on the console: how long the starter took to answer, how many of
+the two mails the fake mail held at that moment, and how long until both were there. It is not a
+check.
+
+The counts are compared with what the table holds, not with 2: the starter goes over every
+calendar there is. On a table that holds only the two seeded calendars, both counts are 2.
+
 ## What the block leaves
 
 - **The second calendar**: alice's appointment at 22:00 on `D`, cancelled by its Administrator,
   with its events; the type and the window deleted; the four values of the settings as found
   (the block's `afterAll`: `removeFromCalendar()`, then the settings written back).
 - **The table `mail`**: the settings of both calendars as test 4 found them (a calendar with
-  none saved before now has an item with the same values; tests 6 to 8 write back what they
-  read); no daily mark of the three calendars on `D`, `D + 1` and `D + 2`, and no settings of
+  none saved before now has an item with the same values; tests 6 to 9 write back what they
+  read); no daily mark of the three calendars on `D`, `D + 1`, `D + 2` and `D + 3`, and no settings of
   the third (`removeMarks()` and `removeThird()` in the `afterAll`); no count of today for the
   two Administrators and alice (`forgetCounts()` in the `afterAll`).
 - **The third calendar**: gone, with `mail-eva`'s account and link.
@@ -310,13 +390,15 @@ In the table, the test checks, before that removal, that the third calendar's ma
 A failed check skips the rest of its test; the later tests still run, and none depends on
 another's mails but test 3 on itself (its second mail is the second of alice's). Test 4's
 `finally` writes both settings back even when a check failed, and so does `atTwoHours()` in
-tests 6 to 8. Each of those three runs on a date of its own, so none meets another's marks. Test
+tests 6 to 9. Each of those four runs on a date of its own, so none meets another's marks. Test
 7's `finally` takes bruno's language away even when a run failed; test 8's `finally` removes the
 third calendar. The `afterAll` runs whatever happens, and removes the third calendar and the
 marks again. A run killed inside test 7 leaves `bruno@example.com` Italian, which nothing puts
 back but `npm run local:down -w backend` and `local:up`: the seed does not touch an account that
-exists. A run killed inside test 8 leaves the third calendar, which every daily run then goes
-through, until the next run's `beforeAll` removes it. A run killed before it leaves the second calendar's type, window and booked
+exists. A run killed inside test 8 leaves the third calendar, which the starter of the daily mail then
+starts the mailer for, until the next run's `beforeAll` removes it. A run killed inside test 9
+leaves both seeded calendars' daily mail on at 6, until the Administrators save their settings
+again or the stack is made anew. A run killed before it leaves the second calendar's type, window and booked
 appointment: the next run's `beforeAll` cancels and deletes them first, and the file `calendar.test.ts`
 empties the whole table when it runs.
 
@@ -325,8 +407,9 @@ empties the whole table when it runs.
 | What | Where |
 |---|---|
 | The mail route | `POST /calendars/{calendarId}/mail`: `backend/src/handlers/sendCalendarMail.ts`; the calendar of the path, then the gate for it, and the mailer started with that `calendarId` in its event (`MailerEvent` in `backend/src/lib/mailerEvent.ts`) |
-| The mailer | `backend/src/handlers/mailer.ts`: `listAppointments()` and `usersOfCalendar()` for the event's calendar; `daily()` and `dailyOfCalendar()` for the daily run, the calendars from `listCalendars()` in `backend/src/lib/calendarDb.ts` |
+| The mailer | `backend/src/handlers/mailer.ts`: `listAppointments()` and `usersOfCalendar()` for the event's calendar; `daily()` for one calendar's daily mail, the calendar from `readCalendar()` in `backend/src/lib/calendarDb.ts` |
+| The starter of the daily mail | `backend/src/handlers/dailyStarter.ts`: its event `DailyStartEvent` in `backend/src/lib/mailerEvent.ts`, the calendars from `listCalendars()` in `backend/src/lib/calendarDb.ts`, each start by `startMailer()` in `backend/src/lib/lambdaInvoke.ts` |
 | The subjects and the languages | `dailyMailText()` and `calendarMailText()` of `shared/src/mail/texts.ts`, with `texts.en.ts` and `texts.it.ts` |
 | The settings routes | `backend/src/handlers/getMailSettings.ts`, `backend/src/handlers/updateMailSettings.ts`; the item by `backend/src/lib/mailDb.ts` |
-| Test helpers | in the block: `ask()`, `forgetCounts()`, `forgetMails()`, `everyWordOf()`, `holdsNone()`, `secondRows()`, `secondRow()`, `dailySettings()`, `saveDaily()`, `atTwoHours()`, `firstRowsOf()`, `secondRowsOf()`, `removeMarks()`, `removeThird()`; in the file: `removeFromCalendar()`, `rowsOf()`, `sheetOf()`, `journeyRows()`, `rowOf()`, `at()`, `runDaily()`, `dailyOf()`, `sentDaily()`, `passedOver()`, `marksOf()`, `settingsOf()`; in `backend/tests/integration/setup.ts`: `calendarPath()`, `api()`, `signIn()`, `subOf()`, `waitForMails()`, `forgetMailsTo()`, `deleteMailItem()`, `getMailItem()`, `putMailItem()`, `putCalendarItem()`, `deleteCalendarItem()`, `createPerson()`, `removePersonIfPresent()`, `setLanguageOf()`, `clearLanguageOf()`, `runMailer()` |
+| Test helpers | in the block: `ask()`, `forgetCounts()`, `forgetMails()`, `everyWordOf()`, `holdsNone()`, `secondRows()`, `secondRow()`, `dailySettings()`, `saveDaily()`, `atTwoHours()`, `firstRowsOf()`, `secondRowsOf()`, `removeMarks()`, `removeThird()`; in the file: `removeFromCalendar()`, `rowsOf()`, `sheetOf()`, `journeyRows()`, `rowOf()`, `at()`, `runDaily()`, `sentDaily()`, `passedOver()`, `marksOf()`, `settingsOf()`; in `backend/tests/integration/setup.ts`: `calendarPath()`, `api()`, `signIn()`, `subOf()`, `waitForMails()`, `forgetMailsTo()`, `deleteMailItem()`, `getMailItem()`, `putMailItem()`, `putCalendarItem()`, `deleteCalendarItem()`, `createPerson()`, `removePersonIfPresent()`, `setLanguageOf()`, `clearLanguageOf()`, `runMailer()`, `runDailyStarter()`, `queryCalendarPartition()` |
 | Constants | `SECOND_TYPE`, `SECOND_MARK`, `OF_FIRST`, `OF_SECOND`, `ONLY_FIRST`, `ONLY_SECOND`, `FIRST_HOUR`, `BETWEEN`, `SECOND_HOUR`, `THIRD`, `EVA` of the block; `TYPE`, `MARK`, `SETTINGS`, `OF_ALICE`, `BOB_ADDRESS`, `BOB_DETAILS` of the file; `FIRST_CALENDAR`, `SECOND_CALENDAR`, `ADMIN`, `BRUNO`, `ALICE`, `CARLA`, `DARIO` of `backend/tests/integration/setup.ts` |

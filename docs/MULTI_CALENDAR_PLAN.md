@@ -1,6 +1,8 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v14 (2026-11-29): step cal12 done, the assistant over every calendar: Stop 3.
+**Version:** v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
+four fixes built (the note under step cal12); the design at v7; decision D9 corrected; part D
+starts. v14 (2026-11-29): step cal12 done, the assistant over every calendar: Stop 3.
 v13 (2026-11-29): step cal11 done, a calendar's life. v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
 (the note under step cal9); the design at v6; part C starts. v10 (2026-11-29): step cal9 done, busy elsewhere, the removal of a User and the
 leaving, and the journey of two Administrators green: Stop 2. v9 (2026-11-29): step cal8 done, every route of the calendar and of e-mail under
@@ -128,7 +130,7 @@ before the start.
 | D6 | **The new pool stands beside the old one in the template, and the old one is not touched by the release.** The release's change set adds the new pool, its app client and its group, and turns every function to them; the old pool, its app client, groups and first account stay as they are, unused. They are retired after the merge into `main`, in two deploys: its deletion protection off, then its resources removed (section 5, item R12) | F6: a pool with deletion protection cannot be removed by the deploy that stops using it, and until it is retired a way back exists |
 | D7 | **Locally there is one pool**, the new kind, from step cal6: the emulator needs no old one, since the local tables are made new at each `local:up` | F7 |
 | D8 | **The Italian is written in each step and read once**, at the release, with the list of section 7. The governing documents are merged step by step (decision K31): each step names the documents it changes | the brief; decision K31 |
-| D9 | **The paid evaluation is run once, at the release.** Step cal12 writes its new requests and runs them against the fake Claude only | the design's section 11.1 |
+| D9 | **The paid evaluation is run once, at the release.** Step cal12 writes its new requests; they are first played at the release's paid run (item R4), since the evaluation's command starts only with the real Claude (corrected at Stop 3) | the design's section 11.1 |
 | D10 | **The steps are named `cal1` to `cal16`**, and the briefs `prompts/cal-c03-…` onwards, one per part or per step as needed | the letter `c` and a number already names the steps of `docs/CONVERSATIONAL_PLAN.md` |
 
 ---
@@ -1048,6 +1050,38 @@ What differs from the plan and the design, or is left open:
 - **The page's assistant journey will fail until step cal13** (it expects a proposal without
   the calendar's name), as the page's other journeys do (decision D4).
 
+
+**Stop 3, decided by the Product Owner on 2026-11-29**, and built before part D. (1) The
+design's section 7.2 corrected: a calendar being deleted answers `404` to a super-user too
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` v7, with the roles and the lists as built). (2) The
+evaluation's new requests are first played at the release's paid run: decision D9 corrected.
+(3) **The daily mail is started once per calendar:** the hourly timer starts a new function
+with no route, the daily mail's starter, which reads the calendars and starts the mailer for
+each active one, ten at a time; the mailer's daily run is one calendar's. A calendar no
+longer waits for, or fails with, another. (4) **Three gaps closed:** `POST /calendars` and
+the invitation of a User end the account they made when the calendar or the link was then
+not written; the closing mail remembers each person mailed and is not sent twice; a
+super-user's address is refused as a new calendar's Administrator, `409
+administrator_not_allowed`. (5) Pushed. **Check:** typecheck and lint green; unit tests 724
+(shared), 3048 (back end), 3327 (front end), 100 % lines; `sam validate --lint` green; every
+journey file green, each run alone: `mail` 30, `calendar-life` 15, `journeys` 47,
+`two-administrators` 10, `assistant` 144, `calendar` 105. The starter's first local run:
+its starts go in the background, both calendars' mails were there within a second.
+
+What is left open by the fixes, known and small:
+
+- Every active calendar's mailer is started every hour, 24 short runs a day each. With very
+  many calendars at one hour the bounds become the account's concurrent Lambda runs, SES's
+  sending rate and the tables' capacity: not measured
+  (`docs/EMAIL_ARCHITECTURE.md` section 6.2).
+- A start that fails in its hour, after Lambda's retries, loses that calendar's mail of the
+  day; `DailyStarterErrorsAlarm` says so.
+- An account ended because its calendar was not written has already had Cognito's
+  invitation: the mail's temporary password opens nothing. In the same lost race a count of
+  invitations of a calendar that never existed stays in the table `mail` until it expires.
+- A super-user's address can still be invited as a User (one answer for every address, the
+  design's section 5.4); the invitation cannot be accepted and stays until removed.
+- Ten starts at once were not tried locally: the local table holds two calendars.
 
 ### Part D. The page, and the release prepared
 

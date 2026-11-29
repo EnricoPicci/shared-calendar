@@ -1547,8 +1547,13 @@ export type CalendarRecord = {
   administratorId: string;
   createdAt: string;
   createdBy: LinkActor;
-  /** When the closing mail of a calendar being deleted was handed to SES; absent until then. */
+  /** When the closing mail of a calendar being deleted was handed to SES for every recipient; absent until then. */
   closingMailAt?: string;
+  /**
+   * The identifiers of the people whose closing mail was handed to SES, in the order of the
+   * identifiers; absent until the first one.
+   */
+  closingMailedTo?: string[];
 };
 
 /**
@@ -1586,6 +1591,8 @@ function toCalendar(item: Item): CalendarRecord {
     createdAt: item.createdAt as string,
     createdBy: linkActor(item.createdBy),
     ...(typeof item.closingMailAt === 'string' && { closingMailAt: item.closingMailAt }),
+    // Stored as a set of strings, which holds each identifier once.
+    ...(item.closingMailedTo instanceof Set && { closingMailedTo: [...(item.closingMailedTo as Set<string>)].sort() }),
   };
 }
 
@@ -1866,7 +1873,40 @@ function calendarStateUpdate(table: string, calendarId: string, name: '#state' |
 }
 
 /**
- * Writes on a calendar being deleted that its closing mail was handed to SES
+ * Remembers on a calendar being deleted that one person's closing mail was handed to SES
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 2), so that a later run of the closing
+ * mail writes to that person no second time: the identifier is added to a set on the calendar's
+ * own item, which goes with the calendar when it is erased. One conditional write, which can be
+ * repeated: false, writing nothing, when the calendar is not `deleting` or is gone.
+ */
+export async function markClosingMailRecipient(calendarId: string, personId: string): Promise<boolean> {
+  const table = calendarConfig().table;
+  try {
+    await documentClient.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Update: {
+              TableName: table,
+              Key: calendarKey(calendarId),
+              UpdateExpression: 'ADD #closingMailedTo :person',
+              ConditionExpression: '#state = :deleting',
+              ExpressionAttributeNames: { '#state': 'state', '#closingMailedTo': 'closingMailedTo' },
+              ExpressionAttributeValues: { ':person': new Set([personId]), ':deleting': 'deleting' satisfies CalendarLifeState },
+            },
+          },
+        ],
+      }),
+    );
+    return true;
+  } catch (err) {
+    if (conditionFailedAt(err, 0)) return false;
+    throw err;
+  }
+}
+
+/**
+ * Writes on a calendar being deleted that its closing mail was handed to SES for every recipient
  * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 3), so that a second closing event sends
  * no second mail. One conditional write: false, writing nothing, when the calendar is not
  * `deleting` or is gone.

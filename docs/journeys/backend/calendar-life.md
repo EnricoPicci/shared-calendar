@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/calendar-life.test.ts` |
 | `describe` | `the life of a calendar: created, renamed, deleted, and nothing of it left` |
-| Tests | 1. "1. the super-user lists the calendars: the two seeded, each with its Administrator’s address, the state of that invitation and its count of Users; an Administrator and a User get 403"<br>2. "2. a calendar created for an address that has no account: 201 with the calendar, an account, a pending link of the role admin; a name already taken, typed in another case, is 409 calendar_name_taken and makes no account"<br>3. "3. the Administrator’s invitation sent again, then answered: locally 500 for an account that never signed in, 202 and the mailer’s mail once it has, the person accepts and the calendar’s settings answer them, then 409 not_pending"<br>4. "4. a calendar created for an address that has an account, a User of a seeded calendar: the same 201 with the same fields, the mailer’s invitation, and the invitation sent again is a second mail"<br>5. "5. the first calendar is filled a little: a type, a window, a pattern, its settings, two Users invited who accept, two appointments booked and one cancelled"<br>6. "6. renamed by its Administrator and by the super-user; a User is 403, the Administrator of another calendar 404, a name another calendar holds 409 calendar_name_taken"<br>7. "7. deleted: the Administrator and a User are 403, a stranger 404, a wrong name 409 name_mismatch, then 202 deleting; from then on every route of the calendar answers 404 to its Administrator, to its User and to the super-user"<br>8. "8. the closing mail: one to the Administrator and one to the super-user, the subject with the calendar’s name, one Excel file with the three appointments, booked and cancelled, and the names; nothing of another calendar in it"<br>9. "9. the eraser is done: GET /calendars no longer lists the calendar, neither table holds an item of it, and its name is free"<br>10. "10. the people: the Administrator and the User who had no other calendar have no account; alice keeps hers and her two seeded links; the super-user’s account stands; the seeded calendars hold what they held"<br>11. "11. alice is no longer busy at the hour of her appointment in the deleted calendar: her view of the first seeded calendar holds no such time, and that calendar books her there"<br>12. "12. a calendar whose Administrator never answered is deleted: the closing mail goes to the super-user alone, nothing of the calendar is left, and the invited person keeps the account and the calendar they had"<br>13. "13. a calendar written by hand as deleting, its closing mail marked as sent: every route of it answers 404 to the super-user and to its Administrator, and a second DELETE sends no second mail and starts the eraser, which erases it" |
+| Tests | 1. "1. the super-user lists the calendars: the two seeded, each with its Administrator’s address, the state of that invitation and its count of Users; an Administrator and a User get 403"<br>2. "2. a calendar created for an address that has no account: 201 with the calendar, an account, a pending link of the role admin; a name already taken, typed in another case, is 409 calendar_name_taken and makes no account"<br>3. "3. the Administrator’s invitation sent again, then answered: locally 500 for an account that never signed in, 202 and the mailer’s mail once it has, the person accepts and the calendar’s settings answer them, then 409 not_pending"<br>4. "4. a calendar created for an address that has an account, a User of a seeded calendar: the same 201 with the same fields, the mailer’s invitation, and the invitation sent again is a second mail"<br>5. "5. the first calendar is filled a little: a type, a window, a pattern, its settings, two Users invited who accept, two appointments booked and one cancelled"<br>6. "6. renamed by its Administrator and by the super-user; a User is 403, the Administrator of another calendar 404, a name another calendar holds 409 calendar_name_taken"<br>7. "7. deleted: the Administrator and a User are 403, a stranger 404, a wrong name 409 name_mismatch, then 202 deleting; from then on every route of the calendar answers 404 to its Administrator, to its User and to the super-user"<br>8. "8. the closing mail: one to the Administrator and one to the super-user, the subject with the calendar’s name, one Excel file with the three appointments, booked and cancelled, and the names; nothing of another calendar in it"<br>9. "9. the eraser is done: GET /calendars no longer lists the calendar, neither table holds an item of it, and its name is free"<br>10. "10. the people: the Administrator and the User who had no other calendar have no account; alice keeps hers and her two seeded links; the super-user’s account stands; the seeded calendars hold what they held"<br>11. "11. alice is no longer busy at the hour of her appointment in the deleted calendar: her view of the first seeded calendar holds no such time, and that calendar books her there"<br>12. "12. a calendar whose Administrator never answered is deleted: the closing mail goes to the super-user alone, nothing of the calendar is left, and the invited person keeps the account and the calendar they had"<br>13. "13. a calendar written by hand as deleting, its closing mail marked as sent: every route of it answers 404 to the super-user and to its Administrator, and a second DELETE sends no second mail and starts the eraser, which erases it"<br>14. "14. a calendar asked for with the super-user’s own address as its Administrator: 409 administrator_not_allowed, and no calendar, no name, no link, no invitation counted and no mail"<br>15. "15. a calendar written by hand as deleting, its closing mail marked as sent to the super-user alone: a DELETE sends the closing mail to its Administrator, no second one to the super-user, and the calendar is erased" |
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025 and the functions' invoke on port 3001 (`RUN_INTEGRATION=1`) |
 
 The number at the start of a test's name is its place in the block: "test N" on this page is
@@ -30,11 +30,14 @@ Ideas used here, explained once for all journeys:
 - The five routes of the calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.1): a
   super-user lists every calendar, creates one for an address with or without an account, and
   sends its Administrator's invitation again; the Administrator or a super-user renames it; a
-  super-user deletes it, with its name typed as a confirmation.
+  super-user deletes it, with its name typed as a confirmation. A super-user cannot be made a
+  calendar's Administrator: `409 administrator_not_allowed`, and nothing is written, counted or
+  mailed (`docs/ARCHITECTURE.md` section 4, "A calendar's life").
 - The deletion (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.2, decision K10): the calendar
   is marked `deleting` and closes to everybody; the closing mail carries every appointment to
   the Administrator and to the super-user; the eraser then deletes everything the calendar
-  holds, in both tables, and nothing of any other calendar.
+  holds, in both tables, and nothing of any other calendar. A closing mail started again writes
+  only to the people it has not written to yet (`docs/EMAIL_ARCHITECTURE.md` section 6.1).
 - The accounts (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 4.4): a person whose last link
   went with the calendar loses their account; a person with another calendar keeps theirs, and
   is no longer busy at the hours they had in the deleted one; a super-user's account is never
@@ -52,7 +55,9 @@ Ideas used here, explained once for all journeys:
 - **`alice@example.com`**: a seeded User of both seeded calendars, invited as a User of
   calendar One too.
 - **`life-ghost`**: a throw-away person made in test 13 as the Administrator of a third
-  calendar, which the test writes by hand ("calendar Three").
+  calendar, which the test writes by hand ("calendar Three"), and made again in test 15 as the
+  Administrator of another written by hand ("calendar Five", `Life journey Cinque`). The eraser
+  ends the account each time.
 - **`admin@example.com` and `bruno@example.com`**, the seeded Administrators: strangers to the
   block's calendars. The first also opens one hour in their own calendar in test 11.
 - **`life-nobody@example.com`**: an address named only in refused requests. It never gets an
@@ -414,6 +419,64 @@ name item is gone. It checks that `life-ghost` has no account, and that the fake
 mail to the super-user and none to `life-ghost`: the mailer found the mark, sent nothing and
 started the eraser.
 
+## Test 14: the super-user as an Administrator
+
+A calendar's Administrator is invited and must accept; a super-user cannot accept an
+invitation, so a calendar made for a super-user's address would wait for its Administrator for
+ever. The route refuses it.
+
+The fake mail forgets the super-user's mails, and the test keeps every count of invitations the
+table `mail` holds (`itemsNaming('INVITES#')`) and the super-user's links, none. Then the
+super-user sends `POST /calendars` with the name `Life journey Quattro` and
+`administratorEmail` the super-user's own address, and again with that address in capitals with
+spaces around it. The test checks both answers are exactly `409 { error:
+"administrator_not_allowed", message: "A super-user cannot be the Administrator of a calendar" }`.
+
+The route looks the address up in Cognito and asks whether that account is in the group
+`superuser` (`isSuperuserAccount()`), before it counts the invitation, makes an account or
+writes anything. The test checks that:
+
+- `GET /calendars` lists no calendar of the block;
+- the super-user's account has the identifier it had, and `GET /me` answers it as a super-user
+  with no invitation;
+- after three seconds, the fake mail holds no mail to the super-user: the mailer was not
+  started.
+
+In the table, the test checks that no calendar has the name, that the name's item does not
+exist, that the super-user has the links they had, and that the counts of invitations are
+exactly what they were: none was added, none grew.
+
+## Test 15: a closing mail that stopped half way
+
+The closing mail goes to several people, one after the other. When it fails after the first,
+the calendar stays `deleting`, with the identifiers of those already written to in
+`closingMailedTo` on its item and no `closingMailAt`
+([the life of a calendar](../concepts.md#the-life-of-a-calendar)). A journey cannot make a mail
+fail, so the test writes that state:
+
+1. `removePersonIfPresent()`, then `createPerson()` makes `life-ghost` again, with an accepted
+   link, role `admin`, to a new identifier; the fake mail forgets the mails of the super-user
+   and of `life-ghost`.
+2. `putCalendarItem()` writes the name item of `Life journey Cinque` and the calendar's item:
+   `state: 'deleting'`, `closingMailedTo` a set holding the super-user's identifier, and no
+   `closingMailAt`.
+3. `GET /calendars` lists it: the test checks its name, `state: 'deleting'`, and the
+   Administrator's address with `accepted`.
+4. The super-user sends the deletion with its name. The test checks `202 { state: 'deleting' }`,
+   then waits until the calendar is no longer listed.
+
+The mailer finds two recipients, the Administrator and the super-user, leaves out the one
+`closingMailedTo` names, and writes to the other. The test checks that:
+
+- `life-ghost` holds exactly one mail, to that address alone, with the subject
+  `Calendar "Life journey Cinque": deleted, last backup` and a file with no row;
+- the fake mail holds no mail to the super-user: the mail they had, in the story the test
+  wrote, is not sent a second time;
+- `life-ghost` has no account any more, and `GET /calendars` lists no calendar of the block.
+
+In the table, the test checks that nothing of the calendar is left in either table and that its
+name item is gone.
+
 ## What the block leaves
 
 No calendar of the block, no item of one in either table, no throw-away person.
@@ -429,16 +492,19 @@ either: those of the super-user, carla, alice and the throw-away addresses are f
 ## If the block fails halfway
 
 - **The tests depend on each other.** A failure in tests 2 to 5 leaves the later ones without
-  what they need, and they fail too. Tests 12 and 13 need only calendar Two and nothing,
-  respectively.
+  what they need, and they fail too. Test 12 needs only calendar Two; tests 13 and 15 need
+  nothing; test 14 needs only that no calendar of the block is left, which a failure of test
+  12, 13 or of the deletion in test 7 breaks.
 - **The `afterAll` cleans whatever is left**, and so does the next run's `beforeAll`: a
   calendar of the block that is still there, `active` or `deleting`, is taken out of both
   tables straight in DynamoDB Local, with the links and booked times it left under alice and
   carla. The throw-away accounts are deleted straight in cognito-local.
 - **A run that is killed** leaves the block's calendars in place until the next run of this
   file. Until then `GET /calendars` lists them, alice is busy on `DAY` at 04:00, and carla has
-  an invitation waiting. Their daily mail is off, so a daily run of the mailer passes them
-  over, but it counts them among its calendars.
+  an invitation waiting. Their daily mail is off, so the starter of the daily mail counts
+  them and starts the mailer for those that are `active`, and each such run answers
+  `switched_off`. Calendars Three and Five, written by hand with no settings and `deleting`, are
+  not started.
 - **A failure after the `202`** can meet an eraser still at work: `wipe()` deletes what it
   finds at that moment. An item the eraser's last pass writes after it is not expected, since
   the eraser only deletes.
@@ -449,13 +515,14 @@ either: those of the super-user, carla, alice and the throw-away addresses are f
 |---|---|
 | The five routes | `backend/src/handlers/listCalendars.ts`, `createCalendar.ts`, `renameCalendar.ts`, `deleteCalendar.ts`, `inviteAdministrator.ts` |
 | The gate, and its rule for a calendar being deleted | `resolveAccess()` and `enterCalendar()` in `backend/src/lib/access.ts`; `deleteCalendar.ts` alone passes `{ deleting: true }` |
-| The calendar written, renamed, marked | `createCalendar()`, `renameCalendar()`, `markCalendarDeleting()`, `markClosingMailSent()` in `backend/src/lib/calendarDb.ts` |
+| The calendar written, renamed, marked | `createCalendar()`, `renameCalendar()`, `markCalendarDeleting()`, `markClosingMailRecipient()`, `markClosingMailSent()` in `backend/src/lib/calendarDb.ts` |
+| A super-user's address refused | `isSuperuserAccount()` in `backend/src/lib/cognito.ts`, asked by `backend/src/handlers/createCalendar.ts`; the code `administrator_not_allowed` in `shared/src/api.ts` |
 | The closing mail | `closing()` in `backend/src/handlers/mailer.ts`; `listSuperusers()` in `backend/src/lib/cognito.ts`; the texts `closing` and `files.closing` in `shared/src/mail/texts.en.ts` |
 | The eraser | `backend/src/handlers/eraser.ts`; `eraseCalendarPage()`, `eraseLinkUnderPerson()`, `eraseLink()`, `eraseCalendarItself()` in `backend/src/lib/calendarDb.ts`; `eraseCalendarMailPage()` in `backend/src/lib/mailDb.ts`; `endAccountIfUnlinked()` in `backend/src/lib/accountEnd.ts` |
 | The two starts | `startMailer()` and `startEraser()` in `backend/src/lib/lambdaInvoke.ts` |
 | Leaving a calendar being deleted | `backend/src/handlers/leaveCalendar.ts` |
 | Test helpers | in the file: `calendars()`, `listed()`, `invitationPath()`, `deletion()`, `linksOf()`, `busyOf()`, `busyElsewhere()`, `waitUntilErased()`, `wipe()`, `cleanUp()`, `rowsOf()`, `routesOfCalendar()`, `everyRouteAnswersNotFound()`; in `backend/tests/integration/setup.ts`: `itemsNaming()`, `api()`, `signIn()`, `subOf()`, `idOf()`, `calendarPath()`, `createPerson()`, `removePersonIfPresent()`, `setPasswordOf()`, `putCalendarItem()`, `getCalendarItem()`, `deleteCalendarItem()`, `deleteMailItem()`, `queryCalendarPartition()`, `removeTypesAndTheirs()`, `mailsTo()`, `waitForMails()`, `forgetMailsTo()` |
-| Constants | `SUPERUSER`, `ADMIN`, `BRUNO`, `ALICE`, `CARLA`, `DARIO`, `FIRST_CALENDAR`, `SECOND_CALENDAR`, `THROWAWAY_PASSWORD` of `backend/tests/integration/setup.ts`; `DAY`, `PATTERN_DAY`, `PREFIX`, `NAME_ONE`, `NAME_ONE_BY_ADMIN`, `NAME_ONE_BY_SUPERUSER`, `NAME_TWO`, `NAME_THREE`, `TYPE`, `TYPE_CHECK`, `NOTE`, `LIFE_ADMIN`, `LIFE_ONLY`, `LIFE_GHOST`, `LIFE_NOBODY` of the file |
+| Constants | `SUPERUSER`, `ADMIN`, `BRUNO`, `ALICE`, `CARLA`, `DARIO`, `FIRST_CALENDAR`, `SECOND_CALENDAR`, `THROWAWAY_PASSWORD` of `backend/tests/integration/setup.ts`; `DAY`, `PATTERN_DAY`, `PREFIX`, `NAME_ONE`, `NAME_ONE_BY_ADMIN`, `NAME_ONE_BY_SUPERUSER`, `NAME_TWO`, `NAME_THREE`, `NAME_FOUR`, `NAME_FIVE`, `TYPE`, `TYPE_CHECK`, `NOTE`, `LIFE_ADMIN`, `LIFE_ONLY`, `LIFE_GHOST`, `LIFE_NOBODY` of the file |
 
 ## Background: what the local stack cannot show here
 
@@ -464,5 +531,7 @@ either: those of the super-user, carla, alice and the throw-away addresses are f
 | Cognito's invitation to a new Administrator, and its being sent again | cognito-local mails nothing and cannot resend | nowhere locally; test 3 shows the `500` the local stack answers |
 | Every route answering `404` during the seconds a real deletion lasts | the eraser is done in about two seconds | test 13, on a calendar that stays `deleting` |
 | A second `DELETE` racing the first closing mail | the two mailer runs would have to overlap | the unit tests of `backend/src/handlers/mailer.ts`; test 13 shows the case where the mail already went |
+| A closing mail that fails after the first recipient | a journey cannot make a mail fail | the unit tests of `backend/src/handlers/mailer.ts`; test 15 starts from the state such a failure leaves |
+| An account made for an invitation that is then not written, ended again | the calendar or the link fails to be written only when another request wins a race in the same moment | the unit tests of `backend/src/handlers/createCalendar.ts` and `backend/src/handlers/inviteUser.ts` |
 | An eraser stopped half way and started again | a journey cannot stop a function | the unit tests of `backend/src/handlers/eraser.ts`; test 13 starts from the state such a stop leaves |
 | The sign-out of an account before its deletion | cognito-local does not implement it | no journey ([an account with no link](../concepts.md#an-account-with-no-link)) |

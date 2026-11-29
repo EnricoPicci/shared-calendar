@@ -165,8 +165,9 @@ Two parts of the back end are given no calendar in a path. The assistant's route
 `/assistant` name none: a conversation is its person's, over all their calendars, and each tool
 Claude asks for names its own calendar, which `calendarCall()` of
 `backend/src/assistant/tools/calendarPath.ts` puts into the path of the route the tool stands for
-([several calendars in one conversation](#several-calendars-in-one-conversation)). The mailer's
-daily run is given none either, and goes over every calendar
+([several calendars in one conversation](#several-calendars-in-one-conversation)). The starter
+of the daily mail is given none either: it reads every calendar and starts the mailer once for
+each, with that calendar's identifier in the event
 ([the daily mail in the journeys](#the-daily-mail-in-the-journeys)).
 
 A path that no route has (`/calendar/settings`, with no calendar) reaches no function: the local
@@ -232,9 +233,12 @@ flowchart LR
      calendar, every status and every date, with the Users' names
      ([mail in the journeys](#mail-in-the-journeys)), to the Administrator if their link is
      accepted and to every super-user. The subject is `Calendar "<name>": deleted, last
-     backup`, the file `calendar-last-backup-<date>.xlsx`. It then writes `closingMailAt` on
-     the calendar's item and starts the eraser. A second deletion that finds that mark sends
-     no second mail and starts the eraser alone;
+     backup`, the file `calendar-last-backup-<date>.xlsx`. As soon as a person's mail is sent,
+     their identifier is added to `closingMailedTo` on the calendar's item; once everybody has
+     theirs, the mailer writes `closingMailAt` there and starts the eraser. A run that failed
+     half way is run again by a second deletion: it writes only to the people
+     `closingMailedTo` does not name, and one that finds `closingMailAt` sends no mail and
+     starts the eraser alone;
   3. **the eraser** (`backend/src/handlers/eraser.ts`, a function with no route) deletes
      everything the calendar holds: its appointments, each with its pointer and its person's
      [booked time](#a-persons-booked-times), its events, types, patterns, overrides, windows
@@ -848,22 +852,32 @@ the local date).
 Once a day, at the hour of a calendar's mail settings in the calendars' time zone, the mailer
 sends that calendar's Administrator one mail with two files, the calendar's name in its subject
 (`docs/EMAIL_ARCHITECTURE.md` sections 6.2 and 6.3, `docs/MULTI_CALENDAR_ARCHITECTURE.md`
-section 11.2). In the cloud an hourly timer starts it with the event `{ kind: 'daily' }`; locally
-nothing runs it on its own, so a journey invokes it with `runMailer()`, as `npm run mail:daily`
-does.
+section 11.2). Two functions share the work, and locally nothing runs either on its own.
 
-- **One run, every calendar.** The event names no calendar. The run reads every calendar of the
-  table and goes through them one after the other, each with its own settings, its own mark, its
-  own Administrator and its own appointments. It answers `{ outcome: 'done', date, hour,
-  calendarCount, sentCount, skippedCount, calendars }`, where `calendars` holds one result per
-  calendar: `calendarId`, `outcome` and, when the run went as far as the mail, `mailCount`,
-  `appointmentCount` and `backupCount`. A calendar that fails does not stop the others; the run
-  then throws once all were tried. So a journey that runs it first saves the settings of both
-  seeded calendars, the first's Administrator being `admin@example.com` and the second's
-  `bruno@example.com`, and looks at the result of the calendar it means.
+- **The starter, one start per calendar.** In the cloud an hourly timer starts the starter of the
+  daily mail (`DailyStarterFunction`, `backend/src/handlers/dailyStarter.ts`) with the event
+  `{ kind: 'daily' }`, which names no calendar. The starter sends no mail: it reads every
+  calendar of the table and, for each one that is `active`, starts the mailer in the background
+  with `{ kind: 'daily', calendarId }`, at most ten starts at a time. It answers
+  `{ outcome: 'started', calendarCount, startedCount, failedCount }`, the calendars there are and
+  those it started the mailer for, without waiting for any mail; when a start failed it throws,
+  once every calendar was tried. It knows nothing of hours and marks: every active calendar is
+  started every hour, and each run of the mailer decides for its own calendar. A journey starts
+  it with `runDailyStarter()` of `backend/tests/integration/setup.ts`, as `npm run mail:daily`
+  does, then waits for the mails (`waitForMails()`): the local endpoint answers each start at
+  once and runs the mailer in the background.
+- **One run of the mailer, one calendar.** The mailer's event of the kind `daily` must name its
+  calendar; one without `calendarId` is `invalid_event`. The run reads that calendar's own
+  settings, mark, Administrator and appointments, and nothing of another. It answers
+  `{ calendarId, date, hour, outcome }` and, when it went as far as the mail, `mailCount`,
+  `appointmentCount` and `backupCount`; a run that fails throws, and no other calendar's run is
+  touched. Most journeys skip the starter and run the mailer for the calendar they mean, with
+  `runMailer()`, whose answer comes when the mail is in the fake. The first seeded calendar's
+  Administrator is `admin@example.com`, the second's `bruno@example.com`.
 
-- **A fixed "now".** The local mailer accepts a `now` in the event, because `env.local.json` sets
-  `MAIL_ALLOW_NOW` for it alone; in the cloud such an event is refused. A journey runs it at a
+- **A fixed "now".** The local starter and the local mailer accept a `now` in the event, because
+  `env.local.json` sets `MAIL_ALLOW_NOW` for the two of them alone; in the cloud such an event is
+  refused. The starter passes its `now` on to every calendar's run. A journey runs either at a
   moment of its choice, on dates far ahead, so that its runs never meet a run of today.
 - **The day's mark.** The item `PK` `CAL#<the calendar's identifier>#DAILY`, `SK` the local
   date, in the table `mail`, keeps the day's run: `sending`, then `sent` or `failed`. It is what makes the mail go at most once a day:

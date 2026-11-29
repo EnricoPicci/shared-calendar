@@ -72,8 +72,10 @@ stays at the root.
 │   │   ├── handlers/            # one Lambda entry point per file; inviteMessage.ts is the
 │   │   │                        # invitation function, Cognito's "custom message" trigger, on
 │   │   │                        # no route (docs/MULTILANGUAGE_ARCHITECTURE.md section 7);
-│   │   │                        # mailer.ts sends every mail of ours and eraser.ts deletes what
-│   │   │                        # a calendar being deleted holds, both on no route either
+│   │   │                        # mailer.ts sends every mail of ours, dailyStarter.ts starts
+│   │   │                        # the mailer once for each calendar every hour, and eraser.ts
+│   │   │                        # deletes what a calendar being deleted holds, all three on
+│   │   │                        # no route either
 │   │   ├── assistant/           # the assistant's core (docs/ARCHITECTURE.md section 12): takes an
 │   │   │   │                    # identity and a text, never an HTTP request; reaches the table and
 │   │   │   │                    # Claude through lib/ only, and the calendar through a handler only;
@@ -96,7 +98,8 @@ stays at the root.
 │   │                            # a calendar's and a person's partition keys; access.ts: the
 │   │                            # gate, what a caller is on a calendar; cognito.ts: a person
 │   │                            # read by identifier, an invited person's account made, the
-│   │                            # three details written, an account ended; accountEnd.ts: the
+│   │                            # three details written, an account ended, whether an
+│   │                            # account is a super-user's; accountEnd.ts: the
 │   │                            # account of a person with no link left to any calendar
 │   │                            # ended; me.ts: the person as the routes
 │   │                            # under /me answer them, and the widest role a person holds
@@ -109,7 +112,8 @@ stays at the root.
 │   │                            # mailDb.ts: the mail table's item layout; excel.ts: the only
 │   │                            # file that imports write-excel-file; ses.ts: one mail through
 │   │                            # SES; lambdaInvoke.ts: a function started in the background;
-│   │                            # mailerEvent.ts: the mailer's events and the eraser's, checked)
+│   │                            # mailerEvent.ts: the events of the mailer, of the starter of
+│   │                            # the daily mail and of the eraser, checked)
 │   ├── tests/
 │   │   ├── unit/                # mirrors src/; unit/eval/ tests the pure parts of tests/eval/
 │   │   ├── eval/                # the evaluation with the real model (npm run assistant:eval):

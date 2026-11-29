@@ -46,6 +46,15 @@ describe('startMailer', () => {
     expect(JSON.parse(new TextDecoder().decode(lambda.commandCalls(InvokeCommand)[0]!.args[0].input.Payload as Uint8Array))).toEqual(closing);
   });
 
+  it('starts the daily mail of one calendar with its own event: the kind, the calendar, and the instant when one is given', async () => {
+    lambda.on(InvokeCommand).resolves({ StatusCode: 202 });
+    const daily = { kind: 'daily', calendarId: EVENT.calendarId, now: '2026-12-01T06:00:00.000Z' } as const;
+
+    await startMailer(daily);
+
+    expect(JSON.parse(new TextDecoder().decode(lambda.commandCalls(InvokeCommand)[0]!.args[0].input.Payload as Uint8Array))).toEqual(daily);
+  });
+
   it('throws when Lambda answers anything but 202', async () => {
     lambda.on(InvokeCommand).resolves({ StatusCode: 200 });
     await expect(startMailer(EVENT)).rejects.toThrow("Lambda answered 200 to the mailer's start");

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposal v6, agreed in its decisions; its facts tried (v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
+| Status | Proposal v7, agreed in its decisions; its facts tried (v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
 | Date | 2026-11-27, corrected on 2026-11-28, its facts tried on 2026-11-29 |
 | Brief | `prompts/cal-c01-plan-multiple-calendars.md`, with the answers of the clarification round (section 2.2); `prompts/cal-c02-revise-design-and-plan.md` for v4 |
 | Designed against | `main` at commit `491ca3c`, tag `v3.1.0`: e-mail at the stage `on` in SES's sandbox (part A of step m10 of `docs/EMAIL_PLAN.md`, released as `v3.0.0`) and the two languages (`docs/MULTILANGUAGE_PLAN.md`, released as `v3.1.0`), both deployed. Part B of step m10 is still to come |
@@ -550,7 +550,12 @@ immediate, since the link is read at every request and not carried in the token.
 
 `POST /calendars` (super-user): a name (1 to 60 characters, unique among the calendars, compared
 without case) and the Administrator's e-mail address. It writes the calendar and its
-Administrator's `pending` link in one transaction, then invites as section 5.1 does. The
+Administrator's `pending` link in one transaction, then invites as section 5.1 does. The address
+of a super-user's account is refused, `409 administrator_not_allowed`: a super-user already acts
+on every calendar and could never accept the invitation. An account made for the invitation is
+ended again when the calendar is then not written (the name taken by another request
+meanwhile), as section 4.4 says; an invitation of a User does the same when its link is not
+written. The
 calendar's identifier is a ULID, made by the server.
 
 A calendar can be renamed by its Administrator or a super-user (`PUT /calendars/{calendarId}`).
@@ -563,14 +568,19 @@ confirmation typed by hand (`409 name_mismatch` otherwise). E-mail must be at th
 (`503 mail_unavailable`): no backup, no deletion.
 
 1. The route marks the calendar `deleting` and answers `202`. From that write on, every route of
-   the calendar answers `404` to everyone but a super-user, who sees the state.
+   the calendar answers `404` to everyone, a super-user included; the one exception is this
+   `DELETE`, which a super-user may repeat (point 4). The state is seen in `GET /calendars`. A
+   super-user let in would still write into a calendar while it is erased.
 2. It starts the mailer with the kind `closing`: one Excel file of every appointment of the
    calendar, all statuses, with the names, sent to the Administrator (if their link is accepted)
-   and to every super-user, each at their own address.
+   and to every super-user, each at their own address. The calendar's item remembers each person
+   as their mail is handed to SES, so that a run started again mails nobody twice.
 3. When every mail is handed to SES, the mailer starts a new function, the **eraser**, which
    deletes the calendar's items in pages: appointments, pointers, events, types, patterns,
    overrides, windows, settings, lock, links (each with its mirror under the person, section
-   10.2), the calendar's mail settings and marks, then the calendar itself. For each person whose
+   10.2), each booked appointment's time under its person (section 10.3: without this the person
+   would stay busy for ever), the calendar's mail settings and marks, its counts of
+   invitations, then its name and the calendar itself. For each person whose
    last link went, section 4.4.
 4. The eraser can be started again and continues where it stopped: a second `DELETE` of a
    calendar in the state `deleting` starts it again without a second mail. Its errors raise an
@@ -662,7 +672,7 @@ calendar's link.
 | Method & path | Who | Request | Success | Errors |
 |---|---|---|---|---|
 | `GET /calendars` | super-user | | `200 { calendars }`, each `{ calendarId, name, state, createdAt, administrator: { email, status } }` and the number of Users | 403 `forbidden` |
-| `POST /calendars` | super-user | `{ name, administratorEmail }` | `201` the calendar | 403 · 503 `mail_unavailable` · 400 · 409 `calendar_name_taken` |
+| `POST /calendars` | super-user | `{ name, administratorEmail }` | `201` the calendar | 403 · 503 `mail_unavailable` · 400 · 409 `calendar_name_taken` · 409 `administrator_not_allowed` (the address is a super-user's) |
 | `PUT /calendars/{calendarId}` | super-user, Administrator | `{ name }` | `200` | 404 `calendar_not_found` · 403 · 400 · 409 `calendar_name_taken` |
 | `DELETE /calendars/{calendarId}` | super-user | `{ name }` | `202 { state: "deleting" }` | 404 · 403 · 503 `mail_unavailable` · 409 `name_mismatch` |
 | `POST /calendars/{calendarId}/administrator/invitation` | super-user | | `202` | 404 · 403 · 503 · 409 `not_pending` · 429 `invitation_limit_reached` |
@@ -993,7 +1003,7 @@ proposal in the server's words and the person's button (`docs/ARCHITECTURE.md` s
 
 | Point | Becomes |
 |---|---|
-| The daily mail | per calendar: the hourly run reads the calendars, and for each its settings and its mark. It goes to the calendar's Administrator, at their own address. A calendar whose Administrator has not accepted gets none |
+| The daily mail | per calendar: the hourly timer starts a small function, which reads the calendars and starts the mailer once for each, so that one calendar's mail never waits for, or fails with, another's. The mailer reads that calendar's settings and its mark. It goes to the calendar's Administrator, at their own address. A calendar whose Administrator has not accepted gets none |
 | The mail on demand | `POST /calendars/{calendarId}/mail`: the whole calendar for its Administrator or a super-user, the person's own appointments in that calendar for a User |
 | The files | the column `username` of `EXCEL_COLUMNS` becomes `email`, with its heading in both languages; the names are read from Cognito, empty for a person no longer linked. The words of a file follow its recipient's language, as on `main` |
 | The language of a mail | the recipient's own, read with their address, else `DefaultLanguage`, as on `main`. The daily mail is in its Administrator's language; the closing mail's file is built once per language among its recipients |
@@ -1081,16 +1091,17 @@ catch it.
 | Function | Holds |
 |---|---|
 | Every calendar function | as today, the shared policies on the `calendar` table; `CalendarReadPolicy` on all, for the link |
-| `listCalendars`, `createCalendar`, `renameCalendar` (new) | the `calendar` table, read or read and write; `createCalendar` also what `inviteUser` holds |
+| `listCalendars`, `createCalendar`, `renameCalendar` (new) | the `calendar` table, read or read and write (renaming: and delete, for the old name's item); `listCalendars` Cognito `AdminGetUser`; `createCalendar` also what `inviteUser` holds |
 | `deleteCalendar` (new) | the `calendar` table, read and write (the mark `deleting`); `lambda:InvokeFunction` on the mailer |
-| `inviteUser`, `resendInvitation`, `inviteAdministrator` | Cognito `AdminGetUser`, `AdminCreateUser` on the one pool; the `calendar` table, read and write; `dynamodb:UpdateItem` on the table `mail` (the day's count); `lambda:InvokeFunction` on the mailer |
+| `inviteUser`, `resendInvitation`, `inviteAdministrator` | `inviteUser` and `createCalendar` also Cognito `AdminListGroupsForUser`, `AdminUserGlobalSignOut`, `AdminDeleteUser`, to end an account they made in vain (section 7.1). All: Cognito `AdminGetUser`, `AdminCreateUser` on the one pool; the `calendar` table, read and write; `dynamodb:UpdateItem` on the table `mail` (the day's count); `lambda:InvokeFunction` on the mailer |
 | `listCalendarUsers` | the `calendar` table, read; Cognito `AdminGetUser` |
 | `removeCalendarUser`, `leaveCalendar` | the `calendar` table, read, write and delete; Cognito `AdminUserGlobalSignOut`, `AdminDeleteUser` (section 4.4) |
 | `getMe`, `updateMe` | Cognito `AdminGetUser`, `AdminUpdateUserAttributes` (`updateMe` only); the `calendar` table, read |
 | `acceptInvitation`, `declineInvitation` | the `calendar` table, read and write (decline: and delete, with the Cognito pair of section 4.4) |
-| `mailer` | as today (`ses:SendEmail`, the `calendar` table's read policy, the table `mail`, Cognito `ListUsersInGroup` and `AdminGetUser`, now on the new pool: the group read is `superuser`'s, for the closing mail), and `lambda:InvokeFunction` on the eraser alone. Its two new kinds need no new right to send |
+| `mailer` | as today (`ses:SendEmail`, the `calendar` table's read policy, the table `mail`, Cognito `ListUsersInGroup` and `AdminGetUser`, now on the new pool: the group read is `superuser`'s, for the closing mail; as built, the group read is a new right), `dynamodb:UpdateItem` on the `calendar` table (the marks of the closing mail), and `lambda:InvokeFunction` on the eraser alone. Its two new kinds need no new right to send. Its time limit is 60 seconds |
+| The daily mail's starter (new, no route) | the `calendar` table, read; `lambda:InvokeFunction` on the mailer alone. The hourly timer may start it alone |
 | The invitation function | as today: its own log and nothing else. The permission that lets Cognito call it names the new pool |
-| `eraser` (new, no route) | the `calendar` table, `Query` and `DeleteItem`; the table `mail`, `Query` and `DeleteItem`; Cognito `AdminUserGlobalSignOut`, `AdminDeleteUser` |
+| `eraser` (new, no route) | the `calendar` table, `GetItem`, `Query`, `UpdateItem` (the locks it works under) and `DeleteItem`; the table `mail`, `Query` and `DeleteItem`; Cognito `AdminListGroupsForUser` (a super-user's account is never ended), `AdminUserGlobalSignOut`, `AdminDeleteUser` |
 | The authorizer | none, as today; it verifies against the new pool |
 | No function | may add a member to the group `superuser`, set a password, or create a pool's group |
 

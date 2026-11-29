@@ -1,10 +1,10 @@
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
-import type { ClosingEvent, EraserEvent, InvitationEvent, MailerEvent } from './mailerEvent';
+import type { ClosingEvent, DailyEvent, EraserEvent, InvitationEvent, MailerEvent } from './mailerEvent';
 
 // The one door to Lambda's own API (docs/EMAIL_ARCHITECTURE.md section 6.1): a route starts the
 // mailer in the background and answers at once, for a mail on demand or for the invitation of a
-// person who has an account (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.1), and the mailer
-// starts the eraser the same way.
+// person who has an account (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.1); the starter of the
+// daily mail starts the mailer the same way, once for each calendar, and the mailer the eraser.
 
 // Built once per container. LAMBDA_ENDPOINT points at `npm run local:lambda` on the local stack
 // (docs/EMAIL_PLAN.md finding F3); in the cloud the template sets it to '' and the SDK default
@@ -25,10 +25,10 @@ async function start(variable: 'MAILER_FUNCTION' | 'ERASER_FUNCTION', who: strin
 
 /**
  * Starts the mailer, named by MAILER_FUNCTION, with one event, in the background: a mail on
- * demand, an invitation, or the closing mail of a calendar being deleted
- * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 2).
+ * demand, an invitation, the daily mail of one calendar, or the closing mail of a calendar being
+ * deleted (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 2).
  */
-export function startMailer(event: MailerEvent | InvitationEvent | ClosingEvent): Promise<void> {
+export function startMailer(event: MailerEvent | InvitationEvent | DailyEvent | ClosingEvent): Promise<void> {
   return start('MAILER_FUNCTION', 'mailer', event);
 }
 

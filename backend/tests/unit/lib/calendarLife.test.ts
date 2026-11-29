@@ -128,6 +128,55 @@ describe('markCalendarDeleting', () => {
   });
 });
 
+describe('markClosingMailRecipient', () => {
+  it("adds the person to those the calendar's item remembers, each once, in the order of the identifiers; a calendar without any has none", async () => {
+    await db.markCalendarDeleting(A);
+    expect(await db.readCalendar(A)).not.toHaveProperty('closingMailedTo');
+    await expect(db.markClosingMailRecipient(A, ROOT.id)).resolves.toBe(true);
+    await expect(db.markClosingMailRecipient(A, ADA)).resolves.toBe(true);
+    await expect(db.markClosingMailRecipient(A, ROOT.id)).resolves.toBe(true);
+    expect(await db.readCalendar(A)).toMatchObject({ state: 'deleting', closingMailedTo: [ADA, ROOT.id].sort() });
+    expect((await db.listCalendars()).find((calendar) => calendar.calendarId === A)).toMatchObject({ closingMailedTo: [ADA, ROOT.id].sort() });
+    expect(table.get('CALENDARS', B)).not.toHaveProperty('closingMailedTo');
+  });
+
+  it('is one conditional update of the calendar\'s own item, a set of strings added to', async () => {
+    await db.markCalendarDeleting(A);
+    await db.markClosingMailRecipient(A, ADA);
+    expect(table.transactions().at(-1)).toEqual([
+      {
+        Update: {
+          TableName: 'calendar-test',
+          Key: { PK: 'CALENDARS', SK: A },
+          UpdateExpression: 'ADD #closingMailedTo :person',
+          ConditionExpression: '#state = :deleting',
+          ExpressionAttributeNames: { '#state': 'state', '#closingMailedTo': 'closingMailedTo' },
+          ExpressionAttributeValues: { ':person': new Set([ADA]), ':deleting': 'deleting' },
+        },
+      },
+    ]);
+  });
+
+  it('the mark that every mail went leaves the people remembered, and the erasing takes them with the item', async () => {
+    await db.markCalendarDeleting(A);
+    await db.markClosingMailRecipient(A, ADA);
+    await db.markClosingMailSent(A, LATER);
+    expect(await db.readCalendar(A)).toMatchObject({ closingMailAt: LATER, closingMailedTo: [ADA] });
+  });
+
+  it('an active calendar, or one that is gone, is false, with nothing written', async () => {
+    const before = everything();
+    await expect(db.markClosingMailRecipient(A, ADA)).resolves.toBe(false);
+    await expect(db.markClosingMailRecipient(NONE, ADA)).resolves.toBe(false);
+    expect(everything()).toBe(before);
+  });
+
+  it('any other failure is thrown', async () => {
+    table.stopWritesAfter(0);
+    await expect(db.markClosingMailRecipient(A, ADA)).rejects.toThrow('the writes are stopped');
+  });
+});
+
 describe('markClosingMailSent', () => {
   it('writes the moment on a calendar being deleted, which readCalendar then answers; a calendar without it has none', async () => {
     await db.markCalendarDeleting(A);

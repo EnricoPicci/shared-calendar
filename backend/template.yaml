@@ -1050,9 +1050,14 @@ Resources:
   # (AdminGetUser, AdminCreateUser: Cognito then e-mails its invitation; an account made this way
   # is in no group, and no function can put it in one); add one to the calendar's invitations of
   # the day in the mail table (UpdateItem); and start the mailer, that one function only, at
-  # MailStage 'on' where it exists, for a person who already had an account. MAIL_STAGE is the
-  # stack's stage: anything but 'on' answers 503 and invites nobody. The endpoints are empty in
-  # the cloud: only the local stack fills them.
+  # MailStage 'on' where it exists, for a person who already had an account. And, when the link
+  # could not be written after it made an account, end that account again, so that none is left
+  # with no calendar: read the account's groups, since a super-user's account is never ended
+  # (AdminListGroupsForUser), sign the person out everywhere (AdminUserGlobalSignOut) and delete
+  # the account (AdminDeleteUser); the person's lock this takes is an update of the calendar
+  # table, which the role holds. MAIL_STAGE is the stack's stage: anything but 'on' answers 503
+  # and invites nobody. SKIP_GLOBAL_SIGN_OUT is for local development only, as for the removal of
+  # a User. The endpoints are empty in the cloud: only the local stack fills them.
   InviteUserFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -1071,6 +1076,8 @@ Resources:
           MAIL_TABLE: !Ref MailTable
           MAILER_FUNCTION: !If [MailOn, !Ref MailerFunction, '']
           LAMBDA_ENDPOINT: ''
+          # Local development only, as for the removal of a User.
+          SKIP_GLOBAL_SIGN_OUT: ''
       Events:
         InviteUser:
           Type: HttpApi
@@ -1131,6 +1138,16 @@ Resources:
                 Action:
                   - cognito-idp:AdminGetUser
                   - cognito-idp:AdminCreateUser
+                Resource: !GetAtt PeoplePool.Arn
+        - PolicyName: end-account-made-in-vain
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminListGroupsForUser
+                  - cognito-idp:AdminUserGlobalSignOut
+                  - cognito-idp:AdminDeleteUser
                 Resource: !GetAtt PeoplePool.Arn
         - PolicyName: count-invitations
           PolicyDocument:
@@ -1350,9 +1367,15 @@ Resources:
   # Cognito then e-mails its invitation; an account made this way is in no group, and no function
   # can put it in one); add one to the new calendar's invitations of the day in the mail table
   # (UpdateItem); and start the mailer, that one function only, at MailStage 'on' where it exists,
-  # for a person who already had an account. MAIL_STAGE is the stack's stage: anything but 'on'
-  # answers 503 and makes nothing. The endpoints are empty in the cloud: only the local stack
-  # fills them.
+  # for a person who already had an account. It also reads the groups of the account an address
+  # has (AdminListGroupsForUser): a super-user cannot be a calendar's Administrator. And, when the
+  # calendar could not be written after it made an account, it ends that account again, so that
+  # none is left with no calendar: the groups read again, since a super-user's account is never
+  # ended, the person signed out everywhere (AdminUserGlobalSignOut) and the account deleted
+  # (AdminDeleteUser); the person's lock this takes is an update of the calendar table, which the
+  # role holds. MAIL_STAGE is the stack's stage: anything but 'on' answers 503 and makes nothing.
+  # SKIP_GLOBAL_SIGN_OUT is for local development only, as for the removal of a User. The
+  # endpoints are empty in the cloud: only the local stack fills them.
   CreateCalendarFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -1371,6 +1394,8 @@ Resources:
           MAIL_TABLE: !Ref MailTable
           MAILER_FUNCTION: !If [MailOn, !Ref MailerFunction, '']
           LAMBDA_ENDPOINT: ''
+          # Local development only, as for the removal of a User.
+          SKIP_GLOBAL_SIGN_OUT: ''
       Events:
         CreateCalendar:
           Type: HttpApi
@@ -1430,6 +1455,16 @@ Resources:
                 Action:
                   - cognito-idp:AdminGetUser
                   - cognito-idp:AdminCreateUser
+                Resource: !GetAtt PeoplePool.Arn
+        - PolicyName: end-account-made-in-vain
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminListGroupsForUser
+                  - cognito-idp:AdminUserGlobalSignOut
+                  - cognito-idp:AdminDeleteUser
                 Resource: !GetAtt PeoplePool.Arn
         - PolicyName: count-invitations
           PolicyDocument:
@@ -4117,9 +4152,10 @@ Resources:
   # ---------------------------------------------------------------------------
 
   # The mailer (docs/EMAIL_ARCHITECTURE.md section 6.1): no route of its own, and only at MailStage
-  # 'on' (docs/EMAIL_ARCHITECTURE.md section 13.2), with its log group, its role, its timer and its
-  # alarm. At the other stages the routes that would start it answer 503 first. A mail route, or the
-  # invitation of a person who already has an account, starts it in the background, Lambda keeps
+  # 'on' (docs/EMAIL_ARCHITECTURE.md section 13.2), with its log group, its role and its alarm, and
+  # with the starter of the daily mail and its timer. At the other stages the routes that would
+  # start it answer 503 first. A mail route, the invitation of a person who already has an account,
+  # or the starter of the daily mail, once for each calendar, starts it in the background, Lambda keeps
   # the request and runs it, and tries a failed run twice more. It reads the person's address and
   # names in Cognito and, for a mail of appointments, the calendar table, makes the Excel file and
   # hands the mail to SES. It is the only function that carries the Excel
@@ -4131,8 +4167,8 @@ Resources:
   # CPU share Lambda gives each size: a mail of a whole year, 3 000 appointments, took 5.2 s to 5.8 s
   # at 512 MB, peak 139 MB; at 256 MB it took 18.9 s. Hence 512 MB. Its time is 60 s: the closing
   # mail holds every appointment a calendar ever had, builds its file once per language and sends
-  # one mail a recipient. Nothing else of the stack counts on the mailer's time: its timer and the
-  # routes start it in the background and do not wait for it.
+  # one mail a recipient. Nothing else of the stack counts on the mailer's time: the starter of the
+  # daily mail and the routes start it in the background and do not wait for it.
   # MAIL_FROM is the sender as a mailbox shows it, "Shared calendar" <noreply@the domain>;
   # MAIL_REPLY_TO the address replies go to; MAIL_CONFIGURATION_SET the SES configuration set that
   # reports bounces, named after the stack. MAIL_STAGE is the stack's stage: the daily mail sends
@@ -4211,7 +4247,8 @@ Resources:
   # address. For the closing mail of a calendar being deleted it may also: list the members of the
   # pool's groups (ListUsersInGroup, a right on the whole pool: the code asks for the group
   # superuser alone, the recipients beside the Administrator); update an item of the calendar table
-  # (UpdateItem alone: the mark, on the calendar's own item, that the closing mail went); and start
+  # (UpdateItem alone: the marks, on the calendar's own item, of each person the closing mail went
+  # to and that it went to all); and start
   # the eraser, that one function only. It cannot put or delete an item of the calendar table,
   # delete an item of the mail table or change an account.
   MailerRole:
@@ -4285,6 +4322,96 @@ Resources:
                 Condition:
                   StringEquals:
                     ses:FromAddress: !Sub ${MailFromLocalPart}@${MailDomain}
+
+  # The starter of the daily mail (docs/EMAIL_ARCHITECTURE.md section 6.2): no route of its own.
+  # The hourly timer below starts it. It sends no mail: it reads the list of the calendars and
+  # starts the mailer once for each calendar that is not being deleted, in the background, ten
+  # starts at a time, so that each calendar's mail is a run of the mailer of its own, with its own
+  # time limit and its own retries. It exists only at MailStage 'on', as the mailer it starts.
+  # Its time and memory: 60 s and 256 MB. A start is one short call to Lambda, which only keeps the
+  # event, and the list of the calendars is read a page at a time; at some tens of milliseconds a
+  # start, ten at a time, a thousand calendars take a few seconds, and the 60 s leave room for
+  # several thousand. A run that fails, or runs out of time, is tried twice more by Lambda
+  # (Lambda's own setting for a start in the background, left as it is); the calendars whose mail
+  # went answer by their mark of the day and get no second mail.
+  # MAILER_FUNCTION names the function to start. MAIL_ALLOW_NOW is for local development only, as
+  # the mailer's: 'true' lets the event carry its "now", which is passed on to every calendar's
+  # run. LAMBDA_ENDPOINT and DYNAMODB_ENDPOINT are empty in the cloud: only the local stack fills
+  # them.
+  DailyStarterFunction:
+    Type: AWS::Serverless::Function
+    Condition: MailOn
+    Properties:
+      Handler: dailyStarter.handler
+      Role: !GetAtt DailyStarterRole.Arn
+      MemorySize: 256
+      Timeout: 60
+      LoggingConfig:
+        LogGroup: !Ref DailyStarterLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          MAILER_FUNCTION: !Ref MailerFunction
+          LAMBDA_ENDPOINT: ''
+          MAIL_ALLOW_NOW: ''
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/dailyStarter.ts
+
+  DailyStarterLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: MailOn
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-dailyStarter
+      RetentionInDays: 14
+
+  # What the starter may do, and nothing more: read the calendar table (the calendar's read-only
+  # set: the list of the calendars) and start the mailer, that one function only. It cannot write
+  # an item, read the mail table or an account, or send a mail.
+  DailyStarterRole:
+    Type: AWS::IAM::Role
+    Condition: MailOn
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DailyStarterLogGroup}:log-stream:*
+        - PolicyName: start-mailer
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt MailerFunction.Arn
 
   # The eraser (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, steps 3 and 4): no route of its
   # own. The mailer starts it in the background once the closing mail of a calendar being deleted
@@ -4721,29 +4848,30 @@ Resources:
       SourceAccount: !Ref AWS::AccountId
 
   # The hourly timer of the daily mail (docs/EMAIL_ARCHITECTURE.md decision M14): at minute 0 of
-  # every hour, in UTC, EventBridge Scheduler starts the mailer with the event {"kind":"daily"}, in
-  # the background (Lambda keeps the event and tries a failed run twice more). The mailer itself
-  # decides whether this hour is the chosen one in the calendar's time zone, so the schedule never
+  # every hour, in UTC, EventBridge Scheduler starts the starter of the daily mail with the event
+  # {"kind":"daily"}, in the background (Lambda keeps the event and tries a failed run twice more).
+  # The starter starts the mailer for each calendar, and the mailer itself decides whether this
+  # hour is the one chosen for that calendar, in the calendar's time zone, so the schedule never
   # changes, daylight saving included. No flexible window: the run starts at minute 0, not at some
   # moment of the hour.
   DailyMailSchedule:
     Type: AWS::Scheduler::Schedule
     Condition: MailOn
     Properties:
-      Description: Starts the mailer every hour; it sends the daily mail at the hour the Administrator chose.
+      Description: Starts the daily mail every hour; each calendar gets it at the hour its Administrator chose.
       ScheduleExpression: cron(0 * * * ? *)
       ScheduleExpressionTimezone: UTC
       FlexibleTimeWindow:
         Mode: 'OFF'
       State: ENABLED
       Target:
-        Arn: !GetAtt MailerFunction.Arn
+        Arn: !GetAtt DailyStarterFunction.Arn
         RoleArn: !GetAtt DailyMailScheduleRole.Arn
         Input: '{"kind":"daily"}'
 
   # The timer's own role (docs/EMAIL_PLAN.md finding F4): only EventBridge Scheduler may take it,
-  # and only for a schedule of this AWS account; it may do one thing, start the mailer, and no other
-  # function.
+  # and only for a schedule of this AWS account; it may do one thing, start the starter of the
+  # daily mail, and no other function.
   DailyMailScheduleRole:
     Type: AWS::IAM::Role
     Condition: MailOn
@@ -4759,14 +4887,14 @@ Resources:
               StringEquals:
                 aws:SourceAccount: !Ref AWS::AccountId
       Policies:
-        - PolicyName: start-mailer
+        - PolicyName: start-daily-starter
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
                   - lambda:InvokeFunction
-                Resource: !GetAtt MailerFunction.Arn
+                Resource: !GetAtt DailyStarterFunction.Arn
 
   # ---------------------------------------------------------------------------
   # Error alarms (docs/ARCHITECTURE.md section 11)
@@ -4804,8 +4932,8 @@ Resources:
         - !Ref AlarmTopic
 
   # Fires when a run of the mailer fails at least once in an hour (docs/EMAIL_ARCHITECTURE.md
-  # section 16): a mail on demand or the daily mail that SES or DynamoDB refused. Lambda counts each
-  # failed attempt, its own two retries included. A run that ends with a logged outcome (no
+  # section 16): a mail on demand, or the daily mail of one calendar, that SES or DynamoDB refused.
+  # Lambda counts each failed attempt, its own two retries included. A run that ends with a logged outcome (no
   # address, not the hour, switched off) is no failure and fires nothing.
   MailerErrorsAlarm:
     Type: AWS::CloudWatch::Alarm
@@ -4817,6 +4945,30 @@ Resources:
       Dimensions:
         - Name: FunctionName
           Value: !Ref MailerFunction
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      # No run means no data, which is normal here, not an alarm.
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  # Fires when a run of the starter of the daily mail fails at least once in an hour: the calendars
+  # could not be read, or the mailer could not be started for at least one of them, so some
+  # calendars may get no daily mail this hour. Lambda counts each failed attempt, its own two
+  # retries included. It exists only at MailStage 'on', as the starter and its timer.
+  DailyStarterErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Condition: MailOn
+    Properties:
+      AlarmDescription: The starter of the daily mail failed at least once in an hour.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref DailyStarterFunction
       Statistic: Sum
       Period: 3600
       EvaluationPeriods: 1

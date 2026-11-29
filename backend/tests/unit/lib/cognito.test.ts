@@ -9,7 +9,7 @@ import {
   UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { mockClient } from 'aws-sdk-client-mock';
-import { createInvitedPerson, deletePerson, findPersonByEmail, getPerson, listSuperusers, peopleByIds, PersonNotFoundError, resendCognitoInvitation } from '../../../src/lib/cognito';
+import { createInvitedPerson, deletePerson, findPersonByEmail, getPerson, isSuperuserAccount, listSuperusers, peopleByIds, PersonNotFoundError, resendCognitoInvitation } from '../../../src/lib/cognito';
 
 // The people, read in Cognito by identifier (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 4 and
 // 4.2), and the two calls of an invitation, which start from the address
@@ -242,6 +242,30 @@ describe('deletePerson', () => {
     cognito.on(AdminUserGlobalSignOutCommand).rejects(new Error('boom'));
     await expect(deletePerson(BOB)).rejects.toThrow('boom');
     expect(cognito.commandCalls(AdminDeleteUserCommand)).toHaveLength(0);
+  });
+});
+
+describe('isSuperuserAccount', () => {
+  it('is true for a member of the group superuser, read by the identifier, whatever other group the account is in', async () => {
+    cognito.on(AdminListGroupsForUserCommand).resolves({ Groups: [{ GroupName: 'testers' }, { GroupName: 'superuser' }] });
+    await expect(isSuperuserAccount(BOB)).resolves.toBe(true);
+    expect(cognito.calls().map((call) => [call.args[0].constructor.name, call.args[0].input])).toEqual([['AdminListGroupsForUserCommand', { UserPoolId: POOL, Username: BOB }]]);
+  });
+
+  it('is false for an account in no group, in another group, or that is not there', async () => {
+    cognito.on(AdminListGroupsForUserCommand).resolves({});
+    await expect(isSuperuserAccount(BOB)).resolves.toBe(false);
+    cognito.on(AdminListGroupsForUserCommand).resolves({ Groups: [{ GroupName: 'testers' }] });
+    await expect(isSuperuserAccount(BOB)).resolves.toBe(false);
+    cognito.on(AdminListGroupsForUserCommand).rejects(notFound());
+    await expect(isSuperuserAccount(BOB)).resolves.toBe(false);
+  });
+
+  it('throws any other failure as it came, a failure that is no object too', async () => {
+    cognito.on(AdminListGroupsForUserCommand).rejects(new Error('boom'));
+    await expect(isSuperuserAccount(BOB)).rejects.toThrow('boom');
+    cognito.on(AdminListGroupsForUserCommand).callsFake(() => Promise.reject(null));
+    await expect(isSuperuserAccount(BOB)).rejects.toBeNull();
   });
 });
 

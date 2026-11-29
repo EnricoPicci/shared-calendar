@@ -33,17 +33,26 @@ export function kindFor(role: MailerEvent['role']): MailerEvent['kind'] {
 }
 
 /**
- * The daily run's event (docs/EMAIL_ARCHITECTURE.md section 6.2): `{ kind: "daily" }`, as the hourly
- * timer sends it, with nothing about a person and no calendar: the run goes through every calendar
- * and finds each one's recipient itself. It may carry
- * `now`, a whole minute as an instant, which the mailer honours only where MAIL_ALLOW_NOW is `true`
- * (the local stack, for the journeys and `npm run mail:daily`, docs/EMAIL_ARCHITECTURE.md section
- * 14.2); anywhere else an event with `now` is refused.
+ * The event of one calendar's daily mail (docs/EMAIL_ARCHITECTURE.md section 6.2): the kind and the
+ * calendar, as the starter of the daily mail sends it, once for each calendar, with nothing about a
+ * person: the mailer finds the calendar's recipient itself. It may carry `now`, a whole minute as
+ * an instant, which the mailer honours only where MAIL_ALLOW_NOW is `true` (the local stack, for
+ * the journeys and `npm run mail:daily`, docs/EMAIL_ARCHITECTURE.md section 14.2); anywhere else an
+ * event with `now` is refused.
  */
-export const DailyEvent = z.object({ kind: z.literal('daily'), now: Instant.optional() }).strict();
+export const DailyEvent = z.object({ kind: z.literal('daily'), calendarId: CalendarId, now: Instant.optional() }).strict();
 export type DailyEvent = z.infer<typeof DailyEvent>;
 
-/** Whether an event asks for the daily run: its kind alone decides which schema checks it. */
+/**
+ * What the starter of the daily mail is started with (docs/EMAIL_ARCHITECTURE.md section 6.2):
+ * `{ kind: "daily" }`, as the hourly timer sends it, with no calendar and nothing about a person:
+ * the starter reads the calendars itself. It may carry `now`, under the same rule as the mailer's
+ * event, and passes it on to every calendar's mail.
+ */
+export const DailyStartEvent = z.object({ kind: z.literal('daily'), now: Instant.optional() }).strict();
+export type DailyStartEvent = z.infer<typeof DailyStartEvent>;
+
+/** Whether an event asks for a daily mail: its kind alone decides which schema checks it. */
 export function isDailyEvent(event: unknown): boolean {
   return typeof event === 'object' && event !== null && (event as { kind?: unknown }).kind === 'daily';
 }

@@ -54,6 +54,7 @@ export type ApiErrorCode =
   // (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 9.1 to 9.3).
   | 'calendar_not_found' // 404, a calendar that does not exist or is not the caller's: the same answer for both
   | 'calendar_name_taken' // 409, another calendar has this name, compared without case
+  | 'administrator_not_allowed' // 409, POST /calendars: the address is a super-user's, who cannot be a calendar's Administrator
   | 'name_mismatch' // 409, DELETE /calendars/{calendarId}: the name typed is not the calendar's
   | 'invitation_not_found' // 404, the person has no pending invitation to this calendar
   | 'already_invited' // 409, this calendar already has a pending or an accepted link to the address

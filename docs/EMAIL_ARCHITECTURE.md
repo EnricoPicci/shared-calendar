@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Being built, `docs/EMAIL_PLAN.md`. The decisions of sections 2.2 and 2.3 and every open point (section 21) are confirmed by the Product Owner (2026-11-25); the plan's decisions F1 to F5, F13 and F15 (its section 3), and the deletion of the existing Users moved to step 9, are written in here (2026-11-25); step m5's decisions on the daily mail's retry and on several administrators are in section 6.2; the languages of `docs/MULTILANGUAGE_ARCHITECTURE.md` (English and Italian, built in `docs/MULTILANGUAGE_PLAN.md` steps l6 and l7, not deployed yet) replace decision M17 and are written in sections 2.3, 3.1, 4, 5.1, 6, 12, 13.1 and 21 (2026-11-27); `docs/MULTI_CALENDAR_PLAN.md` step cal6 (built, not deployed) removes the five routes under `/users` and moves the accounts to a pool where a person signs in with their e-mail address and is named by identifier, their role read from their link to the calendar: sections 1, 2.1, 4, 5, 6.1, 6.2, 6.5, 7, 9.1, 12.2, 12.4, 13.2, 13.3 and 16 say what holds in that state, and the invitation's successor is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9 (2026-11-29); step cal7 of that plan (built, not deployed) builds that successor: the invitation of a person to a calendar by e-mail address and its resend, the mailer's kind `invitation` for a person who has an account, Cognito's invitation in new words, the calendar's 20 invitations a day in the table `mail`, and a person's own three details through `PUT /me`: sections 1, 2.1, 4.2, 5.1, 5.3, 5.4, 6.1, 6.5, 6.6, 9.1, 10.1, 12.1, 12.2, 12.4, 13.2, 14.1 and 16 say what holds (2026-11-29); step cal8 of that plan (built, not deployed) puts the three e-mail routes under their calendar, `GET` and `PUT /calendars/{calendarId}/mail/settings` and `POST /calendars/{calendarId}/mail`, and the calendar into the mailer's event of a mail on demand, while the daily run still works on one calendar: sections 6.1, 6.2, 6.4, 7, 9.1, 12.4, 14.2 and 16 say what holds (2026-11-29); step cal9 of that plan (built, not deployed) names the third reason of a cancellation `user_removed`, "user removed" and "utente rimosso" in the files, where it was `user_deleted`: section 6.3 says what holds (2026-11-29); step cal10 of that plan (built, not deployed) makes the daily mail per calendar, one run over every calendar, each at the hour of its own settings and to its own Administrator, puts the calendar's name in the subject of the daily mail and of the Administrator's mail on demand, and sends no mail on demand for a calendar that is gone or being deleted: sections 6.1, 6.2, 6.4, 6.6, 9.1, 10.1, 12.2, 12.4, 14.2 and 16 say what holds, and section 6.2 states a known limit of the run (2026-11-29); step cal11 of that plan (built, not deployed) gives the mailer a fourth kind of run, `closing`, the last backup of a calendar being deleted, sent to its Administrator and to the super-users before the calendar is erased, with three more rights and a time limit of 60 seconds: sections 6.1, 6.2, 6.6, 12.2, 12.4 and 16 say what holds (2026-11-29) |
+| Status | Being built, `docs/EMAIL_PLAN.md`. The decisions of sections 2.2 and 2.3 and every open point (section 21) are confirmed by the Product Owner (2026-11-25); the plan's decisions F1 to F5, F13 and F15 (its section 3), and the deletion of the existing Users moved to step 9, are written in here (2026-11-25); step m5's decisions on the daily mail's retry and on several administrators are in section 6.2; the languages of `docs/MULTILANGUAGE_ARCHITECTURE.md` (English and Italian, built in `docs/MULTILANGUAGE_PLAN.md` steps l6 and l7, not deployed yet) replace decision M17 and are written in sections 2.3, 3.1, 4, 5.1, 6, 12, 13.1 and 21 (2026-11-27); `docs/MULTI_CALENDAR_PLAN.md` step cal6 (built, not deployed) removes the five routes under `/users` and moves the accounts to a pool where a person signs in with their e-mail address and is named by identifier, their role read from their link to the calendar: sections 1, 2.1, 4, 5, 6.1, 6.2, 6.5, 7, 9.1, 12.2, 12.4, 13.2, 13.3 and 16 say what holds in that state, and the invitation's successor is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9 (2026-11-29); step cal7 of that plan (built, not deployed) builds that successor: the invitation of a person to a calendar by e-mail address and its resend, the mailer's kind `invitation` for a person who has an account, Cognito's invitation in new words, the calendar's 20 invitations a day in the table `mail`, and a person's own three details through `PUT /me`: sections 1, 2.1, 4.2, 5.1, 5.3, 5.4, 6.1, 6.5, 6.6, 9.1, 10.1, 12.1, 12.2, 12.4, 13.2, 14.1 and 16 say what holds (2026-11-29); step cal8 of that plan (built, not deployed) puts the three e-mail routes under their calendar, `GET` and `PUT /calendars/{calendarId}/mail/settings` and `POST /calendars/{calendarId}/mail`, and the calendar into the mailer's event of a mail on demand, while the daily run still works on one calendar: sections 6.1, 6.2, 6.4, 7, 9.1, 12.4, 14.2 and 16 say what holds (2026-11-29); step cal9 of that plan (built, not deployed) names the third reason of a cancellation `user_removed`, "user removed" and "utente rimosso" in the files, where it was `user_deleted`: section 6.3 says what holds (2026-11-29); step cal10 of that plan (built, not deployed) makes the daily mail per calendar, one run over every calendar, each at the hour of its own settings and to its own Administrator, puts the calendar's name in the subject of the daily mail and of the Administrator's mail on demand, and sends no mail on demand for a calendar that is gone or being deleted: sections 6.1, 6.2, 6.4, 6.6, 9.1, 10.1, 12.2, 12.4, 14.2 and 16 say what holds, and section 6.2 states a known limit of the run (2026-11-29); step cal11 of that plan (built, not deployed) gives the mailer a fourth kind of run, `closing`, the last backup of a calendar being deleted, sent to its Administrator and to the super-users before the calendar is erased, with three more rights and a time limit of 60 seconds: sections 6.1, 6.2, 6.6, 12.2, 12.4 and 16 say what holds (2026-11-29); Stop 3 of that plan (built, not deployed) starts the daily mail once per calendar, through a new function, the starter of the daily mail, which the hourly timer starts and which starts the mailer for each calendar, and keeps on a calendar being deleted the people its closing mail already went to, so that nobody gets it twice: sections 1, 3, 6.1, 6.2, 6.4, 10.1, 12.2, 12.4, 14.2, 15 and 16 say what holds, and section 6.2's known limit is replaced by what holds (2026-11-29) |
 | Date | 2026-11-25; the languages 2026-11-27 |
 | Brief | `prompts/mail-m01-integrate-mail-idea.md`, with the answers of the clarification round (section 2.2) |
 | Builds on | `docs/ARCHITECTURE.md` (sections 4, 5, 6.3, 7, 9, 10), `docs/SHARED_CALENDAR_SPEC.md` section 15 (e-mail notifications prepared), `docs/CONVERSATIONAL_ARCHITECTURE.md` sections 5.4 and 8 (proposals and tools) |
@@ -54,8 +54,10 @@ AWS e-mail service: the temporary password is made and sent by Cognito and never
 our code, our logs or the Administrator's screen. Every other e-mail is sent by one new
 function, the **mailer**, which reads the calendar, builds the Excel files and hands the mail to
 SES. The routes and the assistant never send mail themselves: they check the request and start
-the mailer in the background, so a slow mail never holds up a page. A timer starts the mailer
-every hour; when the hour is the one the Administrator chose, it sends the daily mail, once.
+the mailer in the background, so a slow mail never holds up a page. Every hour a timer starts a
+small function, the starter of the daily mail, which starts the mailer once for each calendar;
+when the hour is the one that calendar's Administrator chose, the mailer sends its daily mail,
+once.
 
 **What is new and needs care**, mostly outside the code:
 
@@ -136,6 +138,7 @@ flowchart LR
       R[Routes:<br/>users, mail]
       AS[Assistant<br/>confirmProposal]
       T[Hourly timer]
+      DS[starter of<br/>the daily mail]
       M[mailer function]
     end
     subgraph data [Data]
@@ -152,7 +155,8 @@ flowchart LR
     ADM -- 2 --> AS
     R -- 3 start --> M
     AS -- 3 --> M
-    T -- 4 --> M
+    T -- 4 --> DS
+    DS -- 4 each calendar --> M
     M -- 5 reads --> CAL
     M -- 5 reads --> COG
     M -- 5 --> MT
@@ -170,7 +174,7 @@ flowchart LR
 | 1 | A person uses the page: creating or editing a user, asking for a mail, changing the daily-mail settings |
 | 2 | A person asks the assistant for a mail; nothing is sent until they press Confirm |
 | 3 | The route, or the confirmed proposal, checks the request, counts it, and starts the mailer in the background (an asynchronous call: it answers at once) |
-| 4 | Every hour the timer starts the mailer; it sends the daily mail when the hour is the chosen one and today's has not gone yet |
+| 4 | Every hour the timer starts the starter of the daily mail, which reads the list of the calendars and starts the mailer once for each one; the mailer sends that calendar's daily mail when the hour is the chosen one and today's has not gone yet |
 | 5 | The mailer reads the appointments, the people's names and addresses, and the mail settings |
 | 6 | The mailer builds the e-mail and its Excel files and hands it to SES |
 | 7 | Creating a user creates the Cognito account with the four facts, in the state "must change password" |
@@ -188,7 +192,8 @@ flowchart LR
 | **Cognito invitation** | Sends E1 | Cognito makes the temporary password, keeps it, expires it and resends it; our code never touches it |
 | **Invitation function** (`inviteMessage`) | Words E1 in the person's language, else the installation's (section 5.1) | Cognito's "custom message" trigger: the words stay in `shared/src/mail/` with the other mails' texts, and the password still never reaches our code |
 | **`mailer` function** | Sends E2, E3, E4 | One function holds the right to send mail and the Excel library; the routes stay small and fast |
-| **EventBridge Scheduler**, every hour | Starts the daily mail | Free at this volume; a fixed schedule (decision M14) |
+| **EventBridge Scheduler**, every hour | Starts the starter of the daily mail | Free at this volume; a fixed schedule (decision M14) |
+| **Starter of the daily mail** (`dailyStarter`) | Reads the list of the calendars and starts the mailer once for each one (section 6.2) | Each calendar's mail is a run of its own, with its own time limit and retries: one slow or failing calendar cannot hold up another |
 | **Table `mail`** | The daily-mail settings, the "sent today" mark, the per-person counters | Small, separate from the calendar (decision M15) |
 
 What is deliberately **not** used: SQS (Lambda's own asynchronous call has two retries and is
@@ -393,7 +398,7 @@ for person P, range R"; the fourth, the invitation, has a person and nothing els
 
 | Kind | Started by | Recipient | Content |
 |---|---|---|---|
-| `daily` | the hourly timer | for every calendar, that calendar's one Administrator, while their link to the calendar is accepted | two Excel files of that calendar (section 6.3); the calendar's name in the subject |
+| `daily` | the starter of the daily mail, once for each calendar, every hour (section 6.2) | the one Administrator of the calendar the event names, while their link to the calendar is accepted | two Excel files of that calendar (section 6.3); the calendar's name in the subject |
 | `calendar` | `POST /calendars/{calendarId}/mail` by the Administrator, or the assistant's confirmed proposal | the Administrator who asked | one Excel file, every appointment in the range; the calendar's name in the subject |
 | `mine` | `POST /calendars/{calendarId}/mail` by a User, or the assistant's confirmed proposal | the User who asked | the list in the body, and one Excel file, their appointments in the range |
 | `invitation` | `POST /calendars/{calendarId}/users` for an address that has an account, and its resend for a person who has signed in before (`docs/ARCHITECTURE.md` section 6.3) | the invited person | one sentence and the page's address; no file, no calendar's name, no inviter's name (section 6.6) |
@@ -413,10 +418,12 @@ mailer reads the calendar its event names. One that does not exist, or whose sta
 logged failure that no retry would mend, as `invalid_event` and `user_not_found` are. The
 calendar's name, read there, goes into the subject of the kind `calendar` (section 6.6).
 
-The daily run's event is `{ kind: "daily" }` and names nobody and no calendar: the run goes over
-every calendar, reads each one's Administrator in the table, and that calendar's mail goes to
-them in their own language (section 6.2; `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
-The mailer holds no calendar's identifier of its own.
+The event of the daily mail is `{ kind: "daily", calendarId }`, checked by its own schema
+(`DailyEvent` in `backend/src/lib/mailerEvent.ts`), which refuses any other field and an event
+with no calendar. It names one calendar and nobody: the run reads that calendar's Administrator
+in the table, and the mail goes to them in their own language (section 6.2;
+`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2). The starter of the daily mail sends one such
+event for each calendar. The mailer holds no calendar's identifier of its own.
 
 **The kind `invitation`.** Its event is `{ kind: "invitation", sub, requestId }`: the invited
 person's identifier and the id of the request that started it, checked by its own schema
@@ -440,76 +447,104 @@ one mail with several recipients, each of whom gets a mail of their own: the cal
 Administrator, when their link is accepted and their account exists, and every member of the
 group `superuser`, each person once. With no recipient at all the run fails. The file is the
 calendar's whole history: every appointment, of every date and status, with the
-Administrator's columns (section 6.3), one file per language of the recipients. Once the mails
-are sent the run writes the instant on the calendar's item (`closingMailAt`) and starts the
-eraser, the function that deletes the calendar; a mailer that does not know the eraser
-(`ERASER_FUNCTION`) fails before any mail. **A calendar whose item holds that instant gets no
-second mail**: the run starts the eraser again and ends `already_sent`. A calendar that is not
-being deleted, or is gone, ends the run with `no_calendar` and nothing sent. Any failure is
-thrown, so Lambda tries twice more and the mailer's alarm counts it; a run that failed after
-the mails and before the mark sends them again. The run does not look at `MAIL_STAGE`, as the
-kind `invitation`. It counts in nobody's five a day and looks at no mail settings.
+Administrator's columns (section 6.3), one file per language of the recipients still to write
+to. As soon as SES has taken a person's mail, the run writes that person's identifier on the
+calendar's item (`closingMailedTo`, a set of identifiers; one write a person). Once every
+recipient has their mail it writes the instant on the calendar's item (`closingMailAt`) and
+starts the eraser, the function that deletes the calendar; a mailer that does not know the
+eraser (`ERASER_FUNCTION`) fails before any mail. **A calendar whose item holds that instant
+gets no second mail**: the run starts the eraser again and ends `already_sent`. A calendar that
+is not being deleted, or is gone, ends the run with `no_calendar` and nothing sent. Any failure
+is thrown, so Lambda tries twice more and the mailer's alarm counts it. **Nobody gets the
+closing mail twice for a failure at somebody else's mail**: a later run writes only to the
+recipients the item does not name, and its `mailCount` is of the mails it sent itself. One case
+is left: SES took a person's mail and the write of their identifier failed; the next run writes
+to that one person again. That is accepted: a backup twice is better than a calendar erased with
+a backup that did not go. The two marks go with the calendar's item when the eraser deletes it.
+The run does not look at `MAIL_STAGE`, as the kind `invitation`. It counts in nobody's five a
+day and looks at no mail settings.
 
-How it is started: the route calls Lambda's asynchronous invoke (`InvocationType: Event`) and
-answers `202` at once. Lambda retries a failed run twice; a run that still fails is logged and
+How it is started: the route, or the starter of the daily mail, calls Lambda's asynchronous
+invoke (`InvocationType: Event`); the route answers `202` at once. Lambda retries a failed run twice; a run that still fails is logged and
 raises the mailer's error alarm (section 16). The person's page has already said "the e-mail is
 on its way": that is the honest promise, since SES itself delivers later.
 
 ### 6.2 The daily mail, exactly once
 
-Every hour, at minute 0, the scheduler starts the mailer with `kind: daily`. The daily mail is
-**per calendar**: one mail a day for each calendar, to that calendar's Administrator, at the
-hour of that calendar's settings. One run serves them all, in this order:
+The daily mail is **per calendar**: one mail a day for each calendar, to that calendar's
+Administrator, at the hour of that calendar's settings. Two functions make it: the **starter of
+the daily mail**, which only starts, and the mailer, which sends one calendar's mail in a run of
+its own.
 
-1. the event, then the stage: anything but `on` stops the whole run before anything is read
-   (`mail_unavailable`);
-2. the calendars, all of them, in one read of the table `calendar`, in the order of their
-   identifiers, which is the order they were made in;
-3. each calendar, one after the other. A calendar is worked on by itself: its own state, its own
-   settings, its own mark, its own Administrator, its own appointments and Users, and nothing of
-   another calendar.
+**The starter** (`DailyStarterFunction`, `backend/src/handlers/dailyStarter.ts`; no route).
+Every hour, at minute 0, the scheduler starts it with the event `{ kind: "daily" }`, which names
+no calendar and nobody. It sends no mail and reads no person, no settings and no mark:
 
-For one calendar:
+1. the event: one that is not the timer's is a logged failure (`invalid_event`) and starts
+   nothing, since a retry would not mend it;
+2. the calendars, all of them, read from the table `calendar`;
+3. for each calendar that is `active`, one start of the mailer in the background
+   (`InvocationType: Event`) with `{ kind: "daily", calendarId }`, ten starts at a time. A
+   calendar being deleted is not started.
 
-1. it is being deleted → passed over (`no_calendar`), with nothing read or written;
-2. its mail settings are off → passed over (`switched_off`). The hour in the calendars' time
-   zone (`CalendarTimeZone`) is before the chosen one → passed over (`not_the_hour`);
-3. its mark of the day, the item `CAL#<calendarId>#DAILY` / `<local date>`, is written **only if
+The starter knows nothing of hours: **every active calendar's mailer is started every hour**,
+24 runs a day for each calendar, and the mailer's run decides, by the calendar's settings and
+its mark of the day, whether this is the hour and whether the mail already went. All but one of
+a calendar's 24 runs read the calendar and its settings, perhaps the mark, and stop.
+
+Its answer: `{ outcome: "started", calendarCount, startedCount, failedCount }`, the calendars
+there are, those the mailer was started for, and `failedCount` 0; or `{ outcome:
+"invalid_event" }`. Counts only: no calendar's identifier and no name.
+
+**When the starter fails.** A start that fails is counted and the others go on. When at least
+one failed, or the calendars could not be read, the run throws once every calendar was tried, so
+that Lambda tries the run twice more and the starter's error alarm counts it (section 16). The
+retry starts every calendar again: those whose mail went, or is going, answer `already_sent` or
+`in_progress` by their marks, and nothing is sent twice. A calendar the mailer was never started
+for in the hour of its settings, after the three attempts, gets no mail that day: at a later
+hour a calendar with no mark is `not_the_hour`. The alarm is what tells the operator.
+
+**One calendar's run** of the mailer, in this order; the first stop decides:
+
+1. the event, which must name its calendar, then the stage: anything but `on` stops before
+   anything is read (`mail_unavailable`);
+2. the calendar: one that does not exist, or is being deleted, stops (`no_calendar`), with
+   nothing else read or written;
+3. its mail settings are off → `switched_off`. The hour in the calendars' time zone
+   (`CalendarTimeZone`) is before the chosen one → `not_the_hour`;
+4. its mark of the day, the item `CAL#<calendarId>#DAILY` / `<local date>`, is written **only if
    it does not exist** (a conditional write): if it exists, today's mail of that calendar
-   already went (or is going) → passed over. This makes a timer that fires twice, or a retry,
-   harmless;
-4. it builds and sends that calendar's mail, and records the outcome on the mark.
+   already went (or is going) → `already_sent` or `in_progress`. This makes a timer that fires
+   twice, or a retry, harmless;
+5. it builds and sends that calendar's mail, and records the outcome on the mark.
 
-**A calendar that fails does not stop the others.** A failed read, mail or write sets that
-calendar's mark, once taken, to `failed`, writes that calendar's log line with the error's name,
-and the run goes on with the next calendar. Once every calendar was tried, a run in which at
-least one failed throws, so that Lambda tries the run again and the mailer's error alarm counts
-it; the retry finds the marks of the others `sent` and sends nothing twice. A failure in reading
-the list of calendars is thrown at once.
+A run works on the calendar its event names and reads and writes nothing of another: its own
+item, settings, mark, Administrator, appointments and Users.
 
-**The run's answer**, when no calendar failed: `{ outcome: "done", date, hour, calendarCount,
-sentCount, skippedCount, calendars }`. `date` and `hour` are the run's, local; `calendars` holds
-one result per calendar, `{ calendarId, outcome }` with, when the run went as far as the mail,
-`mailCount`, `appointmentCount` and `backupCount`. A calendar's outcome is one of `sent`,
-`no_calendar`, `no_recipient`, `switched_off`, `not_the_hour`, `already_sent`, `in_progress`. A
-run stopped before the calendars answers `{ outcome: "invalid_event" }` or
-`{ outcome: "mail_unavailable" }`. Identifiers and counts only: never a calendar's name.
+**The run's answer**: `{ calendarId, date, hour, outcome }` with, when the run went as far as
+the mail, `mailCount`, `appointmentCount` and `backupCount`. `date` and `hour` are the run's,
+local. The outcome is one of `sent`, `no_calendar`, `no_recipient`, `switched_off`,
+`not_the_hour`, `already_sent`, `in_progress`. A run stopped at its event answers `{ outcome:
+"invalid_event" }`, one stopped at the stage `{ outcome: "mail_unavailable" }`. Identifiers and
+counts only: never a calendar's name.
 
-If a calendar's mail fails after its mark, Lambda's retries run with the same event and find the mark:
-the mark therefore holds a state (`sending`, `sent`, `failed`), and a retry may proceed only
-from `sending` older than 10 minutes or `failed`. The rule is "at most one daily mail a day for
-each calendar, and a failure is retried and alarmed". Decided by the Product Owner on 2026-11-25 (`docs/EMAIL_PLAN.md`
-step m5):
+**When a calendar's run fails.** A failed read, mail or write sets that calendar's mark, once
+taken, to `failed`, writes the log line with the error's name, and is thrown: Lambda tries that
+calendar's run twice more, and the mailer's error alarm counts it. No other calendar is touched:
+each has its own run, its own 60 seconds and its own retries.
+
+The mark therefore holds a state (`sending`, `sent`, `failed`), and a run may proceed only from
+no mark at the chosen hour, from `failed`, or from `sending` older than 10 minutes. The rule is
+"at most one daily mail a day for each calendar, and a failure is retried and alarmed". Decided
+by the Product Owner on 2026-11-25 (`docs/EMAIL_PLAN.md` step m5):
 
 - **A failed daily mail is tried again later the same day.** At the chosen hour, and at any
   later hour of the same local day, the run also goes ahead when the mark is `failed`, or
   `sending` and older than 10 minutes. With no mark, only the chosen hour sends: a later hour
-  without a mark stops (`not_the_hour`). So when Lambda's own retries are spent, the next
-  hourly run takes the mark again, until midnight.
-- **One recipient, one mark, per calendar.** A calendar has one Administrator, so a day's run
+  without a mark stops (`not_the_hour`). So Lambda's own retries take a `failed` mark again at
+  once, and when they are spent, the next hour's run does, until midnight.
+- **One recipient, one mark, per calendar.** A calendar has one Administrator, so a day
   sends one mail for it. A super-user gets no daily mail.
-- A calendar that is being deleted is passed over before its settings are read and before any
-  mark: the outcome `no_calendar`.
 - Nobody to send to (the Administrator's link is not accepted, or their account is gone) ends
   that calendar's mark `sent` with no mail, the outcome `no_recipient`, logged as a warning: no
   retry would find a recipient. So **a calendar whose Administrator has not accepted gets no
@@ -517,30 +552,29 @@ step m5):
 - The mark is taken with one conditional write and finished with another, the latter only
   while the mark is still the run's own (`sending` since its `startedAt`), so a run that was
   taken over cannot overwrite the newer run's outcome.
+- A run cut off by its time limit leaves its mark `sending`. Lambda's two retries come within
+  minutes and find it younger than ten minutes (`in_progress`), so that calendar's mail waits
+  for the next hour's run, which takes the mark again. Had SES accepted the mail before the run
+  was cut off, that calendar's Administrator gets it twice.
 
 A change of the hour takes effect the next day the hour comes round; switching it on after the
 hour has passed sends nothing until tomorrow. Daylight saving changes nothing: the hour is read
 in the calendar's zone.
 
-**A known limit, to settle before many calendars exist.** The run goes through the calendars
-one after the other, inside one invocation of the mailer, whose time-out is 60 seconds. Every
-calendar starts with the same default hour, 7, so until Administrators choose otherwise all the
-mails of the day are built and sent in the same run. One calendar costs a few reads, two Excel
-files and one call to SES; a handful of calendars fit, many do not. On a time-out:
+**What bounds the number of calendars.** No calendar waits for another, so the mailer's time
+limit is one calendar's, not the installation's. What grows with the calendars:
 
-- the run writes no line of its own: the lines of the calendars already done are in the log, and
-  Lambda's own time-out line, which the mailer's error alarm counts;
-- the calendar in flight keeps its mark `sending`. Lambda's two retries come within minutes and
-  find it younger than ten minutes (`in_progress`), so that calendar's mail waits for the next
-  hourly run, which takes the mark again. Had SES accepted the mail before the time-out, that
-  calendar's Administrator gets it twice;
-- the calendars not reached have no mark. A retry at the same hour serves them, if it gets that
-  far; after that hour a calendar with no mark is `not_the_hour`, and **it gets no mail that
-  day**.
+- the runs: 24 a day for each active calendar, all but one of them short, and 24 of the starter;
+- the starter's own time: it reads the list of the calendars and makes one short call to Lambda
+  for each, ten at a time, inside its 60 seconds;
+- the hour most calendars share. Every calendar starts with the same default hour, 7, so until
+  Administrators choose otherwise all the mails of the day are built and sent in the same
+  minutes. With very many calendars at the same hour the limits become the account's own: how
+  many Lambda runs it allows at the same time, the rate at which SES lets the account send, and
+  the read and write capacity of the two tables.
 
-Nothing here is decided. The ways out are known: a longer time-out for the mailer, calendars
-worked on at the same time, or one invocation per calendar started by the run. Which one, and
-from how many calendars, is an open point for the Product Owner.
+**None of these was measured.** The local stack ran the starter with two calendars. At which
+number of calendars the first of these limits is met is not known.
 
 ### 6.3 The Excel files
 
@@ -602,8 +636,11 @@ one module today.
 The mailer is a back-end function like the handlers, so it reads with
 `calendarDb.listAppointments` (the same range read as `GET /calendars/{calendarId}/appointments`), with the
 calendar's read-only permission set. For a mail on demand it reads the calendar its event names;
-for the daily mail, every calendar in turn: the list of calendars (`calendarDb.listCalendars`),
-then each one's appointments, read by that calendar's identifier. It never writes the calendar.
+for the daily mail, the one calendar its event names (`calendarDb.readCalendar`), then that
+calendar's appointments, read by its identifier. The list of the calendars
+(`calendarDb.listCalendars`) is read by the starter of the daily mail, not by the mailer. The
+mailer writes the calendar in one place only: the two marks of the closing mail, on the item of
+a calendar being deleted (section 6.1).
 
 ### 6.5 Limits
 
@@ -881,8 +918,8 @@ keys are built by `calendarPartition` of `backend/src/lib/calendarKeys.ts`, as t
 table `calendar` are (`docs/ARCHITECTURE.md` section 5.5); the invitations' key starts with
 `INVITES#` and is written by `mailDb.ts` itself. The count of the mails on demand is a person's,
 across every calendar: five a day, whichever calendars they ask for. The local date is in the
-calendars' time zone. No item is of the installation as a whole: the daily run finds the
-calendars in the table `calendar`.
+calendars' time zone. No item is of the installation as a whole: the starter of the daily
+mail finds the calendars in the table `calendar`.
 
 The module that knows this layout is `backend/src/lib/mailDb.ts`, the only one, like
 `calendarDb.ts` for its table. No personal data is stored here: no address, no name.
@@ -932,11 +969,12 @@ views follow `docs/FRONTEND_ARCHITECTURE.md` sections 3 and 4 (a dialog, a form)
 
 | Function | Gains |
 |---|---|
-| `mailer` (new) | `ses:SendEmail` on the domain identity and the configuration set (in the sandbox, on every identity of the account with the From held to the stack's address: section 13.2); `CalendarReadPolicy`, which also covers what the daily run reads of the table `calendar`: the list of the calendars, one `Query`, then each calendar's link, appointments and Users, so going over every calendar needs no new right; the `mail` table read/write; Cognito `AdminGetUser` alone, on the one pool (the recipient, and the names of the calendar's Users for the Administrator's file). The kind `invitation` needs no new right: it reads one account and sends one mail; the mailer gains the variable `PAGE_ADDRESS`. The kind `closing` needs three: Cognito `ListUsersInGroup` on the pool (the code asks for the group `superuser` alone), `dynamodb:UpdateItem` on the table `calendar` (the instant the closing mail went, on the calendar's own item; it can neither put nor delete an item there) and `lambda:InvokeFunction` on the eraser alone; the mailer gains the variable `ERASER_FUNCTION`, and its time limit is 60 seconds, since this run reads a calendar's whole history and sends several mails |
+| `mailer` (new) | `ses:SendEmail` on the domain identity and the configuration set (in the sandbox, on every identity of the account with the From held to the stack's address: section 13.2); `CalendarReadPolicy`, which also covers what the daily mail reads of the table `calendar`: the calendar its event names, its Administrator's link, its appointments and Users; the `mail` table read/write; Cognito `AdminGetUser` alone, on the one pool (the recipient, and the names of the calendar's Users for the Administrator's file). The kind `invitation` needs no new right: it reads one account and sends one mail; the mailer gains the variable `PAGE_ADDRESS`. The kind `closing` needs three: Cognito `ListUsersInGroup` on the pool (the code asks for the group `superuser` alone), `dynamodb:UpdateItem` on the table `calendar` (the two marks of the closing mail on the calendar's own item, each person it went to and the instant it went to all; it can neither put nor delete an item there) and `lambda:InvokeFunction` on the eraser alone; the mailer gains the variable `ERASER_FUNCTION`, and its time limit is 60 seconds, since this run reads a calendar's whole history and sends several mails |
 | `sendCalendarMail` (new route) | `lambda:InvokeFunction` on the mailer; Cognito `AdminGetUser` (does the account still exist?); the `mail` table (counter); `CalendarReadPolicy`, for the gate |
 | `confirmProposal` | `lambda:InvokeFunction` on the mailer, plus what `sendCalendarMail` needs: `dynamodb:UpdateItem` on the table `mail` (the `AdminGetUser` it already held); the variables `MAIL_STAGE`, `MAIL_TABLE`, `MAILER_FUNCTION`, `LAMBDA_ENDPOINT` |
 | `sendAssistantMessage`, `continueAssistant` | Cognito `AdminGetUser` on the one pool: the tool's proposal reads the person's address through the handler of `GET /me` (section 7); the variable `MAIL_STAGE`, and nothing of the table `mail` or the mailer |
-| The hourly schedule (a role of its own) | assumable by `scheduler.amazonaws.com` only; `lambda:InvokeFunction` on the mailer alone |
+| `dailyStarter` (no route, at `MailStage` `on`) | `CalendarReadPolicy` (the list of the calendars) and `lambda:InvokeFunction` on the mailer alone. It cannot write an item, read the table `mail` or an account, or send a mail |
+| The hourly schedule (a role of its own) | assumable by `scheduler.amazonaws.com` only; `lambda:InvokeFunction` on the starter of the daily mail alone |
 | `getMe` | Cognito `AdminGetUser` alone, on the one pool; `CalendarReadPolicy`, for the person's links. The functions `createUser` and `updateUser` are removed with their roles |
 | `inviteUser`, `resendInvitation` (the routes of an invitation to a calendar) | Cognito `AdminGetUser` and `AdminCreateUser` on the one pool (the account of an address, made when there is none; the resend of Cognito's invitation); `dynamodb:UpdateItem` on the table `mail` (the calendar's count of the day); at `MailStage` `on`, `lambda:InvokeFunction` on the mailer alone; of the table `calendar`, `inviteUser` the read and write sets with `CalendarBookPolicy`, `resendInvitation` the read set. Neither can put an account in a group, set a password or delete an account (`docs/ARCHITECTURE.md` section 7.1) |
 | `updateMe` | Cognito `AdminGetUser` and `AdminUpdateUserAttributes` on the one pool, used on the caller's own account; `CalendarReadPolicy` |
@@ -969,11 +1007,13 @@ A new logging rule, added to the root `CLAUDE.md` (section 17): **logs never con
 address, a name, a postal address, a mail's text or an attachment**. The mailer logs the kind,
 the recipient's identifier (`userId`, the `sub`), the range, the number of appointments, the SES
 message id, the outcome, and the language's code (`language`); the line of a mail on demand and
-the daily run's line of each calendar also carry the calendar (`calendarId`), by its identifier
-and never by its name, which a person typed. Its line of the kind `invitation` has the invited person's `userId`,
+the line of a calendar's daily mail also carry the calendar (`calendarId`), by its identifier
+and never by its name, which a person typed. The starter of the daily mail logs counts alone:
+no calendar's identifier, no person. Its line of the kind `invitation` has the invited person's `userId`,
 the language's code, the SES message id and the outcome, and no range, count or calendar. Its
-line of the kind `closing` has the `calendarId`, the number of mails and of appointments, the
-languages' codes, the SES message ids and the outcome, and no recipient's identifier. The
+line of the kind `closing` has the `calendarId`, the number of mails this run sent, the number of
+recipients an earlier run had written to, the number of appointments, the languages' codes, the
+SES message ids and the outcome, and no recipient's identifier. The
 invitation function logs the kind of Cognito message, the language's code and the outcome,
 nothing of the person. The mail routes log the caller's `userId`, the `calendarId` and the role.
 The invitation and its resend log those three and the invited person's identifier
@@ -1003,8 +1043,8 @@ for DNS. Hence a stage parameter. What stages 2 and 3 below say of the creation 
 invitation and of the resend was written for the removed routes under `/users`; it holds the
 same for their successors, the invitation of a person to a calendar and its resend
 (`POST /calendars/{calendarId}/users`, `POST /calendars/{calendarId}/users/{userId}/invitation`).
-The stages govern those two routes, the three mail routes, the mailer with its timer and the
-pool's own sending.
+The stages govern those two routes, the three mail routes, the mailer, the starter of
+the daily mail with its timer, and the pool's own sending.
 
 1. **`MailStage=off`** (the default): nothing of this document exists in the cloud; the three
    mail routes answer `503 mail_unavailable` (to a person the calendar's gate lets in: anyone
@@ -1022,8 +1062,8 @@ pool's own sending.
    available yet" wherever `503 mail_unavailable` answers: the creation of a User, the resend,
    the week's "E-mail…", the settings' "Daily e-mail".
 3. **`MailStage=on`**, once the domain is verified: the pool sends through SES with its
-   invitation template and 7-day validity, the invitation's two routes work, the mailer and
-   its timer exist, the routes work. It does not wait for production access (section 8.5), so
+   invitation template and 7-day validity, the invitation's two routes work, the mailer, the
+   starter of the daily mail and its timer exist, the routes work. It does not wait for production access (section 8.5), so
    that the work goes on while AWS answers, which can take days: the deploy, the smoke test and
    the operator's look with real mails are done and proven before it. While
    the account is in the sandbox, SES delivers only to addresses verified in SES and to the
@@ -1118,12 +1158,16 @@ routes' Lambda client takes its endpoint from `LAMBDA_ENDPOINT` (empty in the cl
 `verify` checks that it runs, as it checks `local:api`.
 
 The hourly timer does not run locally; a script, `npm run mail:daily -w backend -- [<instant>]`,
-starts the mailer's daily run by hand through the same endpoint, and the journeys call it with a
-fixed "now" in the event, which the mailer honours only when `MAIL_ALLOW_NOW` is `true`, set by
-`env.local.json` alone (as `SKIP_GLOBAL_SIGN_OUT` is). The run goes over every local calendar and
-takes none as an argument; it prints the run's answer, one result per calendar, and ends in an
-error when a calendar failed. To send a calendar's mail again the same day, delete that day's
-mark, `CAL#<calendarId>#DAILY` / the date. Another script,
+starts the starter of the daily mail by hand through the same endpoint, as the timer does, and
+the starter starts the mailer for every local calendar: the script takes no calendar as an
+argument. The event may carry a fixed "now", which the starter passes on to each calendar's run;
+the starter and the mailer honour it only when `MAIL_ALLOW_NOW` is `true`, set for the two by
+`env.local.json` alone (as `SKIP_GLOBAL_SIGN_OUT` is), and refuse the event anywhere else. The
+script prints the starter's answer, the count of calendars and of those started, and ends in an
+error when a start failed; what the mailer did for each calendar is in the terminal of
+`local:lambda`, one line a calendar. The journeys invoke the mailer with one calendar's event,
+`{ kind: "daily", calendarId, now }`, and one of them the starter. To send a calendar's mail
+again the same day, delete that day's mark, `CAL#<calendarId>#DAILY` / the date. Another script,
 `npm run mail:send -w backend -- <calendar|mine> <email> <from> <to> [<calendarId>]`, starts a
 mail on demand by hand: its event names the calendar given, an identifier of 26 characters, else
 the first local calendar.
@@ -1147,7 +1191,7 @@ the first local calendar.
 | Item | Expected use (10 users, a month) | Cost |
 |---|---|---|
 | SES | ~30 daily mails + ~50 on demand + a few invitations, ~100 mails, < 50 MB | at the SES Essentials plan's 0.16 USD per 1 000 mails (new accounts since 2026-07-21), about 0.02 USD, plus pennies for data |
-| Lambda (mailer, hourly) | ~720 timer runs + ~80 sends | 0 (free tier) |
+| Lambda (the starter and the mailer, hourly) | ~720 runs of the starter, ~720 short runs of the mailer for each calendar + ~80 sends | 0 (free tier) |
 | EventBridge Scheduler | ~720 invocations | 0 (free tier) |
 | SNS (bounce e-mails) | a handful | 0 |
 | DynamoDB `mail` | 2/2 provisioned | 0 (inside the 25/25) |
@@ -1162,18 +1206,26 @@ AWS changes SES's prices: the plan's first step reads the pricing page again.
 - One log line per run of a mail on demand: kind, the `calendarId`, the recipient's `userId`,
   range, appointment count, outcome (`sent`, `invalid_event`, `no_calendar`, `user_not_found`, or
   `error`), SES message id, duration. The line of the kind `invitation` has no range, no count
-  and no calendar. The line of the kind `closing` has the `calendarId`, `mailCount`,
+  and no calendar. The line of the kind `closing` has the `calendarId`, `mailCount` (the mails
+  this run sent), `alreadyMailedCount` (the recipients an earlier run had written to),
   `appointmentCount`, `languages`, `sesMessageIds` and the outcome (`sent`, `already_sent`,
   `no_calendar`, `invalid_event`, or `error` with the error's name). No address, no content
   (section 12.4).
-- The daily run writes one line per calendar and one for the run, all of the kind `daily`. A
-  calendar's line: its `calendarId`, the outcome, the local date and hour, the Administrator's
-  `userId`, the mails sent, the language's code, the rows of the two files, SES's message ids and
-  the time that calendar took; `no_recipient` is a warning and `error` an error, with the error's
-  name. The run's line: the outcome (`done`, `error`, `mail_unavailable`, `invalid_event`), the
-  date and hour, and how many calendars there are, got their mail, were passed over and failed.
-  Never a calendar's name.
-- A new alarm: the mailer's `Errors` > 0 in an hour, to `AlertEmail`, like the authorizer's.
+- The daily mail of a calendar is one run of the mailer and one line of the kind `daily`: the
+  `calendarId`, the outcome, the local date and hour, the Administrator's `userId`, the mails
+  sent, the language's code, the rows of the two files, SES's message ids and the duration;
+  `no_recipient` is a warning and `error` an error, with the error's name; `mail_unavailable`
+  and `invalid_event` are the runs stopped before the calendar was read. Never a calendar's name.
+- The starter of the daily mail writes one line per run, of the kind `daily_start`: the outcome
+  (`started`; `error`, with the error's name when the calendars could not be read, or the names
+  of the failures when a start failed; `invalid_event`, with the paths of what is wrong) and
+  `calendarCount`, `startedCount`, `failedCount`, the duration. No calendar's identifier and no
+  name.
+- A new alarm: the mailer's `Errors` > 0 in an hour, to `AlertEmail`, like the authorizer's. It
+  counts a failed run of one calendar's daily mail as it counts a failed mail on demand.
+- `DailyStarterErrorsAlarm`: the starter's `Errors` > 0 in an hour, to `AlertEmail`: the
+  calendars could not be read, or the mailer could not be started for at least one of them, so
+  some calendars may get no daily mail this hour. It exists at `MailStage` `on`, as the starter.
 - Bounces and complaints by e-mail to the Reply-To address, `AlertEmail` (section 8.4).
 - The daily marks in the `mail` table show at a glance which days' mails went, calendar by
   calendar.

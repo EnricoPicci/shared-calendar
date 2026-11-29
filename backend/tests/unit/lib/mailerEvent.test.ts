@@ -1,4 +1,4 @@
-import { ClosingEvent, DailyEvent, EraserEvent, InvitationEvent, isClosingEvent, isDailyEvent, isInvitationEvent, kindFor, MailerEvent } from '../../../src/lib/mailerEvent';
+import { ClosingEvent, DailyEvent, DailyStartEvent, EraserEvent, InvitationEvent, isClosingEvent, isDailyEvent, isInvitationEvent, kindFor, MailerEvent } from '../../../src/lib/mailerEvent';
 
 // The mailer's event (docs/EMAIL_ARCHITECTURE.md section 6.1).
 const CALENDAR_ID = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
@@ -54,14 +54,33 @@ describe('kindFor', () => {
 });
 
 describe('DailyEvent', () => {
-  it('accepts the kind alone, as the timer sends it, and with a whole-minute instant', () => {
-    expect(DailyEvent.safeParse({ kind: 'daily' }).success).toBe(true);
-    expect(DailyEvent.safeParse({ kind: 'daily', now: '2026-12-01T06:00:00.000Z' }).success).toBe(true);
+  it('accepts the kind and the calendar, as the starter sends it, and with a whole-minute instant', () => {
+    expect(DailyEvent.safeParse({ kind: 'daily', calendarId: CALENDAR_ID }).success).toBe(true);
+    expect(DailyEvent.safeParse({ kind: 'daily', calendarId: CALENDAR_ID, now: '2026-12-01T06:00:00.000Z' }).success).toBe(true);
+  });
+
+  it('refuses an event that names no calendar, or one that is no identifier of a calendar', () => {
+    expect(DailyEvent.safeParse({ kind: 'daily' }).success).toBe(false);
+    expect(DailyEvent.safeParse({ kind: 'daily', calendarId: 'studio' }).success).toBe(false);
   });
 
   it('refuses anything about a person, and a now that is not an instant', () => {
-    expect(DailyEvent.safeParse({ kind: 'daily', username: 'admin' }).success).toBe(false);
-    expect(DailyEvent.safeParse({ kind: 'daily', now: 'tomorrow' }).success).toBe(false);
+    expect(DailyEvent.safeParse({ kind: 'daily', calendarId: CALENDAR_ID, username: 'admin' }).success).toBe(false);
+    expect(DailyEvent.safeParse({ kind: 'daily', calendarId: CALENDAR_ID, now: 'tomorrow' }).success).toBe(false);
+  });
+});
+
+describe('DailyStartEvent', () => {
+  it('accepts the kind alone, as the timer sends it, and with a whole-minute instant', () => {
+    expect(DailyStartEvent.safeParse({ kind: 'daily' }).success).toBe(true);
+    expect(DailyStartEvent.safeParse({ kind: 'daily', now: '2026-12-01T06:00:00.000Z' }).success).toBe(true);
+  });
+
+  it('refuses a calendar, anything about a person, another kind, and a now that is not an instant', () => {
+    expect(DailyStartEvent.safeParse({ kind: 'daily', calendarId: CALENDAR_ID }).success).toBe(false);
+    expect(DailyStartEvent.safeParse({ kind: 'daily', username: 'admin' }).success).toBe(false);
+    expect(DailyStartEvent.safeParse({ kind: 'closing' }).success).toBe(false);
+    expect(DailyStartEvent.safeParse({ kind: 'daily', now: 'tomorrow' }).success).toBe(false);
   });
 });
 

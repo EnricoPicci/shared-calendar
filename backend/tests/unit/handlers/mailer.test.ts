@@ -419,10 +419,11 @@ describe('mailer handler, the invitation', () => {
   });
 });
 
-// The daily mail (docs/EMAIL_ARCHITECTURE.md sections 6.2 and 6.3), one per calendar, to that
-// calendar's Administrator (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2). "Now" is 07:00 in
-// Rome on Monday 16 November 2026, the default hour: alice's appointment of that day is in the next
-// 7 days, bob's cancelled one and carol's of 20 December only in the backup, from 1 October.
+// The daily mail of one calendar (docs/EMAIL_ARCHITECTURE.md sections 6.2 and 6.3), to that
+// calendar's Administrator (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2): the event names the
+// calendar, as the starter of the daily mail sends it. "Now" is 07:00 in Rome on Monday 16
+// November 2026, the default hour: alice's appointment of that day is in the next 7 days, bob's
+// cancelled one and carol's of 20 December only in the backup, from 1 October.
 //
 // The table `mail` of these tests is kept in memory: the settings each test saves, and the marks of
 // the days, taken and finished under the conditions the real table checks, so that a second run
@@ -432,7 +433,7 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
   const AT_SEVEN = '2026-11-16T06:00:00.000Z';
   const AT_EIGHT = '2026-11-16T07:00:00.000Z';
   const AT_NINE = '2026-11-16T08:00:00.000Z';
-  const DAILY = { kind: 'daily', now: AT_SEVEN };
+  const DAILY = { kind: 'daily', calendarId: FIRST, now: AT_SEVEN };
   const CAROL_APPT = storedItem({ SK: '2026-12-20T09:00:00.000Z#CAROL', userId: 'sub-carol', date: '2026-12-20', start: '2026-12-20T09:00:00.000Z', end: '2026-12-20T10:00:00.000Z' });
   const conditionFailed = () => new ConditionalCheckFailedException({ message: 'The conditional request failed', $metadata: {} });
   const mails = () => ses.commandCalls(SendEmailCommand).map((c) => c.args[0].input);
@@ -446,27 +447,17 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
   let marks: Map<string, Mark>;
   let settings: Map<string, { dailyEnabled: boolean; dailyHour: number }>;
   const keyOf = (key: unknown) => `${(key as { PK: string }).PK}/${(key as { SK: string }).SK}`;
-  // The calendars the run finds, in the order of their identifiers.
-  const calendars = (...items: Record<string, unknown>[]) => void ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CALENDARS' } }).resolves({ Items: items });
-  const FIRST_CALENDAR = calendarItem(FIRST, 'Ambulatorio Ada', 'sub-admin');
-  // The result of the one calendar of a run.
-  const ofFirst = async (event: unknown = DAILY) => ((await handler(event)) as { calendars: unknown[] }).calendars[0];
-  const done = (date: string, hour: number, results: Record<string, unknown>[]) => ({
-    outcome: 'done',
-    date,
-    hour,
-    calendarCount: results.length,
-    sentCount: results.filter((r) => r.outcome === 'sent').length,
-    skippedCount: results.filter((r) => r.outcome !== 'sent').length,
-    calendars: results,
-  });
+  // The calendar the run reads, by its identifier; undefined for one that is gone.
+  const calendar = (item: Record<string, unknown> | undefined, calendarId: string = FIRST) => void ddb.on(GetCommand, { Key: { PK: 'CALENDARS', SK: calendarId } }).resolves({ Item: item });
+  // What a run of the first calendar answers on 16 November at the hour given.
+  const ofFirst = (hour: number, result: Record<string, unknown>) => ({ calendarId: FIRST, date: '2026-11-16', hour, ...result });
+  const SENT = { outcome: 'sent', mailCount: 1, appointmentCount: 1, backupCount: 3 };
 
   beforeEach(() => {
     vi.stubEnv('MAIL_STAGE', 'on');
     vi.stubEnv('MAIL_TABLE', 'mail');
     vi.stubEnv('MAIL_ALLOW_NOW', 'true');
     ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } }).resolves({ Items: [ALICE_APPT, BOB_APPT, CAROL_APPT] });
-    calendars(FIRST_CALENDAR);
     marks = new Map();
     settings = new Map();
     ddb.on(GetCommand, { TableName: 'mail' }).callsFake((input: { Key: { PK: string } }) => {
@@ -489,9 +480,7 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
   });
 
   it('at the chosen hour: the mark taken, one mail with the two files to the calendar\'s Administrator, the mark sent', async () => {
-    await expect(handler(DAILY, { awsRequestId: 'inv-9' })).resolves.toEqual(
-      done('2026-11-16', 7, [{ calendarId: FIRST, outcome: 'sent', mailCount: 1, appointmentCount: 1, backupCount: 3 }]),
-    );
+    await expect(handler(DAILY, { awsRequestId: 'inv-9' })).resolves.toEqual(ofFirst(7, SENT));
 
     expect(ddb.commandCalls(PutCommand)[0]!.args[0].input.Item).toMatchObject({ PK: 'CAL#00000000000000000000000000#DAILY', SK: '2026-11-16', state: 'sending', startedAt: AT_SEVEN });
     expect(ddb.commandCalls(PutCommand)[0]!.args[0].input.ConditionExpression).toMatch(/^attribute_not_exists\(PK\) OR /);
@@ -519,11 +508,11 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
     ]);
   });
 
-  it('the Administrator alone is written to, at the address read in Cognito by the identifier the calendar holds; the calendar is read in the list alone', async () => {
+  it('the Administrator alone is written to, at the address read in Cognito by the identifier the calendar holds; the calendar is read by its own item, never in the list of the calendars', async () => {
     await handler(DAILY);
     expect(recipients()).toEqual(['ada@example.com']);
-    expect(ddb.commandCalls(GetCommand).map((c) => c.args[0].input.Key)).toEqual(expect.arrayContaining([ADMIN_LINK]));
-    expect(ddb.commandCalls(GetCommand).map((c) => c.args[0].input.Key)).not.toContainEqual({ PK: 'CALENDARS', SK: FIRST });
+    expect(ddb.commandCalls(GetCommand).map((c) => c.args[0].input.Key)).toEqual(expect.arrayContaining([{ PK: 'CALENDARS', SK: FIRST }, ADMIN_LINK]));
+    expect(ddb.commandCalls(QueryCommand).map((c) => c.args[0].input.ExpressionAttributeValues![':pk'])).not.toContain('CALENDARS');
     // The recipient, then the accepted Users of the calendar for the names of the files.
     expect(accountReads()).toEqual(['sub-admin', 'sub-alice']);
   });
@@ -531,7 +520,7 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
   // The Administrator's own language (docs/MULTILANGUAGE_ARCHITECTURE.md section 8).
   it('an Italian Administrator: the mail and its two files in Italian, the code in the log line', async () => {
     admin('it');
-    await expect(ofFirst()).resolves.toMatchObject({ outcome: 'sent', mailCount: 1 });
+    await expect(handler(DAILY)).resolves.toMatchObject({ outcome: 'sent', mailCount: 1 });
     expect(mails().map((m) => [m.Destination!.ToAddresses![0], m.Content!.Simple!.Subject!.Data, m.Content!.Simple!.Attachments!.map((a) => a.FileName)])).toEqual([
       ['ada@example.com', 'Calendario «Ambulatorio Ada»: prossimi 7 giorni e copia di sicurezza, lun 16 nov 2026', ['calendario-prossimi-7-giorni-2026-11-16.xlsx', 'calendario-copia-dal-2026-10-01.xlsx']],
     ]);
@@ -549,7 +538,7 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
 
   it('a name with quotes, a comma and letters of other alphabets is whole in the subject, in both languages', async () => {
     const name = 'Studio "Ada, Élise" «Żółć» 日本';
-    calendars(calendarItem(FIRST, name, 'sub-admin'));
+    calendar(calendarItem(FIRST, name, 'sub-admin'));
     await handler(DAILY);
     admin('it');
     marks.clear();
@@ -560,62 +549,58 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
     ]);
   });
 
-  it("writes one log line for the calendar (the outcome, its identifier, the date, the hour, the Administrator's identifier, the mail sent, the counts) and one for the run; no address, no name", async () => {
+  it("writes one log line, the calendar's: the outcome, its identifier, the date, the hour, the Administrator's identifier, the mail sent, the counts; no address, no name", async () => {
     await handler(DAILY, { awsRequestId: 'inv-9' });
     expect(logLines()).toEqual([
       {
         timestamp: expect.any(String), level: 'info', requestId: 'inv-9', invocationId: 'inv-9', kind: 'daily', calendarId: FIRST, outcome: 'sent', date: '2026-11-16', hour: 7,
         userId: 'sub-admin', language: 'en', mailCount: 1, appointmentCount: 1, backupCount: 3, sesMessageIds: ['ses-1'], durationMs: expect.any(Number),
       },
-      {
-        timestamp: expect.any(String), level: 'info', requestId: 'inv-9', invocationId: 'inv-9', kind: 'daily', outcome: 'done', date: '2026-11-16', hour: 7,
-        calendarCount: 1, sentCount: 1, skippedCount: 0, failedCount: 0, durationMs: expect.any(Number),
-      },
     ]);
     for (const secret of ['example.com', 'Alice', 'Liddell', 'Ada', 'Ambulatorio', 'Studio"', 'next 7 days']) expect(output.join('')).not.toContain(secret);
   });
 
   it('a later hour of the same day: only a mark to take again lets the run go on', async () => {
-    const atNine = { kind: 'daily', now: AT_NINE };
-    await expect(ofFirst(atNine)).resolves.toEqual({ calendarId: FIRST, outcome: 'not_the_hour' });
+    const atNine = { ...DAILY, now: AT_NINE };
+    await expect(handler(atNine)).resolves.toEqual(ofFirst(9, { outcome: 'not_the_hour' }));
     expect(ddb.commandCalls(PutCommand)[0]!.args[0].input.ConditionExpression).not.toMatch(/attribute_not_exists/);
 
     marks.set(DAY_MARK, { state: 'failed', startedAt: AT_SEVEN });
-    await expect(handler(atNine)).resolves.toMatchObject({ hour: 9, calendars: [{ outcome: 'sent' }] });
+    await expect(handler(atNine)).resolves.toEqual(ofFirst(9, SENT));
   });
 
   it.each([
     ['sent', AT_SEVEN, 'already_sent'],
     ['sending', AT_SEVEN, 'in_progress'],
-  ])('a mark %s at the chosen hour stops the calendar: %s, nothing sent', async (state, startedAt, outcome) => {
+  ])('a mark %s at the chosen hour stops the run: %s, nothing sent', async (state, startedAt, outcome) => {
     marks.set(DAY_MARK, { state, startedAt });
-    await expect(ofFirst()).resolves.toEqual({ calendarId: FIRST, outcome });
+    await expect(handler(DAILY)).resolves.toEqual(ofFirst(7, { outcome }));
     expect(mails()).toHaveLength(0);
     expect(cognito.calls()).toHaveLength(0);
   });
 
   it('a mark left sending more than ten minutes ago is taken again', async () => {
     marks.set(DAY_MARK, { state: 'sending', startedAt: '2026-11-16T05:49:00.000Z' });
-    await expect(ofFirst()).resolves.toMatchObject({ outcome: 'sent' });
+    await expect(handler(DAILY)).resolves.toMatchObject({ outcome: 'sent' });
   });
 
   it('an earlier hour, or the mail switched off, stops before the mark', async () => {
-    await expect(handler({ kind: 'daily', now: '2026-11-16T05:00:00.000Z' })).resolves.toEqual(done('2026-11-16', 6, [{ calendarId: FIRST, outcome: 'not_the_hour' }]));
+    await expect(handler({ ...DAILY, now: '2026-11-16T05:00:00.000Z' })).resolves.toEqual(ofFirst(6, { outcome: 'not_the_hour' }));
     settings.set(`CAL#${FIRST}#SETTINGS`, { dailyEnabled: false, dailyHour: 7 });
-    await expect(handler(DAILY)).resolves.toEqual(done('2026-11-16', 7, [{ calendarId: FIRST, outcome: 'switched_off' }]));
+    await expect(handler(DAILY)).resolves.toEqual(ofFirst(7, { outcome: 'switched_off' }));
     expect(ddb.commandCalls(PutCommand)).toHaveLength(0);
     expect(mails()).toHaveLength(0);
-    expect(logLines().map((l) => [l.level, l.outcome, l.calendarId])).toEqual([['info', 'not_the_hour', FIRST], ['info', 'done', undefined], ['info', 'switched_off', FIRST], ['info', 'done', undefined]]);
+    expect(logLines().map((l) => [l.level, l.outcome, l.calendarId])).toEqual([['info', 'not_the_hour', FIRST], ['info', 'switched_off', FIRST]]);
   });
 
   it('the hour is read in the calendar\'s zone, and the chosen hour in the settings', async () => {
     settings.set(`CAL#${FIRST}#SETTINGS`, { dailyEnabled: true, dailyHour: 0 });
     // 23:00 UTC on 15 November is midnight of the 16th in Rome.
-    await expect(handler({ kind: 'daily', now: '2026-11-15T23:00:00.000Z' })).resolves.toMatchObject({ date: '2026-11-16', hour: 0, calendars: [{ outcome: 'sent' }] });
+    await expect(handler({ ...DAILY, now: '2026-11-15T23:00:00.000Z' })).resolves.toMatchObject({ date: '2026-11-16', hour: 0, outcome: 'sent' });
   });
 
   it('January\'s backup starts on 1 December of the year before', async () => {
-    await expect(ofFirst({ kind: 'daily', now: '2027-01-05T06:00:00.000Z' })).resolves.toMatchObject({ outcome: 'sent' });
+    await expect(handler({ ...DAILY, now: '2027-01-05T06:00:00.000Z' })).resolves.toMatchObject({ outcome: 'sent', date: '2027-01-05' });
     expect(mails()[0]!.Content!.Simple!.Attachments![1]!.FileName).toBe('calendar-backup-from-2026-12-01.xlsx');
   });
 
@@ -626,30 +611,25 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
     ['has no account any more', () => void cognito.on(AdminGetUserCommand, { Username: 'sub-admin' }).rejects(notFound())],
   ])('a calendar whose Administrator %s gets no mail: an outcome, not an error, the mark sent with no mail', async (_case, arrange) => {
     arrange();
-    await expect(handler(DAILY)).resolves.toEqual(done('2026-11-16', 7, [{ calendarId: FIRST, outcome: 'no_recipient', mailCount: 0 }]));
+    await expect(handler(DAILY)).resolves.toEqual(ofFirst(7, { outcome: 'no_recipient', mailCount: 0 }));
     expect(mails()).toHaveLength(0);
     expect(finish()[0]!.ExpressionAttributeValues).toMatchObject({ ':state': 'sent', ':ids': [] });
-    expect(logLines()[0]).toMatchObject({ level: 'warn', outcome: 'no_recipient', userId: 'sub-admin', calendarId: FIRST });
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'warn', outcome: 'no_recipient', userId: 'sub-admin', calendarId: FIRST })]);
     // Nobody else is read: no User's account, no appointment.
     expect(accountReads().filter((id) => id !== 'sub-admin')).toEqual([]);
     expect(partitionsRead().filter((pk) => /#(APPT|TYPE)$/.test(pk))).toEqual([]);
   });
 
-  it('a calendar that is being deleted gets no mail, with nothing of it read and no mark written', async () => {
-    calendars(calendarItem(FIRST, 'Ambulatorio Ada', 'sub-admin', 'deleting'));
-    await expect(handler(DAILY)).resolves.toEqual(done('2026-11-16', 7, [{ calendarId: FIRST, outcome: 'no_calendar' }]));
+  it.each([
+    ['is being deleted', calendarItem(FIRST, 'Ambulatorio Ada', 'sub-admin', 'deleting')],
+    ['is gone', undefined],
+  ])('a calendar that %s gets no mail, with nothing else read and no mark written; an outcome, not an error', async (_case, item) => {
+    calendar(item);
+    await expect(handler(DAILY)).resolves.toEqual(ofFirst(7, { outcome: 'no_calendar' }));
     expect(ddb.calls()).toHaveLength(1);
     expect(cognito.calls()).toHaveLength(0);
     expect(mails()).toHaveLength(0);
-    expect(logLines()[0]).toMatchObject({ level: 'info', outcome: 'no_calendar', calendarId: FIRST });
-  });
-
-  it('no calendar at all: nothing sent, nothing written, the one line of the run', async () => {
-    calendars();
-    await expect(handler(DAILY, { awsRequestId: 'inv-9' })).resolves.toEqual(done('2026-11-16', 7, []));
-    expect(ddb.calls()).toHaveLength(1);
-    expect([...cognito.calls(), ...ses.calls()]).toHaveLength(0);
-    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', kind: 'daily', outcome: 'done', calendarCount: 0, sentCount: 0, skippedCount: 0, failedCount: 0 })]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', outcome: 'no_calendar', calendarId: FIRST })]);
   });
 
   it('a stage other than on stops before anything is read', async () => {
@@ -657,112 +637,119 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
     await expect(handler(DAILY)).resolves.toEqual({ outcome: 'mail_unavailable' });
     expect(ddb.calls()).toHaveLength(0);
     expect(cognito.calls()).toHaveLength(0);
-    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', kind: 'daily', outcome: 'mail_unavailable' })]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', kind: 'daily', calendarId: FIRST, outcome: 'mail_unavailable' })]);
   });
 
-  it('an event with now is refused without MAIL_ALLOW_NOW, and one with anything else always', async () => {
+  it('an event with now is refused without MAIL_ALLOW_NOW; one that names no calendar, or holds anything else, always', async () => {
     vi.stubEnv('MAIL_ALLOW_NOW', '');
     await expect(handler(DAILY)).resolves.toEqual({ outcome: 'invalid_event' });
-    await expect(handler({ kind: 'daily', username: 'admin' })).resolves.toEqual({ outcome: 'invalid_event' });
-    await expect(handler({ kind: 'daily', calendarId: FIRST })).resolves.toEqual({ outcome: 'invalid_event' });
+    vi.stubEnv('MAIL_ALLOW_NOW', 'true');
+    await expect(handler({ kind: 'daily', now: AT_SEVEN })).resolves.toEqual({ outcome: 'invalid_event' });
+    await expect(handler({ kind: 'daily', calendarId: 'studio' })).resolves.toEqual({ outcome: 'invalid_event' });
+    await expect(handler({ kind: 'daily', calendarId: FIRST, username: 'admin' })).resolves.toEqual({ outcome: 'invalid_event' });
     expect(ddb.calls()).toHaveLength(0);
-    expect(logLines().map((l) => [l.level, l.problems])).toEqual([['error', ['now']], ['error', ['username']], ['error', ['calendarId']]]);
+    expect(logLines().map((l) => [l.level, l.problems])).toEqual([['error', ['now']], ['error', ['calendarId']], ['error', ['calendarId']], ['error', ['username']]]);
   });
 
   it('without now, the run reads the clock', async () => {
     vi.useFakeTimers({ now: new Date(AT_SEVEN), toFake: ['Date'] });
     try {
-      await expect(handler({ kind: 'daily' })).resolves.toMatchObject({ outcome: 'done', date: '2026-11-16', hour: 7, sentCount: 1 });
+      await expect(handler({ kind: 'daily', calendarId: FIRST })).resolves.toEqual(ofFirst(7, SENT));
       expect(marks.get(DAY_MARK)).toEqual({ state: 'sent', startedAt: AT_SEVEN });
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('a failure after the mark sets it failed; the run throws once it is over, with no address, for Lambda\'s retries and the alarm', async () => {
-    ses.on(SendEmailCommand).rejects(Object.assign(new Error('rejected: ada@example.com'), { name: 'MessageRejected' }));
+  it("a failure after the mark sets it failed and is thrown, with the error's name and no address, for Lambda's retries and the alarm; the retry takes the mark again and sends", async () => {
+    ses.on(SendEmailCommand).rejectsOnce(Object.assign(new Error('rejected: ada@example.com'), { name: 'MessageRejected' })).resolves({ MessageId: 'ses-2' });
 
-    await expect(handler(DAILY, { awsRequestId: 'inv-9' })).rejects.toThrow(new Error('The daily mail was not sent for 1 of 1 calendars'));
+    await expect(handler(DAILY, { awsRequestId: 'inv-9' })).rejects.toThrow(new Error('The daily mail was not sent: MessageRejected'));
 
     expect(finish()).toEqual([expect.objectContaining({ ExpressionAttributeValues: expect.objectContaining({ ':state': 'failed', ':startedAt': AT_SEVEN }) })]);
     expect(marks.get(DAY_MARK)!.state).toBe('failed');
     expect(logLines()).toEqual([
-      expect.objectContaining({ level: 'error', kind: 'daily', outcome: 'error', reason: 'MessageRejected', calendarId: FIRST, date: '2026-11-16', hour: 7, mailCount: 0 }),
-      expect.objectContaining({ level: 'error', kind: 'daily', outcome: 'error', requestId: 'inv-9', calendarCount: 1, sentCount: 0, skippedCount: 0, failedCount: 1 }),
+      expect.objectContaining({ level: 'error', kind: 'daily', requestId: 'inv-9', outcome: 'error', reason: 'MessageRejected', calendarId: FIRST, date: '2026-11-16', hour: 7, mailCount: 0 }),
     ]);
     expect(output.join('')).not.toContain('example.com');
+
+    // Lambda's retry, with the same event.
+    await expect(handler(DAILY)).resolves.toEqual(ofFirst(7, SENT));
+    expect(marks.get(DAY_MARK)!.state).toBe('sent');
+    expect(recipients()).toEqual(['ada@example.com', 'ada@example.com']);
   });
 
   it('a failure before the mark leaves no mark, and one in writing failed is swallowed: the mark stays sending', async () => {
     ddb.on(GetCommand, { TableName: 'mail' }).rejects(new Error('down'));
-    await expect(handler(DAILY)).rejects.toThrow('The daily mail was not sent for 1 of 1 calendars');
+    await expect(handler(DAILY)).rejects.toThrow(new Error('The daily mail was not sent: Error'));
     expect(finish()).toHaveLength(0);
     expect(marks.size).toBe(0);
 
     ddb.on(GetCommand, { TableName: 'mail' }).resolves({});
     ses.on(SendEmailCommand).rejects(new Error('ses down'));
     ddb.on(UpdateCommand).rejects(new Error('ddb down'));
-    await expect(handler(DAILY)).rejects.toThrow('The daily mail was not sent for 1 of 1 calendars');
+    await expect(handler(DAILY)).rejects.toThrow('The daily mail was not sent: Error');
     expect(marks.get(DAY_MARK)!.state).toBe('sending');
   });
 
-  it('the calendars cannot be read, or the time zone is broken: thrown at once with the error\'s name, one line, nothing sent', async () => {
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CALENDARS' } }).rejects(Object.assign(new Error('down'), { name: 'ProvisionedThroughputExceededException' }));
+  it("the calendar cannot be read, or the time zone is broken: thrown with the error's name, one line, nothing sent", async () => {
+    ddb.on(GetCommand, { Key: { PK: 'CALENDARS', SK: FIRST } }).rejects(Object.assign(new Error('down'), { name: 'ProvisionedThroughputExceededException' }));
     await expect(handler(DAILY)).rejects.toThrow(new Error('The daily mail was not sent: ProvisionedThroughputExceededException'));
-    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', kind: 'daily', outcome: 'error', reason: 'ProvisionedThroughputExceededException' })]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', kind: 'daily', calendarId: FIRST, outcome: 'error', reason: 'ProvisionedThroughputExceededException' })]);
     expect(mails()).toHaveLength(0);
 
     vi.stubEnv('CALENDAR_TIME_ZONE', 'Mars/Olympus');
     vi.resetModules();
     const broken = (await import('../../../src/handlers/mailer')).handler;
     await expect(broken(DAILY)).rejects.toThrow('The daily mail was not sent: CalendarConfigError');
+    expect(logLines()[1]).not.toHaveProperty('date');
   });
 
   it('a mark taken over meanwhile is said in the log line', async () => {
     ddb.on(UpdateCommand).rejects(conditionFailed());
-    await expect(ofFirst()).resolves.toMatchObject({ outcome: 'sent' });
+    await expect(handler(DAILY)).resolves.toMatchObject({ outcome: 'sent' });
     expect(logLines()[0]).toMatchObject({ markTakenOver: true });
   });
 
-  // Two calendars in one run (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2 and decision K20).
-  // The first, "Ambulatorio Ada", is ada's, with alice among its Users and the appointments above.
-  // The second, "Sala Bruno", is bea's, with dora and alice: dora holds 2026-11-17 10:00–11:00
-  // local there and alice 2026-11-18 15:00–16:00, at a type with the identifier of the first
-  // calendar's Studio and another name.
-  describe('several calendars', () => {
+  // Two calendars, one run each (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2 and decision
+  // K20). The first, "Ambulatorio Ada", is ada's, with alice among its Users and the appointments
+  // above. The second, "Sala Bruno", is bea's, with dora and alice: dora holds 2026-11-17
+  // 10:00–11:00 local there and alice 2026-11-18 15:00–16:00, at a type with the identifier of the
+  // first calendar's Studio and another name.
+  describe('two calendars, a run each', () => {
     const B = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
     const B_MARK = `CAL#${B}#DAILY/2026-11-16`;
     const BEA_LINK = { PK: `CAL#${B}#LINK`, SK: 'sub-bea' };
-    const SECOND_CALENDAR = calendarItem(B, 'Sala Bruno', 'sub-bea');
+    const OF_B = { kind: 'daily', calendarId: B, now: AT_SEVEN };
     const DORA_APPT = storedItem({ PK: `CAL#${B}#APPT`, SK: '2026-11-17T09:00:00.000Z#DORA', userId: 'sub-dora', start: '2026-11-17T09:00:00.000Z', end: '2026-11-17T10:00:00.000Z', date: '2026-11-17', note: 'note of dora' });
     const ALICE_IN_B = storedItem({ PK: `CAL#${B}#APPT`, SK: '2026-11-18T14:00:00.000Z#ALICEB', start: '2026-11-18T14:00:00.000Z', end: '2026-11-18T15:00:00.000Z', date: '2026-11-18', note: 'note of the second calendar' });
     const bea = (locale?: string) => person('sub-bea', 'bea@example.com', 'Bea', 'Bianchi', locale);
-    const appointmentsOfSecond = () => ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': `CAL#${B}#APPT` } });
     const appointmentsOfFirst = () => ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': `CAL#${FIRST}#APPT` } });
     // What was read, as table and partition, the history emptied after: the reads of one run.
     const readsOfRun = () => {
       const reads = [
-        ...ddb.commandCalls(GetCommand).map((call) => `${call.args[0].input.TableName}:${String((call.args[0].input.Key as { PK: string }).PK)}`),
+        ...ddb.commandCalls(GetCommand).map((call) => `${call.args[0].input.TableName}:${String((call.args[0].input.Key as { PK: string; SK: string }).PK)}${(call.args[0].input.Key as { PK: string; SK: string }).PK === 'CALENDARS' ? `/${(call.args[0].input.Key as { SK: string }).SK}` : ''}`),
         ...ddb.commandCalls(QueryCommand).map((call) => `${call.args[0].input.TableName}:${String(call.args[0].input.ExpressionAttributeValues![':pk'])}`),
       ];
       ddb.resetHistory();
       return new Set(reads);
     };
-    // What a calendar's own mail reads: its settings of the mail, then its Administrator's link,
-    // its appointments with their types and the calendar's settings, and its Users' links.
+    // What a calendar's own mail reads: its item, its settings and its mark of the mail, then its
+    // Administrator's link, its appointments with their types and the calendar's settings, and its
+    // Users' links.
     const readsOf = (calendarId: string) => [
+      `calendar-test:CALENDARS/${calendarId}`,
       `mail:CAL#${calendarId}#SETTINGS`,
       `calendar-test:CAL#${calendarId}#LINK`,
       `calendar-test:CAL#${calendarId}#APPT`,
       `calendar-test:CAL#${calendarId}#TYPE`,
       `calendar-test:CAL#${calendarId}#SETTINGS`,
     ];
-    const sentResult = { outcome: 'sent', mailCount: 1, appointmentCount: 2, backupCount: 2 };
 
     beforeEach(() => {
-      calendars(FIRST_CALENDAR, SECOND_CALENDAR);
+      calendar(calendarItem(B, 'Sala Bruno', 'sub-bea'), B);
       ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': `CAL#${B}#TYPE` } }).resolves({ Items: [{ PK: `CAL#${B}#TYPE`, SK: ALICE_APPT.typeId, name: 'Sala', nameKey: 'sala' }] });
-      appointmentsOfSecond().resolves({ Items: [DORA_APPT, ALICE_IN_B] });
+      ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': `CAL#${B}#APPT` } }).resolves({ Items: [DORA_APPT, ALICE_IN_B] });
       ddb.on(GetCommand, { Key: BEA_LINK }).resolves({ Item: linkItems(B, 'sub-bea', 'admin', 'accepted')[0] });
       ddb
         .on(QueryCommand, { ExpressionAttributeValues: { ':pk': `CAL#${B}#LINK` } })
@@ -773,13 +760,8 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
       ses.on(SendEmailCommand).callsFake(() => ({ MessageId: `ses-${++count}` }));
     });
 
-    it('different hours: at each calendar\'s hour one mail, to its Administrator, with its own appointments and Users, read in its own partitions; at the hour between them none', async () => {
-      settings.set(`CAL#${B}#SETTINGS`, { dailyEnabled: true, dailyHour: 9 });
-
-      // 07:00, the first calendar's hour: the second is read no further than its settings.
-      await expect(handler(DAILY)).resolves.toEqual(
-        done('2026-11-16', 7, [{ calendarId: FIRST, outcome: 'sent', mailCount: 1, appointmentCount: 1, backupCount: 3 }, { calendarId: B, outcome: 'not_the_hour' }]),
-      );
+    it("each run sends its own calendar's mail, to its Administrator, with its own appointments and Users, read in its own partitions, and reads and writes nothing of the other", async () => {
+      await expect(handler(DAILY)).resolves.toEqual(ofFirst(7, SENT));
       expect(recipients()).toEqual(['ada@example.com']);
       expect(subjects()).toEqual(['Calendar "Ambulatorio Ada": next 7 days and backup, Mon 16 Nov 2026']);
       const backupOfFirst = await fileRows(0, 1);
@@ -789,20 +771,13 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
         ['2026-12-20', 'Studio', null, 'booked'],
       ]);
       for (const other of ['2026-11-17', '2026-11-18', 'Sala', 'dora', 'Dora', 'note of']) expect(JSON.stringify([backupOfFirst, await fileRows(0, 0)])).not.toContain(other);
-      expect(readsOfRun()).toEqual(new Set(['calendar-test:CALENDARS', ...readsOf(FIRST), `mail:CAL#${B}#SETTINGS`]));
+      expect(readsOfRun()).toEqual(new Set(readsOf(FIRST)));
       expect(accountReads()).toEqual(['sub-admin', 'sub-alice']);
       expect([...marks.keys()]).toEqual([DAY_MARK]);
 
-      // 08:00, between the two hours: nothing goes, and nothing but the two settings is read.
       ses.resetHistory();
       cognito.resetHistory();
-      await expect(handler({ kind: 'daily', now: AT_EIGHT })).resolves.toEqual(done('2026-11-16', 8, [{ calendarId: FIRST, outcome: 'already_sent' }, { calendarId: B, outcome: 'not_the_hour' }]));
-      expect(mails()).toHaveLength(0);
-      expect(readsOfRun()).toEqual(new Set(['calendar-test:CALENDARS', `mail:CAL#${FIRST}#SETTINGS`, `mail:CAL#${FIRST}#DAILY`, `mail:CAL#${B}#SETTINGS`]));
-      expect(cognito.calls()).toHaveLength(0);
-
-      // 09:00, the second calendar's hour: its mail alone, with nothing of the first.
-      await expect(handler({ kind: 'daily', now: AT_NINE })).resolves.toEqual(done('2026-11-16', 9, [{ calendarId: FIRST, outcome: 'already_sent' }, { calendarId: B, ...sentResult }]));
+      await expect(handler(OF_B)).resolves.toEqual({ calendarId: B, date: '2026-11-16', hour: 7, outcome: 'sent', mailCount: 1, appointmentCount: 2, backupCount: 2 });
       expect(recipients()).toEqual(['bea@example.com']);
       expect(subjects()).toEqual(['Calendar "Sala Bruno": next 7 days and backup, Mon 16 Nov 2026']);
       const backupOfSecond = await fileRows(0, 1);
@@ -812,125 +787,53 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
       ]);
       expect((await fileRows(0, 0)).slice(1).map((r) => r[0])).toEqual(['2026-11-17', '2026-11-18']);
       for (const other of ['2026-11-16', '2026-12-20', 'Studio', 'cancelled', 'private note']) expect(JSON.stringify([backupOfSecond, await fileRows(0, 0)])).not.toContain(other);
-      expect(readsOfRun()).toEqual(new Set(['calendar-test:CALENDARS', `mail:CAL#${FIRST}#SETTINGS`, `mail:CAL#${FIRST}#DAILY`, ...readsOf(B)]));
+      expect(readsOfRun()).toEqual(new Set(readsOf(B)));
       expect(accountReads()).toEqual(['sub-bea', 'sub-alice', 'sub-dora']);
-      expect(marks.get(B_MARK)).toEqual({ state: 'sent', startedAt: AT_NINE });
+      expect(marks.get(B_MARK)).toEqual({ state: 'sent', startedAt: AT_SEVEN });
     });
 
-    it('the same hour: each Administrator gets the mail of their own calendar, in their own language, one Italian and one English in one run', async () => {
+    it("each calendar's hour is its own: at the first one's hour the second gets nothing, and at its own hour its mail", async () => {
+      settings.set(`CAL#${B}#SETTINGS`, { dailyEnabled: true, dailyHour: 9 });
+      await expect(handler(OF_B)).resolves.toEqual({ calendarId: B, date: '2026-11-16', hour: 7, outcome: 'not_the_hour' });
+      await expect(handler({ ...OF_B, now: AT_EIGHT })).resolves.toMatchObject({ hour: 8, outcome: 'not_the_hour' });
+      expect(mails()).toHaveLength(0);
+      await expect(handler({ ...OF_B, now: AT_NINE })).resolves.toMatchObject({ hour: 9, outcome: 'sent' });
+      expect(recipients()).toEqual(['bea@example.com']);
+    });
+
+    it('each Administrator gets the mail of their own calendar in their own language', async () => {
       admin('it');
       bea('en');
       vi.stubEnv('DEFAULT_LANGUAGE', 'it');
-      await expect(handler(DAILY)).resolves.toMatchObject({ outcome: 'done', calendarCount: 2, sentCount: 2, skippedCount: 0 });
-
-      expect(mails().map((m) => [m.Destination!.ToAddresses![0], m.Content!.Simple!.Subject!.Data, m.Content!.Simple!.Attachments!.map((a) => a.FileName)])).toEqual([
-        ['ada@example.com', 'Calendario «Ambulatorio Ada»: prossimi 7 giorni e copia di sicurezza, lun 16 nov 2026', ['calendario-prossimi-7-giorni-2026-11-16.xlsx', 'calendario-copia-dal-2026-10-01.xlsx']],
-        ['bea@example.com', 'Calendar "Sala Bruno": next 7 days and backup, Mon 16 Nov 2026', ['calendar-next-7-days-2026-11-16.xlsx', 'calendar-backup-from-2026-10-01.xlsx']],
-      ]);
-      expect(mails()[0]!.Content!.Simple!.Body!.Html!.Data).toMatch(/^<div lang="it">/);
-      expect(mails()[1]!.Content!.Simple!.Body!.Html!.Data).toMatch(/^<div lang="en">/);
-      expect((await fileRows(0, 1))[0]![0]).toBe('Data');
-      expect((await fileRows(1, 1))[0]![0]).toBe('Date');
-      expect((await fileRows(1, 1)).slice(1).map((r) => r[7])).toEqual(['booked', 'booked']);
-      expect(logLines().map((l) => [l.calendarId, l.language, l.outcome])).toEqual([[FIRST, 'it', 'sent'], [B, 'en', 'sent'], [undefined, undefined, 'done']]);
-    });
-
-    it.each([
-      ['has not accepted', () => void ddb.on(GetCommand, { Key: BEA_LINK }).resolves({ Item: linkItems(B, 'sub-bea', 'admin', 'pending')[0] })],
-      ['has no account any more', () => void cognito.on(AdminGetUserCommand, { Username: 'sub-bea' }).rejects(notFound())],
-    ])('a calendar whose Administrator %s gets none, while the other gets its mail', async (_case, arrange) => {
-      arrange();
-      await expect(handler(DAILY)).resolves.toEqual(
-        done('2026-11-16', 7, [{ calendarId: FIRST, outcome: 'sent', mailCount: 1, appointmentCount: 1, backupCount: 3 }, { calendarId: B, outcome: 'no_recipient', mailCount: 0 }]),
-      );
-      expect(recipients()).toEqual(['ada@example.com']);
-      expect(marks.get(B_MARK)!.state).toBe('sent');
-      expect(partitionsRead()).not.toContain(`CAL#${B}#APPT`);
-    });
-
-    it('a super-user gets no daily mail: nobody but the two Administrators is written to', async () => {
-      person('sub-root', 'root@example.com', 'Root', 'Super');
       await handler(DAILY);
-      expect(recipients()).toEqual(['ada@example.com', 'bea@example.com']);
-      expect(accountReads()).not.toContain('sub-root');
+      await handler(OF_B);
+      expect(mails().map((m) => [m.Destination!.ToAddresses![0], m.Content!.Simple!.Subject!.Data])).toEqual([
+        ['ada@example.com', 'Calendario «Ambulatorio Ada»: prossimi 7 giorni e copia di sicurezza, lun 16 nov 2026'],
+        ['bea@example.com', 'Calendar "Sala Bruno": next 7 days and backup, Mon 16 Nov 2026'],
+      ]);
+      expect(logLines().map((l) => [l.calendarId, l.language, l.outcome])).toEqual([[FIRST, 'it', 'sent'], [B, 'en', 'sent']]);
     });
 
-    it('a calendar being deleted is passed over, with nothing of it read, and the other gets its mail', async () => {
-      calendars(calendarItem(FIRST, 'Ambulatorio Ada', 'sub-admin', 'deleting'), SECOND_CALENDAR);
-      await expect(handler(DAILY)).resolves.toEqual(done('2026-11-16', 7, [{ calendarId: FIRST, outcome: 'no_calendar' }, { calendarId: B, ...sentResult }]));
-      expect(recipients()).toEqual(['bea@example.com']);
-      expect([...readsOfRun()].filter((read) => read.includes(FIRST))).toEqual([]);
-      expect([...marks.keys()]).toEqual([B_MARK]);
-    });
+    it("a calendar that fails is its own run's failure: the other's run sends its mail, and the retry of the failed one sends that one alone", async () => {
+      appointmentsOfFirst().rejects(Object.assign(new Error('down at Ambulatorio Ada for ada@example.com'), { name: 'InternalServerError' }));
 
-    it("a calendar whose read fails does not stop the others; the run throws at its end, and a second run sends only what failed", async () => {
-      appointmentsOfFirst().rejects(Object.assign(new Error('down'), { name: 'InternalServerError' }));
-
-      await expect(handler(DAILY, { awsRequestId: 'inv-9' })).rejects.toThrow(new Error('The daily mail was not sent for 1 of 2 calendars'));
-
+      await expect(handler(DAILY)).rejects.toThrow(new Error('The daily mail was not sent: InternalServerError'));
+      await expect(handler(OF_B)).resolves.toMatchObject({ calendarId: B, outcome: 'sent' });
       expect(recipients()).toEqual(['bea@example.com']);
       expect([marks.get(DAY_MARK)!.state, marks.get(B_MARK)!.state]).toEqual(['failed', 'sent']);
-      expect(logLines().map((l) => [l.level, l.calendarId, l.outcome, l.reason])).toEqual([
-        ['error', FIRST, 'error', 'InternalServerError'],
-        ['info', B, 'sent', undefined],
-        ['error', undefined, 'error', undefined],
-      ]);
-      expect(logLines()[2]).toMatchObject({ calendarCount: 2, sentCount: 1, skippedCount: 0, failedCount: 1 });
 
-      // Lambda's retry, with the same event: the second calendar's mark says sent, the first's is taken again.
       ses.resetHistory();
       appointmentsOfFirst().resolves({ Items: [ALICE_APPT, BOB_APPT, CAROL_APPT] });
-      await expect(handler(DAILY)).resolves.toEqual(
-        done('2026-11-16', 7, [{ calendarId: FIRST, outcome: 'sent', mailCount: 1, appointmentCount: 1, backupCount: 3 }, { calendarId: B, outcome: 'already_sent' }]),
-      );
+      await expect(handler(DAILY)).resolves.toEqual(ofFirst(7, SENT));
+      await expect(handler(OF_B)).resolves.toMatchObject({ calendarId: B, outcome: 'already_sent' });
       expect(recipients()).toEqual(['ada@example.com']);
-      expect([marks.get(DAY_MARK)!.state, marks.get(B_MARK)!.state]).toEqual(['sent', 'sent']);
-    });
 
-    it("a calendar whose mail is refused does not stop the others; a later hour's run sends only what failed", async () => {
-      let count = 0;
-      let refusing = true;
-      ses.on(SendEmailCommand).callsFake((input: { Destination: { ToAddresses: string[] } }) => {
-        if (refusing && input.Destination.ToAddresses[0] === 'ada@example.com') throw Object.assign(new Error('rejected: ada@example.com'), { name: 'MessageRejected' });
-        return { MessageId: `ses-${++count}` };
-      });
-
-      await expect(handler(DAILY)).rejects.toThrow(new Error('The daily mail was not sent for 1 of 2 calendars'));
-      expect(mails().map((m) => m.Destination!.ToAddresses![0])).toEqual(['ada@example.com', 'bea@example.com']);
-      expect([marks.get(DAY_MARK)!.state, marks.get(B_MARK)!.state]).toEqual(['failed', 'sent']);
-      expect(output.join('')).not.toContain('example.com');
-
-      ses.resetHistory();
-      refusing = false;
-      await expect(handler({ kind: 'daily', now: AT_NINE })).resolves.toEqual(
-        done('2026-11-16', 9, [{ calendarId: FIRST, outcome: 'sent', mailCount: 1, appointmentCount: 1, backupCount: 3 }, { calendarId: B, outcome: 'already_sent' }]),
-      );
-      expect(recipients()).toEqual(['ada@example.com']);
-    });
-
-    it('every calendar fails: each is tried, each mark is failed, the run throws once', async () => {
-      ses.on(SendEmailCommand).rejects(new Error('ses down'));
-      await expect(handler(DAILY)).rejects.toThrow(new Error('The daily mail was not sent for 2 of 2 calendars'));
-      expect(mails()).toHaveLength(2);
-      expect([marks.get(DAY_MARK)!.state, marks.get(B_MARK)!.state]).toEqual(['failed', 'failed']);
-    });
-
-    it("no log line holds a calendar's name, a person's name or an address, whatever the calendars' outcomes", async () => {
-      settings.set(`CAL#${B}#SETTINGS`, { dailyEnabled: false, dailyHour: 7 });
-      await handler(DAILY);
-      settings.delete(`CAL#${B}#SETTINGS`);
-      appointmentsOfFirst().rejects(new Error('down at Ambulatorio Ada for ada@example.com'));
-      marks.clear();
-      await expect(handler(DAILY)).rejects.toThrow();
-      cognito.on(AdminGetUserCommand, { Username: 'sub-bea' }).rejects(notFound());
-      marks.clear();
-      await expect(handler(DAILY)).rejects.toThrow();
-
-      expect(logLines()).toHaveLength(9);
+      // No log line holds a calendar's name, a person's name or an address, whatever the outcome.
+      expect(logLines()).toHaveLength(4);
       const all = output.join('');
       for (const secret of ['example.com', 'Ambulatorio', 'Sala', 'Bruno', 'Ada', 'Bea', 'Bianchi', 'Alice', 'Liddell', 'Dora', 'Verdi', 'Studio', 'note of', 'next 7 days']) expect(all).not.toContain(secret);
       for (const line of logLines()) {
-        const known = ['timestamp', 'level', 'requestId', 'invocationId', 'kind', 'calendarId', 'outcome', 'date', 'hour', 'userId', 'language', 'mailCount', 'appointmentCount', 'backupCount', 'sesMessageIds', 'reason', 'calendarCount', 'sentCount', 'skippedCount', 'failedCount', 'durationMs'];
+        const known = ['timestamp', 'level', 'requestId', 'invocationId', 'kind', 'calendarId', 'outcome', 'date', 'hour', 'userId', 'language', 'mailCount', 'appointmentCount', 'backupCount', 'sesMessageIds', 'reason', 'durationMs'];
         expect(Object.keys(line).filter((field) => !known.includes(field))).toEqual([]);
       }
     });
@@ -940,6 +843,8 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
 // The closing mail of a calendar being deleted (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7.2
 // and 11.2). The calendar of the fixtures is `deleting`; its Administrator has accepted and reads
 // English; the super-users are root-1, who reads English, and root-2 and root-3, who read Italian.
+// Each recipient's mail is remembered on the calendar's item as it goes, and a later run writes
+// only to those the item does not name.
 describe('mailer handler, the closing mail', () => {
   const CLOSING = { kind: 'closing', calendarId: FIRST, requestId: 'req-delete' };
   const NOW = '2026-12-01T09:30:00.000Z';
@@ -950,7 +855,11 @@ describe('mailer handler, the closing mail', () => {
   const subjects = () => mails().map((m) => m.Content!.Simple!.Subject!.Data);
   const fileOf = (mail: number) => mails()[mail]!.Content!.Simple!.Attachments![0]!;
   const rowsOf = async (mail: number) => (await readXlsxFile(Buffer.from(fileOf(mail).RawContent!)))[0]!.data;
-  const marks = () => ddb.commandCalls(TransactWriteCommand).map((c) => c.args[0].input.TransactItems![0]!.Update!);
+  const updates = () => ddb.commandCalls(TransactWriteCommand).map((c) => c.args[0].input.TransactItems![0]!.Update!);
+  // The marks that every mail went, and the people remembered as written to, in order.
+  const marks = () => updates().filter((update) => update.UpdateExpression === 'SET #closingMailAt = :value');
+  const remembered = () => updates().filter((update) => update.UpdateExpression === 'ADD #closingMailedTo :person').map((update) => [...(update.ExpressionAttributeValues![':person'] as Set<string>)][0]);
+  const EVERYBODY = ['sub-admin', 'root-1', 'root-2', 'root-3'];
   const erasers = () => lambda.commandCalls(InvokeCommand).map((c) => [c.args[0].input.FunctionName, c.args[0].input.InvocationType, JSON.parse(new TextDecoder().decode(c.args[0].input.Payload as Uint8Array))]);
   const STARTED = [[ERASER, 'Event', { calendarId: FIRST, requestId: 'req-delete' }]];
   const member = (id: string, email: string, locale?: string) => ({ Username: id, UserStatus: 'CONFIRMED' as const, Attributes: account(id, email, { givenName: 'Root', familyName: 'Radice', locale }).UserAttributes });
@@ -1008,8 +917,85 @@ describe('mailer handler, the closing mail', () => {
     expect(files[2]).not.toBe(files[0]);
   });
 
+  it("each person is remembered on the calendar's item as soon as SES has taken their mail, one conditional write a person, while the calendar is being deleted", async () => {
+    const order: string[] = [];
+    ses.on(SendEmailCommand).callsFake((input: { Destination: { ToAddresses: string[] } }) => {
+      order.push(`mail ${input.Destination.ToAddresses[0]}`);
+      return { MessageId: 'ses-1' };
+    });
+    ddb.on(TransactWriteCommand).callsFake((input: { TransactItems: { Update: { UpdateExpression: string; ExpressionAttributeValues: Record<string, unknown> } }[] }) => {
+      const update = input.TransactItems[0]!.Update;
+      order.push(update.UpdateExpression.startsWith('ADD') ? `remember ${[...(update.ExpressionAttributeValues[':person'] as Set<string>)][0]}` : 'mark');
+      return {};
+    });
+
+    await handler(CLOSING);
+
+    expect(order).toEqual(['mail ada@example.com', 'remember sub-admin', 'mail root1@example.com', 'remember root-1', 'mail root2@example.com', 'remember root-2', 'mail root3@example.com', 'remember root-3', 'mark']);
+    expect(updates()[0]).toEqual({
+      TableName: 'calendar-test',
+      Key: { PK: 'CALENDARS', SK: FIRST },
+      UpdateExpression: 'ADD #closingMailedTo :person',
+      ConditionExpression: '#state = :deleting',
+      ExpressionAttributeNames: { '#state': 'state', '#closingMailedTo': 'closingMailedTo' },
+      ExpressionAttributeValues: { ':person': new Set(['sub-admin']), ':deleting': 'deleting' },
+    });
+  });
+
+  it('a run that failed half way is not sent twice: the next run writes only to the people the item does not name, builds only their languages, then marks and starts the eraser', async () => {
+    calendar({ ...DELETING, closingMailedTo: new Set(['sub-admin', 'root-1']) });
+
+    await expect(handler(CLOSING, { awsRequestId: 'inv-2' })).resolves.toEqual({ outcome: 'sent', mailCount: 2, appointmentCount: 2 });
+
+    expect(recipients()).toEqual(['root2@example.com', 'root3@example.com']);
+    expect(remembered()).toEqual(['root-2', 'root-3']);
+    expect(marks()).toHaveLength(1);
+    expect(erasers()).toEqual(STARTED);
+    expect(logLines()).toEqual([expect.objectContaining({ outcome: 'sent', mailCount: 2, alreadyMailedCount: 2, languages: ['it'] })]);
+  });
+
+  it('a run that failed at the last mark, every person already written to: no mail, the mark, the eraser', async () => {
+    calendar({ ...DELETING, closingMailedTo: new Set(EVERYBODY) });
+    await expect(handler(CLOSING)).resolves.toEqual({ outcome: 'sent', mailCount: 0, appointmentCount: 2 });
+    expect([mails(), remembered()]).toEqual([[], []]);
+    expect(marks()).toHaveLength(1);
+    expect(erasers()).toEqual(STARTED);
+  });
+
+  it('the whole of it: SES refuses the third mail, and the retry, reading what the first run remembered, sends the third and the fourth alone', async () => {
+    const item: Record<string, unknown> = { ...DELETING };
+    ddb.on(GetCommand, { Key: { PK: 'CALENDARS', SK: FIRST } }).callsFake(() => ({ Item: { ...item } }));
+    ddb.on(TransactWriteCommand).callsFake((input: { TransactItems: { Update: { UpdateExpression: string; ExpressionAttributeValues: Record<string, unknown> } }[] }) => {
+      const update = input.TransactItems[0]!.Update;
+      if (update.UpdateExpression.startsWith('ADD')) item.closingMailedTo = new Set([...((item.closingMailedTo as Set<string> | undefined) ?? []), ...(update.ExpressionAttributeValues[':person'] as Set<string>)]);
+      else item.closingMailAt = update.ExpressionAttributeValues[':value'];
+      return {};
+    });
+    ses.on(SendEmailCommand).resolvesOnce({ MessageId: 'ses-1' }).resolvesOnce({ MessageId: 'ses-2' }).rejectsOnce(Object.assign(new Error('throttled'), { name: 'TooManyRequestsException' })).resolves({ MessageId: 'ses-3' });
+
+    await expect(handler(CLOSING)).rejects.toThrow('The closing of the calendar did not finish: TooManyRequestsException');
+    expect(item).not.toHaveProperty('closingMailAt');
+    await expect(handler(CLOSING)).resolves.toEqual({ outcome: 'sent', mailCount: 2, appointmentCount: 2 });
+
+    expect(recipients()).toEqual(['ada@example.com', 'root1@example.com', 'root2@example.com', 'root2@example.com', 'root3@example.com']);
+    expect(item.closingMailedTo).toEqual(new Set(EVERYBODY));
+    expect(item.closingMailAt).toBe(NOW);
+    expect(erasers()).toEqual(STARTED);
+  });
+
+  it("a person's mail that SES took and whose remembering failed is the one case of a second mail: the run throws, and the retry writes to that person again", async () => {
+    ddb.on(TransactWriteCommand).rejectsOnce(new Error('throttled')).resolves({});
+    await expect(handler(CLOSING)).rejects.toThrow('The closing of the calendar did not finish: Error');
+    expect(recipients()).toEqual(['ada@example.com']);
+    expect([marks(), erasers()]).toEqual([[], []]);
+
+    await handler(CLOSING);
+    expect(recipients()).toEqual(['ada@example.com', 'ada@example.com', 'root1@example.com', 'root2@example.com', 'root3@example.com']);
+  });
+
   it('once every mail is handed to SES the calendar is marked, then the eraser is started with the calendar and the request id', async () => {
     await handler(CLOSING);
+    expect(remembered()).toEqual(EVERYBODY);
     expect(marks()).toEqual([
       expect.objectContaining({
         TableName: 'calendar-test',
@@ -1066,13 +1052,17 @@ describe('mailer handler, the closing mail', () => {
     await expect(handler(CLOSING, { awsRequestId: 'inv-1' })).rejects.toThrow('The closing of the calendar did not finish: MessageRejected');
 
     expect(marks()).toEqual([]);
+    expect(remembered()).toEqual(['sub-admin']);
     expect(erasers()).toEqual([]);
     expect(logLines()).toEqual([expect.objectContaining({ level: 'error', kind: 'closing', calendarId: FIRST, outcome: 'error', reason: 'MessageRejected', mailCount: 1 })]);
     expect(output.join('')).not.toContain('root1@example.com');
   });
 
   it('a mark that cannot be written, and an eraser that cannot be started, throw too', async () => {
-    ddb.on(TransactWriteCommand).rejectsOnce(new Error('throttled'));
+    ddb.on(TransactWriteCommand).callsFake((input: { TransactItems: { Update: { UpdateExpression: string } }[] }) => {
+      if (input.TransactItems[0]!.Update.UpdateExpression.startsWith('SET') && marks().length === 1) throw new Error('throttled');
+      return {};
+    });
     await expect(handler(CLOSING)).rejects.toThrow('The closing of the calendar did not finish: Error');
     expect(erasers()).toEqual([]);
     lambda.on(InvokeCommand).resolves({ StatusCode: 500 });
@@ -1104,9 +1094,19 @@ describe('mailer handler, the closing mail', () => {
     expect(logLines()).toEqual([expect.objectContaining({ level: 'warn', kind: 'closing', calendarId: FIRST, outcome: 'no_calendar' })]);
   });
 
-  it('a calendar erased by another run while the mails went: the mark answers that it is gone, and no eraser is started', async () => {
+  it('a calendar erased by another run while the mails went: the write answers that it is gone, no further mail goes and no eraser is started', async () => {
     const gone = new TransactionCanceledException({ message: 'Transaction cancelled', $metadata: {}, CancellationReasons: [{ Code: 'ConditionalCheckFailed' }] });
     ddb.on(TransactWriteCommand).rejects(gone);
+    await expect(handler(CLOSING)).resolves.toEqual({ outcome: 'no_calendar', mailCount: 1, appointmentCount: 2 });
+    expect(recipients()).toEqual(['ada@example.com']);
+    expect(erasers()).toEqual([]);
+
+    // Gone at the last mark alone: every mail went, and nothing is started.
+    ses.resetHistory();
+    ddb.on(TransactWriteCommand).callsFake((input: { TransactItems: { Update: { UpdateExpression: string } }[] }) => {
+      if (input.TransactItems[0]!.Update.UpdateExpression.startsWith('SET')) throw gone;
+      return {};
+    });
     await expect(handler(CLOSING)).resolves.toEqual({ outcome: 'no_calendar', mailCount: 4, appointmentCount: 2 });
     expect(erasers()).toEqual([]);
   });

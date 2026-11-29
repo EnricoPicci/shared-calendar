@@ -171,6 +171,22 @@ export async function listSuperusers(): Promise<Person[]> {
   return people;
 }
 
+/**
+ * Whether an account is a super-user's: a member of the group `superuser`, read in Cognito by the
+ * identifier. False for an account that is in no group, in another one, or is not there. Asked
+ * before a person is made a calendar's Administrator, which a super-user cannot be: the token of
+ * the caller says nothing of somebody else's account.
+ */
+export async function isSuperuserAccount(id: string): Promise<boolean> {
+  try {
+    const { Groups } = await cognitoClient.send(new AdminListGroupsForUserCommand({ UserPoolId: userPoolId(), Username: id }));
+    return Groups?.some((group) => group.GroupName === SUPERUSER_GROUP) ?? false;
+  } catch (err) {
+    if ((err as { name?: unknown } | null)?.name === 'UserNotFoundException') return false;
+    throw err;
+  }
+}
+
 /** The three details a person types about themself. */
 export type PersonDetails = { givenName: string; familyName: string; address: string };
 

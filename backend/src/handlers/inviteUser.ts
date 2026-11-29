@@ -1,5 +1,6 @@
 import { CalendarIdParam, InviteUserBody, localDateOf, type InvitationResponse } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
+import { endAccountIfUnlinked } from '../lib/accountEnd';
 import { enterCalendar } from '../lib/access';
 import { getClaims } from '../lib/auth';
 import { calendarConfig, ConcurrentUpdateError, inviteUser, readLink } from '../lib/calendarDb';
@@ -38,7 +39,12 @@ const nameOf = (err: unknown) => {
 //    500 and writes no link. An account that exists is not touched;
 // 4. the link is written, `pending`. One written a moment ago by another request is `409
 //    already_invited`; a calendar deleted meanwhile `404`; the person's lock busy `409
-//    concurrent_update`;
+//    concurrent_update`; any other failure `500`. Whenever the link was not written, an account
+//    made at the third step is ended again before the answer, so that no account is left with no
+//    calendar: `endAccountIfUnlinked`, which ends nothing while the person holds a link, written
+//    meanwhile by another request, and never a super-user's account. An account that could not
+//    be ended is a second log line, a warning with the outcome `account_not_ended` and the
+//    identifier, and the answer stays what it was;
 // 5. for an account that existed, the mailer is started with the kind `invitation`. Should the
 //    start fail, the link stands and the answer is `202` all the same, with a warning in the log:
 //    the Administrator can send the invitation again.
@@ -91,6 +97,17 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const email = body.value.email;
 
   let fields: Record<string, unknown> = caller;
+  // The identifier of the account this request made, once it has made one.
+  let madeId: string | null = null;
+  // Ends the account this request made, when the link was not written after all.
+  const endMadeAccount = async (): Promise<void> => {
+    if (madeId === null) return;
+    try {
+      await endAccountIfUnlinked(madeId);
+    } catch (err) {
+      log('warn', { requestId, route, ...caller, invitedId: madeId, outcome: 'account_not_ended', reason: nameOf(err) });
+    }
+  };
   try {
     const known = await findPersonByEmail(email);
     if (known) {
@@ -103,16 +120,19 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
       return done('limit_reached', error(429, 'invitation_limit_reached', 'No more invitations can be sent today'), fields);
     }
 
-    const invitedId = known?.id ?? (await createInvitedPerson(email));
+    const invitedId = known?.id ?? (madeId = await createInvitedPerson(email));
     fields = { ...caller, invitedId };
 
     const { result } = await inviteUser(calendarId, invitedId, entered.actor, now);
     if (!result.ok) {
+      await endMadeAccount();
       if (result.reason === 'calendar_not_found') return done('not_found', error(404, 'calendar_not_found', 'No calendar with this identifier'), fields);
       // Any other refusal is a link that another request wrote since the read above.
       return done('already_invited', error(409, 'already_invited', 'This calendar already has an invitation for this address'), fields);
     }
 
+    // The link is written: the account made for it stays, whatever follows.
+    madeId = null;
     const answer = ok(202, { userId: invitedId, email, status: 'pending' } satisfies InvitationResponse);
     if (known) {
       try {
@@ -123,6 +143,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     }
     return done('invited', answer, fields);
   } catch (err) {
+    await endMadeAccount();
     if (err instanceof ConcurrentUpdateError) return done('conflict', error(409, 'concurrent_update', 'The calendar is busy; try again'), { ...fields, lockAttempts: err.attempts });
     return done('error', error(500, 'internal_error', 'Could not send the invitation'), { ...fields, reason: nameOf(err) });
   }
