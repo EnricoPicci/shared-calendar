@@ -131,6 +131,10 @@ role (`admin` or `user`) and a state (`pending` after the invitation, then `acce
 | accepted link, role `user` | let in as a User; an Administrator's route then answers `403 forbidden` |
 | a pending or declined link, or none | `404 calendar_not_found`, the same answer as for a calendar that does not exist (`docs/MULTI_CALENDAR_ARCHITECTURE.md` decision K17) |
 
+One rule comes before the caller: **a calendar that is being deleted** answers `404
+calendar_not_found` to everybody, a super-user and its own Administrator too
+([the life of a calendar](#the-life-of-a-calendar)).
+
 ### The calendar in the path
 
 Every route of a calendar, and of its e-mail, names the calendar in its path:
@@ -173,6 +177,72 @@ the three details of `detailsOf(name)` (Throw, Away + the name, an address), and
 an accepted User of the first calendar unless told otherwise; `putLink()` and `removeLink()` write
 and delete a link in any state; `removePersonIfPresent(name)` deletes the person's links, then the
 account. None of them cancels an appointment.
+
+## The life of a calendar
+
+A calendar is made, renamed and deleted through five routes
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7 and 9.1). Two name no calendar and ask no
+gate: the handler looks for the group `superuser` in the token and answers anybody else `403
+forbidden`. The other three go through [the gate](#the-gate-of-a-calendar).
+
+| Route | Who | What it does |
+|---|---|---|
+| `GET /calendars` | a super-user | every calendar, sorted by name: `{ calendarId, name, state, createdAt, administrator: { email, status }, userCount }` |
+| `POST /calendars` | a super-user | makes a calendar from `{ name, administratorEmail }` and invites that address as its Administrator: `201`, the calendar as the list shows it |
+| `PUT /calendars/{calendarId}` | its Administrator, or a super-user | a new name: `200 { calendarId, name }` |
+| `DELETE /calendars/{calendarId}` | a super-user | with `{ name }`, the calendar's name typed as a confirmation: `202 { state: 'deleting' }` |
+| `POST /calendars/{calendarId}/administrator/invitation` | a super-user | sends the Administrator's pending invitation again: `202 { userId, email, status: 'pending' }` |
+
+- **The name** is 1 to 60 characters, and no two calendars may hold the same one, compared
+  without case: `409 calendar_name_taken`. The table keeps one item per name for that
+  (`PK` `CALNAME#<the name in lower case>`, `SK` `CALNAME`), beside the calendar's own item
+  (`PK` `CALENDARS`, `SK` the calendar's identifier: `name`, `nameKey`, `state`,
+  `administratorId`, `createdAt`, `createdBy`).
+- **The Administrator is invited as a User is** ([invitations in the journeys](#invitations-in-the-journeys)):
+  one procedure and one answer for an address with an account and for one without, a link of
+  the role `admin` written `pending`, the same count of the day. The person accepts through
+  the same route. `409 not_pending` answers an invitation sent again after its answer.
+- **The states.** A calendar is `active`, then `deleting` from the moment its deletion is asked
+  until nothing of it is left. There is no third state: a calendar that is gone does not exist.
+
+```mermaid
+%%{init: {'theme': 'default'}}%%
+flowchart LR
+    subgraph life [A calendar's states]
+        none([no calendar])
+        active[active]
+        deleting[deleting<br/>every route 404<br/>but the deletion's]
+        gone([nothing left])
+        none -->|POST /calendars| active
+        active -->|DELETE, the name| deleting
+        deleting -->|the eraser| gone
+    end
+```
+
+- **The deletion** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.2) takes three functions:
+  1. the route checks the name (`409 name_mismatch`), marks the calendar `deleting` and starts
+     the mailer. From that write on, every route of the calendar answers `404
+     calendar_not_found` to everybody; only the deletion's own route lets a super-user in, so
+     that it can be asked again;
+  2. the mailer sends **the closing mail**: one Excel file of every appointment of the
+     calendar, every status and every date, with the Users' names
+     ([mail in the journeys](#mail-in-the-journeys)), to the Administrator if their link is
+     accepted and to every super-user. The subject is `Calendar "<name>": deleted, last
+     backup`, the file `calendar-last-backup-<date>.xlsx`. It then writes `closingMailAt` on
+     the calendar's item and starts the eraser. A second deletion that finds that mark sends
+     no second mail and starts the eraser alone;
+  3. **the eraser** (`backend/src/handlers/eraser.ts`, a function with no route) deletes
+     everything the calendar holds: its appointments, each with its pointer and its person's
+     [booked time](#a-persons-booked-times), its events, types, patterns, overrides, windows
+     and settings; its links, each with the item under the person; in the table `mail` its
+     mail settings, daily marks and counts of invitations; last the calendar's item, its name
+     and its lock. A person whose last link went with it loses their account
+     ([an account with no link](#an-account-with-no-link)). The Users are not told.
+- **In the journeys** the three run on the local stack as in the cloud: the route starts the
+  mailer and the mailer the eraser through `npm run local:lambda`. A journey waits for the end
+  by asking `GET /calendars` until the calendar is no longer listed, and proves that nothing is
+  left with `itemsNaming(calendarId)` of `backend/tests/integration/setup.ts`: a whole scan of
+  the tables `calendar` and `mail` for the identifier in a key or in the attribute `calendarId`.
 
 ## Invitations in the journeys
 
@@ -720,9 +790,12 @@ later, the address gets a new account, with a new identifier.
 The Administrator's `204` says nothing of it, so that a removal cannot tell whether the person
 had another calendar.
 
+The eraser does the same for each person whose last link goes with a deleted calendar
+([the life of a calendar](#the-life-of-a-calendar)).
+
 **On the local stack the sign-out is skipped.** cognito-local does not implement it
-(`docs/COMMANDS.md` section 3.1), so `local:up` tells the two functions to leave that one call
-out. The journeys prove the deletion: no account for the address, a sign-in refused. The
+(`docs/COMMANDS.md` section 3.1), so `local:up` tells the functions that end an account to
+leave that one call out. The journeys prove the deletion: no account for the address, a sign-in refused. The
 sign-out is exercised by no journey.
 
 ## Mail in the journeys
@@ -742,7 +815,8 @@ The local stack sends no real mail. Two pieces stand in for the cloud
   `POST /calendars/{calendarId}/mail` invokes it in the background (an `Event` invocation) and answers at once,
   which is why a journey waits for the mail with `waitForMails()`. The routes of the invitations
 start it the same way, with an event of the kind `invitation`
-([invitations in the journeys](#invitations-in-the-journeys)).
+([invitations in the journeys](#invitations-in-the-journeys)), and the deletion of a calendar
+with one of the kind `closing` ([the life of a calendar](#the-life-of-a-calendar)).
 
 The mailer's event never holds an address, nor a name (`docs/EMAIL_ARCHITECTURE.md` section
 6.1): it names the calendar of the route that asked (`calendarId`) and the asker by [their identifier](#a-person-is-named-by-their-identifier), the mailer

@@ -1,6 +1,6 @@
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
-import { startMailer } from '../../../src/lib/lambdaInvoke';
+import { startEraser, startMailer } from '../../../src/lib/lambdaInvoke';
 import type { MailerEvent } from '../../../src/lib/mailerEvent';
 
 // The mailer's start in the background (docs/EMAIL_ARCHITECTURE.md section 6.1).
@@ -37,6 +37,15 @@ describe('startMailer', () => {
     expect(JSON.parse(new TextDecoder().decode(lambda.commandCalls(InvokeCommand)[0]!.args[0].input.Payload as Uint8Array))).toEqual(invitation);
   });
 
+  it('starts the closing mail of a calendar being deleted with its own event: the kind, the calendar, the request id', async () => {
+    lambda.on(InvokeCommand).resolves({ StatusCode: 202 });
+    const closing = { kind: 'closing', calendarId: EVENT.calendarId, requestId: 'req-1' } as const;
+
+    await startMailer(closing);
+
+    expect(JSON.parse(new TextDecoder().decode(lambda.commandCalls(InvokeCommand)[0]!.args[0].input.Payload as Uint8Array))).toEqual(closing);
+  });
+
   it('throws when Lambda answers anything but 202', async () => {
     lambda.on(InvokeCommand).resolves({ StatusCode: 200 });
     await expect(startMailer(EVENT)).rejects.toThrow("Lambda answered 200 to the mailer's start");
@@ -57,5 +66,30 @@ describe('startMailer', () => {
     vi.resetModules();
     const cloud = await import('../../../src/lib/lambdaInvoke');
     expect(cloud.lambdaClient.config.endpoint).toBeUndefined();
+  });
+});
+
+// The eraser's start, by the mailer (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2).
+describe('startEraser', () => {
+  const ERASE = { calendarId: EVENT.calendarId, requestId: 'req-1' };
+
+  it('invokes the eraser named by ERASER_FUNCTION asynchronously, the calendar and the request id as JSON', async () => {
+    vi.stubEnv('ERASER_FUNCTION', 'shared-calendar-api-EraserFunction-abc');
+    lambda.on(InvokeCommand).resolves({ StatusCode: 202 });
+
+    await startEraser(ERASE);
+
+    const input = lambda.commandCalls(InvokeCommand)[0]!.args[0].input;
+    expect(input.FunctionName).toBe('shared-calendar-api-EraserFunction-abc');
+    expect(input.InvocationType).toBe('Event');
+    expect(JSON.parse(new TextDecoder().decode(input.Payload as Uint8Array))).toEqual(ERASE);
+  });
+
+  it('throws when Lambda answers anything but 202, and, calling nothing, without ERASER_FUNCTION', async () => {
+    await expect(startEraser(ERASE)).rejects.toThrow('ERASER_FUNCTION is not set');
+    expect(lambda.calls()).toHaveLength(0);
+    vi.stubEnv('ERASER_FUNCTION', 'shared-calendar-api-EraserFunction-abc');
+    lambda.on(InvokeCommand).resolves({ StatusCode: 500 });
+    await expect(startEraser(ERASE)).rejects.toThrow("Lambda answered 500 to the eraser's start");
   });
 });

@@ -1,4 +1,4 @@
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
 import * as calendarDb from '../../../src/lib/calendarDb';
 import * as mailDb from '../../../src/lib/mailDb';
@@ -12,6 +12,12 @@ import * as mailDb from '../../../src/lib/mailDb';
 // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2). A person's partition is never a calendar's:
 // the booked times of a person hold the times of every calendar of theirs, and the functions that
 // read them for an answer (`readPersonBusy`) take no calendar and are not in this list.
+//
+// The erasing of a calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2) is tried here by the
+// partitions it names, as every other function. That it deletes nothing of another calendar, item
+// by item, with both calendars full and a person linked to both, is proved on the table in memory:
+// ./calendarLife.test.ts for the library's steps, ../handlers/eraser.test.ts for the whole run, the
+// table `mail` and the accounts included.
 const ddb = mockClient(DynamoDBDocumentClient);
 const A = '01M6DMBE008N3QKX5R2D7W9VT4';
 const B = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
@@ -60,6 +66,33 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
   takeDailyMark: (c) => mailDb.takeDailyMark(c, TODAY, 'hour', NOW),
   finishDailyMark: (c) => mailDb.finishDailyMark(c, TODAY, NOW, { state: 'failed' }, NOW),
   countInvitation: (c) => mailDb.countInvitation(c, TODAY, NOW),
+  renameCalendar: (c) => calendarDb.renameCalendar(c, 'Nuovo'),
+  markCalendarDeleting: (c) => calendarDb.markCalendarDeleting(c),
+  markClosingMailSent: (c) => calendarDb.markClosingMailSent(c, NOW),
+  eraseCalendarPage: async (c) => {
+    for (const kind of calendarDb.ERASE_KINDS) await calendarDb.eraseCalendarPage(c, kind);
+  },
+  eraseLinkUnderPerson: (c) => calendarDb.eraseLinkUnderPerson(c, PERSON),
+  eraseLink: (c) => calendarDb.eraseLink(c, PERSON),
+  eraseCalendarItself: (c) => calendarDb.eraseCalendarItself(c),
+  eraseCalendarMailPage: (c) => mailDb.eraseCalendarMailPage(c),
+};
+
+// The functions of the erasing, which refuse a calendar that is not being deleted: for them the
+// calendar read is one that is, with an appointment, booked, to erase.
+const ERASING = new Set(['eraseCalendarPage', 'eraseLinkUnderPerson', 'eraseLink', 'eraseCalendarItself', 'eraseCalendarMailPage']);
+function stubDeleting(): void {
+  ddb.on(GetCommand).callsFake((input: { Key: { PK: string; SK: string } }) =>
+    input.Key.PK === 'CALENDARS' ? { Item: { ...input.Key, name: 'Studio', nameKey: `studio ${input.Key.SK}`, state: 'deleting', administratorId: 'sub-admin', createdAt: NOW, createdBy: ADMIN } } : {},
+  );
+  ddb.on(QueryCommand).callsFake((input: { ExpressionAttributeValues: { ':pk': string } }) => {
+    const pk = input.ExpressionAttributeValues[':pk'];
+    return { Items: [pk.endsWith('#APPT') ? { PK: pk, SK: `${NOW}#${ID}`, userId: PERSON, start: NOW, status: 'booked' } : { PK: pk, SK: TODAY }] };
+  });
+}
+const call = async (name: string, calendarId: string) => {
+  if (ERASING.has(name)) stubDeleting();
+  await CALLS[name]!(calendarId);
 };
 
 // Every partition key a call sent to DynamoDB: of a key, of an item, of a query, of each item of a
@@ -67,7 +100,7 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
 function partitions(): string[] {
   const of = (input: { Key?: { PK?: unknown }; Item?: { PK?: unknown }; ExpressionAttributeValues?: Record<string, unknown> }) =>
     [input.Key?.PK, input.Item?.PK, input.ExpressionAttributeValues?.[':pk']].filter((pk): pk is string => typeof pk === 'string');
-  const single = [GetCommand, PutCommand, UpdateCommand, QueryCommand].flatMap((command) => ddb.commandCalls(command as typeof GetCommand).flatMap((call) => of(call.args[0].input)));
+  const single = [GetCommand, PutCommand, UpdateCommand, QueryCommand, DeleteCommand].flatMap((command) => ddb.commandCalls(command as typeof GetCommand).flatMap((call) => of(call.args[0].input)));
   const transacted = ddb
     .commandCalls(TransactWriteCommand)
     .flatMap((call) => call.args[0].input.TransactItems ?? [])
@@ -77,8 +110,9 @@ function partitions(): string[] {
 
 // A partition of some calendar: one of its kinds, or its invitations of a day in the table `mail`.
 // The others belong to no calendar: a person's (`PERSON#…`), or the list of the calendars.
-const ofACalendar = (pk: string) => pk.startsWith('CAL#') || pk.startsWith('INVITES#');
-const ofCalendar = (pk: string, calendarId: string) => pk.startsWith(`CAL#${calendarId}#`) || pk === `INVITES#${calendarId}`;
+// A calendar's name is its own too: the erasing deletes the name of the calendar it erases.
+const ofACalendar = (pk: string) => pk.startsWith('CAL#') || pk.startsWith('INVITES#') || pk.startsWith('CALNAME#');
+const ofCalendar = (pk: string, calendarId: string) => pk.startsWith(`CAL#${calendarId}#`) || pk === `INVITES#${calendarId}` || pk === `CALNAME#studio ${calendarId.toLowerCase()}` || pk === `CALNAME#studio ${calendarId}`;
 
 beforeEach(() => {
   ddb.reset();
@@ -102,17 +136,17 @@ describe('two calendars in one table', () => {
   });
 
   it.each(Object.keys(CALLS))('%s for calendar A touches no partition of a calendar but those of A', async (name) => {
-    await CALLS[name]!(A);
+    await call(name, A);
     const touched = partitions();
     expect(touched.length).toBeGreaterThan(0);
     for (const pk of touched.filter(ofACalendar)) expect(ofCalendar(pk, A), pk).toBe(true);
   });
 
   it.each(Object.keys(CALLS))('%s for calendar B touches no partition of a calendar that the same call for A touched', async (name) => {
-    await CALLS[name]!(A);
+    await call(name, A);
     const ofA = new Set(partitions());
     ddb.resetHistory();
-    await CALLS[name]!(B);
+    await call(name, B);
     const ofB = partitions();
     expect(ofB.length).toBe(ofA.size > 0 ? ofB.length : -1);
     for (const pk of ofB.filter(ofACalendar)) expect(ofA.has(pk), pk).toBe(false);

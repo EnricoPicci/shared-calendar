@@ -20,6 +20,7 @@ import {
   createPerson,
   deleteMailItem,
   forgetMailsTo,
+  getCalendarItem,
   getMailItem,
   idOf,
   queryCalendarPartition,
@@ -150,6 +151,8 @@ const BODIES: Record<string, ((values: PathValues) => unknown) | null> = {
   'PUT /calendars/{calendarId}/mail/settings': () => ({ dailyEnabled: true, dailyHour: 3 }),
   'POST /calendars/{calendarId}/users': () => ({ email: addressOf('twoadm-outside') }),
   'POST /calendars/{calendarId}/users/{userId}/invitation': null,
+  'PUT /calendars/{calendarId}': () => ({ name: 'Taken over' }),
+  'POST /calendars/{calendarId}/administrator/invitation': null,
 };
 // The query of the routes that need one to answer their own caller.
 const QUERIES: Record<string, (values: PathValues) => string> = {
@@ -179,12 +182,15 @@ function invalid(route: Route, calendarId: string, values: PathValues): Built {
 type Calendar = { id: string; name: string };
 const pk = (calendar: Calendar, kind: string) => `CAL#${calendar.id}#${kind}`;
 
-// Everything a calendar holds in the table, partition by partition: read before and after the
-// requests of a stranger, the two must be equal.
+// Everything a calendar holds in the table, partition by partition, with the calendar's own item
+// (its name, its state) and the item of its name: read before and after the requests of a
+// stranger, the two must be equal.
 async function stored(calendar: Calendar): Promise<Record<string, unknown>> {
   const kinds = ['LOCK', 'SETTINGS', 'LINK', 'TYPE', 'PATTERN', 'OVERRIDE', 'WINDOW', 'APPT', 'EVENT'];
   const partitions = await Promise.all(kinds.map((kind) => queryCalendarPartition(pk(calendar, kind))));
-  return Object.fromEntries(kinds.map((kind, index) => [kind, partitions[index]]));
+  const itself = await getCalendarItem('CALENDARS', calendar.id);
+  const name = await getCalendarItem(`CALNAME#${calendar.name.toLowerCase()}`, 'CALNAME');
+  return { ...Object.fromEntries(kinds.map((kind, index) => [kind, partitions[index]])), itself, name };
 }
 
 // The invitations a calendar counted today, in the local table `mail`: 0 when it counted none.
@@ -321,13 +327,13 @@ describe('two Administrators who must not see each other', () => {
     return routes.length;
   }
 
-  it('1. the template names at least 27 routes under /calendars/{calendarId} and three under /me that name a calendar, and this file can build a request for each', () => {
+  it('1. the template names at least 30 routes under /calendars/{calendarId} and three under /me that name a calendar, and this file can build a request for each', () => {
     const routes = routesOfTemplate();
     // Every HttpApi event of the template was read: none was passed over by the reading.
     expect(routes).toHaveLength(readFileSync('template.yaml', 'utf8').split('\n').filter((line) => /^\s*Type:\s*HttpApi\s*$/.test(line)).length);
     expect(new Set(routes.map(key)).size).toBe(routes.length);
     const ofCalendar = routes.filter((route) => route.path.startsWith(CALENDAR_PREFIX));
-    expect(ofCalendar.length).toBeGreaterThanOrEqual(27);
+    expect(ofCalendar.length).toBeGreaterThanOrEqual(30);
     // Building throws for a path parameter or a body this file does not know.
     for (const route of ofCalendar) {
       expect(plausible(route, SECOND_CALENDAR.id, valuesOfB()).path).not.toMatch(/[{}]/);
@@ -345,7 +351,7 @@ describe('two Administrators who must not see each other', () => {
     const mailSettings = await api('GET', calendarPath('/mail/settings', SECOND_CALENDAR), brunoToken);
     expect(mailSettings.status).toBe(200);
 
-    expect(await everyRouteAnswersNotFound(plausible)).toBeGreaterThanOrEqual(27);
+    expect(await everyRouteAnswersNotFound(plausible)).toBeGreaterThanOrEqual(30);
 
     expect(await stored(SECOND_CALENDAR)).toEqual(before);
     expect(await invitationsCounted(SECOND_CALENDAR)).toBe(counted);
@@ -356,7 +362,7 @@ describe('two Administrators who must not see each other', () => {
 
   it('1. the same routes with a query no route accepts and a body that is not JSON answer the same 404: the gate answers before the request is read', async () => {
     const before = await stored(SECOND_CALENDAR);
-    expect(await everyRouteAnswersNotFound(invalid)).toBeGreaterThanOrEqual(27);
+    expect(await everyRouteAnswersNotFound(invalid)).toBeGreaterThanOrEqual(30);
     expect(await stored(SECOND_CALENDAR)).toEqual(before);
     // The same request from B's own Administrator is read, and refused for what it holds.
     const read = invalid({ method: 'GET', path: `${CALENDAR_PREFIX}/view` }, SECOND_CALENDAR.id, valuesOfB());
@@ -625,12 +631,53 @@ describe('two Administrators who must not see each other', () => {
     console.log(`two Administrators, check 6: the loser of each pair: ${losers.join(', ')}`);
   }, 120_000);
 
-  it('7. GET /calendars answers 403 to both Administrators: today the answer of a path that has no route, which proves nothing about a role', async () => {
-    // What `sam local` answers for a path no route has, whoever asks. The route that lists the
-    // calendars does not exist yet; once it does, this is where its own 403 is checked.
-    const noRoute = { status: 403, body: { message: 'Missing Authentication Token' } };
-    expect(routesOfTemplate().map(key)).not.toContain('GET /calendars');
-    expect(await api('GET', '/calendars', adminToken)).toEqual(noRoute);
-    expect(await api('GET', '/calendars', brunoToken)).toEqual(noRoute);
+  it('7. GET /calendars and POST /calendars answer both Administrators 403 forbidden, the handler’s own answer; the super-user’s routes of a calendar are closed to a stranger and to the calendar’s own Administrator, and B is as it was', async () => {
+    // The routes exist: the 403 is the handler's, with its body, not the answer `sam local` gives
+    // for a path that has no route.
+    const routes = routesOfTemplate().map(key);
+    expect(routes).toContain('GET /calendars');
+    expect(routes).toContain('POST /calendars');
+    const forbidden = { status: 403, body: { error: 'forbidden', message: 'Not allowed for this account' } };
+    const before = [await stored(FIRST_CALENDAR), await stored(SECOND_CALENDAR)];
+    const listedByAdministrators: Raw[] = [];
+    for (const [who, token] of [["A's Administrator", adminToken], ["B's Administrator", brunoToken], ["A's User", carlaToken]] as const) {
+      const listed = await raw('GET', '/calendars', token);
+      expect({ status: listed.status, body: JSON.parse(listed.text) as unknown }, `GET /calendars as ${who}`).toEqual(forbidden);
+      expect(listed.text, `GET /calendars as ${who}`).not.toContain('Missing Authentication Token');
+      // The refusal names no calendar, the caller's own neither.
+      for (const word of [FIRST_CALENDAR.id, FIRST_CALENDAR.name, ...(await wordsOfB())]) expect(listed.text).not.toContain(word);
+      listedByAdministrators.push(listed);
+      expect(await api('POST', '/calendars', token, { name: 'Two administrators C', administratorEmail: addressOf('twoadm-outside') }), `POST /calendars as ${who}`).toEqual(forbidden);
+    }
+    // The two Administrators are answered the same bytes.
+    expect(shape(listedByAdministrators[1]!)).toEqual(shape(listedByAdministrators[0]!));
+
+    // The three routes of one calendar that the step of a calendar's life added, on B: a stranger
+    // is answered the 404 of a calendar that does not exist, with B's true name in the body too;
+    // B's own Administrator may rename B and nothing else.
+    const nowhere = ulid();
+    const onB: [string, string, unknown][] = [
+      ['PUT', `/calendars/${SECOND_CALENDAR.id}`, { name: 'Taken over' }],
+      ['DELETE', `/calendars/${SECOND_CALENDAR.id}`, { name: SECOND_CALENDAR.name }],
+      ['POST', `/calendars/${SECOND_CALENDAR.id}/administrator/invitation`, undefined],
+    ];
+    for (const [method, path, body] of onB) {
+      const reference = await raw(method, path.replace(SECOND_CALENDAR.id, nowhere), adminToken, json(body));
+      expect(JSON.parse(reference.text), `${method} ${path}`).toEqual(CALENDAR_NOT_FOUND);
+      for (const [who, token] of strangers()) expect(shape(await raw(method, path, token, json(body))), `${method} ${path} as ${who}`).toEqual(shape(reference));
+    }
+    expect(await api('DELETE', `/calendars/${SECOND_CALENDAR.id}`, brunoToken, { name: SECOND_CALENDAR.name })).toEqual(forbidden);
+    expect(await api('POST', `/calendars/${SECOND_CALENDAR.id}/administrator/invitation`, brunoToken)).toEqual(forbidden);
+    // A's Administrator learns from a rename that some calendar holds B's name, and nothing else
+    // of it (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.1).
+    const taken = await raw('PUT', `/calendars/${FIRST_CALENDAR.id}`, adminToken, json({ name: SECOND_CALENDAR.name.toUpperCase() }));
+    expect({ status: taken.status, body: JSON.parse(taken.text) as unknown }).toEqual({ status: 409, body: { error: 'calendar_name_taken', message: 'Another calendar has this name' } });
+    expect(taken.text).not.toContain(SECOND_CALENDAR.id);
+
+    // Neither calendar changed: its name, its state, its links, what it holds; and no calendar and
+    // no account was made.
+    expect([await stored(FIRST_CALENDAR), await stored(SECOND_CALENDAR)]).toEqual(before);
+    expect((await queryCalendarPartition('CALENDARS')).filter((calendar) => calendar.name === 'Two administrators C')).toEqual([]);
+    expect(await idOf(addressOf('twoadm-outside'))).toBeUndefined();
   });
 });

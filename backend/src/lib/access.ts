@@ -21,20 +21,29 @@ export function isSuperuser(caller: Pick<Caller, 'groups'>): boolean {
 }
 
 /**
+ * What a handler may ask of the gate beside the caller's role. `deleting: true` lets a super-user
+ * into a calendar being deleted: the one route that asks it is the deletion itself, which a
+ * super-user may repeat (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 4).
+ */
+export type GateOptions = { deleting?: boolean };
+
+/**
  * What the caller is on the calendar, or null: the handler answers null as `404
  * calendar_not_found`, the same for a calendar that does not exist and for one that is not the
  * caller's. In this order:
  * 1. the calendar does not exist: null;
- * 2. the caller is a super-user: `superuser`, also on a calendar being deleted;
- * 3. the calendar is being deleted: null;
+ * 2. the calendar is being deleted: null for everybody, a super-user too, since nothing of it may
+ *    be read or changed any more; but `superuser` for a super-user when `options.deleting` is set;
+ * 3. the caller is a super-user: `superuser`;
  * 4. the person's link, one consistent read: accepted with the role `admin` or `user` gives that
  *    role; a pending or declined link, or none, gives null.
  */
-export async function resolveAccess(calendarId: string, caller: Caller): Promise<Access | null> {
+export async function resolveAccess(calendarId: string, caller: Caller, options: GateOptions = {}): Promise<Access | null> {
   const calendar = await readCalendar(calendarId);
   if (!calendar) return null;
-  if (isSuperuser(caller)) return { role: 'superuser', calendar };
-  if (calendar.state === 'deleting') return null;
+  const superuser = isSuperuser(caller);
+  if (calendar.state !== 'active') return superuser && options.deleting === true ? { role: 'superuser', calendar } : null;
+  if (superuser) return { role: 'superuser', calendar };
   const link = await readLink(calendarId, caller.sub);
   return link?.state === 'accepted' ? { role: link.role, calendar } : null;
 }
@@ -52,13 +61,15 @@ export type Entered =
 
 /**
  * The gate as a handler calls it: `resolveAccess`, with its two refusals as answers. No access is
- * `404 calendar_not_found`, the same for a calendar that does not exist and for one that is not
- * the caller's (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K17); a read that fails is `500`.
+ * `404 calendar_not_found`, the same for a calendar that does not exist, for one that is not the
+ * caller's (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K17) and for one being deleted, whoever
+ * asks; a read that fails is `500`. With `options.deleting`, the deletion's own handler lets a
+ * super-user into a calendar being deleted, and reads the state in `access.calendar.state`.
  */
-export async function enterCalendar(calendarId: string, caller: Caller): Promise<Entered> {
+export async function enterCalendar(calendarId: string, caller: Caller, options: GateOptions = {}): Promise<Entered> {
   let access: Access | null;
   try {
-    access = await resolveAccess(calendarId, caller);
+    access = await resolveAccess(calendarId, caller, options);
   } catch (err) {
     return { ok: false, outcome: 'error', response: error(500, 'internal_error', 'Could not read the calendar'), fields: { reason: err } };
   }

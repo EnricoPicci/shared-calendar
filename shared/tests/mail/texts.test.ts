@@ -165,7 +165,7 @@ describe('the mails and the files in each language', () => {
     expect(waiting!.subject).toBe('Un invito la sta aspettando');
     expect(waiting!.text.startsWith('Buongiorno, ha ricevuto un invito a un calendario. Acceda da https://calendar.example.com/?a&b per accettarlo o rifiutarlo.\n\n')).toBe(true);
     expect(closedOne!.text).toContain("In allegato: last.xlsx, l'ultima copia di sicurezza: il suo appuntamento, prenotato o annullato.");
-    expect(closedMany!.subject).toBe('Calendario Studio Rossi: eliminato, ultima copia di sicurezza');
+    expect(closedMany!.subject).toBe('Calendario «Studio Rossi»: eliminato, ultima copia di sicurezza');
     expect(closedMany!.text).toContain('i suoi 12 appuntamenti, prenotati e annullati.');
     expect(one!.text.startsWith("Nei prossimi 7 giorni c'è 1 appuntamento.\n\n")).toBe(true);
     expect(four!.text.startsWith('Nei prossimi 7 giorni ci sono 4 appuntamenti.\n\n')).toBe(true);
@@ -232,13 +232,27 @@ describe('the invitation to a person who has an account, and the closing mail', 
 
   it('the closing mail names the calendar in its subject and its file in its body, one appointment and several', () => {
     const mail = closingMailText('en', { name: 'Studio Rossi', count: 1, file: 'calendar-last-backup-2026-12-01.xlsx' });
-    expect(mail.subject).toBe('Calendar Studio Rossi: deleted, last backup');
+    expect(mail.subject).toBe('Calendar "Studio Rossi": deleted, last backup');
     expect(mail.text).toBe(
-      'The calendar Studio Rossi has been deleted, with everything it held.\n\n' +
+      'The calendar "Studio Rossi" has been deleted, with everything it held.\n\n' +
         'Attached: calendar-last-backup-2026-12-01.xlsx, the last backup: its 1 appointment, booked and cancelled.\n\n' +
         `${MAIL_FOOTER}\n`,
     );
     expect(closingMailText('en', { name: 'Studio Rossi', count: 3, file: 'f.xlsx' }).text).toContain('its 3 appointments, booked and cancelled.');
+  });
+
+  it('the Italian closing mail names the calendar between «» in its subject and its body, one appointment and several', () => {
+    const mail = closingMailText('it', { name: 'Studio Rossi', count: 1, file: 'calendario-ultima-copia-2026-12-01.xlsx' });
+    expect(mail.subject).toBe('Calendario «Studio Rossi»: eliminato, ultima copia di sicurezza');
+    expect(mail.text).toContain('Il calendario «Studio Rossi» è stato eliminato, con tutto ciò che conteneva.\n\n');
+    expect(mail.text).toContain("In allegato: calendario-ultima-copia-2026-12-01.xlsx, l'ultima copia di sicurezza: il suo appuntamento, prenotato o annullato.");
+    expect(closingMailText('it', { name: 'Studio Rossi', count: 3, file: 'f.xlsx' }).text).toContain('i suoi 3 appuntamenti, prenotati e annullati.');
+  });
+
+  it('a name with quotes and letters of other alphabets is whole in the closing subject, in both languages', () => {
+    const name = 'Studio "Ada" «Ωmega», 東京';
+    expect(closingMailText('en', { name, count: 0, file: 'f.xlsx' }).subject).toBe(`Calendar "${name}": deleted, last backup`);
+    expect(closingMailText('it', { name, count: 0, file: 'f.xlsx' }).subject).toBe(`Calendario «${name}»: eliminato, ultima copia di sicurezza`);
   });
 
   it.each(SUPPORTED_LANGUAGES)("%s: the closing file's name holds the date, in plain letters, digits and \"-\", and is no other file's", (language) => {

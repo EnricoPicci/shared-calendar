@@ -778,3 +778,36 @@ export async function removeTypesAndTheirs(calendar: { id: string }, administrat
 export async function clearLanguageOf(username: string): Promise<void> {
   await cognito.send(new AdminDeleteUserAttributesCommand({ UserPoolId: localPool().userPoolId, Username: username, UserAttributeNames: ['locale'] }));
 }
+
+// ── A calendar looked for everywhere ────────────────────────────────────────────────────────────
+
+/**
+ * Every item of the local tables `calendar` and `mail` whose partition key or sort key holds the
+ * given text, or whose attribute `calendarId` is that text: one whole scan of each table, sorted
+ * by the two keys. Given a calendar's identifier, it is everything the two tables hold of that
+ * calendar, whatever the layout: the calendar's own partitions, its item in the list of the
+ * calendars, the item of its name, the links' mirrors under the persons and the persons' booked
+ * times in it. The proof that a deleted calendar left nothing behind.
+ */
+export async function itemsNaming(text: string): Promise<{ calendar: CalendarItem[]; mail: MailItem[] }> {
+  const client = await localCalendar();
+  const scan = async (table: string): Promise<CalendarItem[]> => {
+    const items: CalendarItem[] = [];
+    let startKey: Record<string, unknown> | undefined;
+    do {
+      const page = await client.send(
+        new ScanCommand({
+          TableName: table,
+          FilterExpression: 'contains(PK, :text) OR contains(SK, :text) OR calendarId = :text',
+          ExpressionAttributeValues: { ':text': text },
+          ConsistentRead: true,
+          ExclusiveStartKey: startKey,
+        }),
+      );
+      items.push(...((page.Items ?? []) as CalendarItem[]));
+      startKey = page.LastEvaluatedKey;
+    } while (startKey);
+    return items.sort((a, b) => (`${a.PK} ${a.SK}` < `${b.PK} ${b.SK}` ? -1 : 1));
+  };
+  return { calendar: await scan(CALENDAR_TABLE), mail: await scan(MAIL_TABLE) };
+}

@@ -117,11 +117,12 @@ describe('listAvailabilityTypes handler', () => {
     expect(logLines()[1]).toEqual(expect.objectContaining({ userId: 'sub-alice', role: 'user', status: 200 }));
   });
 
-  it('answers 404 for everybody but a super-user on a calendar being deleted', async () => {
+  it('answers 404 for everybody, a super-user too, on a calendar being deleted, and reads nothing of it', async () => {
     stubAccess(ddb, LINKS, calendarItem({ state: 'deleting' }));
     expect((await handler(caller('admin'))).statusCode).toBe(404);
     expect((await handler(caller('alice'))).statusCode).toBe(404);
-    expect((await handler(caller('root'))).statusCode).toBe(200);
+    expect((await handler(caller('root'))).statusCode).toBe(404);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
   it('answers 500 and reads nothing more when the gate cannot read the calendar', async () => {

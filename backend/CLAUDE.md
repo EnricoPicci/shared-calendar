@@ -20,9 +20,12 @@ Paths in this file are relative to `backend/`.
   including the seeded people and calendars, `signIn()` by address, `createPerson()` and
   `removePersonIfPresent()` for a throw-away person, `putLink()`, `resetCalendarTable()`,
   `putCalendarItem()`, `getCalendarItem()`, `deleteCalendarItem()`,
-  `queryCalendarPartition()`), `journeys.test.ts` (the sign-in, hello, `GET /me`, the Users of a calendar, the invitations),
+  `queryCalendarPartition()`, `itemsNaming()` for every item of both tables that names a
+  calendar), `journeys.test.ts` (the sign-in, hello, `GET /me`, the Users of a calendar, the invitations),
   `calendar.test.ts` (the calendar's journeys), `two-administrators.test.ts` (two calendars
   whose Administrators must learn nothing of each other; it empties no table),
+  `calendar-life.test.ts` (calendars created, renamed and deleted, with the closing mail and
+  the eraser; it empties no table, and its calendars are gone at its end),
   `assistant.test.ts` (the assistant's), `mail.test.ts` (the mail's, which also need
   `local:lambda` and the fake mail).
 - `scripts/`: shell scripts behind the npm scripts (`local-seed.sh`, `local-api.sh`,
@@ -84,11 +87,20 @@ Paths in this file are relative to `backend/`.
     lies outside any one calendar: `createCalendar` (the calendar, its name under the
     condition that nobody holds it, the Administrator's pending link), `readCalendar`,
     `listCalendars`, `readLink`, `linksOfCalendar`, `linksOfPerson`, `inviteUser`,
-    `acceptLink`, `declineLink`, `deleteLink` (never the Administrator's). A link is two
+    `acceptLink`, `declineLink`, `deleteLink` (never the Administrator's), `renameCalendar`
+    (the name's item moved with the calendar's, under the calendar's lock). A link is two
     items written in one transaction; every write of a link runs under its person's lock and
     the condition that the calendar is `active`, and answers a `LinkWrite`.
     `personHasNoLink(personId)`: under the person's lock, whether no link of any state is
     left, the question asked before an account is ended.
+  - The deletion of a calendar (`docs/ARCHITECTURE.md` sections 4, "A calendar being deleted",
+    and 5.3): `markCalendarDeleting` and `markClosingMailSent`, one conditional `Update` each
+    on the calendar's item; then the eraser's own functions, which refuse a calendar that is
+    not `deleting`: `eraseCalendarPage(calendarId, kind)` for each of `ERASE_KINDS`, one page
+    in one transaction under the calendar's lock (an appointment goes with its pointer and
+    its person's booked time), `eraseLinkUnderPerson`, `eraseLink` and, last,
+    `eraseCalendarItself` (the calendar's item, its name's and its lock). **Nothing else
+    deletes an appointment or an event.**
   - `listAppointments` (a read: a range as the view, or upcoming `SK ≥ now − 24 h` with
     `end > now`; owner by the stored `userId`; status; by start).
   - A person is stored by identifier only (`userId`, actors `{ id, role }`): no username and
@@ -103,7 +115,9 @@ Paths in this file are relative to `backend/`.
   role the calendar's rules check (`admin` or `user`; a super-user is `admin`), `actor` what a
   write stores (`{ id, role }`, a super-user as `superuser`), `access.role` the three-valued
   role of the log line. `resolveAccess` is the question under it; `isSuperuser` the one of a
-  route that names no calendar. **A handler of a calendar's route calls the gate before any
+  route that names no calendar. A calendar that is not `active` answers nothing to everybody,
+  a super-user too; the option `{ deleting: true }` lets a super-user into one, and
+  `deleteCalendar.ts` alone passes it. **A handler of a calendar's route calls the gate before any
   function of `calendarDb.ts`, `mailDb.ts` or `calendarPeople.ts`**: the lint rule
   `local/calendar-gate` (`scripts/eslint-calendar-gate.mjs`, its test
   `tests/unit/lint/calendarGate.test.ts`) refuses the others, and any import of
@@ -161,13 +175,14 @@ Paths in this file are relative to `backend/`.
   the caller has checked. By address, for an invitation only: `findPersonByEmail(email)` (`null`
   when no account has it), `createInvitedPerson(email)` (an account with no detail and no
   group; Cognito e-mails its invitation; answers the identifier) and
-  `resendCognitoInvitation(email)`. `deletePerson(id)` ends an account: it reads the groups
+  `resendCognitoInvitation(email)`. `listSuperusers()`: the members of the group `superuser`,
+  for the closing mail alone. `deletePerson(id)` ends an account: it reads the groups
   and never deletes a member of `superuser`, else signs the person out everywhere and deletes
   the account (`deleted`, `superuser`, or `gone` for one already gone). It never sets a
   password and never puts anybody in a group.
 - `accountEnd.ts`: `endAccountIfUnlinked(personId)`, the one way to `deletePerson`:
   `personHasNoLink`, then the deletion (`kept` while a link of any state is left). Called
-  after a removal and a leaving; declining an invitation leaves a declined link and ends
+  after a removal and a leaving, and by the eraser for each person of a deleted calendar; declining an invitation leaves a declined link and ends
   nothing.
 - `me.ts`: `readMe(claims)`, the `PersonResponse` every route under `/me` answers: the caller's
   own account and links, each with its calendar's name. It asks no gate.
@@ -177,12 +192,13 @@ Paths in this file are relative to `backend/`.
 - E-mail (`docs/ARCHITECTURE.md` sections 4 and 5.5): `mailDb.ts`, the only module that knows
   the `mail` table (a person's count of the day, a calendar's invitations of the day with
   `countInvitation`, the mail settings, the daily mark, each write one conditional write but
-  the settings'; "now" passed in); `excel.ts`, the only file that imports
+  the settings'; `eraseCalendarMailPage`, a deleted calendar's items, a page at a time; "now"
+  passed in); `excel.ts`, the only file that imports
   `write-excel-file` (`npm run lint`); `ses.ts`, one mail through SESv2; `lambdaInvoke.ts`, the
-  mailer started with an `Event` invoke; `mailerEvent.ts`, the mailer's events (`MailerEvent`: the
+  mailer and the eraser started with an `Event` invoke (`startMailer`, `startEraser`); `mailerEvent.ts`, the mailer's events (`MailerEvent`: the
   `calendarId` of the route that asked, the `sub` and the role, never an address or a name;
-  `DailyEvent`, no person and no calendar; `InvitationEvent`, the `sub` alone, no calendar) and
-  the role's kind. Their handlers: `sendCalendarMail.ts` (`POST /calendars/{calendarId}/mail`),
+  `DailyEvent`, no person and no calendar; `InvitationEvent`, the `sub` alone, no calendar; `ClosingEvent`, the calendar alone; and
+  the eraser's `EraserEvent`) and the role's kind. Their handlers: `sendCalendarMail.ts` (`POST /calendars/{calendarId}/mail`),
   `getMailSettings.ts` and `updateMailSettings.ts` (`/calendars/{calendarId}/mail/settings`,
   admin), all three through the gate as the calendar's handlers, and `mailer.ts` (no route;
   kinds `calendar` and `mine`, the appointments of the event's calendar, `no_calendar` for one
@@ -191,8 +207,10 @@ Paths in this file are relative to `backend/`.
   Administrator: a failed calendar does not stop the others, and the run throws once all were
   tried; one log line per calendar and one for the run, never a calendar's name; and
   `invitation`, one mail with no file to a person who has an account,
-  with the page's address from `PAGE_ADDRESS`; the error's name only in its log, an SES message
-  can quote an address).
+  with the page's address from `PAGE_ADDRESS`; and `closing`, the last backup of a calendar
+  being deleted, one mail each to its Administrator and to the super-users, never twice
+  (`closingMailAt` on the calendar's item), after which it starts the eraser named in
+  `ERASER_FUNCTION`; the error's name only in its log, an SES message can quote an address).
 - `http.ts`: `parseJsonBody` for bodies, `parseQuery` for query strings (the object a
   `.strict()` query schema checks).
 
@@ -273,10 +291,25 @@ parameters → body →
   (kept, ended, a super-user's): that would tell the Administrator whether the person has
   another calendar. An account that could not be ended is a warning, `account_not_ended`,
   and still `204`.
+- A calendar's life (`docs/ARCHITECTURE.md` section 4, "A calendar's life"). A super-user's,
+  no calendar in the path and no gate, `isSuperuser` and `403 forbidden` otherwise:
+  `listCalendars.ts` (`GET /calendars`) and `createCalendar.ts` (`POST /calendars`; the
+  Administrator invited as a User is, one answer, `201`, whether the address had an account
+  or not). Through the gate: `renameCalendar.ts` (`PUT /calendars/{calendarId}`, admin),
+  `deleteCalendar.ts` (`DELETE` on the same path, a super-user alone, the calendar's name in
+  the body; it marks the calendar `deleting`, starts the mailer with the kind `closing` and
+  deletes nothing itself) and `inviteAdministrator.ts`
+  (`POST …/administrator/invitation`, a super-user alone, while the link is pending). The
+  creation, the deletion and the resend answer `503 mail_unavailable` unless `MAIL_STAGE` is
+  `on`. No log line of the five holds a calendar's name.
+- `eraser.ts`, no route: started by the mailer after the closing mail, it deletes what a
+  calendar that is `deleting` holds in both tables, ends the accounts left with no link, and
+  deletes the calendar's own item last. It throws when it fails or runs out of time, and the
+  next run goes on where it stopped; one log line a run, the counts by kind.
 - `GATED_HANDLERS` of `eslint.config.js` lists every handler whose path names its calendar and
-  that asks the gate: the calendar's, the three of e-mail and these four. A new one is added
-  there.
-- No calendar and no gate, a valid token only: `hello.ts`, `getMe.ts` (the caller's own account
+  that asks the gate: the calendar's, the three of e-mail, the four of the Users, and
+  `renameCalendar`, `deleteCalendar` and `inviteAdministrator`. A new one is added there.
+- No calendar and no gate, any person's valid token: `hello.ts`, `getMe.ts` (the caller's own account
   and links), `updateMe.ts` (`PUT /me`, the caller's own three details) and
   `endConversation.ts`.
 - A calendar in the path and no gate: `acceptInvitation.ts` and `declineInvitation.ts`
@@ -316,7 +349,8 @@ parameters → body →
   call it again after a stub for every `GetCommand` or `QueryCommand`), and the accounts in the
   mocked Cognito with `peopleFixtures.ts` (the names in an appointment's answer) or
   `personFixtures.ts` (a person's own routes, the Users' list, the mail). The tests that play
-  whole writes against each other use the table in memory, `tests/unit/lib/tableFake.ts`,
+  whole writes against each other use the table in memory, `tests/unit/lib/tableFake.ts` (the table `mail` too, for a command
+  that names `MAIL_TABLE_FAKE`),
   with the two calendars of `tests/unit/lib/calendarFake.ts`; those of `removeUser.ts` and
   `leaveCalendar.ts` add `removalFixtures.ts` (the three Cognito calls that end an account).
   The assistant's
@@ -325,7 +359,7 @@ parameters → body →
 - The assistant's journeys (`assistant.test.ts`) run against the fake Claude: a sentence gets
   the answers `fake-claude/answers.json` scripts for its exact text, one per step. Each block
   plays its own throw-away User, or the seeded Administrator. **They never empty the `calendar` table**, nor do
-  the mail's: each creates what it needs through the API on a day of its own, and removes it.
+  the mail's or `calendar-life.test.ts`: each creates what it needs through the API on a day of its own, and removes it.
 - Tests of the contract itself (what a schema accepts, `resolveRole`) live in `shared/`; the
   back end tests what it does with it (the 400 answer, the handlers).
 - Integration files run one at a time and in no fixed order: every file prepares its own state.

@@ -116,7 +116,7 @@ printf '%s' 'Alice-Local-Pass-1!' | COGNITO_URL=http://localhost:9229 \
 - cognito-local compares an e-mail address letter by letter, where the cloud's pool does not
   mind the case: sign in with small letters, as the seed and the scripts write every address
   (`docs/ARCHITECTURE.md` section 8, note on Cognito emulation).
-- cognito-local does not implement `AdminUserGlobalSignOut`: `local:up` gives the two functions that end an account, `removeUser` and `leaveCalendar`, `SKIP_GLOBAL_SIGN_OUT` `true`, so locally they skip that call and still delete the account.
+- cognito-local does not implement `AdminUserGlobalSignOut`: `local:up` gives the three functions that end an account, `removeUser`, `leaveCalendar` and the eraser of a deleted calendar, `SKIP_GLOBAL_SIGN_OUT` `true`, so locally they skip that call and still delete the account.
 - cognito-local gives an account with a temporary password the challenge `NEW_PASSWORD_REQUIRED`
   and takes the answer, but checks neither the challenge's session (a made-up one gets tokens,
   so its 3 minutes never end) nor the pool's rule for the new password
@@ -146,8 +146,8 @@ calendar function needs no seed line, unless it also calls Cognito (the six func
 `UpdateAppointmentNoteFunction`, `CancelAppointmentFunction` and `ChangeAppointmentFunction`,
 read there the names in the Administrator's answer: each has its own section with
 `USER_POOL_ID`, `COGNITO_ENDPOINT` and the dummy credentials, like
-`CreateUserFunction`; `RemoveUserFunction` and `LeaveCalendarFunction`, which end in Cognito an
-account left with no link, each have such a section too; `ListUsersFunction` has a section of its own and no calendar variable; the three
+`CreateUserFunction`; `RemoveUserFunction`, `LeaveCalendarFunction` and `EraserFunction`, which end in Cognito an
+account left with no link, each have such a section too, with `SKIP_GLOBAL_SIGN_OUT`; `ListUsersFunction` has a section of its own and no calendar variable; the three
 assistant functions that run tools, `SendAssistantMessageFunction`, `ContinueAssistantFunction`
 and `ConfirmProposalFunction`, each have one, because their tools call the users' list and the
 booking route, which ask Cognito).
@@ -174,7 +174,12 @@ mailer as `local:lambda` names it); and sections of their own for `MailerFunctio
 `SendCalendarMailFunction`, which call Cognito. The five functions of the people of a calendar
 (`InviteUserFunction`, `ResendInvitationFunction`, `UpdateMeFunction`,
 `AcceptInvitationFunction`, `DeclineInvitationFunction`) have sections of their own too, with
-the pool and the emulator's address.
+the pool and the emulator's address; so have three of a calendar's life, `ListCalendarsFunction`,
+`CreateCalendarFunction` and `InviteAdministratorFunction`. `RenameCalendarFunction` and
+`DeleteCalendarFunction` call no Cognito and need none. `Parameters` also holds
+`ERASER_FUNCTION`, the eraser as `local:lambda` names it (`EraserFunction`), which the mailer
+starts after the closing mail of a deleted calendar: the deletion of a calendar needs
+`local:lambda` running, and its closing mail is read in the fake mail.
 
 ### 3.3 When the local stack misbehaves
 

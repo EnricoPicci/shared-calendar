@@ -1,7 +1,8 @@
-import { AdminGetUserCommand, CognitoIdentityProviderClient, UserNotFoundException } from '@aws-sdk/client-cognito-identity-provider';
+import { AdminGetUserCommand, CognitoIdentityProviderClient, ListUsersInGroupCommand, UserNotFoundException } from '@aws-sdk/client-cognito-identity-provider';
+import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { SendEmailCommand, SESv2Client } from '@aws-sdk/client-sesv2';
-import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { ConditionalCheckFailedException, TransactionCanceledException } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
 import readXlsxFile from 'read-excel-file/node';
 import { storedItem } from './appointmentFixtures';
@@ -19,6 +20,7 @@ let handler: Handler;
 const ddb = mockClient(DynamoDBDocumentClient);
 const cognito = mockClient(CognitoIdentityProviderClient);
 const ses = mockClient(SESv2Client);
+const lambda = mockClient(LambdaClient);
 
 const MINE = { kind: 'mine', calendarId: FIRST, sub: 'sub-alice', role: 'user', from: '2026-11-16', to: '2026-11-22', requestId: 'req-route' };
 const CALENDAR = { ...MINE, kind: 'calendar', sub: 'sub-admin', role: 'admin' };
@@ -47,6 +49,7 @@ beforeEach(async () => {
   ddb.reset();
   cognito.reset();
   ses.reset();
+  lambda.reset();
   ddb.on(GetCommand).resolves({});
   ddb.on(QueryCommand).resolves({ Items: [] });
   ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#TYPE' } }).resolves({ Items: [{ PK: 'CAL#00000000000000000000000000#TYPE', SK: ALICE_APPT.typeId, name: 'Studio', nameKey: 'studio' }] });
@@ -931,5 +934,198 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
         expect(Object.keys(line).filter((field) => !known.includes(field))).toEqual([]);
       }
     });
+  });
+});
+
+// The closing mail of a calendar being deleted (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7.2
+// and 11.2). The calendar of the fixtures is `deleting`; its Administrator has accepted and reads
+// English; the super-users are root-1, who reads English, and root-2 and root-3, who read Italian.
+describe('mailer handler, the closing mail', () => {
+  const CLOSING = { kind: 'closing', calendarId: FIRST, requestId: 'req-delete' };
+  const NOW = '2026-12-01T09:30:00.000Z';
+  const ERASER = 'shared-calendar-api-EraserFunction-abc';
+  const DELETING = calendarItem(FIRST, 'Ambulatorio Ada', 'sub-admin', 'deleting');
+  const mails = () => ses.commandCalls(SendEmailCommand).map((c) => c.args[0].input);
+  const recipients = () => mails().map((m) => m.Destination!.ToAddresses![0]);
+  const subjects = () => mails().map((m) => m.Content!.Simple!.Subject!.Data);
+  const fileOf = (mail: number) => mails()[mail]!.Content!.Simple!.Attachments![0]!;
+  const rowsOf = async (mail: number) => (await readXlsxFile(Buffer.from(fileOf(mail).RawContent!)))[0]!.data;
+  const marks = () => ddb.commandCalls(TransactWriteCommand).map((c) => c.args[0].input.TransactItems![0]!.Update!);
+  const erasers = () => lambda.commandCalls(InvokeCommand).map((c) => [c.args[0].input.FunctionName, c.args[0].input.InvocationType, JSON.parse(new TextDecoder().decode(c.args[0].input.Payload as Uint8Array))]);
+  const STARTED = [[ERASER, 'Event', { calendarId: FIRST, requestId: 'req-delete' }]];
+  const member = (id: string, email: string, locale?: string) => ({ Username: id, UserStatus: 'CONFIRMED' as const, Attributes: account(id, email, { givenName: 'Root', familyName: 'Radice', locale }).UserAttributes });
+  const superusers = (...users: ReturnType<typeof member>[]) => void cognito.on(ListUsersInGroupCommand).resolves({ Users: users });
+  const calendar = (item: Record<string, unknown> | undefined) => void ddb.on(GetCommand, { Key: { PK: 'CALENDARS', SK: FIRST } }).resolves({ Item: item });
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) });
+    vi.stubEnv('ERASER_FUNCTION', ERASER);
+    calendar(DELETING);
+    ddb.on(TransactWriteCommand).resolves({});
+    lambda.on(InvokeCommand).resolves({ StatusCode: 202 });
+    superusers(member('root-1', 'root1@example.com'), member('root-2', 'root2@example.com', 'it'), member('root-3', 'root3@example.com', 'it'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('one mail to the Administrator and to every super-user, each at their own address in their own language, with the file of every appointment of the calendar', async () => {
+    await expect(handler(CLOSING, { awsRequestId: 'inv-1' })).resolves.toEqual({ outcome: 'sent', mailCount: 4, appointmentCount: 2 });
+
+    expect(recipients()).toEqual(['ada@example.com', 'root1@example.com', 'root2@example.com', 'root3@example.com']);
+    expect(subjects()).toEqual([
+      'Calendar "Ambulatorio Ada": deleted, last backup',
+      'Calendar "Ambulatorio Ada": deleted, last backup',
+      'Calendario «Ambulatorio Ada»: eliminato, ultima copia di sicurezza',
+      'Calendario «Ambulatorio Ada»: eliminato, ultima copia di sicurezza',
+    ]);
+    expect(mails().map((m, i) => [fileOf(i).FileName, mails()[i]!.Content!.Simple!.Body!.Text!.Data!.includes(fileOf(i).FileName!)])).toEqual([
+      ['calendar-last-backup-2026-12-01.xlsx', true],
+      ['calendar-last-backup-2026-12-01.xlsx', true],
+      ['calendario-ultima-copia-2026-12-01.xlsx', true],
+      ['calendario-ultima-copia-2026-12-01.xlsx', true],
+    ]);
+    expect(mails()[0]!.Content!.Simple!.Body!.Text!.Data).toContain('its 2 appointments, booked and cancelled.');
+    // Every appointment, every status, with the names of the calendar's Users, empty for a person not among them.
+    const english = await rowsOf(0);
+    expect(english[0]!.slice(4, 8)).toEqual(['E-mail', 'First name', 'Last name', 'Status']);
+    expect(english.slice(1).map((r) => [r[4], r[5], r[6], r[7]])).toEqual([
+      ['alice@example.com', 'Alice', 'Liddell', 'booked'],
+      [null, null, null, 'cancelled'],
+    ]);
+    expect((await rowsOf(2))[0]!.slice(4, 8)).toEqual(['E-mail', 'Nome', 'Cognome', 'Stato']);
+    // The whole partition of the appointments: no dates.
+    const appt = ddb.commandCalls(QueryCommand).map((c) => c.args[0].input).find((q) => q.ExpressionAttributeValues![':pk'] === `CAL#${FIRST}#APPT`)!;
+    expect(appt.KeyConditionExpression).toBe('PK = :pk');
+  });
+
+  it('the file is built once per language among the recipients: two files for four mails', async () => {
+    await handler(CLOSING);
+    const files = mails().map((_, i) => fileOf(i).RawContent);
+    expect(files[1]).toBe(files[0]);
+    expect(files[3]).toBe(files[2]);
+    expect(files[2]).not.toBe(files[0]);
+  });
+
+  it('once every mail is handed to SES the calendar is marked, then the eraser is started with the calendar and the request id', async () => {
+    await handler(CLOSING);
+    expect(marks()).toEqual([
+      expect.objectContaining({
+        TableName: 'calendar-test',
+        Key: { PK: 'CALENDARS', SK: FIRST },
+        UpdateExpression: 'SET #closingMailAt = :value',
+        ConditionExpression: '#state = :deleting',
+        ExpressionAttributeValues: { ':value': NOW, ':deleting': 'deleting' },
+      }),
+    ]);
+    expect(erasers()).toEqual(STARTED);
+  });
+
+  it('a person once: an Administrator who is also a super-user gets one mail', async () => {
+    superusers(member('sub-admin', 'ada@example.com'), member('root-2', 'root2@example.com', 'it'));
+    await expect(handler(CLOSING)).resolves.toMatchObject({ outcome: 'sent', mailCount: 2 });
+    expect(recipients()).toEqual(['ada@example.com', 'root2@example.com']);
+  });
+
+  it.each(['pending', 'declined'] as const)('an Administrator whose link is %s gets none, and their account is not read', async (state) => {
+    ddb.on(GetCommand, { Key: ADMIN_LINK }).resolves({ Item: linkItems(FIRST, 'sub-admin', 'admin', state)[0] });
+    await expect(handler(CLOSING)).resolves.toMatchObject({ outcome: 'sent', mailCount: 3 });
+    expect(recipients()).toEqual(['root1@example.com', 'root2@example.com', 'root3@example.com']);
+    expect(accountReads()).not.toContain('sub-admin');
+    expect(erasers()).toEqual(STARTED);
+  });
+
+  it('an Administrator whose account is gone gets none, and the super-users get theirs', async () => {
+    cognito.on(AdminGetUserCommand, { Username: 'sub-admin' }).rejects(notFound());
+    await expect(handler(CLOSING)).resolves.toMatchObject({ outcome: 'sent', mailCount: 3 });
+    expect(recipients()).toEqual(['root1@example.com', 'root2@example.com', 'root3@example.com']);
+  });
+
+  it('DEFAULT_LANGUAGE at it: a recipient with no language gets Italian, and one file serves them all', async () => {
+    vi.stubEnv('DEFAULT_LANGUAGE', 'it');
+    await handler(CLOSING);
+    expect(new Set(subjects())).toEqual(new Set(['Calendario «Ambulatorio Ada»: eliminato, ultima copia di sicurezza']));
+    expect(new Set(mails().map((_, i) => fileOf(i).RawContent)).size).toBe(1);
+  });
+
+  it('a second closing event, for a calendar whose mail already went, sends no mail and starts the eraser', async () => {
+    calendar({ ...DELETING, closingMailAt: '2026-12-01T09:00:00.000Z' });
+    await expect(handler(CLOSING, { awsRequestId: 'inv-2' })).resolves.toEqual({ outcome: 'already_sent' });
+
+    expect(mails()).toEqual([]);
+    expect(cognito.calls()).toHaveLength(0);
+    expect(marks()).toEqual([]);
+    expect(erasers()).toEqual(STARTED);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', kind: 'closing', requestId: 'req-delete', invocationId: 'inv-2', calendarId: FIRST, outcome: 'already_sent' })]);
+  });
+
+  it("a failure of SES throws, for Lambda's retries, writes no mark and starts no eraser; the error carries its name only", async () => {
+    ses.on(SendEmailCommand).resolvesOnce({ MessageId: 'ses-1' }).rejects(Object.assign(new Error('Email address is not verified: root1@example.com'), { name: 'MessageRejected' }));
+
+    await expect(handler(CLOSING, { awsRequestId: 'inv-1' })).rejects.toThrow('The closing of the calendar did not finish: MessageRejected');
+
+    expect(marks()).toEqual([]);
+    expect(erasers()).toEqual([]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', kind: 'closing', calendarId: FIRST, outcome: 'error', reason: 'MessageRejected', mailCount: 1 })]);
+    expect(output.join('')).not.toContain('root1@example.com');
+  });
+
+  it('a mark that cannot be written, and an eraser that cannot be started, throw too', async () => {
+    ddb.on(TransactWriteCommand).rejectsOnce(new Error('throttled'));
+    await expect(handler(CLOSING)).rejects.toThrow('The closing of the calendar did not finish: Error');
+    expect(erasers()).toEqual([]);
+    lambda.on(InvokeCommand).resolves({ StatusCode: 500 });
+    await expect(handler(CLOSING)).rejects.toThrow('The closing of the calendar did not finish: Error');
+    expect(marks()).toHaveLength(2);
+  });
+
+  it('nobody to write to, no Administrator who accepted and no super-user: thrown, no mark and no eraser, so no deletion without a backup', async () => {
+    ddb.on(GetCommand, { Key: ADMIN_LINK }).resolves({});
+    superusers();
+    await expect(handler(CLOSING)).rejects.toThrow('The closing of the calendar did not finish: NoRecipientError');
+    expect([mails(), marks(), erasers()]).toEqual([[], [], []]);
+  });
+
+  it('without ERASER_FUNCTION nothing is read and no mail is sent: thrown, naming the variable', async () => {
+    vi.stubEnv('ERASER_FUNCTION', '');
+    await expect(handler(CLOSING)).rejects.toThrow('The closing of the calendar did not finish: MailerSetupError');
+    expect([mails(), marks(), partitionsRead()]).toEqual([[], [], []]);
+  });
+
+  it.each([
+    ['is gone', undefined],
+    ['is not being deleted', calendarItem(FIRST, 'Ambulatorio Ada', 'sub-admin')],
+  ])('a calendar that %s gets nothing: no mail, no mark, no eraser, and no retry', async (_, item) => {
+    calendar(item);
+    await expect(handler(CLOSING)).resolves.toEqual({ outcome: 'no_calendar' });
+    expect([mails(), marks(), erasers()]).toEqual([[], [], []]);
+    expect(partitionsRead()).toEqual(['CALENDARS']);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'warn', kind: 'closing', calendarId: FIRST, outcome: 'no_calendar' })]);
+  });
+
+  it('a calendar erased by another run while the mails went: the mark answers that it is gone, and no eraser is started', async () => {
+    const gone = new TransactionCanceledException({ message: 'Transaction cancelled', $metadata: {}, CancellationReasons: [{ Code: 'ConditionalCheckFailed' }] });
+    ddb.on(TransactWriteCommand).rejects(gone);
+    await expect(handler(CLOSING)).resolves.toEqual({ outcome: 'no_calendar', mailCount: 4, appointmentCount: 2 });
+    expect(erasers()).toEqual([]);
+  });
+
+  it('an event that is not one sends nothing and logs only the paths of what is wrong', async () => {
+    await expect(handler({ kind: 'closing', calendarId: 'studio', sub: 'ada@example.com' })).resolves.toEqual({ outcome: 'invalid_event' });
+    expect(mails()).toEqual([]);
+    expect(ddb.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', kind: 'closing', outcome: 'invalid_event', problems: ['calendarId', 'requestId', 'sub'] })]);
+    expect(output.join('')).not.toContain('ada@example.com');
+  });
+
+  it("writes one log line with the calendar's identifier, the counts, the languages and the message ids; no name, the calendar's neither, and no address", async () => {
+    await handler(CLOSING, { awsRequestId: 'inv-1' });
+
+    expect(logLines()).toEqual([
+      expect.objectContaining({ level: 'info', requestId: 'req-delete', invocationId: 'inv-1', kind: 'closing', calendarId: FIRST, outcome: 'sent', mailCount: 4, appointmentCount: 2, languages: ['en', 'it'], sesMessageIds: ['ses-1', 'ses-1', 'ses-1', 'ses-1'] }),
+    ]);
+    const all = output.join('');
+    for (const secret of ['example.com', 'Ada', 'Ambulatorio', 'Alice', 'Liddell', 'Root', 'Radice', 'private note', 'Calendar "', 'Calendario «']) expect(all).not.toContain(secret);
   });
 });

@@ -46,8 +46,8 @@ export const MAIL_TEXTS_EN: MailTexts = {
     paragraphs: [`Hello, you have been invited to a calendar. Sign in at ${page} to accept or decline.`],
   }),
   closing: ({ name, count, file }) => ({
-    subject: `Calendar ${name}: deleted, last backup`,
-    paragraphs: [`The calendar ${name} has been deleted, with everything it held.`, `Attached: ${file}, the last backup: its ${appointments(count)}, booked and cancelled.`],
+    subject: `Calendar "${name}": deleted, last backup`,
+    paragraphs: [`The calendar "${name}" has been deleted, with everything it held.`, `Attached: ${file}, the last backup: its ${appointments(count)}, booked and cancelled.`],
   }),
   statuses: STATUSES,
   reasons: { cancelled: 'cancelled', changed: 'changed', user_removed: 'user removed' },

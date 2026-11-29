@@ -1255,6 +1255,462 @@ Resources:
                   Resource: !GetAtt MailerFunction.Arn
           - !Ref AWS::NoValue
 
+  # ---------------------------------------------------------------------------
+  # A calendar's life (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7 and 9.1): the five routes
+  # that list, create, rename and delete a calendar and send its Administrator's invitation again.
+  # Each has its own log group and its own role, like every function. The eraser, which deletes
+  # what a calendar being deleted holds, has no route and stands after the mailer, which starts it.
+  # ---------------------------------------------------------------------------
+
+  # GET /calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.1, a super-user): every calendar,
+  # with its state, its Administrator's address and the number of its Users. It only reads: the
+  # calendars and their links in the calendar table (CalendarReadPolicy), and each Administrator's
+  # account in Cognito, one at a time and by identifier (AdminGetUser on the pool of people). The
+  # endpoints are empty in the cloud: only the local stack fills them.
+  ListCalendarsFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: listCalendars.handler
+      Role: !GetAtt ListCalendarsRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref ListCalendarsLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
+      Events:
+        ListCalendars:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/listCalendars.ts
+
+  ListCalendarsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-listCalendars
+      RetentionInDays: 14
+
+  ListCalendarsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListCalendarsLogGroup}:log-stream:*
+        - PolicyName: read-people
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminGetUser
+                Resource: !GetAtt PeoplePool.Arn
+
+  # POST /calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7.1 and 9.1, a super-user): makes
+  # a calendar and invites its Administrator by e-mail address. What it may do is what the
+  # invitation of a User may: read and write the calendar table (the calendars' names; the
+  # calendar, its name and the Administrator's link, written in one transaction of puts and of the
+  # person's lock; it checks no other item's condition, so it does not hold CalendarBookPolicy,
+  # which the invitation of a User holds); look an address up in the
+  # pool of people and make the account of a person who has none (AdminGetUser, AdminCreateUser:
+  # Cognito then e-mails its invitation; an account made this way is in no group, and no function
+  # can put it in one); add one to the new calendar's invitations of the day in the mail table
+  # (UpdateItem); and start the mailer, that one function only, at MailStage 'on' where it exists,
+  # for a person who already had an account. MAIL_STAGE is the stack's stage: anything but 'on'
+  # answers 503 and makes nothing. The endpoints are empty in the cloud: only the local stack
+  # fills them.
+  CreateCalendarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: createCalendar.handler
+      Role: !GetAtt CreateCalendarRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref CreateCalendarLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
+          MAIL_STAGE: !Ref MailStage
+          MAIL_TABLE: !Ref MailTable
+          MAILER_FUNCTION: !If [MailOn, !Ref MailerFunction, '']
+          LAMBDA_ENDPOINT: ''
+      Events:
+        CreateCalendar:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /calendars
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/createCalendar.ts
+
+  CreateCalendarLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-createCalendar
+      RetentionInDays: 14
+
+  CreateCalendarRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+        - !Ref CalendarWritePolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CreateCalendarLogGroup}:log-stream:*
+        - PolicyName: find-or-make-account
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminGetUser
+                  - cognito-idp:AdminCreateUser
+                Resource: !GetAtt PeoplePool.Arn
+        - PolicyName: count-invitations
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt MailTable.Arn
+        - !If
+          - MailOn
+          - PolicyName: start-mailer
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - lambda:InvokeFunction
+                  Resource: !GetAtt MailerFunction.Arn
+          - !Ref AWS::NoValue
+
+  # PUT /calendars/{calendarId} (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7.1 and 9.1, the
+  # calendar's Administrator or a super-user): gives the calendar a new name. It reads the calendar
+  # table (the gate, the calendar), and in one transaction updates the calendar's item, puts the
+  # new name's item and deletes the old name's: the three shared sets, read, write and delete. It
+  # touches no account and no other table.
+  RenameCalendarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: renameCalendar.handler
+      Role: !GetAtt RenameCalendarRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref RenameCalendarLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+      Events:
+        RenameCalendar:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /calendars/{calendarId}
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/renameCalendar.ts
+
+  RenameCalendarLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-renameCalendar
+      RetentionInDays: 14
+
+  RenameCalendarRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+        - !Ref CalendarWritePolicy
+        - !Ref CalendarDeletePolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RenameCalendarLogGroup}:log-stream:*
+
+  # DELETE /calendars/{calendarId} (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7.2 and 9.1, a
+  # super-user): asks for the deletion of a calendar. It reads the calendar table (the gate) and
+  # marks the calendar as being deleted, one update of the calendar's item (CalendarWritePolicy,
+  # which also allows PutItem: more than this route uses, the price of the shared set); then it
+  # starts the mailer, that one function only, at MailStage 'on' where it exists, which sends the
+  # closing mail and starts the eraser. It deletes nothing itself and touches no account.
+  # MAIL_STAGE is the stack's stage: anything but 'on' answers 503 and marks nothing.
+  # LAMBDA_ENDPOINT and DYNAMODB_ENDPOINT are empty in the cloud: only the local stack fills them.
+  DeleteCalendarFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: deleteCalendar.handler
+      Role: !GetAtt DeleteCalendarRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref DeleteCalendarLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          MAIL_STAGE: !Ref MailStage
+          MAILER_FUNCTION: !If [MailOn, !Ref MailerFunction, '']
+          LAMBDA_ENDPOINT: ''
+      Events:
+        DeleteCalendar:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: DELETE
+            Path: /calendars/{calendarId}
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/deleteCalendar.ts
+
+  DeleteCalendarLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-deleteCalendar
+      RetentionInDays: 14
+
+  DeleteCalendarRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+        - !Ref CalendarWritePolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeleteCalendarLogGroup}:log-stream:*
+        - !If
+          - MailOn
+          - PolicyName: start-mailer
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - lambda:InvokeFunction
+                  Resource: !GetAtt MailerFunction.Arn
+          - !Ref AWS::NoValue
+
+  # POST /calendars/{calendarId}/administrator/invitation (docs/MULTI_CALENDAR_ARCHITECTURE.md
+  # sections 5.3 and 9.1, a super-user): sends the pending invitation of the calendar's
+  # Administrator again. It holds what the route that sends a User's invitation again holds: it
+  # reads the calendar table (the gate and the link) and writes nothing there; reads the person's
+  # account, and has Cognito send its invitation again to an account that never signed in
+  # (AdminGetUser, AdminCreateUser, which is the call Cognito resends with); counts the invitation
+  # in the mail table; and starts the mailer for any other account.
+  InviteAdministratorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: inviteAdministrator.handler
+      Role: !GetAtt InviteAdministratorRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref InviteAdministratorLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
+          MAIL_STAGE: !Ref MailStage
+          MAIL_TABLE: !Ref MailTable
+          MAILER_FUNCTION: !If [MailOn, !Ref MailerFunction, '']
+          LAMBDA_ENDPOINT: ''
+      Events:
+        InviteAdministrator:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /calendars/{calendarId}/administrator/invitation
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/inviteAdministrator.ts
+
+  InviteAdministratorLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-inviteAdministrator
+      RetentionInDays: 14
+
+  InviteAdministratorRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${InviteAdministratorLogGroup}:log-stream:*
+        - PolicyName: read-account-and-resend
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminGetUser
+                  - cognito-idp:AdminCreateUser
+                Resource: !GetAtt PeoplePool.Arn
+        - PolicyName: count-invitations
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt MailTable.Arn
+        - !If
+          - MailOn
+          - PolicyName: start-mailer
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - lambda:InvokeFunction
+                  Resource: !GetAtt MailerFunction.Arn
+          - !Ref AWS::NoValue
+
   # PUT /me (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 4.2 and 9.2, every person): stores the
   # caller's own three details, first name, last name and postal address, and answers as GET /me.
   # It writes one account of the pool of people, the caller's (AdminUpdateUserAttributes), reads
@@ -3667,16 +4123,22 @@ Resources:
   # the request and runs it, and tries a failed run twice more. It reads the person's address and
   # names in Cognito and, for a mail of appointments, the calendar table, makes the Excel file and
   # hands the mail to SES. It is the only function that carries the Excel
-  # library and the only one allowed to send mail.
+  # library and the only one allowed to send mail. For a calendar being deleted
+  # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2) it sends the closing mail, every appointment
+  # of the calendar to its Administrator and to each super-user, marks on the calendar that the
+  # mail went, and starts the eraser, named in ERASER_FUNCTION.
   # Its memory and time, measured in AWS's Lambda image for Node 22 on the local stack, with the
   # CPU share Lambda gives each size: a mail of a whole year, 3 000 appointments, took 5.2 s to 5.8 s
-  # at 512 MB, peak 139 MB; at 256 MB it took 18.9 s. Hence 512 MB, and 30 s, five times the run.
+  # at 512 MB, peak 139 MB; at 256 MB it took 18.9 s. Hence 512 MB. Its time is 60 s: the closing
+  # mail holds every appointment a calendar ever had, builds its file once per language and sends
+  # one mail a recipient. Nothing else of the stack counts on the mailer's time: its timer and the
+  # routes start it in the background and do not wait for it.
   # MAIL_FROM is the sender as a mailbox shows it, "Shared calendar" <noreply@the domain>;
   # MAIL_REPLY_TO the address replies go to; MAIL_CONFIGURATION_SET the SES configuration set that
   # reports bounces, named after the stack. MAIL_STAGE is the stack's stage: the daily mail sends
   # nothing unless it is 'on'. MAIL_TABLE holds the daily mail's settings and its mark of each day.
-  # SES_ENDPOINT, COGNITO_ENDPOINT and DYNAMODB_ENDPOINT are empty in the cloud: only the local stack
-  # fills them, with the emulators' addresses.
+  # SES_ENDPOINT, COGNITO_ENDPOINT, DYNAMODB_ENDPOINT and LAMBDA_ENDPOINT are empty in the cloud:
+  # only the local stack fills them, with the emulators' addresses.
   MailerFunction:
     Type: AWS::Serverless::Function
     Condition: MailOn
@@ -3684,7 +4146,7 @@ Resources:
       Handler: mailer.handler
       Role: !GetAtt MailerRole.Arn
       MemorySize: 512
-      Timeout: 30
+      Timeout: 60
       LoggingConfig:
         LogGroup: !Ref MailerLogGroup
       Environment:
@@ -3703,6 +4165,9 @@ Resources:
           DEFAULT_LANGUAGE: !Ref DefaultLanguage
           # Where the mail of a waiting invitation tells the person to sign in.
           PAGE_ADDRESS: !Ref PageAddress
+          # The function the closing mail's run starts once its mails are sent.
+          ERASER_FUNCTION: !Ref EraserFunction
+          LAMBDA_ENDPOINT: ''
           # Local development only, never set in the cloud. 'true' lets the daily run take its
           # "now" from the event, so that the journeys and npm run mail:daily can run it at any
           # hour (docs/EMAIL_ARCHITECTURE.md section 14.2); env.local.json sets it for the local
@@ -3743,7 +4208,12 @@ Resources:
   # role against the recipient too when the recipient is a verified address, so a right on the
   # domain alone refuses every real mailbox (docs/EMAIL_PLAN.md step m10 says why and when it goes
   # back to the domain alone). The condition on ses:FromAddress keeps the sender to the stack's
-  # address. It cannot write the calendar, delete an item of the mail table or change an account.
+  # address. For the closing mail of a calendar being deleted it may also: list the members of the
+  # pool's groups (ListUsersInGroup, a right on the whole pool: the code asks for the group
+  # superuser alone, the recipients beside the Administrator); update an item of the calendar table
+  # (UpdateItem alone: the mark, on the calendar's own item, that the closing mail went); and start
+  # the eraser, that one function only. It cannot put or delete an item of the calendar table,
+  # delete an item of the mail table or change an account.
   MailerRole:
     Type: AWS::IAM::Role
     Condition: MailOn
@@ -3774,7 +4244,24 @@ Resources:
               - Effect: Allow
                 Action:
                   - cognito-idp:AdminGetUser
+                  - cognito-idp:ListUsersInGroup
                 Resource: !GetAtt PeoplePool.Arn
+        - PolicyName: mark-closing-mail
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt CalendarTable.Arn
+        - PolicyName: start-eraser
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt EraserFunction.Arn
         - PolicyName: daily-mark
           PolicyDocument:
             Version: '2012-10-17'
@@ -3798,6 +4285,109 @@ Resources:
                 Condition:
                   StringEquals:
                     ses:FromAddress: !Sub ${MailFromLocalPart}@${MailDomain}
+
+  # The eraser (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, steps 3 and 4): no route of its
+  # own. The mailer starts it in the background once the closing mail of a calendar being deleted
+  # is sent; Lambda keeps the request, runs it, and tries a failed run twice more (Lambda's own
+  # setting for a start in the background, left as it is). It deletes everything the calendar
+  # holds, a page at a time, and refuses a calendar that is not being deleted. It exists at every
+  # stage of e-mail, though only the mailer, which exists at MailStage 'on', ever starts it: it
+  # depends on nothing of e-mail but the mail table.
+  # What it may do, and nothing more. In the calendar table: read (GetItem, Query) and delete
+  # items, with the update of a lock that every delete carries (CalendarReadPolicy and
+  # CalendarDeletePolicy: GetItem, Query, DeleteItem, UpdateItem, exactly what it uses; it can put
+  # no item). In the mail table: read a calendar's items and delete them (Query, DeleteItem). In
+  # the pool of people: end the account of a person whose last link went with the calendar
+  # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4): read the account's groups, since a
+  # super-user's account is never ended (AdminListGroupsForUser), sign the person out everywhere
+  # (AdminUserGlobalSignOut) and delete the account (AdminDeleteUser). It cannot read an account's
+  # address or names, send a mail or start a function.
+  # Its time: 900 s, the most Lambda allows, since a calendar of several years is many pages; a run
+  # that has little time left stops itself and throws, and the retry goes on where it stopped.
+  # SKIP_GLOBAL_SIGN_OUT is for local development only, as for the removal of a User. The
+  # endpoints are empty in the cloud: only the local stack fills them.
+  EraserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: eraser.handler
+      Role: !GetAtt EraserRole.Arn
+      MemorySize: 256
+      Timeout: 900
+      LoggingConfig:
+        LogGroup: !Ref EraserLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          MAIL_TABLE: !Ref MailTable
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
+          # Local development only, as for the removal of a User.
+          SKIP_GLOBAL_SIGN_OUT: ''
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/eraser.ts
+
+  EraserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-eraser
+      RetentionInDays: 14
+
+  EraserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+        - !Ref CalendarDeletePolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${EraserLogGroup}:log-stream:*
+        - PolicyName: erase-calendar-mail
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:Query
+                  - dynamodb:DeleteItem
+                Resource: !GetAtt MailTable.Arn
+        - PolicyName: end-account
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminListGroupsForUser
+                  - cognito-idp:AdminUserGlobalSignOut
+                  - cognito-idp:AdminDeleteUser
+                Resource: !GetAtt PeoplePool.Arn
 
   # POST /calendars/{calendarId}/mail (docs/EMAIL_ARCHITECTURE.md section 9.1; the Administrator and Users): asks
   # for a mail of the calendar between two dates, sent to the asker's own address. It checks the
@@ -4227,6 +4817,32 @@ Resources:
       Dimensions:
         - Name: FunctionName
           Value: !Ref MailerFunction
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      # No run means no data, which is normal here, not an alarm.
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  # Fires when a run of the eraser fails at least once in an hour
+  # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 16): a calendar being deleted whose items could
+  # not all be deleted. Lambda counts each failed attempt, its own two retries included. A run that
+  # ends with a logged outcome (a calendar that is not being deleted, or already gone) is no
+  # failure and fires nothing. The calendar stays in the state of being deleted, visible in the
+  # super-user's list, and asking for its deletion again starts the eraser again. The alarm exists
+  # at every stage of e-mail, as the eraser and the topic do.
+  EraserErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The eraser of a deleted calendar failed at least once in an hour.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref EraserFunction
       Statistic: Sum
       Period: 3600
       EvaluationPeriods: 1

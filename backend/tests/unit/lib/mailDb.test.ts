@@ -1,7 +1,7 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
-import { countInvitation, countMailRequest, finishDailyMark, getMailSettings, mailConfig, MailConfigError, putMailSettings, takeDailyMark } from '../../../src/lib/mailDb';
+import { countInvitation, countMailRequest, eraseCalendarMailPage, finishDailyMark, getMailSettings, mailConfig, MailConfigError, putMailSettings, takeDailyMark } from '../../../src/lib/mailDb';
 
 // The calendar every call of these tests names.
 const CAL = '00000000000000000000000000';
@@ -212,5 +212,56 @@ describe('finishDailyMark (6.2)', () => {
     const denied = new Error('denied');
     ddb.on(UpdateCommand).rejects(denied);
     await expect(finishDailyMark(CAL, '2026-11-25', STARTED, { state: 'failed' }, NOW)).rejects.toBe(denied);
+  });
+});
+
+// The erasing of a calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2).
+describe('eraseCalendarMailPage', () => {
+  const partition = (pk: string) => ({ ExpressionAttributeValues: { ':pk': pk } });
+  const deletes = () => ddb.commandCalls(DeleteCommand).map((call) => call.args[0].input);
+
+  beforeEach(() => {
+    ddb.on(QueryCommand).resolves({ Items: [] });
+    ddb.on(DeleteCommand).resolves({});
+  });
+
+  it('nothing of the calendar: its three partitions read, each consistently and a page at most, nothing deleted', async () => {
+    await expect(eraseCalendarMailPage(CAL)).resolves.toEqual({ deleted: 0, more: false });
+    expect(ddb.commandCalls(QueryCommand).map((call) => call.args[0].input)).toEqual(
+      [`CAL#${CAL}#SETTINGS`, `CAL#${CAL}#DAILY`, `INVITES#${CAL}`].map((pk) => ({ TableName: 'mail', KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': pk }, ConsistentRead: true, Limit: 25 })),
+    );
+    expect(deletes()).toEqual([]);
+  });
+
+  it('the first partition that holds something: its items read are deleted, each by its key, and more is answered', async () => {
+    ddb.on(QueryCommand, partition(`CAL#${CAL}#DAILY`)).resolves({ Items: [{ PK: `CAL#${CAL}#DAILY`, SK: '2026-11-24', state: 'sent' }, { PK: `CAL#${CAL}#DAILY`, SK: '2026-11-25', state: 'failed' }] });
+    ddb.on(QueryCommand, partition(`INVITES#${CAL}`)).resolves({ Items: [{ PK: `INVITES#${CAL}`, SK: '2026-11-25', count: 3 }] });
+
+    await expect(eraseCalendarMailPage(CAL)).resolves.toEqual({ deleted: 2, more: true });
+
+    expect(deletes()).toEqual([
+      { TableName: 'mail', Key: { PK: `CAL#${CAL}#DAILY`, SK: '2026-11-24' } },
+      { TableName: 'mail', Key: { PK: `CAL#${CAL}#DAILY`, SK: '2026-11-25' } },
+    ]);
+    // The invitations' counts wait for the next call.
+    expect(ddb.commandCalls(QueryCommand)).toHaveLength(2);
+  });
+
+  it('the settings, then the counts of invitations, a call each', async () => {
+    // What the table holds, read again at every call: a delete takes its item away.
+    const held = [{ PK: `CAL#${CAL}#SETTINGS`, SK: 'SETTINGS', dailyEnabled: true }, { PK: `INVITES#${CAL}`, SK: '2026-11-25', count: 3 }];
+    ddb.on(QueryCommand).callsFake((input: { ExpressionAttributeValues: { ':pk': string } }) => ({ Items: held.filter((item) => item.PK === input.ExpressionAttributeValues[':pk']) }));
+    ddb.on(DeleteCommand).callsFake((input: { Key: { PK: string } }) => void held.splice(held.findIndex((item) => item.PK === input.Key.PK), 1));
+
+    await expect(eraseCalendarMailPage(CAL)).resolves.toEqual({ deleted: 1, more: true });
+    await expect(eraseCalendarMailPage(CAL)).resolves.toEqual({ deleted: 1, more: true });
+    await expect(eraseCalendarMailPage(CAL)).resolves.toEqual({ deleted: 0, more: false });
+    expect(deletes().map((input) => input.Key)).toEqual([{ PK: `CAL#${CAL}#SETTINGS`, SK: 'SETTINGS' }, { PK: `INVITES#${CAL}`, SK: '2026-11-25' }]);
+  });
+
+  it('a delete that fails is thrown', async () => {
+    ddb.on(QueryCommand, partition(`CAL#${CAL}#DAILY`)).resolves({ Items: [{ PK: `CAL#${CAL}#DAILY`, SK: '2026-11-24' }] });
+    ddb.on(DeleteCommand).rejects(new Error('throttled'));
+    await expect(eraseCalendarMailPage(CAL)).rejects.toThrow('throttled');
   });
 });

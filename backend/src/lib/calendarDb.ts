@@ -33,7 +33,7 @@ import {
   type UpdateSettingsBody,
   type WindowBody,
 } from '@shared-calendar/shared';
-import { appointmentEvent, type AppointmentSnapshot, type EventInput } from './calendarEvents';
+import { appointmentEvent, EVENT_KIND, type AppointmentSnapshot, type EventInput } from './calendarEvents';
 import { CALENDARS_PARTITION, calendarNamePartition, calendarPartition, personPartition } from './calendarKeys';
 import type { CalendarState, NoteRefusal, Refusal, StateAppointment, StoredFields, ViewAppointment } from './calendarRules';
 import { documentClient } from './db';
@@ -301,6 +301,14 @@ async function queryKey(table: string, partition: string, fromSk?: string, toSk?
     startKey = page.LastEvaluatedKey;
   } while (startKey);
   return items;
+}
+
+// The first items of a partition, `limit` at most, in SK order, and whether more follow: one
+// consistent Query. The erasing of a calendar reads this way, a page at a time, always from the
+// start of what is left.
+async function queryFirst(table: string, partition: string, limit: number): Promise<{ items: Item[]; more: boolean }> {
+  const page = await documentClient.send(new QueryCommand({ TableName: table, ...keyCondition(partition), ConsistentRead: true, Limit: limit }));
+  return { items: page.Items ?? [], more: page.LastEvaluatedKey !== undefined };
 }
 
 // What a locked write that checks rules answers: the stored object, or the refusal of a check
@@ -1088,9 +1096,11 @@ function toResponseFields(a: AppointmentSnapshot, typeName: string): StoredField
 
 /**
  * Which appointments docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16 selects: those dated
- * `from`..`to` (local dates, inclusive), or the upcoming ones.
+ * `from`..`to` (local dates, inclusive), or the upcoming ones. `all` is no route's: every
+ * appointment the calendar holds, of any date, for the file of the closing mail
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2).
  */
-export type AppointmentSelection = { from: string; to: string } | { upcoming: true };
+export type AppointmentSelection = { from: string; to: string } | { upcoming: true } | { all: true };
 
 /**
  * The filters of docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16: the owner by `userId` (a
@@ -1115,16 +1125,19 @@ export type AppointmentList = { appointments: ViewAppointment[]; settings: Calen
  *   the upper bound exclusive as in the view (readCalendarRange). An appointment never crosses
  *   midnight, so these are also the ones that overlap the range;
  * - upcoming: `Query PK = APPT, SK ≥ now − 24 h` (none lasts longer), keeping those with
- *   `end > now` (a time selection only; `status` filters it as it filters a range).
+ *   `end > now` (a time selection only; `status` filters it as it filters a range);
+ * - all: `Query PK = APPT`, the whole partition.
  * Then the owner and the status filter, in code; sorted by start, then id (the SK order).
  */
 export async function listAppointments(calendarId: string, selection: AppointmentSelection, filter: AppointmentFilter, now: string): Promise<AppointmentList> {
   const { timeZone } = calendarConfig();
   const scope = scopeOf(calendarId);
   const query =
-    'upcoming' in selection
-      ? queryPartition(scope, APPT_PK, new Date(Date.parse(now) - DAY_MS).toISOString())
-      : queryPartition(scope, APPT_PK, toInstant(selection.from, '00:00', timeZone), toInstant(addDays(selection.to, 1), '00:00', timeZone));
+    'all' in selection
+      ? queryPartition(scope, APPT_PK)
+      : 'upcoming' in selection
+        ? queryPartition(scope, APPT_PK, new Date(Date.parse(now) - DAY_MS).toISOString())
+        : queryPartition(scope, APPT_PK, toInstant(selection.from, '00:00', timeZone), toInstant(addDays(selection.to, 1), '00:00', timeZone));
   const [settings, types, items] = await Promise.all([readSettings(scope, timeZone), readTypes(scope), query]);
   const { owner, status } = filter;
   const kept = items
@@ -1534,6 +1547,8 @@ export type CalendarRecord = {
   administratorId: string;
   createdAt: string;
   createdBy: LinkActor;
+  /** When the closing mail of a calendar being deleted was handed to SES; absent until then. */
+  closingMailAt?: string;
 };
 
 /**
@@ -1570,6 +1585,7 @@ function toCalendar(item: Item): CalendarRecord {
     administratorId: item.administratorId as string,
     createdAt: item.createdAt as string,
     createdBy: linkActor(item.createdBy),
+    ...(typeof item.closingMailAt === 'string' && { closingMailAt: item.closingMailAt }),
   };
 }
 
@@ -1754,4 +1770,245 @@ export async function personHasNoLink(personId: string): Promise<boolean> {
     return none ? { write: [], result: true } : { write: null, result: false };
   });
   return result;
+}
+
+// ── A calendar's life (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7) ───────────────────────────
+// The name changed, the deletion asked, and the erasing of everything the calendar holds.
+
+const calendarNameKeyOf = (nameKey: string) => ({ PK: calendarNamePartition(nameKey), SK: 'CALNAME' });
+
+/**
+ * Gives a calendar a new name (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.1), in one
+ * transaction: the calendar's item, only while it is `active` and still holds the name read, and,
+ * when the name differs by more than its case, the new name's item, written only if no calendar
+ * holds that name, with the old name's item deleted. The same name in another case is the
+ * calendar's own and moves nothing; the very same name writes nothing.
+ *
+ * `calendar_not_found`: no calendar has the identifier, or it is being deleted, whose name nobody
+ * may change. `calendar_name_taken`: another calendar holds the name, compared without case. A
+ * calendar renamed by somebody else between the read and the write throws ConcurrentUpdateError.
+ */
+export async function renameCalendar(calendarId: string, name: string): Promise<Checked<CalendarRecord, 'calendar_not_found' | 'calendar_name_taken'>> {
+  const table = calendarConfig().table;
+  const calendar = await readCalendar(calendarId);
+  if (!calendar || calendar.state !== 'active') return notFound('calendar_not_found');
+  if (calendar.name === name) return { ok: true, value: calendar };
+  const nameKey = calendarNameKey(name);
+  const moved = nameKey !== calendar.nameKey;
+  const write: TransactItem[] = [
+    {
+      Update: {
+        TableName: table,
+        Key: calendarKey(calendarId),
+        UpdateExpression: 'SET #name = :name, #nameKey = :nameKey',
+        ConditionExpression: '#state = :active AND #nameKey = :held',
+        ExpressionAttributeNames: { '#name': 'name', '#nameKey': 'nameKey', '#state': 'state' },
+        ExpressionAttributeValues: { ':name': name, ':nameKey': nameKey, ':active': 'active' satisfies CalendarLifeState, ':held': calendar.nameKey },
+      },
+    },
+    ...(moved
+      ? [
+          { Put: { TableName: table, Item: { ...calendarNameKeyOf(nameKey), calendarId }, ConditionExpression: 'attribute_not_exists(PK)' } },
+          { Delete: { TableName: table, Key: calendarNameKeyOf(calendar.nameKey) } },
+        ]
+      : []),
+  ];
+  try {
+    await documentClient.send(new TransactWriteCommand({ TransactItems: write }));
+  } catch (err) {
+    // The calendar's own condition is looked at first: a calendar that is gone or being deleted
+    // is not found, whatever its new name.
+    if (conditionFailedAt(err, 0)) {
+      const again = await readCalendar(calendarId);
+      if (!again || again.state !== 'active') return notFound('calendar_not_found');
+      throw new ConcurrentUpdateError(1);
+    }
+    if (moved && conditionFailedAt(err, 1)) return refused({ error: 'calendar_name_taken' as const });
+    throw err;
+  }
+  return { ok: true, value: { ...calendar, name, nameKey } };
+}
+
+/**
+ * Marks a calendar as being deleted (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 1): one
+ * conditional write of its state, under no lock. From that write on no link of the calendar can be
+ * written, since every write of a link carries the condition that its calendar is `active`.
+ * Answers the calendar as it is stored after the call, or null when none has the identifier. A
+ * calendar already `deleting` is answered as it is, with nothing written, so the call can be
+ * repeated.
+ */
+export async function markCalendarDeleting(calendarId: string): Promise<CalendarRecord | null> {
+  const table = calendarConfig().table;
+  const calendar = await readCalendar(calendarId);
+  if (!calendar || calendar.state === 'deleting') return calendar;
+  try {
+    await documentClient.send(new TransactWriteCommand({ TransactItems: [calendarStateUpdate(table, calendarId, '#state', 'deleting', 'active')] }));
+  } catch (err) {
+    // Somebody else marked it, or erased it, a moment ago: the answer is what is stored.
+    if (conditionFailedAt(err, 0)) return readCalendar(calendarId);
+    throw err;
+  }
+  return { ...calendar, state: 'deleting' };
+}
+
+// One attribute of the calendar's item set, only while the calendar is in the state given.
+function calendarStateUpdate(table: string, calendarId: string, name: '#state' | '#closingMailAt', value: string, state: CalendarLifeState): TransactItem {
+  return {
+    Update: {
+      TableName: table,
+      Key: calendarKey(calendarId),
+      UpdateExpression: `SET ${name} = :value`,
+      ConditionExpression: state === 'active' ? '#state = :active' : '#state = :deleting',
+      ExpressionAttributeNames: { '#state': 'state', ...(name === '#closingMailAt' && { '#closingMailAt': 'closingMailAt' }) },
+      ExpressionAttributeValues: { ':value': value, [`:${state}`]: state },
+    },
+  };
+}
+
+/**
+ * Writes on a calendar being deleted that its closing mail was handed to SES
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 3), so that a second closing event sends
+ * no second mail. One conditional write: false, writing nothing, when the calendar is not
+ * `deleting` or is gone.
+ */
+export async function markClosingMailSent(calendarId: string, now: string): Promise<boolean> {
+  const table = calendarConfig().table;
+  try {
+    await documentClient.send(new TransactWriteCommand({ TransactItems: [calendarStateUpdate(table, calendarId, '#closingMailAt', now, 'deleting')] }));
+    return true;
+  } catch (err) {
+    if (conditionFailedAt(err, 0)) return false;
+    throw err;
+  }
+}
+
+// ── Erasing a calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, steps 3 and 4) ─────────
+// Everything a calendar being deleted holds in this table, deleted a page at a time by the eraser,
+// which only loops over the functions below: they know where the items are. Each of them refuses
+// a calendar that is not `deleting`, deletes only what it has just read, and can be called again
+// after a run that stopped anywhere: what is left is found again from the start. The calendar's
+// own item goes last (`eraseCalendarItself`), so a run that stopped finds the calendar still
+// `deleting`.
+//
+// The pages are written under the calendar's lock: a write of the calendar that read before a
+// page and writes after it (a removal that cancels an appointment just erased, which would write
+// a part of it back) loses the lock and reads again.
+
+/** The kinds of item the eraser deletes in pages, in the order it goes through them. */
+export const ERASE_KINDS = ['appointments', 'events', 'types', 'patterns', 'overrides', 'windows', 'settings'] as const;
+export type EraseKind = (typeof ERASE_KINDS)[number];
+
+const ERASE_PARTITION: Record<EraseKind, string> = {
+  appointments: APPT_PK,
+  events: EVENT_KIND,
+  types: TYPE_PK,
+  patterns: PATTERN_PK,
+  overrides: OVERRIDE_PK,
+  windows: WINDOW_PK,
+  settings: 'SETTINGS',
+};
+
+/**
+ * Items read per page. An appointment is deleted with its pointer and, when it is `booked`, with
+ * its person's booked time: 30 of them and the lock's update are 91 items, inside DynamoDB's limit
+ * of 100 items a transaction (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.3). Any other item is
+ * deleted alone: 90 and the lock's update are 91.
+ */
+export const ERASE_PAGE = { appointments: 30, others: 90 } as const;
+
+/** What one page deleted: how many items of its kind, and whether more of that kind were left. */
+export type ErasedPage = { deleted: number; more: boolean };
+
+const isDeleting = async (calendarId: string) => (await readCalendar(calendarId))?.state === 'deleting';
+
+const deleteItem = (table: string, key: { PK: unknown; SK: unknown }): TransactItem => ({ Delete: { TableName: table, Key: { PK: key.PK, SK: key.SK } } });
+
+// The appointment, its pointer and, for one that is `booked`, the booked time under its person:
+// without the last a person would stay busy for ever at a time of a calendar that is gone.
+function appointmentDeletes(scope: Scope, item: Item): TransactItem[] {
+  const sk = item.SK as string;
+  const appointmentId = idOf(sk);
+  return [
+    deleteItem(scope.table, { PK: item.PK, SK: sk }),
+    deleteItem(scope.table, { PK: pk(scope, `APPTID#${appointmentId}`), SK: 'APPTID' }),
+    ...(item.status === 'booked' ? [deleteItem(scope.table, busyKey({ userId: item.userId as string, start: item.start as string, appointmentId }))] : []),
+  ];
+}
+
+/**
+ * Deletes one page of one kind of item of a calendar being deleted: the first items of the kind's
+ * partition, in one transaction under the calendar's lock. `deleted` counts the items of the kind
+ * (an appointment once, its pointer and its booked time not counted). Null, with nothing deleted,
+ * when the calendar is not `deleting` or is gone. A lock lost three times throws
+ * ConcurrentUpdateError; what earlier pages deleted stays deleted.
+ */
+export async function eraseCalendarPage(calendarId: string, kind: EraseKind): Promise<ErasedPage | null> {
+  const scope = scopeOf(calendarId);
+  if (!(await isDeleting(calendarId))) return null;
+  const size = kind === 'appointments' ? ERASE_PAGE.appointments : ERASE_PAGE.others;
+  const { result } = await withCalendarLock<ErasedPage>(calendarId, async () => {
+    const { items, more } = await queryFirst(scope.table, pk(scope, ERASE_PARTITION[kind]), size);
+    if (items.length === 0) return { write: null, result: { deleted: 0, more: false } };
+    const write = items.flatMap((item) => (kind === 'appointments' ? appointmentDeletes(scope, item) : [deleteItem(scope.table, { PK: item.PK, SK: item.SK })]));
+    return { write, result: { deleted: items.length, more } };
+  });
+  return result;
+}
+
+/**
+ * The first half of the erasing of one link of a calendar being deleted: the item under the
+ * person (PERSON#<personId>#LINK / <calendarId>) is deleted, under the person's lock, as every
+ * write of a link is. The item under the calendar stays until `eraseLink`, and between the two
+ * the eraser ends the person's account if this was their last link
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4): a run that stops in between finds the person
+ * again in the calendar's links, where one that had deleted both items at once would have
+ * forgotten whose account was left to end. False, with nothing deleted, when the calendar is not
+ * `deleting` or is gone.
+ */
+export async function eraseLinkUnderPerson(calendarId: string, personId: string): Promise<boolean> {
+  const table = calendarConfig().table;
+  if (!(await isDeleting(calendarId))) return false;
+  await withLock(table, [personLockKey(personId)], async () => ({ write: [deleteItem(table, linkByPersonKey(calendarId, personId))], result: null }));
+  return true;
+}
+
+/**
+ * The second half: the link's item under the calendar (CAL#<calendarId>#LINK / <personId>) is
+ * deleted, under the calendar's lock, so that a booking for the person that read before it fails
+ * its check of the link. False, with nothing deleted, when the calendar is not `deleting` or is
+ * gone.
+ */
+export async function eraseLink(calendarId: string, personId: string): Promise<boolean> {
+  const table = calendarConfig().table;
+  if (!(await isDeleting(calendarId))) return false;
+  await withCalendarLock(calendarId, async () => ({ write: [deleteItem(table, linkByCalendarKey(calendarId, personId))], result: null }));
+  return true;
+}
+
+/**
+ * The last write of the erasing: the calendar's own item, only while it is `deleting`, its name's
+ * item, which frees the name for a new calendar, and its lock, in one transaction. The eraser
+ * calls it once a whole pass over the calendar's kinds and links found nothing left. False, with
+ * nothing deleted, when the calendar is not `deleting` or is gone.
+ */
+export async function eraseCalendarItself(calendarId: string): Promise<boolean> {
+  const scope = scopeOf(calendarId);
+  const calendar = await readCalendar(calendarId);
+  if (calendar?.state !== 'deleting') return false;
+  const itself: TransactItem = {
+    Delete: {
+      TableName: scope.table,
+      Key: calendarKey(calendarId),
+      ConditionExpression: '#state = :deleting',
+      ExpressionAttributeNames: { '#state': 'state' },
+      ExpressionAttributeValues: { ':deleting': 'deleting' satisfies CalendarLifeState },
+    },
+  };
+  try {
+    await documentClient.send(new TransactWriteCommand({ TransactItems: [itself, deleteItem(scope.table, calendarNameKeyOf(calendar.nameKey)), deleteItem(scope.table, lockKey(scope))] }));
+    return true;
+  } catch (err) {
+    if (conditionFailedAt(err, 0)) return false;
+    throw err;
+  }
 }

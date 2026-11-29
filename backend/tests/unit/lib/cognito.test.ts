@@ -5,10 +5,11 @@ import {
   AdminListGroupsForUserCommand,
   AdminUserGlobalSignOutCommand,
   CognitoIdentityProviderClient,
+  ListUsersInGroupCommand,
   UserNotFoundException,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { mockClient } from 'aws-sdk-client-mock';
-import { createInvitedPerson, deletePerson, findPersonByEmail, getPerson, peopleByIds, PersonNotFoundError, resendCognitoInvitation } from '../../../src/lib/cognito';
+import { createInvitedPerson, deletePerson, findPersonByEmail, getPerson, listSuperusers, peopleByIds, PersonNotFoundError, resendCognitoInvitation } from '../../../src/lib/cognito';
 
 // The people, read in Cognito by identifier (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 4 and
 // 4.2), and the two calls of an invitation, which start from the address
@@ -301,5 +302,33 @@ describe('updatePersonDetails', () => {
     const failure = await updatePersonDetails(ADA, DETAILS).catch((err: unknown) => err);
     expect(failure).not.toBeInstanceOf(NotFound);
     expect((failure as Error).message).toBe('boom');
+  });
+});
+
+// The recipients of a closing mail (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2).
+describe('listSuperusers', () => {
+  it('reads the group superuser a page at a time to the end, each member as a person', async () => {
+    cognito
+      .on(ListUsersInGroupCommand)
+      .resolvesOnce({ Users: [{ Username: ADA, Attributes: ADA_ATTRIBUTES, UserStatus: 'CONFIRMED' }], NextToken: 'page-2' })
+      .resolvesOnce({ Users: [{ Username: BOB, Attributes: attributes('bob@example.com'), UserStatus: 'FORCE_CHANGE_PASSWORD' }] });
+
+    await expect(listSuperusers()).resolves.toEqual([ADA_PERSON, { id: BOB, email: 'bob@example.com', givenName: null, familyName: null, address: null, language: null, signedIn: false }]);
+
+    expect(cognito.commandCalls(ListUsersInGroupCommand).map((call) => call.args[0].input)).toEqual([
+      { UserPoolId: POOL, GroupName: 'superuser', NextToken: undefined },
+      { UserPoolId: POOL, GroupName: 'superuser', NextToken: 'page-2' },
+    ]);
+  });
+
+  it('a group with nobody is an empty list', async () => {
+    cognito.on(ListUsersInGroupCommand).resolves({});
+    await expect(listSuperusers()).resolves.toEqual([]);
+  });
+
+  it('a member without a name, and any failure of Cognito, are thrown', async () => {
+    cognito.on(ListUsersInGroupCommand).resolvesOnce({ Users: [{ Attributes: ADA_ATTRIBUTES }] }).rejects(new Error('throttled'));
+    await expect(listSuperusers()).rejects.toThrow('Cognito answered an account with no name');
+    await expect(listSuperusers()).rejects.toThrow('throttled');
   });
 });

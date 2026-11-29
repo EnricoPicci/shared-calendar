@@ -1,14 +1,15 @@
-import { addDays, calendarMailText, dailyMailText, localDateOf, localTimeOf, mailTexts, mineMailText, readLanguage, waitingInvitationMailText, type Language } from '@shared-calendar/shared';
+import { addDays, calendarMailText, closingMailText, dailyMailText, localDateOf, localTimeOf, mailTexts, mineMailText, readLanguage, waitingInvitationMailText, type Language, type MailText } from '@shared-calendar/shared';
 import type { Context } from 'aws-lambda';
 import type { ZodError } from 'zod';
-import { calendarConfig, listAppointments, listCalendars, readCalendar, readLink, type CalendarRecord } from '../lib/calendarDb';
+import { calendarConfig, listAppointments, listCalendars, markClosingMailSent, readCalendar, readLink, type CalendarRecord } from '../lib/calendarDb';
 import { usersOfCalendar } from '../lib/calendarPeople';
-import { getPerson, PersonNotFoundError, type Person } from '../lib/cognito';
+import { getPerson, listSuperusers, PersonNotFoundError, type Person } from '../lib/cognito';
 import { appointmentsFile } from '../lib/excel';
+import { startEraser } from '../lib/lambdaInvoke';
 import { log } from '../lib/logger';
 import { finishDailyMark, getMailSettings, takeDailyMark, type DailyTake } from '../lib/mailDb';
-import { DailyEvent, InvitationEvent, isDailyEvent, isInvitationEvent, MailerEvent } from '../lib/mailerEvent';
-import { sendMail, XLSX_CONTENT_TYPE } from '../lib/ses';
+import { ClosingEvent, DailyEvent, InvitationEvent, isClosingEvent, isDailyEvent, isInvitationEvent, MailerEvent } from '../lib/mailerEvent';
+import { sendMail, XLSX_CONTENT_TYPE, type MailAttachment } from '../lib/ses';
 
 /**
  * What one run on demand ends with: the outcome of the log line, and the count of appointments
@@ -59,6 +60,13 @@ export type DailyResult = {
 /** What one run of the invitation ends with: the outcome of the log line. */
 export type InvitationResult = { outcome: 'sent' | 'invalid_event' | 'user_not_found' };
 
+/**
+ * What one run of the closing mail ends with: the outcome of the log line and, when the mails
+ * went, how many and the rows of their file. `already_sent`: the mails went in an earlier run, and
+ * this one started the eraser alone. `no_calendar`: the calendar is gone, or is not being deleted.
+ */
+export type ClosingResult = { outcome: 'sent' | 'already_sent' | 'invalid_event' | 'no_calendar'; mailCount?: number; appointmentCount?: number };
+
 // The installation's language, for a recipient whose account holds none
 // (docs/MULTILANGUAGE_ARCHITECTURE.md section 4.3): the stack's parameter `DefaultLanguage`, given
 // as DEFAULT_LANGUAGE. The template allows only the calendar's languages; English when it is unset,
@@ -79,7 +87,8 @@ const nameOf = (err: unknown) => {
 
 // The mailer (docs/EMAIL_ARCHITECTURE.md section 6.1). An event of the kind `daily`, from the hourly
 // timer or `npm run mail:daily`, is the daily mail, below; one of the kind `invitation` is the
-// invitation of a person who has an account, below too. Any other is one mail on demand, of the
+// invitation of a person who has an account, and one of the kind `closing` the last backup of a
+// calendar being deleted, below too. Any other is one mail on demand, of the
 // kind `calendar` (every appointment of the range, to the Administrator who asked) or `mine` (a
 // User's own appointments of the range, listed in the mail and in the file), for the calendar its
 // event names. It is started in the background by POST /calendars/{calendarId}/mail, with the
@@ -106,9 +115,10 @@ const nameOf = (err: unknown) => {
 // (docs/EMAIL_ARCHITECTURE.md section 16): the kind, the calendar, the recipient's identifier, the
 // range, the language's code, the count, the SES message id, the outcome; never an address, a
 // name, a text or a file.
-export const handler = async (event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<MailerResult | DailyResult | InvitationResult> => {
+export const handler = async (event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<MailerResult | DailyResult | InvitationResult | ClosingResult> => {
   if (isDailyEvent(event)) return daily(event, context);
   if (isInvitationEvent(event)) return invitation(event, context);
+  if (isClosingEvent(event)) return closing(event, context);
   const started = Date.now();
   const now = new Date(started).toISOString();
   const invocationId = context?.awsRequestId ?? 'unknown';
@@ -214,6 +224,102 @@ class MailerSetupError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'MailerSetupError';
+  }
+}
+
+// The closing mail of a calendar being deleted (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2,
+// steps 2 and 3), started in the background by DELETE /calendars/{calendarId} once the calendar is
+// marked `deleting`: the last backup, one Excel file of every appointment the calendar holds, every
+// status and every date, with the names of its Users as the daily backup has them. The run goes in
+// this order:
+// 1. the event, then the calendar: one that is gone, or is not `deleting`, gets nothing;
+// 2. a calendar whose closing mail already went (its item says when) gets no second mail: the run
+//    starts the eraser and ends;
+// 3. the recipients: the calendar's Administrator, if their link is accepted and their account
+//    exists, and every super-user, each at their own address, read in Cognito, a person once.
+//    With nobody to write to the run throws: no backup, no deletion;
+// 4. the file, built once per language among the recipients, and one mail a recipient, in their
+//    own language, else the installation's;
+// 5. once every mail is handed to SES, the calendar's item is marked, and the eraser is started,
+//    which deletes everything the calendar holds.
+// Any failure is thrown, so that Lambda tries the run twice more and the mailer's errors count it;
+// the calendar stays `deleting`, and a second DELETE starts the run again. A failure before the
+// mark, at the second recipient or in the write of the mark itself, leaves no mark: the next run
+// sends every mail again, and whoever got theirs gets it twice. That is accepted: a backup twice
+// is better than a calendar erased with a backup that did not go. One log line per run: the
+// calendar's identifier, the count of mails, the rows of the file, the languages' codes, the SES
+// message ids, the outcome; never an address, a name, the calendar's included, or a text.
+async function closing(event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<ClosingResult> {
+  const started = Date.now();
+  const now = new Date(started).toISOString();
+  const invocationId = context?.awsRequestId ?? 'unknown';
+  const done = (result: ClosingResult, fields: Record<string, unknown>): ClosingResult => {
+    const level = result.outcome === 'invalid_event' ? 'error' : result.outcome === 'no_calendar' ? 'warn' : 'info';
+    log(level, { requestId: 'unknown', invocationId, kind: 'closing', ...fields, ...result, durationMs: Date.now() - started });
+    return result;
+  };
+
+  const parsed = ClosingEvent.safeParse(event);
+  if (!parsed.success) return done({ outcome: 'invalid_event' }, { problems: problemsOf(parsed.error) });
+  const { calendarId, requestId } = parsed.data;
+  const fields = { requestId, calendarId };
+
+  let mailCount = 0;
+  try {
+    const { timeZone } = calendarConfig();
+    // Checked before any mail: a stack that cannot start the eraser sends no closing mail.
+    if (!process.env.ERASER_FUNCTION) throw new MailerSetupError('ERASER_FUNCTION is not set');
+    const calendar = await readCalendar(calendarId);
+    if (!calendar || calendar.state !== 'deleting') return done({ outcome: 'no_calendar' }, fields);
+    if (calendar.closingMailAt !== undefined) {
+      await startEraser({ calendarId, requestId });
+      return done({ outcome: 'already_sent' }, fields);
+    }
+
+    const link = await readLink(calendarId, calendar.administratorId);
+    const [administrator, superusers, { appointments }, names] = await Promise.all([
+      link?.state === 'accepted' ? personOrNull(calendar.administratorId) : Promise.resolve(null),
+      listSuperusers(),
+      listAppointments(calendarId, { all: true }, { owner: null, status: 'all' }, now),
+      usersOfCalendar(calendarId),
+    ]);
+    // By identifier, so that an Administrator who is also a super-user gets one mail.
+    const recipients = [...new Map([...(administrator ? [administrator] : []), ...superusers].map((person) => [person.id, person])).values()];
+    if (recipients.length === 0) throw new NoRecipientError();
+
+    const languageOf = (person: Person) => person.language ?? defaultLanguage();
+    const languages = [...new Set(recipients.map(languageOf))].sort();
+    const date = localDateOf(now, timeZone);
+    const mails = new Map<Language, { text: MailText; files: MailAttachment[] }>();
+    for (const language of languages) {
+      const fileName = mailTexts(language).files.closing(date);
+      const content = await appointmentsFile(language, appointments, timeZone, names);
+      mails.set(language, { text: closingMailText(language, { name: calendar.name, count: appointments.length, file: fileName }), files: [{ fileName, contentType: XLSX_CONTENT_TYPE, content }] });
+    }
+
+    const sesMessageIds: string[] = [];
+    for (const recipient of recipients) {
+      const mail = mails.get(languageOf(recipient))!;
+      sesMessageIds.push(await sendMail(recipient.email, mail.text, mail.files));
+      mailCount += 1;
+    }
+    const counts = { mailCount, appointmentCount: appointments.length };
+    // False when the calendar went meanwhile: another run erased it, and there is nothing to start.
+    if (!(await markClosingMailSent(calendarId, now))) return done({ outcome: 'no_calendar', ...counts }, { ...fields, languages, sesMessageIds });
+    await startEraser({ calendarId, requestId });
+    return done({ outcome: 'sent', ...counts }, { ...fields, languages, sesMessageIds });
+  } catch (err) {
+    const name = nameOf(err);
+    log('error', { ...fields, invocationId, kind: 'closing', outcome: 'error', mailCount, reason: name, durationMs: Date.now() - started });
+    throw new Error(`The closing of the calendar did not finish: ${name}`);
+  }
+}
+
+// The closing mail has nobody to go to: no Administrator who accepted and no super-user.
+class NoRecipientError extends Error {
+  constructor() {
+    super('The closing mail has no recipient');
+    this.name = 'NoRecipientError';
   }
 }
 

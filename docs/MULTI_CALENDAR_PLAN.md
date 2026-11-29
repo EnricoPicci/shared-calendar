@@ -1,6 +1,6 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
+**Version:** v13 (2026-11-29): step cal11 done, a calendar's life. v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
 (the note under step cal9); the design at v6; part C starts. v10 (2026-11-29): step cal9 done, busy elsewhere, the removal of a User and the
 leaving, and the journey of two Administrators green: Stop 2. v9 (2026-11-29): step cal8 done, every route of the calendar and of e-mail under
 its calendar. v8 (2026-11-29): step cal7 done, the invitations, accepting and declining, and a
@@ -918,7 +918,64 @@ What differs from the plan and the design, or is left open:
 - **Documents:** `docs/ARCHITECTURE.md` sections 4, 6 (a new diagram, by
   `.claude/rules/diagrams.md`), 7.1 and 11; `docs/FOLDER_STRUCTURE.md`.
 
-**As done (step cal11).**
+**As done (step cal11).** Done on 2026-11-29. **Five routes:** `GET` and `POST /calendars`
+(a super-user), `PUT /calendars/{calendarId}` (its Administrator or a super-user), `DELETE
+/calendars/{calendarId}` and `POST /calendars/{calendarId}/administrator/invitation` (a
+super-user). **The deletion:** the route marks the calendar `deleting` and starts the mailer
+with the kind `closing`; the mailer sends one file of every appointment to the Administrator,
+if accepted, and to every super-user, once per language, marks the mail as sent on the
+calendar's item and starts the **eraser**, a function with no route; a second `DELETE` sends
+no second mail and starts the eraser again. The eraser deletes the calendar's items page by
+page under the calendar's lock, in both tables, ends the account of each person whose last
+link went, and can be stopped anywhere and started again. `EraserErrorsAlarm` watches it.
+**Check:** typecheck and lint green; unit tests 723 (shared), 2908 (back end), 3327 (front
+end), 100 % lines; `sam validate --lint` green; every journey file green, each run alone:
+`calendar-life` 13 (new), `two-administrators` 10, `journeys` 47, `calendar` 105, `mail`
+28, `assistant` 115. New page `docs/journeys/backend/calendar-life.md`. **F10:** the first
+request with 48 functions took 0.78, 0.73 and 0.65 s; no stall. Locally a calendar was gone
+about 2 s after its `202`.
+
+**Check 7 of the two Administrators is real:** `GET` and `POST /calendars` answer an
+Administrator `403 forbidden` by their handler, and the strangers' pass covers the three new
+routes that name a calendar.
+
+What differs from the plan and the design, or is left open:
+
+- **A calendar being deleted answers 404 to a super-user too**, on every route but the
+  `DELETE`; the design's section 7.2 says a super-user "sees the state" through the routes.
+  Found: a super-user could otherwise still write into a calendar while it is erased. The
+  state is seen in `GET /calendars`. Leaving such a calendar answers 404 as well. **The
+  design's wording to correct at Stop 3.**
+- **The eraser deletes more than the design's section 7.2 lists:** each booked appointment's
+  time under its person (without it the person would stay busy for ever), the invitations'
+  counts and the name's item.
+- **Roles beyond the design's section 12.2:** the eraser also reads and updates items of the
+  table `calendar` (the locks) and reads an account's groups; the mailer gains
+  `ListUsersInGroup` (the design said it held it), `UpdateItem` on the table `calendar` for
+  its mark, and its time limit is 60 s; renaming holds the delete set, for the old name.
+- **Answers beside the design's section 9.1:** `409 concurrent_update` on create and rename;
+  `400` for the body of the `DELETE`; `404 user_not_found` on the Administrator's invitation
+  when the account is gone; a mailer that could not be started is still `201` or `202`, with
+  a warning.
+- **`GET /calendars`:** a calendar whose Administrator's link is already erased shows
+  `{ email: '', status: 'declined' }`, for the moments of its erasing.
+- **Open, small, for the operator's sweep or a later step:**
+  - a name lost to another request between the check and the write of `POST /calendars`
+    leaves the account just made with no link;
+  - a closing run that fails after its mails and before its mark sends them again at the
+    retry;
+  - a calendar with no accepted Administrator and no super-user account cannot be closed:
+    it stays `deleting`;
+  - an account the eraser could not end stays, with the warning `account_not_ended`;
+  - a super-user's own address can be given as a new calendar's Administrator; the
+    invitation can never be accepted;
+  - a new calendar has the daily mail on at 7: with its Administrator still pending, each
+    day's run logs a warning.
+- **Not tried locally:** Cognito's own invitation and its resend (cognito-local sends no
+  mail), Lambda's retries of the eraser, its stop when out of time: unit tests only.
+- **For step cal16:** `docs/RUNBOOK.md` needs the calendar left `deleting`, the warning
+  `account_not_ended`, the closing mail's recipients in SES's sandbox, the six new functions.
+
 
 ### Step cal12 — The assistant over every calendar
 

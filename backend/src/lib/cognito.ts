@@ -7,6 +7,7 @@ import {
   AdminUserGlobalSignOutCommand,
   type AttributeType,
   CognitoIdentityProviderClient,
+  ListUsersInGroupCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { readLanguage, type Language } from '@shared-calendar/shared';
 import { SUPERUSER_GROUP } from './access';
@@ -149,6 +150,25 @@ export async function createInvitedPerson(email: string): Promise<string> {
  */
 export async function resendCognitoInvitation(email: string): Promise<void> {
   await cognitoClient.send(new AdminCreateUserCommand({ UserPoolId: userPoolId(), Username: email, MessageAction: 'RESEND', DesiredDeliveryMediums: ['EMAIL'] }));
+}
+
+/**
+ * Every super-user: the members of the group `superuser`, read a page at a time to the end, each
+ * as a person. The closing mail of a deleted calendar goes to each of them
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 2).
+ */
+export async function listSuperusers(): Promise<Person[]> {
+  const people: Person[] = [];
+  let next: string | undefined;
+  do {
+    const page = await cognitoClient.send(new ListUsersInGroupCommand({ UserPoolId: userPoolId(), GroupName: SUPERUSER_GROUP, NextToken: next }));
+    for (const user of page.Users ?? []) {
+      if (!user.Username) throw new Error('Cognito answered an account with no name');
+      people.push(toPerson(user.Username, user.Attributes, user.UserStatus));
+    }
+    next = page.NextToken;
+  } while (next);
+  return people;
 }
 
 /** The three details a person types about themself. */

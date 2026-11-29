@@ -71,7 +71,9 @@ stays at the root.
 │   ├── src/
 │   │   ├── handlers/            # one Lambda entry point per file; inviteMessage.ts is the
 │   │   │                        # invitation function, Cognito's "custom message" trigger, on
-│   │   │                        # no route (docs/MULTILANGUAGE_ARCHITECTURE.md section 7)
+│   │   │                        # no route (docs/MULTILANGUAGE_ARCHITECTURE.md section 7);
+│   │   │                        # mailer.ts sends every mail of ours and eraser.ts deletes what
+│   │   │                        # a calendar being deleted holds, both on no route either
 │   │   ├── assistant/           # the assistant's core (docs/ARCHITECTURE.md section 12): takes an
 │   │   │   │                    # identity and a text, never an HTTP request; reaches the table and
 │   │   │   │                    # Claude through lib/ only, and the calendar through a handler only;
@@ -103,13 +105,14 @@ stays at the root.
 │   │                            # mailDb.ts: the mail table's item layout; excel.ts: the only
 │   │                            # file that imports write-excel-file; ses.ts: one mail through
 │   │                            # SES; lambdaInvoke.ts: a function started in the background;
-│   │                            # mailerEvent.ts: the mailer's events, checked)
+│   │                            # mailerEvent.ts: the mailer's events and the eraser's, checked)
 │   ├── tests/
 │   │   ├── unit/                # mirrors src/; unit/eval/ tests the pure parts of tests/eval/
 │   │   ├── eval/                # the evaluation with the real model (npm run assistant:eval):
 │   │   │                        # the list, its checks, the known week, the prices; no part of the gate
 │   │   └── integration/         # journeys against the local Docker stack; fake-claude/answers.json:
-│   │                            # the scripted answers of the fake Claude, owned by the journeys
+│   │                            # the scripted answers of the fake Claude, owned by the journeys;
+│   │                            # one file per subject (the list: backend/CLAUDE.md)
 │   ├── scripts/                 # operator scripts (local stack, verify, deploy, smoke, budget…)
 │   └── (generated, git-ignored) env.local.json  .cognito/  .aws-sam/  .verify-ok  coverage/
 │

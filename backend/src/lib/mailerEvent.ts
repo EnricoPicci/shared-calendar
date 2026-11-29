@@ -61,3 +61,25 @@ export type InvitationEvent = z.infer<typeof InvitationEvent>;
 export function isInvitationEvent(event: unknown): boolean {
   return typeof event === 'object' && event !== null && (event as { kind?: unknown }).kind === 'invitation';
 }
+
+/**
+ * The event of the closing mail of a calendar being deleted
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 2): the kind, the calendar and the id of
+ * the request that asked for the deletion, for the log line. No person: the mailer finds the
+ * recipients itself, the calendar's Administrator and every super-user.
+ */
+export const ClosingEvent = z.object({ kind: z.literal('closing'), calendarId: CalendarId, requestId: z.string().min(1) }).strict();
+export type ClosingEvent = z.infer<typeof ClosingEvent>;
+
+/** Whether an event asks for the closing mail: its kind alone decides which schema checks it. */
+export function isClosingEvent(event: unknown): boolean {
+  return typeof event === 'object' && event !== null && (event as { kind?: unknown }).kind === 'closing';
+}
+
+/**
+ * What the mailer starts the eraser with, once the closing mail is sent
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 3): the calendar to erase and the id of
+ * the request that asked for the deletion, for the log line.
+ */
+export const EraserEvent = z.object({ calendarId: CalendarId, requestId: z.string().min(1) }).strict();
+export type EraserEvent = z.infer<typeof EraserEvent>;

@@ -61,7 +61,8 @@ export type MailTexts = {
   };
   // The mailer's mails, from their facts. The subjects of the daily mail and of the
   // Administrator's calendar name the calendar, since a person may administer several
-  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2).
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2), and so does the closing mail's: the name
+  // is a text a person typed, written between quotation marks wherever a mail holds it.
   daily: (facts: DailyMailFacts) => MailParts;
   calendar: (facts: CalendarMailFacts) => MailParts;
   mine: (facts: MineMailFacts) => MailParts;

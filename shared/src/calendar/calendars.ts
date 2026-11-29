@@ -77,7 +77,8 @@ export type RenameCalendarBody = z.infer<typeof RenameCalendarBody>;
 
 /**
  * DELETE /calendars/{calendarId}: the calendar's name, typed by hand as the confirmation. It is
- * compared with the stored name as typed, so the only rule here is that it is a name.
+ * compared with the stored name without case, as two calendars' names are, so the only rule here
+ * is that it is a name.
  */
 export const DeleteCalendarBody = z.object({ name: CalendarName }).strict();
 export type DeleteCalendarBody = z.infer<typeof DeleteCalendarBody>;

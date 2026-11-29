@@ -1,5 +1,5 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
-import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { CALENDARS_LIMITS, DEFAULT_MAIL_SETTINGS, isValidTimeZone, MAIL_LIMITS, type MailSettings } from '@shared-calendar/shared';
 import { calendarPartition } from './calendarKeys';
 import { documentClient } from './db';
@@ -66,6 +66,9 @@ export async function countMailRequest(sub: string, date: string, now: string): 
   }
 }
 
+// The partition of a calendar's counts of invitations, one item per local date.
+const invitesPartition = (calendarId: string) => `INVITES#${calendarId}`;
+
 /**
  * Counts one invitation of a calendar on a local date (the item `INVITES#<calendarId>` /
  * `<date>`), in one conditional write, as a mail on demand is counted: the count goes up only
@@ -79,7 +82,7 @@ export async function countInvitation(calendarId: string, date: string, now: str
     await documentClient.send(
       new UpdateCommand({
         TableName: table,
-        Key: { PK: `INVITES#${calendarId}`, SK: date },
+        Key: { PK: invitesPartition(calendarId), SK: date },
         UpdateExpression: 'SET #count = if_not_exists(#count, :zero) + :one, expiresAt = :expiresAt',
         ConditionExpression: 'attribute_not_exists(#count) OR #count < :limit',
         ExpressionAttributeNames: { '#count': 'count' },
@@ -219,4 +222,32 @@ export async function finishDailyMark(calendarId: string, date: string, startedA
     if (err instanceof ConditionalCheckFailedException) return false;
     throw err;
   }
+}
+
+// ── Erasing a calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 3) ────────────────
+
+/** Items deleted per page: one read of a partition, and one delete an item, at the same time. */
+export const MAIL_ERASE_PAGE = 25;
+
+/**
+ * Deletes one page of what the table holds of a calendar: its daily mail's settings, its daily
+ * marks and its counts of invitations, the first partition of the three that still holds
+ * something, its first items. Answers how many it deleted, and `more` while it deleted any: the
+ * eraser calls it until it answers none. It deletes only what it has just read, so it can be
+ * called again after a run that stopped anywhere. It does not know whether the calendar is being
+ * deleted: the eraser calls it once the table `calendar` holds nothing of the calendar but its
+ * own item.
+ */
+export async function eraseCalendarMailPage(calendarId: string): Promise<{ deleted: number; more: boolean }> {
+  const { table } = mailConfig();
+  for (const partition of [calendarPartition(calendarId, 'SETTINGS'), calendarPartition(calendarId, 'DAILY'), invitesPartition(calendarId)]) {
+    const page = await documentClient.send(
+      new QueryCommand({ TableName: table, KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': partition }, ConsistentRead: true, Limit: MAIL_ERASE_PAGE }),
+    );
+    const items = page.Items ?? [];
+    if (items.length === 0) continue;
+    await Promise.all(items.map((item) => documentClient.send(new DeleteCommand({ TableName: table, Key: { PK: item.PK as string, SK: item.SK as string } }))));
+    return { deleted: items.length, more: true };
+  }
+  return { deleted: 0, more: false };
 }

@@ -47,9 +47,9 @@ export const MAIL_TEXTS_IT: MailTexts = {
     paragraphs: [`Buongiorno, ha ricevuto un invito a un calendario. Acceda da ${page} per accettarlo o rifiutarlo.`],
   }),
   closing: ({ name, count, file }) => ({
-    subject: `Calendario ${name}: eliminato, ultima copia di sicurezza`,
+    subject: `Calendario «${name}»: eliminato, ultima copia di sicurezza`,
     paragraphs: [
-      `Il calendario ${name} è stato eliminato, con tutto ciò che conteneva.`,
+      `Il calendario «${name}» è stato eliminato, con tutto ciò che conteneva.`,
       `In allegato: ${file}, l'ultima copia di sicurezza: ${count === 1 ? 'il suo appuntamento, prenotato o annullato' : `i suoi ${appointments(count)}, prenotati e annullati`}.`,
     ],
   }),

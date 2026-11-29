@@ -167,6 +167,18 @@ describe('leaveCalendar handler, who may leave', () => {
     expect(log.lines()).toEqual([expect.objectContaining({ outcome: 'not_found', status: 404, cancelledCount: 0 })]);
   });
 
+  it('a calendar being deleted answers 404 calendar_not_found to its own User, the gate’s own bytes: the link and the appointments stay for the eraser', async () => {
+    table.put({ ...table.get('CALENDARS', A)!, state: 'deleting' });
+    const before = stored();
+    const response = await leave();
+    expect(response.statusCode).toBe(404);
+    expect(response.body).toBe(NO_CALENDAR);
+    expect(stored()).toBe(before);
+    expect(table.transactions()).toEqual([]);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(log.lines()).toEqual([expect.objectContaining({ userId: ALICE, calendarId: A, outcome: 'not_found', status: 404 })]);
+  });
+
   it('only the link of the token is left: a path field, a body or a query naming another person changes nothing', async () => {
     const before = stored(ofPersonIn(A, ALICE));
     const event = {

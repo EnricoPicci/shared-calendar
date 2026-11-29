@@ -1,4 +1,4 @@
-import { DailyEvent, InvitationEvent, isDailyEvent, isInvitationEvent, kindFor, MailerEvent } from '../../../src/lib/mailerEvent';
+import { ClosingEvent, DailyEvent, EraserEvent, InvitationEvent, isClosingEvent, isDailyEvent, isInvitationEvent, kindFor, MailerEvent } from '../../../src/lib/mailerEvent';
 
 // The mailer's event (docs/EMAIL_ARCHITECTURE.md section 6.1).
 const CALENDAR_ID = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
@@ -95,5 +95,29 @@ describe('InvitationEvent', () => {
     expect(isInvitationEvent(null)).toBe(false);
     expect(isInvitationEvent('invitation')).toBe(false);
     expect(isDailyEvent(INVITATION)).toBe(false);
+  });
+});
+
+// The closing mail's event and the eraser's (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2).
+describe('ClosingEvent and EraserEvent', () => {
+  const CLOSING = { kind: 'closing', calendarId: CALENDAR_ID, requestId: 'req-1' };
+  const ERASE = { calendarId: CALENDAR_ID, requestId: 'req-1' };
+
+  it('the closing event: the kind, the calendar and the request id, and nothing else', () => {
+    expect(ClosingEvent.safeParse(CLOSING).success).toBe(true);
+    for (const wrong of [{ ...CLOSING, calendarId: 'studio' }, { ...CLOSING, requestId: '' }, { ...CLOSING, sub: 'sub-alice' }, { kind: 'closing', requestId: 'req-1' }, { ...CLOSING, kind: 'daily' }]) {
+      expect(ClosingEvent.safeParse(wrong).success).toBe(false);
+    }
+  });
+
+  it('the kind alone says that an event asks for the closing mail', () => {
+    expect(isClosingEvent(CLOSING)).toBe(true);
+    expect(isClosingEvent({ kind: 'closing' })).toBe(true);
+    for (const other of [MINE, { kind: 'daily' }, null, 'closing', undefined]) expect(isClosingEvent(other)).toBe(false);
+  });
+
+  it("the eraser's event: the calendar and the request id, and nothing else", () => {
+    expect(EraserEvent.safeParse(ERASE).success).toBe(true);
+    for (const wrong of [{ ...ERASE, calendarId: CALENDAR_ID.toLowerCase() }, { calendarId: CALENDAR_ID }, { ...ERASE, kind: 'closing' }, null]) expect(EraserEvent.safeParse(wrong).success).toBe(false);
   });
 });

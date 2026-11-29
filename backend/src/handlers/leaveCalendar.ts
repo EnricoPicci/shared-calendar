@@ -4,7 +4,7 @@ import { ulid } from 'ulid';
 import { endAccountIfUnlinked } from '../lib/accountEnd';
 import { isSuperuser } from '../lib/access';
 import { getClaims } from '../lib/auth';
-import { calendarConfig, ConcurrentUpdateError, removeUser } from '../lib/calendarDb';
+import { calendarConfig, ConcurrentUpdateError, readCalendar, removeUser } from '../lib/calendarDb';
 import { PersonNotFoundError } from '../lib/cognito';
 import { error, noContent, ok, type HttpResponse } from '../lib/http';
 import { log, type LogLevel } from '../lib/logger';
@@ -29,8 +29,10 @@ const nameOf = (err: unknown) => {
 //
 // The checks, the first failure deciding: the identity; the calendar's configuration; the path, a
 // calendar's identifier (400); a super-user is linked to no calendar and has none to leave: `404
-// calendar_not_found`, the gate's answer. Then the removal, under the calendar's lock and the
-// person's: `403 forbidden` when the caller is the calendar's Administrator, whose link is never
+// calendar_not_found`, the gate's answer; a calendar that does not exist or is being deleted
+// answers the same, with nothing removed: what a calendar being deleted holds is the eraser's to
+// remove (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2). Then the removal, under the calendar's
+// lock and the person's: `403 forbidden` when the caller is the calendar's Administrator, whose link is never
 // removed; `404 calendar_not_found` when the caller has no link to the calendar, the same for a
 // calendar that does not exist; a lock busy three times is `409 concurrent_update`, what was
 // written stays and a repeated request does the rest.
@@ -80,6 +82,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   let fields: Record<string, unknown>;
   try {
+    if ((await readCalendar(calendarId))?.state !== 'active') return done('not_found', noCalendar(), { ...caller, cancelledCount: 0 });
     // The person removed is the caller, and so is who removes: both are the token's identifier.
     const removal = await removeUser(calendarId, userId, { id: userId, role: 'user' }, now, ulid);
     fields = { ...caller, cancelledCount: removal.cancelledCount, lockAttempts: removal.attempts };

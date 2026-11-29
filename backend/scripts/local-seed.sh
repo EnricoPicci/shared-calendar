@@ -280,8 +280,10 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # dummy credentials in a section of their own: HelloFunction, GetMeFunction, UpdateMeFunction,
 # AcceptInvitationFunction and DeclineInvitationFunction (the caller's own account),
 # InviteUserFunction and ResendInvitationFunction (the invited person's account),
-# RemoveUserFunction and LeaveCalendarFunction (the end of an account left with no link),
-# which also get SKIP_GLOBAL_SIGN_OUT: cognito-local has no AdminUserGlobalSignOut and answers
+# ListCalendarsFunction, CreateCalendarFunction and InviteAdministratorFunction (the account of a
+# calendar's Administrator),
+# RemoveUserFunction, LeaveCalendarFunction and EraserFunction (the end of an account left with
+# no link), which also get SKIP_GLOBAL_SIGN_OUT: cognito-local has no AdminUserGlobalSignOut and answers
 # "Unsupported", so no account could be ended locally; in the cloud the variable stays empty
 # and the sign-out runs (deletePerson in src/lib/cognito.ts),
 # ListCalendarUsersFunction and the six appointment functions (the names of a
@@ -308,7 +310,8 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # to the fake mail of the Docker stack; and a mail route starts the mailer through
 # `npm run local:lambda`, which serves the functions' invoke on the host's port 3001, reached from
 # a Lambda container at host.docker.internal (docs/EMAIL_PLAN.md finding F3), under the function's
-# name in template.yaml. The mailer and the mail route read Cognito too, each with a section of its
+# name in template.yaml. The mailer starts the eraser of a calendar being deleted the same way,
+# under the name in ERASER_FUNCTION. The mailer and the mail route read Cognito too, each with a section of its
 # own below. The mailer's section also sets MAIL_ALLOW_NOW: the daily run takes its "now" from the
 # event, so that the journeys and npm run mail:daily can run it at any hour; the template declares it
 # empty, and in the cloud the run reads the clock. The routes of the mail settings read the table
@@ -361,6 +364,7 @@ rm -f env.local.json
     "SES_ENDPOINT": "http://fake-mail:8025",
     "LAMBDA_ENDPOINT": "http://host.docker.internal:3001",
     "MAILER_FUNCTION": "MailerFunction",
+    "ERASER_FUNCTION": "EraserFunction",
 EOF
   if [[ -n "$REAL_CLAUDE_KEY" ]]; then
     printf '    "ANTHROPIC_API_KEY": "%s",\n' "$REAL_CLAUDE_KEY"
@@ -443,6 +447,24 @@ EOF
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
+  "ListCalendarsFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "CreateCalendarFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "InviteAdministratorFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
   "UpdateMeFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
@@ -469,6 +491,13 @@ EOF
     "AWS_SECRET_ACCESS_KEY": "local"
   },
   "LeaveCalendarFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "SKIP_GLOBAL_SIGN_OUT": "true",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "EraserFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "SKIP_GLOBAL_SIGN_OUT": "true",
     "COGNITO_ENDPOINT": "http://cognito:9229",

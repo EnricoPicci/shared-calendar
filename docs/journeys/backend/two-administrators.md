@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/two-administrators.test.ts` |
 | `describe` | `two Administrators who must not see each other` |
-| Tests | 1. "1. the template names at least 27 routes under /calendars/{calendarId} and three under /me that name a calendar, and this file can build a request for each"<br>2. "1. every route that names a calendar, called on B by A’s Administrator, by A’s User and by a person with a pending invitation to B, answers the 404 of a calendar that does not exist, and B is as it was"<br>3. "1. the same routes with a query no route accepts and a body that is not JSON answer the same 404: the gate answers before the request is read"<br>4. "1. the routes under /me that name a calendar, called for B by A’s Administrator and A’s User, answer their own not-found and change no link"<br>5. "2. inviting an address that has an account and one that has none: the same status, the same headers, the same body but for the two values"<br>6. "3. A’s list of Users holds nothing of B, and the row of the person of two calendars has the fields of the row of the person of one"<br>7. "4. an identifier of B (an appointment, a type, a pattern, a window, a User) in a route of A answers that route’s own 404, the very answer of an identifier that exists nowhere"<br>8. "5. alice is booked in B: in A alice’s view holds the time in busyElsewhere as a start and an end, the Administrator’s view holds nothing of it, and the Administrator’s booking of alice at that time is 409 user_busy with the very body of a User busy in A"<br>9. "6. two bookings of alice at the same time, one in A and one in B, sent together, six times at six hours, then four times as a booking in A and a change in B: each time exactly one is 201 and one appointment exists"<br>10. "7. GET /calendars answers 403 to both Administrators: today the answer of a path that has no route, which proves nothing about a role" |
+| Tests | 1. "1. the template names at least 30 routes under /calendars/{calendarId} and three under /me that name a calendar, and this file can build a request for each"<br>2. "1. every route that names a calendar, called on B by A’s Administrator, by A’s User and by a person with a pending invitation to B, answers the 404 of a calendar that does not exist, and B is as it was"<br>3. "1. the same routes with a query no route accepts and a body that is not JSON answer the same 404: the gate answers before the request is read"<br>4. "1. the routes under /me that name a calendar, called for B by A’s Administrator and A’s User, answer their own not-found and change no link"<br>5. "2. inviting an address that has an account and one that has none: the same status, the same headers, the same body but for the two values"<br>6. "3. A’s list of Users holds nothing of B, and the row of the person of two calendars has the fields of the row of the person of one"<br>7. "4. an identifier of B (an appointment, a type, a pattern, a window, a User) in a route of A answers that route’s own 404, the very answer of an identifier that exists nowhere"<br>8. "5. alice is booked in B: in A alice’s view holds the time in busyElsewhere as a start and an end, the Administrator’s view holds nothing of it, and the Administrator’s booking of alice at that time is 409 user_busy with the very body of a User busy in A"<br>9. "6. two bookings of alice at the same time, one in A and one in B, sent together, six times at six hours, then four times as a booking in A and a change in B: each time exactly one is 201 and one appointment exists"<br>10. "7. GET /calendars and POST /calendars answer both Administrators 403 forbidden, the handler’s own answer; the super-user’s routes of a calendar are closed to a stranger and to the calendar’s own Administrator, and B is as it was" |
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025 and the functions' invoke on port 3001 (`RUN_INTEGRATION=1`) |
 
 The number at the start of a test's name is the check of
@@ -38,10 +38,13 @@ seven checks of `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 12.3:
   (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6.2, decision K4). A User sees their time in
   the other calendar as a start and an end; their Administrator sees nothing, and is refused a
   booking over it with the same words as for a time busy in their own calendar;
-- check 7 is **not proved yet**: see test 10.
+- check 7: the list of the calendars, and the making of one, are a super-user's. An
+  Administrator is refused both by the route itself, and the three routes a super-user has on
+  one calendar are closed to a stranger as every other route is
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.1).
 
-Two limits of what the local stack can show are said where they apply: test 9 (the local API
-answers two requests of one route one after the other) and test 10.
+One limit of what the local stack can show is said where it applies: test 9 (the local API
+answers two requests of one route one after the other).
 
 ## Who takes part
 
@@ -91,7 +94,7 @@ Nothing is sent. The test reads `backend/template.yaml` as text (`routesOfTempla
 `HttpApi` event gives one route, its `Method` and its `Path`. The test checks that:
 
 - as many routes were read as the template has `HttpApi` events, and no route twice;
-- at least 27 of them start with `/calendars/{calendarId}`;
+- at least 30 of them start with `/calendars/{calendarId}`;
 - for each of those, the file can build its two requests (`plausible()` and `invalid()`, below)
   with no `{…}` left in the path;
 - no route names a calendar outside `/calendars/{calendarId}` and `/me/`, and at least three
@@ -105,6 +108,11 @@ Nothing is sent. The test reads `backend/template.yaml` as text (`routesOfTempla
   `plausible()` throw. `BODIES` holds, per route, a body the calendar's own Administrator could
   send, or `null` for a route that takes none (a cancellation, an invitation sent again). A new
   `GET` or `DELETE` route needs no line.
+
+Among the routes are the three of a calendar's life: `PUT /calendars/{calendarId}` (rename),
+`DELETE /calendars/{calendarId}` and `POST /calendars/{calendarId}/administrator/invitation`
+([the life of a calendar](../concepts.md#the-life-of-a-calendar)). Tests 2 and 3 send them to B
+as every other route.
 
 ## Test 2 (check 1): every route of B, asked by a stranger
 
@@ -121,8 +129,9 @@ For each route under `/calendars/{calendarId}` (`everyRouteAnswersNotFound(plaus
    reference (`shape()`), and the same `content-length` header.
 
 In the table, the test checks that B is as it was before the requests: its lock, settings,
-links, types, patterns, overrides, windows, appointments and events (`stored()`, read before
-and after). It also checks that B counted no invitation today, that B's mail settings, read by
+links, types, patterns, overrides, windows, appointments and events, its own item in the list
+of the calendars (its name, its state `active`) and the item of its name (`stored()`, read
+before and after). So no stranger renamed B or began its deletion. It also checks that B counted no invitation today, that B's mail settings, read by
 its Administrator, are unchanged, and that no account exists for `twoadm-outside@example.com`,
 the address the strangers asked B to invite.
 
@@ -335,17 +344,39 @@ each request:
 
 `409 concurrent_update` needs a lock lost three times in a row, which two requests cannot make.
 
-## Test 10 (check 7): `GET /calendars`
+## Test 10 (check 7): the super-user's routes
 
-Both Administrators call `GET /calendars`. The test checks that each is answered exactly
-`403 { message: 'Missing Authentication Token' }`, and that the template has no route
-`GET /calendars`.
+The test first reads everything stored in A and in B (`stored()`), and checks that the template
+has the routes `GET /calendars` and `POST /calendars`.
 
-**This proves nothing about a role.** That answer is what the local API gives for a path no
-route has, whoever asks ([the calendar in the path](../concepts.md#the-calendar-in-the-path)).
-The route that lists the calendars for a super-user (`docs/MULTI_CALENDAR_ARCHITECTURE.md`
-section 9.1) is not built. When it is, this test fails on the body and on the template's list,
-and is then rewritten to check the route's own `403 forbidden`.
+1. **The two routes that name no calendar.** A's Administrator, B's Administrator and carla
+   each call `GET /calendars`, then `POST /calendars` with a name and the address
+   `twoadm-outside@example.com`. The test checks each answer is exactly
+   `403 { error: 'forbidden', message: 'Not allowed for this account' }`. For the list it also
+   checks that the text does not hold `Missing Authentication Token`, the local API's answer
+   for a path with no route ([the calendar in the path](../concepts.md#the-calendar-in-the-path)):
+   the refusal is the handler's. The text names no calendar, neither A nor anything of B
+   (`wordsOfB()`), and the two Administrators' answers are equal in status, text and content
+   type.
+2. **The three routes of one calendar, on B.** A rename (`PUT /calendars/{calendarId}`), a
+   deletion with B's true name in the body (`DELETE /calendars/{calendarId}`) and the
+   Administrator's invitation sent again. A's Administrator sends each to a calendar that does
+   not exist: `404 calendar_not_found`, the reference. Each of the three strangers sends it to
+   B: the test checks the status, the text and the content type of the reference. Knowing B's
+   name opens nothing.
+3. **B's own Administrator** sends the deletion and the invitation: the test checks `403
+   forbidden` both. They are inside the calendar, and the two routes are a super-user's.
+4. **The one thing a rename tells.** A's Administrator renames A to B's name in upper case: the
+   test checks `409 { error: 'calendar_name_taken', message: 'Another calendar has this name'
+   }`, and that the text does not hold B's identifier. An Administrator learns that some
+   calendar has that name and nothing else, which the design accepts
+   (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.1).
+
+In the table, the test checks that A and B both hold exactly what they held before, their names
+and states included; that no calendar named `Two administrators C` exists; and that
+`twoadm-outside@example.com` has no account.
+
+A super-user's own use of these routes is the journey [the life of a calendar](calendar-life.md).
 
 ## What the block leaves
 
@@ -385,9 +416,10 @@ both calendars deleted from the table `mail`.
 | The routes | `backend/template.yaml`, read by the file's `routesOfTemplate()` |
 | The routes under `/me` | `backend/src/handlers/acceptInvitation.ts`, `declineInvitation.ts`, `leaveCalendar.ts` |
 | The invitation | `backend/src/handlers/inviteUser.ts`; the list: `listCalendarUsers.ts` |
+| The super-user's routes | `backend/src/handlers/listCalendars.ts` and `createCalendar.ts` (`isSuperuser()` of `backend/src/lib/access.ts`, no gate); `renameCalendar.ts`, `deleteCalendar.ts` and `inviteAdministrator.ts` (through the gate) |
 | Busy elsewhere | `backend/src/handlers/getCalendar.ts` (`readPersonBusy()` of `backend/src/lib/calendarDb.ts`, for a User only; `calendarView()` of `backend/src/lib/calendarRules.ts`) |
 | `user_busy` | `checkBooking()` and `checkChange()` in `backend/src/lib/calendarRules.ts`, on the person's booked times of every calendar; `bookAppointment()` and `changeAppointment()` in `backend/src/lib/calendarDb.ts` take the two locks |
-| Test helpers | in the file: `raw()`, `shape()`, `routesOfTemplate()`, `fill()`, `plausible()`, `invalid()`, `stored()`, `invitationsCounted()`, `wordsOfB()`, `open()`, `book()`, `cleanUp()`; in the block: `strangers()`, `valuesOfB()`, `everyRouteAnswersNotFound()`; in `backend/tests/integration/setup.ts`: `calendarPath()`, `api()`, `signIn()`, `subOf()`, `idOf()`, `createPerson()`, `removePersonIfPresent()`, `removeTypesAndTheirs()`, `queryCalendarPartition()`, `getMailItem()`, `deleteMailItem()`, `waitForMails()`, `forgetMailsTo()` |
+| Test helpers | in the file: `raw()`, `shape()`, `routesOfTemplate()`, `fill()`, `plausible()`, `invalid()`, `stored()`, `invitationsCounted()`, `wordsOfB()`, `open()`, `book()`, `cleanUp()`; in the block: `strangers()`, `valuesOfB()`, `everyRouteAnswersNotFound()`; in `backend/tests/integration/setup.ts`: `calendarPath()`, `api()`, `signIn()`, `subOf()`, `idOf()`, `createPerson()`, `removePersonIfPresent()`, `removeTypesAndTheirs()`, `queryCalendarPartition()`, `getCalendarItem()`, `getMailItem()`, `deleteMailItem()`, `waitForMails()`, `forgetMailsTo()` |
 | Constants | `FIRST_CALENDAR`, `SECOND_CALENDAR`, `ADMIN`, `BRUNO`, `ALICE`, `CARLA`, `DARIO` of `backend/tests/integration/setup.ts`; `DAY`, `RACE_DAYS`, `PATTERN_DAY`, `TYPE_A`, `TYPE_B`, `NOTE_B`, `PENDING`, `B_USER`, `KNOWN`, `FRESH`, `NOBODY`, `BODIES`, `QUERIES`, `CALENDAR_PREFIX` of the file |
 
 ## Background: which test plays which check
@@ -400,4 +432,4 @@ both calendars deleted from the table `mail`.
 | 4. an identifier of B in a route of A | 7 | no |
 | 5. busy in B, seen from A | 8 | no |
 | 6. two bookings sent together | 9 | the pairs of one route are answered one after the other by the local API |
-| 7. `GET /calendars` | 10 | yes: the route does not exist, the check proves nothing about a role |
+| 7. `GET /calendars` | 10 | no; the test adds `POST /calendars` and the three routes of one calendar |

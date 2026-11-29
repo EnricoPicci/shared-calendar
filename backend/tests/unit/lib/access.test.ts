@@ -86,12 +86,26 @@ describe('resolveAccess', () => {
     expect(reads()).toHaveLength(2);
   });
 
-  it('steps 2 and 3: a calendar being deleted is the super-user\'s alone, whatever the link', async () => {
+  it('step 2: a calendar being deleted is nobody\'s, a super-user\'s neither, whatever the link, after the one read of the calendar', async () => {
     table.put({ ...table.get('CALENDARS', X)!, state: 'deleting' });
-    expect(await roleOf(X, superuser)).toBe('superuser');
+    expect(await roleOf(X, superuser)).toBeNull();
     expect(await roleOf(X, person(ADA))).toBeNull();
     expect(await roleOf(X, person(BOB))).toBeNull();
     expect(reads().every((read) => read.Key?.PK === 'CALENDARS')).toBe(true);
+  });
+
+  it('step 2, for the deletion asked again: with the option a super-user enters a calendar being deleted, and nobody else does', async () => {
+    table.put({ ...table.get('CALENDARS', X)!, state: 'deleting' });
+    expect(await access.resolveAccess(X, superuser, { deleting: true })).toEqual({ role: 'superuser', calendar: await db.readCalendar(X) });
+    expect(await access.resolveAccess(X, person(ADA), { deleting: true })).toBeNull();
+    expect(await access.resolveAccess(X, person(BOB), { deleting: true })).toBeNull();
+    expect(await access.resolveAccess(X, superuser, { deleting: false })).toBeNull();
+  });
+
+  it('the option changes nothing on a calendar that is active', async () => {
+    expect((await access.resolveAccess(X, superuser, { deleting: true }))?.role).toBe('superuser');
+    expect((await access.resolveAccess(X, person(ADA), { deleting: true }))?.role).toBe('admin');
+    expect(await access.resolveAccess(X, person(CARL), { deleting: true })).toBeNull();
   });
 
   it('step 4: the link is one consistent read of the item by calendar, and a link removed stops working at once', async () => {
@@ -133,6 +147,24 @@ describe('enterCalendar', () => {
 
   it('a super-user: checked as the Administrator is, stored as the actor superuser', async () => {
     expect(await access.enterCalendar(Y, superuser)).toMatchObject({ ok: true, access: { role: 'superuser' }, role: 'admin', actor: { id: ROOT_ID, role: 'superuser' } });
+  });
+
+  it('a calendar being deleted: everybody gets the 404 of a calendar that does not exist, a super-user too', async () => {
+    table.put({ ...table.get('CALENDARS', X)!, state: 'deleting' });
+    const none = await access.enterCalendar('01M70NR5E0Q7R2C9T5XH3KD8MV', person(ADA));
+    for (const caller of [superuser, person(ADA), person(BOB)]) expect(await access.enterCalendar(X, caller)).toEqual(none);
+  });
+
+  it('a calendar being deleted, for the handler that asks: a super-user enters and is told the state; its Administrator and its Users get the same 404', async () => {
+    table.put({ ...table.get('CALENDARS', X)!, state: 'deleting' });
+    expect(await access.enterCalendar(X, superuser, { deleting: true })).toMatchObject({
+      ok: true,
+      access: { role: 'superuser', calendar: { calendarId: X, state: 'deleting' } },
+      role: 'admin',
+      actor: { id: ROOT_ID, role: 'superuser' },
+    });
+    const none = await access.enterCalendar('01M70NR5E0Q7R2C9T5XH3KD8MV', person(ADA));
+    for (const caller of [person(ADA), person(BOB)]) expect(await access.enterCalendar(X, caller, { deleting: true })).toEqual(none);
   });
 
   it('no access is 404 calendar_not_found, the same for a calendar that does not exist and for one that is not the caller\'s', async () => {
