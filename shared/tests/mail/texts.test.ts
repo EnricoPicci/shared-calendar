@@ -142,16 +142,17 @@ describe('the mails and the files in each language', () => {
 describe('the invitation', () => {
   const FACTS = { username: '{username}', password: '{####}', page: 'https://calendar.example.com' };
 
-  it('in English: the words of the pool\'s own template, the two placeholders and the link', () => {
+  it('in English: the invitation to a shared calendar, the link, the two placeholders in one sentence, no line "Username" and no footer', () => {
     const mail = invitationMailText('en', FACTS);
-    expect(mail.subject).toBe('Your account on the shared calendar');
+    expect(mail.subject).toBe('Your invitation to the shared calendar');
     expect(mail.html).toBe(
-      '<div lang="en"><p>Hello, an account was created for you.</p>\n' +
-        '<p>Username: {username}<br>Temporary password: {####}</p>\n' +
-        '<p>Sign in at <a href="https://calendar.example.com">https://calendar.example.com</a>: you will be asked to choose your own password. The temporary password works once and expires in 7 days.</p>\n' +
-        '<p>If you did not expect this e-mail, ignore it.</p>\n' +
-        "<p>This is an automatic e-mail. Replies reach the calendar&#39;s Administrator.</p></div>",
+      '<div lang="en"><p>Hello, you have been invited to a shared calendar.</p>\n' +
+        '<p>Sign in at <a href="https://calendar.example.com">https://calendar.example.com</a> with your e-mail address, {username}, and this temporary password: {####}.</p>\n' +
+        '<p>You will be asked to choose your own password, then you can accept or decline the invitation. The temporary password works once and expires in 7 days.</p>\n' +
+        '<p>If you did not expect this e-mail, ignore it.</p></div>',
     );
+    expect(mail.html).not.toContain('Username');
+    expect(mail.html).not.toContain('Administrator');
   });
 
   it.each(SUPPORTED_LANGUAGES)('%s: each placeholder once, the body within 20 000 characters and the subject within 140, marked with its language', (language) => {
@@ -166,9 +167,13 @@ describe('the invitation', () => {
 
   it('in Italian, with the "lei"', () => {
     const mail = invitationMailText('it', FACTS);
-    expect(mail.subject).toBe('Il suo account sul calendario condiviso');
-    expect(mail.html).toContain('<p>Nome utente: {username}<br>Password temporanea: {####}</p>');
-    expect(mail.html).toContain('<p>Acceda da <a href="https://calendar.example.com">https://calendar.example.com</a>: le verrà chiesto');
+    expect(mail.subject).toBe('Il suo invito al calendario condiviso');
+    expect(mail.html).toBe(
+      '<div lang="it"><p>Buongiorno, ha ricevuto un invito a un calendario condiviso.</p>\n' +
+        '<p>Acceda da <a href="https://calendar.example.com">https://calendar.example.com</a> con il suo indirizzo e-mail, {username}, e con questa password temporanea: {####}.</p>\n' +
+        "<p>Le verrà chiesto di scegliere una password sua, poi potrà accettare o rifiutare l&#39;invito. La password temporanea vale una sola volta e scade dopo 7 giorni.</p>\n" +
+        '<p>Se non si aspettava questa e-mail, la ignori.</p></div>',
+    );
   });
 
   it('a page address with markup is written as text', () => {

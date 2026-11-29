@@ -18,6 +18,10 @@ Each section explains one idea in simple words and names the document that defin
 | `fe-assistant-read`, `fe-assistant-book`, `fe-assistant-decline` | throw-away Users of the front end's assistant journeys, one per block | `frontend/tests/integration/assistant.test.ts` |
 | `profile-invited` | a throw-away person of the back end's profiles journey, with no detail, a `pending` link to the first calendar and a `declined` one to the second | `backend/tests/integration/journeys.test.ts` |
 | `list-pending` | a throw-away person of the back end's journey of a calendar's Users, whose link to the first calendar is `pending` | `backend/tests/integration/journeys.test.ts` |
+| `invite-accept`, `invite-decline`, `invite-nobody` | the people of the back end's journey of an invitation's answer: two addresses the Administrator invites through the route, one accepting and one declining, then invited again and accepting, and an address that is only ever refused, so it never gets an account ([invitations in the journeys](#invitations-in-the-journeys)) | `backend/tests/integration/journeys.test.ts` |
+| `invite-both` | the person both seeded calendars invite, through the route | `backend/tests/integration/journeys.test.ts` |
+| `resend-pending`, `resend-new` | two people invited through the route, whose invitation is sent again: one given a password, as a person who has signed in, one who never signs in | `backend/tests/integration/journeys.test.ts` |
+| `limit-last`, `limit-over`, `limit-other` | the people of the journey of the day's limit of invitations: the last one invited, an address refused, which never gets an account, and one the second calendar invites | `backend/tests/integration/journeys.test.ts` |
 | `fe-profile` | a throw-away User of the front end's profiles journey | `frontend/tests/integration/profiles.test.ts` |
 | `fe-mail` | a throw-away User of the front end's mail journey, who asks for every mail of it | `frontend/tests/integration/mail.test.ts` |
 | `fe-invited` | a throw-away User of the front end's invitation journey: created through `UsersService`, it stays invited until its first sign-in | `frontend/tests/integration/login.service.test.ts` |
@@ -41,7 +45,9 @@ invitation: an account for the address `<name>@example.com`, the permanent passw
 `THROWAWAY_PASSWORD`, the three details (Throw, Away + the name, a made-up postal address) and an
 accepted link as a User of the first calendar, unless the test asks for another link, for none, or
 for an account with no details. `removePersonIfPresent(name)` removes the person's links and the
-account, in the same direct way: nothing of theirs is cancelled.
+account, in the same direct way: nothing of theirs is cancelled. It finds the person by the address
+`<name>@example.com`, so it also removes a person an invitation made, when the journey invited
+an address of that form ([invitations in the journeys](#invitations-in-the-journeys)).
 
 **The front end's journeys are not on these accounts yet** (`docs/MULTI_CALENDAR_PLAN.md` decision
 D4): their rows above, and their pages under `docs/journeys/frontend/`, describe them as they
@@ -60,6 +66,8 @@ address (`address`), kept in Cognito's standard attributes
 - **`GET /me`** gives each person their own: the identifier, the address, the three details
   (`null` for one the account does not hold), whether they are a super-user, the calendars they
   are in and the invitations still waiting for their answer.
+- **`PUT /me`** stores a person's own three details, all three at once, and takes no other
+  field: nobody changes an e-mail address or a language there.
 - **`GET /calendars/{calendarId}/users`** gives a calendar's Administrator the people invited to
   it as Users: the address and the link's state for each, and the three details only of those who
   accepted.
@@ -122,13 +130,58 @@ role (`admin` or `user`) and a state (`pending` after the invitation, then `acce
 The calendar routes of the journeys name no calendar in their path: they all work on the first
 calendar (`INTERIM_CALENDAR_ID` in `backend/src/lib/interimCalendar.ts`).
 
-**Throw-away people.** No route makes an account or a link here, so a journey makes its people
+**Throw-away people.** But for the journeys of the invitations
+([invitations in the journeys](#invitations-in-the-journeys)), a journey makes its people
 straight in the local stack, with the helpers of `backend/tests/integration/setup.ts`:
 `createPerson(name)` makes the account `<name>@example.com` in cognito-local, with a password and
 the three details of `detailsOf(name)` (Throw, Away + the name, an address), and writes its link,
 an accepted User of the first calendar unless told otherwise; `putLink()` and `removeLink()` write
 and delete a link in any state; `removePersonIfPresent(name)` deletes the person's links, then the
 account. None of them cancels an appointment or writes a marker.
+
+## Invitations in the journeys
+
+A calendar's Administrator, or a super-user, invites a person as a User by their e-mail address;
+the person accepts or declines (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9.2 to 9.3).
+
+| Route | Who | What it does |
+|---|---|---|
+| `POST /calendars/{calendarId}/users` | the Administrator | invites an address: `202 { userId, email, status: 'pending' }` |
+| `POST /calendars/{calendarId}/users/{userId}/invitation` | the Administrator | sends a pending invitation again: the same `202` |
+| `PUT /me` | every person | stores their own three details ([the details of a person](#the-details-of-a-person)) |
+| `POST /me/invitations/{calendarId}/accept` | the invited person | the link becomes `accepted`; needs the three details |
+| `POST /me/invitations/{calendarId}/decline` | the invited person | the link becomes `declined` |
+
+- **One procedure, one answer.** For an address with no account, the route has Cognito make
+  one, with no detail, and Cognito e-mails its own invitation with a temporary password. For an
+  address that has an account, nothing changes in Cognito and the mailer is started with the
+  kind `invitation` ([mail in the journeys](#mail-in-the-journeys)): a mail with the subject "An
+  invitation is waiting for you", which names no calendar and nobody. In both cases the link is
+  written `pending` and the answer is the same `202`, so that an Administrator cannot learn
+  whether the address had an account (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5.4).
+- **Who is refused.** An address whose account has a `pending` or an `accepted` link to the
+  calendar is `409 already_invited`. A person who declined may be invited again: their link
+  becomes `pending` anew (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 3.2).
+- **The link** is the item of [the gate](#the-gate-of-a-calendar), stored twice in the `calendar`
+  table: `PK` `CAL#<calendarId>#LINK`, `SK` the person's identifier, and `PK`
+  `PERSON#<personId>#LINK`, `SK` the calendar's identifier. Both hold `role`, `state`,
+  `invitedAt`, `invitedBy` (`{ id, role }`), `acceptedAt` and `declinedAt` (`null` until then).
+  The journeys read the two with the file's helper `linkItems()`.
+- **What the emulator does not do** (`docs/ARCHITECTURE.md` section 8). cognito-local mails
+  nothing: Cognito's invitation never reaches the fake mail, and its temporary password cannot
+  be read. A journey that needs the invited person to sign in gives the account a permanent
+  password straight in cognito-local, with `setPasswordOf()` of
+  `backend/tests/integration/setup.ts`, as the person's first sign-in would end. From then on
+  the account counts as one that has signed in. cognito-local also cannot send Cognito's
+  invitation again.
+- **The day's count.** A calendar may send 20 invitations in one local day, the ones sent again
+  included (`CALENDARS_LIMITS.invitationsPerDay`; `docs/MULTI_CALENDAR_ARCHITECTURE.md` decision
+  K24). The count is one item of the table `mail`: `PK` `INVITES#<calendarId>`, `SK` the local
+  date, `count`. It outlives a run, so the file's `beforeAll` deletes the count of today of both
+  seeded calendars; the journeys read it with the file's helper `invitationsCounted()`.
+- **The invited people are throw-away people too.** A journey invites addresses of the form
+  `<name>@example.com`, and removes them before and after with `removePersonIfPresent(name)`,
+  straight in the local stack: no route removes a person from a calendar here.
 
 ## One local calendar, shared
 
@@ -573,7 +626,9 @@ The local stack sends no real mail. Two pieces stand in for the cloud
   when they are invoked as Lambda functions, not as routes. The mailer (`MailerFunction`) is one:
   `runMailer()` invokes it and waits for its result, as `npm run mail:send` does; the route
   `POST /mail/calendar` invokes it in the background (an `Event` invocation) and answers at once,
-  which is why a journey waits for the mail with `waitForMails()`.
+  which is why a journey waits for the mail with `waitForMails()`. The routes of the invitations
+start it the same way, with an event of the kind `invitation`
+([invitations in the journeys](#invitations-in-the-journeys)).
 
 The mailer's event never holds an address, nor a name (`docs/EMAIL_ARCHITECTURE.md` section
 6.1): it names the asker by [their identifier](#a-person-is-named-by-their-identifier), the mailer

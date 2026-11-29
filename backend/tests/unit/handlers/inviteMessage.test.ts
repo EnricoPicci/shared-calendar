@@ -42,7 +42,7 @@ const logLines = () => output.map((line) => JSON.parse(line) as Record<string, u
 describe('inviteMessage handler', () => {
   it('an invitation to a person with no language: the installation\'s, English when it is unset, with both placeholders once and the page', async () => {
     const answer = await handler(event('CustomMessage_AdminCreateUser'));
-    expect(answer.response.emailSubject).toBe('Your account on the shared calendar');
+    expect(answer.response.emailSubject).toBe('Your invitation to the shared calendar');
     const body = answer.response.emailMessage!;
     expect(body.startsWith('<div lang="en">')).toBe(true);
     expect([body.split('{username}').length, body.split('{####}').length]).toEqual([2, 2]);
@@ -58,15 +58,15 @@ describe('inviteMessage handler', () => {
   ])('DEFAULT_LANGUAGE at it, %s: the invitation in Italian', async (_case, attributes) => {
     vi.stubEnv('DEFAULT_LANGUAGE', 'it');
     const answer = await handler(event('CustomMessage_AdminCreateUser', attributes));
-    expect(answer.response.emailSubject).toBe('Il suo account sul calendario condiviso');
-    expect(answer.response.emailMessage).toContain('<p>Nome utente: {username}<br>Password temporanea: {####}</p>');
+    expect(answer.response.emailSubject).toBe('Il suo invito al calendario condiviso');
+    expect(answer.response.emailMessage).toContain(' con il suo indirizzo e-mail, {username}, e con questa password temporanea: {####}.</p>');
   });
 
   it('a person whose language is held: theirs, over the installation\'s', async () => {
     vi.stubEnv('DEFAULT_LANGUAGE', 'it');
-    expect((await handler(event('CustomMessage_AdminCreateUser', { locale: 'en' }))).response.emailSubject).toBe('Your account on the shared calendar');
+    expect((await handler(event('CustomMessage_AdminCreateUser', { locale: 'en' }))).response.emailSubject).toBe('Your invitation to the shared calendar');
     vi.stubEnv('DEFAULT_LANGUAGE', 'en');
-    expect((await handler(event('CustomMessage_AdminCreateUser', { locale: 'it' }))).response.emailSubject).toBe('Il suo account sul calendario condiviso');
+    expect((await handler(event('CustomMessage_AdminCreateUser', { locale: 'it' }))).response.emailSubject).toBe('Il suo invito al calendario condiviso');
   });
 
   it('any other kind of message is answered untouched', async () => {

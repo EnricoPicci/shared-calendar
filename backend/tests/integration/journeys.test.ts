@@ -1,3 +1,4 @@
+import { CALENDARS_LIMITS, localDateOf } from '@shared-calendar/shared';
 import {
   ADMIN,
   ADMIN_PASSWORD,
@@ -12,24 +13,37 @@ import {
   SECOND_CALENDAR,
   SUPERUSER,
   SUPERUSER_PASSWORD,
+  THROWAWAY_PASSWORD,
+  addressOf,
   api,
   createPerson,
+  deleteMailItem,
+  forgetMailsTo,
+  getCalendarItem,
+  getMailItem,
   idOf,
+  mailsTo,
   putLink,
+  putMailItem,
   removePersonIfPresent,
   scanMessages,
+  setPasswordOf,
   signIn,
   subOf,
+  waitForMails,
   type MadePerson,
 } from './setup';
 
 // The Hello World journeys (docs/IMPLEMENTATION_PLAN.md step 9), end to end through sam local: the
 // sign-in, the route POST /hello for each kind of caller, and what API Gateway answers a request
-// with no token or a wrong one. Then two blocks: what a person reads about themself, and the list
-// of a calendar's Users. The tests run in order and share tokens.
+// with no token or a wrong one. Then the blocks of the people: what a person reads about themself,
+// the list of a calendar's Users, and the invitations: one accepted and one declined, a person
+// invited by two calendars, an invitation sent again, and the day's limit. The tests run in order
+// and share tokens.
 //
-// The people are the seeded ones, who sign in with their e-mail address, and throw-away people made
-// straight in the local stack (createPerson), removed before and after: no route creates a person.
+// The people are the seeded ones, who sign in with their e-mail address, throw-away people made
+// straight in the local stack (createPerson), and throw-away people the invitation route makes; all
+// the throw-away ones are removed before and after, straight in the local stack.
 //
 // Secrets: tokens and passwords stay in variables. Assertions look at a token's presence and length
 // only, so a failure message never prints one.
@@ -49,10 +63,69 @@ async function messageRow(messageId: string) {
   return (await scanMessages()).find((row) => row.messageId === messageId);
 }
 
+// ── What the invitation journeys share ──────────────────────────────────────────────────────────
+
+// Today's date in the calendar's time zone: the day a calendar's invitations are counted on.
+let today: string;
+
+const invitePath = (calendarId: string) => `/calendars/${calendarId}/users`;
+const resendPath = (calendarId: string, userId: string) => `${invitePath(calendarId)}/${userId}/invitation`;
+const acceptPath = (calendarId: string) => `/me/invitations/${calendarId}/accept`;
+const declinePath = (calendarId: string) => `/me/invitations/${calendarId}/decline`;
+
+// A calendar as GET /me answers it, under `calendars` or, with an `invitedAt`, under `invitations`.
+const calendarAs = (calendar: { id: string; name: string }, role: 'admin' | 'user') => ({ calendarId: calendar.id, name: calendar.name, role });
+
+// The invitations a calendar has counted today, read straight in the local table `mail`; 0 when it
+// has counted none.
+async function invitationsCounted(calendarId: string): Promise<number> {
+  return ((await getMailItem(`INVITES#${calendarId}`, today))?.count as number | undefined) ?? 0;
+}
+
+// Forgets a calendar's count of today. The count outlives a run, and a calendar may count 20 a day
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.1): without this, a day of runs would use them up.
+const forgetInvitationsCounted = (calendarId: string) => deleteMailItem(`INVITES#${calendarId}`, today);
+
+// A person's link to a calendar as stored: its two items, the calendar's and the person's.
+async function linkItems(calendarId: string, personId: string) {
+  return [await getCalendarItem(`CAL#${calendarId}#LINK`, personId), await getCalendarItem(`PERSON#${personId}#LINK`, calendarId)];
+}
+
+// One row of a calendar's list of Users, by address, as the given caller is answered it.
+async function listedRow(calendarId: string, token: string, email: string) {
+  const res = await api('GET', invitePath(calendarId), token);
+  expect(res.status).toBe(200);
+  return (res.body?.users as { email: string }[]).find((user) => user.email === email);
+}
+
+// Invites the throw-away person of a short name to a calendar, which must answer 202 and the
+// identifier of the account that holds the address; gives that identifier.
+async function invite(calendarId: string, token: string, name: string): Promise<string> {
+  const email = addressOf(name);
+  const res = await api('POST', invitePath(calendarId), token, { email });
+  expect(res.status).toBe(202);
+  const id = await idOf(email);
+  expect(res.body).toEqual({ userId: id, email, status: 'pending' });
+  return id as string;
+}
+
+// The exact answers the invitation journeys meet more than once.
+const FORBIDDEN = { status: 403, body: { error: 'forbidden', message: 'Not allowed for this account' } };
+const CALENDAR_NOT_FOUND = { status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } };
+const INVITATION_NOT_FOUND = { status: 404, body: { error: 'invitation_not_found', message: 'No invitation to this calendar' } };
+const ALREADY_INVITED = { status: 409, body: { error: 'already_invited', message: 'This calendar already has an invitation for this address' } };
+const LIMIT_REACHED = { status: 429, body: { error: 'invitation_limit_reached', message: 'No more invitations can be sent today' } };
+const USER_NOT_FOUND = { status: 404, body: { error: 'user_not_found', message: 'No user of this calendar with this identifier' } };
+
 beforeAll(async () => {
   // A run that was interrupted leaves the throw-away person behind; making it again would fail.
   await removePersonIfPresent(NEW_PERSON);
   newPerson = await createPerson(NEW_PERSON, { details: false, calendarId: null });
+  // The invitations both calendars counted today, in earlier runs, are forgotten.
+  const settings = await api('GET', '/calendar/settings', await signIn(ADMIN, ADMIN_PASSWORD));
+  today = localDateOf(new Date().toISOString(), settings.body?.timeZone as string);
+  await forgetInvitationsCounted(FIRST_CALENDAR.id);
+  await forgetInvitationsCounted(SECOND_CALENDAR.id);
 });
 
 afterAll(async () => {
@@ -317,5 +390,534 @@ describe('the users of a calendar', () => {
     const res = await api('GET', usersPath('not-a-calendar'), adminToken);
     expect(res).toEqual({ status: 400, body: { error: 'invalid_request', message: 'Invalid input: calendarId' } });
     expect((await api('GET', usersPath(FIRST_CALENDAR.id))).status).toBe(401);
+  });
+});
+
+// An invitation from its sending to the person's answer, through the five routes of the people of a
+// calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.1, 5.2, 9.2 and 9.3). The Administrator
+// of the first calendar invites two addresses that have no account, `invite-accept` and
+// `invite-decline`. The first signs in, types their three details and accepts; the second declines,
+// is invited again, which makes their declined link pending anew, and accepts.
+// Cognito's own invitation is not mailed locally and its temporary password cannot be read, so each
+// account is given a permanent password straight in cognito-local (setPasswordOf), as its first
+// sign-in would end. The tests share state and run in order. The three throw-away people are
+// removed before and after, and the fake mail forgets the mails of the second.
+//
+// Explained in simple words in docs/journeys/backend/invitation-answered.md.
+describe('an invitation accepted, and one declined', () => {
+  const ACCEPTS = 'invite-accept';
+  const DECLINES = 'invite-decline';
+  // An address that is refused every time it is invited, so no account is ever made for it.
+  const NOBODY = 'invite-nobody';
+  const acceptsEmail = addressOf(ACCEPTS);
+  const declinesEmail = addressOf(DECLINES);
+  const DETAILS = { givenName: 'Ines', familyName: 'Accetta', address: 'Via degli Inviti 4\n40100 Bologna' };
+  const NO_DETAILS = { givenName: null, familyName: null, address: null };
+  const DETAILS_REQUIRED = { status: 409, body: { error: 'details_required', message: 'Type your first name, last name and postal address before accepting' } };
+  let acceptsId: string;
+  let acceptsToken: string;
+  let invitedAt: string;
+  let declinesId: string;
+  let declinesToken: string;
+
+  const removePeople = async () => {
+    for (const name of [ACCEPTS, DECLINES, NOBODY]) await removePersonIfPresent(name);
+    await forgetMailsTo(declinesEmail);
+  };
+  beforeAll(removePeople);
+  afterAll(removePeople);
+
+  it('the Administrator invites an address that has no account: 202 pending, an account, a pending link, and a row of the list with the address only', async () => {
+    expect(await idOf(acceptsEmail)).toBeUndefined();
+    const counted = await invitationsCounted(FIRST_CALENDAR.id);
+
+    const res = await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: acceptsEmail });
+    expect(res.status).toBe(202);
+    // The account exists from this moment, and the answer names it by its identifier.
+    acceptsId = (await idOf(acceptsEmail)) as string;
+    expect(acceptsId).toEqual(expect.any(String));
+    expect(res.body).toEqual({ userId: acceptsId, email: acceptsEmail, status: 'pending' });
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(counted + 1);
+
+    // The link, stored twice: by calendar and by person.
+    const [ofCalendar, ofPerson] = await linkItems(FIRST_CALENDAR.id, acceptsId);
+    const link = {
+      calendarId: FIRST_CALENDAR.id,
+      personId: acceptsId,
+      role: 'user',
+      state: 'pending',
+      invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown,
+      invitedBy: { id: subOf(adminToken), role: 'admin' },
+      acceptedAt: null,
+      declinedAt: null,
+    };
+    expect(ofCalendar).toMatchObject(link);
+    expect(ofPerson).toMatchObject(link);
+    invitedAt = ofCalendar?.invitedAt as string;
+
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, acceptsEmail)).toEqual({ userId: acceptsId, email: acceptsEmail, invitedAt, status: 'pending' });
+  });
+
+  it('who may not invite, and what is refused: a User 403, a person of the second calendar alone 404, a bad address 400, the same address again and the Administrator\'s own 409 already_invited', async () => {
+    const counted = await invitationsCounted(FIRST_CALENDAR.id);
+    const nobody = { email: addressOf(NOBODY) };
+
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), aliceToken, nobody)).toEqual(FORBIDDEN);
+    // The second calendar's Administrator and its User are nothing on the first.
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), await signIn(BRUNO, BRUNO_PASSWORD), nobody)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), await signIn(DARIO, DARIO_PASSWORD), nobody)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('POST', invitePath(SECOND_CALENDAR.id), adminToken, nobody)).toEqual(CALENDAR_NOT_FOUND);
+
+    const invalid = { status: 400, body: { error: 'invalid_request', message: 'Invalid input: email' } };
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: 'not-an-address' })).toEqual(invalid);
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, {})).toEqual(invalid);
+    // Nothing but the address is taken: a role in the body is an unknown field.
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { ...nobody, role: 'admin' })).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: acceptsEmail })).toEqual(ALREADY_INVITED);
+    // The address is trimmed and put in lower case before it is looked up.
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: `  ${acceptsEmail.toUpperCase()} ` })).toEqual(ALREADY_INVITED);
+    // The Administrator has a link to their own calendar, and so has a User who accepted long ago.
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: ADMIN })).toEqual(ALREADY_INVITED);
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: ALICE })).toEqual(ALREADY_INVITED);
+
+    // None of these made an account, counted an invitation or changed the link.
+    expect(await idOf(nobody.email)).toBeUndefined();
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(counted);
+    expect((await linkItems(FIRST_CALENDAR.id, acceptsId))[0]).toMatchObject({ state: 'pending', invitedAt });
+  });
+
+  it('the invited person signs in: GET /me shows the invitation and no detail, the calendar answers 404, and accepting answers 409 details_required', async () => {
+    await setPasswordOf(acceptsId, THROWAWAY_PASSWORD);
+    acceptsToken = await signIn(acceptsEmail, THROWAWAY_PASSWORD);
+    expect(subOf(acceptsToken)).toBe(acceptsId);
+
+    const me = await api('GET', '/me', acceptsToken);
+    expect(me.status).toBe(200);
+    expect(me.body).toEqual({
+      id: acceptsId,
+      email: acceptsEmail,
+      ...NO_DETAILS,
+      superuser: false,
+      calendars: [],
+      invitations: [{ ...calendarAs(FIRST_CALENDAR, 'user'), invitedAt }],
+    });
+
+    // A pending link opens nothing.
+    expect(await api('GET', '/calendar/settings', acceptsToken)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('GET', invitePath(FIRST_CALENDAR.id), acceptsToken)).toEqual(CALENDAR_NOT_FOUND);
+
+    expect(await api('POST', acceptPath(FIRST_CALENDAR.id), acceptsToken)).toEqual(DETAILS_REQUIRED);
+    expect((await linkItems(FIRST_CALENDAR.id, acceptsId))[0]).toMatchObject({ state: 'pending', acceptedAt: null });
+  });
+
+  it('PUT /me stores the three details: a missing or empty detail, an email or a language field is 400 and stores nothing; the Administrator still sees the address only', async () => {
+    const { givenName, familyName } = DETAILS;
+    const refused = [{ givenName, familyName }, { ...DETAILS, address: '' }, { ...DETAILS, email: 'other@example.com' }, { ...DETAILS, language: 'it' }, {}];
+    for (const body of refused) {
+      expect(await api('PUT', '/me', acceptsToken, body)).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+    }
+    expect((await api('GET', '/me', acceptsToken)).body).toMatchObject({ email: acceptsEmail, ...NO_DETAILS });
+    // Without all three, accepting is still refused.
+    expect(await api('POST', acceptPath(FIRST_CALENDAR.id), acceptsToken)).toEqual(DETAILS_REQUIRED);
+
+    const stored = await api('PUT', '/me', acceptsToken, DETAILS);
+    expect(stored.status).toBe(200);
+    const me = {
+      id: acceptsId,
+      email: acceptsEmail,
+      ...DETAILS,
+      superuser: false,
+      calendars: [],
+      invitations: [{ ...calendarAs(FIRST_CALENDAR, 'user'), invitedAt }],
+    };
+    expect(stored.body).toEqual(me);
+    expect((await api('GET', '/me', acceptsToken)).body).toEqual(me);
+
+    // The details are the person's until they accept: the row of the list has not changed.
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, acceptsEmail)).toEqual({ userId: acceptsId, email: acceptsEmail, invitedAt, status: 'pending' });
+  });
+
+  it('accepting answers 200 with the calendar among calendars; the calendar opens to the person as a User; the Administrator\'s list shows the details and acceptedAt', async () => {
+    const accepted = await api('POST', acceptPath(FIRST_CALENDAR.id), acceptsToken);
+    expect(accepted.status).toBe(200);
+    const me = { id: acceptsId, email: acceptsEmail, ...DETAILS, superuser: false, calendars: [calendarAs(FIRST_CALENDAR, 'user')], invitations: [] };
+    expect(accepted.body).toEqual(me);
+    expect((await api('GET', '/me', acceptsToken)).body).toEqual(me);
+
+    // The same token, a moment later: a User's route answers, an Administrator's is forbidden.
+    expect((await api('GET', '/calendar/settings', acceptsToken)).status).toBe(200);
+    expect(await api('GET', invitePath(FIRST_CALENDAR.id), acceptsToken)).toEqual(FORBIDDEN);
+
+    const [ofCalendar, ofPerson] = await linkItems(FIRST_CALENDAR.id, acceptsId);
+    const link = { role: 'user', state: 'accepted', invitedAt, acceptedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown, declinedAt: null };
+    expect(ofCalendar).toMatchObject(link);
+    expect(ofPerson).toMatchObject(link);
+
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, acceptsEmail)).toEqual({
+      userId: acceptsId,
+      email: acceptsEmail,
+      invitedAt,
+      status: 'accepted',
+      ...DETAILS,
+      acceptedAt: ofCalendar?.acceptedAt,
+    });
+
+    // An answer is given once.
+    expect(await api('POST', acceptPath(FIRST_CALENDAR.id), acceptsToken)).toEqual(INVITATION_NOT_FOUND);
+    expect(await api('POST', declinePath(FIRST_CALENDAR.id), acceptsToken)).toEqual(INVITATION_NOT_FOUND);
+    expect((await linkItems(FIRST_CALENDAR.id, acceptsId))[0]).toMatchObject({ state: 'accepted', declinedAt: null });
+  });
+
+  it('a second person declines: 200, the invitation gone from GET /me, the link declined, a row with declined and no detail, the calendar still 404; a second answer is 404 invitation_not_found', async () => {
+    declinesId = await invite(FIRST_CALENDAR.id, adminToken, DECLINES);
+    const id = declinesId;
+    await setPasswordOf(id, THROWAWAY_PASSWORD);
+    declinesToken = await signIn(declinesEmail, THROWAWAY_PASSWORD);
+    const token = declinesToken;
+    // The person types their details, then declines: the details stay their own.
+    expect((await api('PUT', '/me', token, DETAILS)).status).toBe(200);
+
+    const declined = await api('POST', declinePath(FIRST_CALENDAR.id), token);
+    expect(declined.status).toBe(200);
+    const me = { id, email: declinesEmail, ...DETAILS, superuser: false, calendars: [], invitations: [] };
+    expect(declined.body).toEqual(me);
+    expect((await api('GET', '/me', token)).body).toEqual(me);
+
+    const [ofCalendar, ofPerson] = await linkItems(FIRST_CALENDAR.id, id);
+    const link = { role: 'user', state: 'declined', acceptedAt: null, declinedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown };
+    expect(ofCalendar).toMatchObject(link);
+    expect(ofPerson).toMatchObject(link);
+
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, declinesEmail)).toEqual({ userId: id, email: declinesEmail, invitedAt: ofCalendar?.invitedAt, status: 'declined' });
+    expect(await api('GET', '/calendar/settings', token)).toEqual(CALENDAR_NOT_FOUND);
+
+    expect(await api('POST', acceptPath(FIRST_CALENDAR.id), token)).toEqual(INVITATION_NOT_FOUND);
+    expect(await api('POST', declinePath(FIRST_CALENDAR.id), token)).toEqual(INVITATION_NOT_FOUND);
+    expect((await linkItems(FIRST_CALENDAR.id, id))[0]).toMatchObject({ state: 'declined', acceptedAt: null });
+  });
+
+  it('the person who declined is invited again: 202 with the same userId, one more invitation counted, the link pending anew, the mailer\'s mail, the invitation back in GET /me; then they accept', async () => {
+    const id = declinesId;
+    const token = declinesToken;
+    const declinedLink = (await linkItems(FIRST_CALENDAR.id, id))[0];
+    expect(declinedLink).toMatchObject({ state: 'declined' });
+    const counted = await invitationsCounted(FIRST_CALENDAR.id);
+    // Cognito's invitation, the first time, put nothing in the fake mail.
+    expect(await mailsTo(declinesEmail)).toEqual([]);
+
+    const res = await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: declinesEmail });
+    // The answer of any invitation, and the account is the one the address had.
+    expect(res).toEqual({ status: 202, body: { userId: id, email: declinesEmail, status: 'pending' } });
+    expect(await idOf(declinesEmail)).toBe(id);
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(counted + 1);
+
+    // The link is pending anew in both items: a new instant, and no trace of the refusal.
+    const [ofCalendar, ofPerson] = await linkItems(FIRST_CALENDAR.id, id);
+    const link = {
+      calendarId: FIRST_CALENDAR.id,
+      personId: id,
+      role: 'user',
+      state: 'pending',
+      invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown,
+      invitedBy: { id: subOf(adminToken), role: 'admin' },
+      acceptedAt: null,
+      declinedAt: null,
+    };
+    expect(ofCalendar).toMatchObject(link);
+    expect(ofPerson).toMatchObject(link);
+    const invitedAgainAt = ofCalendar?.invitedAt as string;
+    expect(ofPerson?.invitedAt).toBe(invitedAgainAt);
+    expect(invitedAgainAt > (declinedLink?.invitedAt as string)).toBe(true);
+
+    // The account existed, so the person is told by the mailer's mail.
+    const mails = await waitForMails(declinesEmail, 1);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.to).toEqual([declinesEmail]);
+    expect(mails[0]?.subject).toBe('An invitation is waiting for you');
+
+    // The Administrator sees a pending row again, with no detail; the person sees the invitation.
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, declinesEmail)).toEqual({ userId: id, email: declinesEmail, invitedAt: invitedAgainAt, status: 'pending' });
+    const waiting = { id, email: declinesEmail, ...DETAILS, superuser: false, calendars: [], invitations: [{ ...calendarAs(FIRST_CALENDAR, 'user'), invitedAt: invitedAgainAt }] };
+    expect(await api('GET', '/me', token)).toEqual({ status: 200, body: waiting });
+    expect(await api('GET', '/calendar/settings', token)).toEqual(CALENDAR_NOT_FOUND);
+
+    // Pending again, the link refuses one more invitation, which is not counted.
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: declinesEmail })).toEqual(ALREADY_INVITED);
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(counted + 1);
+
+    // The person holds their three details since they typed them, so accepting goes through.
+    const accepted = await api('POST', acceptPath(FIRST_CALENDAR.id), token);
+    expect(accepted).toEqual({ status: 200, body: { ...waiting, calendars: [calendarAs(FIRST_CALENDAR, 'user')], invitations: [] } });
+    expect((await api('GET', '/calendar/settings', token)).status).toBe(200);
+    const acceptedLink = { state: 'accepted', invitedAt: invitedAgainAt, acceptedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown, declinedAt: null };
+    const [calendarsItem, personsItem] = await linkItems(FIRST_CALENDAR.id, id);
+    expect(calendarsItem).toMatchObject(acceptedLink);
+    expect(personsItem).toMatchObject(acceptedLink);
+    // Accepted, the link refuses an invitation as any accepted User's does.
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: declinesEmail })).toEqual(ALREADY_INVITED);
+  });
+
+  it('a calendar that never invited the person is 404 invitation_not_found, for accepting and for declining, whoever asks', async () => {
+    // The person who accepted the first calendar was never invited to the second.
+    expect(await api('POST', acceptPath(SECOND_CALENDAR.id), acceptsToken)).toEqual(INVITATION_NOT_FOUND);
+    expect(await api('POST', declinePath(SECOND_CALENDAR.id), acceptsToken)).toEqual(INVITATION_NOT_FOUND);
+    expect(await linkItems(SECOND_CALENDAR.id, acceptsId)).toEqual([undefined, undefined]);
+    // A person with no detail and no link is not told about details: there is no invitation.
+    expect(await api('POST', acceptPath(FIRST_CALENDAR.id), newPersonToken)).toEqual(INVITATION_NOT_FOUND);
+    expect(await api('POST', declinePath(FIRST_CALENDAR.id), newPersonToken)).toEqual(INVITATION_NOT_FOUND);
+    // A calendar's Administrator and the super-user have no invitation to answer.
+    expect(await api('POST', acceptPath(FIRST_CALENDAR.id), adminToken)).toEqual(INVITATION_NOT_FOUND);
+    expect(await api('POST', declinePath(FIRST_CALENDAR.id), adminToken)).toEqual(INVITATION_NOT_FOUND);
+    expect(await api('POST', acceptPath(FIRST_CALENDAR.id), superuserToken)).toEqual(INVITATION_NOT_FOUND);
+    expect(await api('POST', declinePath(FIRST_CALENDAR.id), superuserToken)).toEqual(INVITATION_NOT_FOUND);
+    // A calendar that does not exist answers the same.
+    expect(await api('POST', acceptPath('0000000000000000000000000Z'), acceptsToken)).toEqual(INVITATION_NOT_FOUND);
+    expect(await api('POST', declinePath('0000000000000000000000000Z'), acceptsToken)).toEqual(INVITATION_NOT_FOUND);
+    // The Administrator's link is as it was.
+    expect((await linkItems(FIRST_CALENDAR.id, subOf(adminToken)))[0]).toMatchObject({ role: 'admin', state: 'accepted' });
+  });
+});
+
+// One address invited by the two calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.1, 5.4
+// and 5.5): the first invitation makes the account, the second finds it, and the two Administrators
+// are answered the same, so neither learns whether the address had an account. The person who has
+// an account is told by the mailer's mail, which names no calendar and nobody; it is read in the
+// fake mail. The throw-away person, `invite-both`, is removed before and after, and the fake mail
+// forgets their mails. The tests share state and run in order.
+//
+// Explained in simple words in docs/journeys/backend/invitation-two-calendars.md.
+describe('a person invited by two calendars has one account, and the two answers look the same', () => {
+  const BOTH = 'invite-both';
+  const email = addressOf(BOTH);
+  const DETAILS = { givenName: 'Dora', familyName: 'Duecalendari', address: 'Via Doppia 2\n50100 Firenze' };
+  let brunoToken: string;
+  let id: string;
+  let token: string;
+
+  beforeAll(async () => {
+    await removePersonIfPresent(BOTH);
+    await forgetMailsTo(email);
+    brunoToken = await signIn(BRUNO, BRUNO_PASSWORD);
+  });
+  afterAll(async () => {
+    await removePersonIfPresent(BOTH);
+    await forgetMailsTo(email);
+  });
+
+  it('the two Administrators invite the same address: 202 both times, the same body with the same userId, and one account', async () => {
+    const first = await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email });
+    id = (await idOf(email)) as string;
+    // Cognito's invitation, for an address with no account, is not mailed locally.
+    expect(await mailsTo(email)).toEqual([]);
+
+    const second = await api('POST', invitePath(SECOND_CALENDAR.id), brunoToken, { email });
+
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(first.status);
+    expect(first.body).toEqual({ userId: id, email, status: 'pending' });
+    // The same fields and the same values: nothing tells the second Administrator of the account.
+    expect(Object.keys(second.body ?? {}).sort()).toEqual(Object.keys(first.body ?? {}).sort());
+    expect(second.body).toEqual(first.body);
+    // One account for the address, linked to both calendars.
+    expect(await idOf(email)).toBe(id);
+    expect((await linkItems(FIRST_CALENDAR.id, id))[0]).toMatchObject({ state: 'pending', invitedBy: { id: subOf(adminToken), role: 'admin' } });
+    expect((await linkItems(SECOND_CALENDAR.id, id))[0]).toMatchObject({ state: 'pending', invitedBy: { id: subOf(brunoToken), role: 'admin' } });
+  });
+
+  it('the second invitation is the mailer\'s mail, "An invitation is waiting for you", which names no calendar and no inviter; the first sent none', async () => {
+    const mails = await waitForMails(email, 1);
+    expect(mails).toHaveLength(1);
+    const [mail] = mails;
+    expect(mail?.to).toEqual([email]);
+    expect(mail?.subject).toBe('An invitation is waiting for you');
+    expect(mail?.text).toContain('Hello, you have been invited to a calendar. Sign in at https://example.com to accept or decline.');
+    expect(mail?.attachments).toEqual([]);
+    // Neither calendar's name, and nothing of either Administrator, anywhere in the mail.
+    const whole = `${mail?.subject}\n${mail?.text}\n${mail?.html}`;
+    for (const word of [FIRST_CALENDAR.name, SECOND_CALENDAR.name, 'Studio', 'Ada', 'Lovelace', ADMIN, 'Bruno', 'Munari', BRUNO, FIRST_CALENDAR.id, SECOND_CALENDAR.id]) {
+      expect(whole).not.toContain(word);
+    }
+  });
+
+  it('GET /me shows the two invitations sorted by the calendars\' names; accepting one leaves the other waiting', async () => {
+    await setPasswordOf(id, THROWAWAY_PASSWORD);
+    token = await signIn(email, THROWAWAY_PASSWORD);
+    const invitation = (calendar: { id: string; name: string }) => ({ ...calendarAs(calendar, 'user'), invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown });
+
+    const me = await api('GET', '/me', token);
+    expect(me.status).toBe(200);
+    expect(me.body).toEqual({
+      id,
+      email,
+      givenName: null,
+      familyName: null,
+      address: null,
+      superuser: false,
+      calendars: [],
+      invitations: [invitation(FIRST_CALENDAR), invitation(SECOND_CALENDAR)],
+    });
+
+    expect((await api('PUT', '/me', token, DETAILS)).status).toBe(200);
+    const accepted = await api('POST', acceptPath(SECOND_CALENDAR.id), token);
+    expect(accepted.status).toBe(200);
+    expect(accepted.body).toEqual({ id, email, ...DETAILS, superuser: false, calendars: [calendarAs(SECOND_CALENDAR, 'user')], invitations: [invitation(FIRST_CALENDAR)] });
+    expect((await linkItems(FIRST_CALENDAR.id, id))[0]).toMatchObject({ state: 'pending', acceptedAt: null });
+    expect((await linkItems(SECOND_CALENDAR.id, id))[0]).toMatchObject({ state: 'accepted' });
+  });
+
+  it('each Administrator\'s list shows the state of their own link only, and neither answer holds anything of the other calendar', async () => {
+    const ofFirst = await api('GET', invitePath(FIRST_CALENDAR.id), adminToken);
+    const ofSecond = await api('GET', invitePath(SECOND_CALENDAR.id), brunoToken);
+    const rowIn = (res: typeof ofFirst) => (res.body?.users as { email: string }[]).find((user) => user.email === email);
+
+    // The first calendar's invitation still waits: no detail, though the account holds all three
+    // and the person accepted the other calendar.
+    expect(rowIn(ofFirst)).toEqual({ userId: id, email, invitedAt: expect.any(String), status: 'pending' });
+    expect(rowIn(ofSecond)).toEqual({ userId: id, email, invitedAt: expect.any(String), status: 'accepted', ...DETAILS, acceptedAt: expect.any(String) });
+
+    const firstText = JSON.stringify(ofFirst.body);
+    const secondText = JSON.stringify(ofSecond.body);
+    for (const word of [SECOND_CALENDAR.id, SECOND_CALENDAR.name, BRUNO, DARIO, DETAILS.familyName]) expect(firstText).not.toContain(word);
+    for (const word of [FIRST_CALENDAR.id, FIRST_CALENDAR.name, ADMIN, CARLA]) expect(secondText).not.toContain(word);
+    // Each invitation has its own instant: the second calendar's is not the first's.
+    expect((rowIn(ofSecond) as { invitedAt?: string }).invitedAt).toBe((await linkItems(SECOND_CALENDAR.id, id))[0]?.invitedAt);
+    expect((rowIn(ofFirst) as { invitedAt?: string }).invitedAt).toBe((await linkItems(FIRST_CALENDAR.id, id))[0]?.invitedAt);
+  });
+});
+
+// A pending invitation sent again, POST /calendars/{calendarId}/users/{userId}/invitation
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.3 and 9.3). Two throw-away people are invited
+// through the route by the first calendar's Administrator: `resend-pending`, who is then given a
+// permanent password, as a person who has signed in, and `resend-new`, who never signs in. Both
+// are removed before and after, and the fake mail forgets the first one's mails.
+//
+// Explained in simple words in docs/journeys/backend/invitation-sent-again.md.
+describe('an invitation sent again', () => {
+  const PENDING = 'resend-pending';
+  const NEW = 'resend-new';
+  const pendingEmail = addressOf(PENDING);
+  let pendingId: string;
+  let newId: string;
+
+  const removePeople = async () => {
+    for (const name of [PENDING, NEW]) await removePersonIfPresent(name);
+    await forgetMailsTo(pendingEmail);
+  };
+  beforeAll(async () => {
+    await removePeople();
+    pendingId = await invite(FIRST_CALENDAR.id, adminToken, PENDING);
+    await setPasswordOf(pendingId, THROWAWAY_PASSWORD);
+    newId = await invite(FIRST_CALENDAR.id, adminToken, NEW);
+  });
+  afterAll(removePeople);
+
+  it('for a pending person who has signed in: 202 with the address and pending, one more invitation counted, and the mailer\'s mail', async () => {
+    // The invitation itself, to an address with no account, put nothing in the fake mail.
+    expect(await mailsTo(pendingEmail)).toEqual([]);
+    const counted = await invitationsCounted(FIRST_CALENDAR.id);
+
+    const res = await api('POST', resendPath(FIRST_CALENDAR.id, pendingId), adminToken);
+    expect(res).toEqual({ status: 202, body: { userId: pendingId, email: pendingEmail, status: 'pending' } });
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(counted + 1);
+
+    const mails = await waitForMails(pendingEmail, 1);
+    expect(mails).toHaveLength(1);
+    expect(mails[0]?.to).toEqual([pendingEmail]);
+    expect(mails[0]?.subject).toBe('An invitation is waiting for you');
+    expect(mails[0]?.text).not.toContain(FIRST_CALENDAR.name);
+    // The link is as the invitation wrote it.
+    expect((await linkItems(FIRST_CALENDAR.id, pendingId))[0]).toMatchObject({ state: 'pending', acceptedAt: null, declinedAt: null });
+  });
+
+  it('for an accepted link: 409 not_pending, and nothing counted', async () => {
+    const counted = await invitationsCounted(FIRST_CALENDAR.id);
+    const res = await api('POST', resendPath(FIRST_CALENDAR.id, (await idOf(ALICE)) as string), adminToken);
+    expect(res).toEqual({ status: 409, body: { error: 'not_pending', message: 'The invitation is not pending' } });
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(counted);
+  });
+
+  it('an identifier no account has, the Administrator\'s own, and a person of the second calendar alone: 404 user_not_found, the same answer', async () => {
+    const counted = await invitationsCounted(FIRST_CALENDAR.id);
+    expect(await api('POST', resendPath(FIRST_CALENDAR.id, '00000000-0000-4000-8000-000000000000'), adminToken)).toEqual(USER_NOT_FOUND);
+    expect(await api('POST', resendPath(FIRST_CALENDAR.id, subOf(adminToken)), adminToken)).toEqual(USER_NOT_FOUND);
+    // An account that exists and has no link to this calendar is answered as one that does not exist.
+    expect(await api('POST', resendPath(FIRST_CALENDAR.id, (await idOf(DARIO)) as string), adminToken)).toEqual(USER_NOT_FOUND);
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(counted);
+  });
+
+  it('a User is 403; a person of the second calendar alone 404 calendar_not_found; a malformed identifier 400', async () => {
+    expect(await api('POST', resendPath(FIRST_CALENDAR.id, pendingId), aliceToken)).toEqual(FORBIDDEN);
+    expect(await api('POST', resendPath(FIRST_CALENDAR.id, pendingId), await signIn(BRUNO, BRUNO_PASSWORD))).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('POST', resendPath(SECOND_CALENDAR.id, pendingId), adminToken)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('POST', resendPath(FIRST_CALENDAR.id, 'not-a-person'), adminToken)).toEqual({ status: 400, body: { error: 'invalid_request', message: 'Invalid input: userId' } });
+    // None of them sent a second mail.
+    expect(await mailsTo(pendingEmail)).toHaveLength(1);
+  });
+
+  it('for an account that never signed in the route asks Cognito to resend, which cognito-local cannot do: locally 500, the invitation counted all the same', async () => {
+    const counted = await invitationsCounted(FIRST_CALENDAR.id);
+    const res = await api('POST', resendPath(FIRST_CALENDAR.id, newId), adminToken);
+    expect(res).toEqual({ status: 500, body: { error: 'internal_error', message: 'Could not send the invitation again' } });
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(counted + 1);
+    // The link still waits, and the mailer was not started for this person.
+    expect((await linkItems(FIRST_CALENDAR.id, newId))[0]).toMatchObject({ state: 'pending' });
+    expect(await mailsTo(addressOf(NEW))).toEqual([]);
+  });
+});
+
+// A calendar's invitations of one local day, CALENDARS_LIMITS.invitationsPerDay of them, the ones
+// sent again included (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.1 and decision K24). The count
+// of the first calendar is written one below the limit straight in the local table `mail`, so that
+// one invitation reaches it. The counts of both calendars are removed before and after, and so are
+// the three throw-away people: `limit-last`, `limit-over` and `limit-other`.
+//
+// Explained in simple words in docs/journeys/backend/invitation-daily-limit.md.
+describe('the day\'s limit of invitations', () => {
+  const LAST = 'limit-last';
+  const OVER = 'limit-over';
+  const OTHER = 'limit-other';
+  const LIMIT = CALENDARS_LIMITS.invitationsPerDay;
+  let lastId: string;
+
+  const cleanUp = async () => {
+    for (const name of [LAST, OVER, OTHER]) await removePersonIfPresent(name);
+    await forgetInvitationsCounted(FIRST_CALENDAR.id);
+    await forgetInvitationsCounted(SECOND_CALENDAR.id);
+  };
+  beforeAll(async () => {
+    await cleanUp();
+    await putMailItem({ PK: `INVITES#${FIRST_CALENDAR.id}`, SK: today, count: LIMIT - 1 });
+  });
+  afterAll(cleanUp);
+
+  it('the last invitation of the day is sent: 202, and the count is at the limit', async () => {
+    expect(LIMIT).toBe(20);
+    lastId = await invite(FIRST_CALENDAR.id, adminToken, LAST);
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(LIMIT);
+  });
+
+  it('one more is 429 invitation_limit_reached and makes nothing: no account, no link, the count as it was; the same answer for an address that has an account', async () => {
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: addressOf(OVER) })).toEqual(LIMIT_REACHED);
+    expect(await idOf(addressOf(OVER))).toBeUndefined();
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, addressOf(OVER))).toBeUndefined();
+
+    // A person of the second calendar alone has an account and no link to the first.
+    expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: DARIO })).toEqual(LIMIT_REACHED);
+    expect(await linkItems(FIRST_CALENDAR.id, (await idOf(DARIO)) as string)).toEqual([undefined, undefined]);
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, DARIO)).toBeUndefined();
+
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(LIMIT);
+  });
+
+  it('an invitation sent again is refused the same', async () => {
+    expect(await api('POST', resendPath(FIRST_CALENDAR.id, lastId), adminToken)).toEqual(LIMIT_REACHED);
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(LIMIT);
+  });
+
+  it('the second calendar is not affected: its Administrator invites, and its own count is 1', async () => {
+    await invite(SECOND_CALENDAR.id, await signIn(BRUNO, BRUNO_PASSWORD), OTHER);
+    expect(await invitationsCounted(SECOND_CALENDAR.id)).toBe(1);
+    expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(LIMIT);
   });
 });

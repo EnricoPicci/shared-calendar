@@ -1,0 +1,139 @@
+import { AdminGetUserCommand } from '@aws-sdk/client-cognito-identity-provider';
+import { QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { PersonNotFoundError } from '../../../src/lib/cognito';
+import { readMe } from '../../../src/lib/me';
+import { ADA, BOB, calendarItem, directory, linkItems, LINK_TIMES, ROOT, USER_POOL } from '../handlers/personFixtures';
+import { tableFake } from './tableFake';
+
+// The person as the routes under /me answer them (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
+const table = tableFake();
+const people = directory();
+
+const STUDIO = '01M6DMBE008N3QKX5R2D7W9VT4';
+const ATELIER = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
+const BOTTEGA = '01M70NR5E0Q7R2C9T5XH3KD8MV';
+const CLOSING = '01M70P0000Q7R2C9T5XH3KD8MV';
+const GONE = '01M70Q0000Q7R2C9T5XH3KD8MV';
+const DETAILS = { givenName: 'Ada', familyName: 'Verdi', address: 'Piazza Duomo 1\n20100 Milano' };
+const ada = { sub: ADA, groups: [] };
+
+const seed = (...items: Record<string, unknown>[]) => items.forEach((item) => table.put(item));
+
+beforeEach(() => {
+  table.reset();
+  people.reset();
+  people.add(ADA, 'ada@example.com', DETAILS);
+  vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
+  vi.stubEnv('CALENDAR_TIME_ZONE', 'Europe/Rome');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('readMe', () => {
+  it('a person with no link: the identifier, the address, the three details, no calendar and no invitation', async () => {
+    await expect(readMe(ada)).resolves.toEqual({ id: ADA, email: 'ada@example.com', ...DETAILS, superuser: false, calendars: [], invitations: [] });
+    expect(people.cognito.commandCalls(AdminGetUserCommand).map((call) => call.args[0].input)).toEqual([{ UserPoolId: USER_POOL, Username: ADA }]);
+  });
+
+  it('answers null for each detail not typed yet, and no language', async () => {
+    people.add(ADA, 'ada@example.com', { locale: 'it' });
+    await expect(readMe(ada)).resolves.toEqual({ id: ADA, email: 'ada@example.com', givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [] });
+  });
+
+  it('the accepted links are calendars, the pending ones invitations; a declined link is in neither', async () => {
+    seed(
+      calendarItem(STUDIO, 'Studio', BOB),
+      calendarItem(ATELIER, 'Atelier', ADA),
+      calendarItem(BOTTEGA, 'Bottega', BOB),
+      calendarItem(GONE, 'Declined', BOB),
+      ...linkItems(STUDIO, ADA, 'user', 'accepted'),
+      ...linkItems(ATELIER, ADA, 'admin', 'accepted'),
+      ...linkItems(BOTTEGA, ADA, 'user', 'pending'),
+      ...linkItems(GONE, ADA, 'user', 'declined'),
+    );
+    const me = await readMe(ada);
+    expect(me.calendars).toEqual([
+      { calendarId: ATELIER, name: 'Atelier', role: 'admin' },
+      { calendarId: STUDIO, name: 'Studio', role: 'user' },
+    ]);
+    expect(me.invitations).toEqual([{ calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt }]);
+  });
+
+  it('reads the links of the caller alone, and never the calendar of a declined link', async () => {
+    seed(
+      calendarItem(STUDIO, 'Studio', BOB),
+      calendarItem(GONE, 'Declined', BOB),
+      ...linkItems(STUDIO, ADA, 'user', 'accepted'),
+      ...linkItems(GONE, ADA, 'user', 'declined'),
+      ...linkItems(BOTTEGA, BOB, 'admin', 'accepted'),
+    );
+    const me = await readMe(ada);
+    expect(me.calendars.map((calendar) => calendar.calendarId)).toEqual([STUDIO]);
+    expect(table.ddb.commandCalls(QueryCommand).map((call) => call.args[0].input.ExpressionAttributeValues![':pk'])).toEqual([`PERSON#${ADA}#LINK`]);
+    expect(table.ddb.calls()).toHaveLength(2);
+  });
+
+  it('each list is sorted by the calendar name without case, then by the identifier', async () => {
+    seed(
+      calendarItem(STUDIO, 'studio', BOB),
+      calendarItem(ATELIER, 'Zeta', BOB),
+      calendarItem(BOTTEGA, 'Bottega', BOB),
+      calendarItem(CLOSING, 'bottega', BOB),
+      calendarItem(GONE, 'Atelier', BOB),
+      ...[STUDIO, ATELIER, BOTTEGA, CLOSING, GONE].flatMap((calendarId) => linkItems(calendarId, ADA, 'user', 'accepted')),
+    );
+    // BOTTEGA and CLOSING share a name without case: the smaller identifier first.
+    expect((await readMe(ada)).calendars.map((calendar) => calendar.calendarId)).toEqual([GONE, BOTTEGA, CLOSING, STUDIO, ATELIER]);
+
+    table.reset();
+    seed(
+      calendarItem(STUDIO, 'studio', BOB),
+      calendarItem(BOTTEGA, 'Bottega', BOB),
+      calendarItem(CLOSING, 'BOTTEGA', BOB),
+      ...[STUDIO, CLOSING, BOTTEGA].flatMap((calendarId) => linkItems(calendarId, ADA, 'user', 'pending')),
+    );
+    expect((await readMe(ada)).invitations.map((invitation) => invitation.calendarId)).toEqual([BOTTEGA, CLOSING, STUDIO]);
+  });
+
+  it('a link whose calendar is missing or being deleted is left out', async () => {
+    seed(
+      calendarItem(STUDIO, 'Studio', BOB),
+      calendarItem(CLOSING, 'Closing', BOB, 'deleting'),
+      calendarItem(BOTTEGA, 'Bottega', BOB, 'deleting'),
+      ...linkItems(STUDIO, ADA, 'user', 'accepted'),
+      ...linkItems(CLOSING, ADA, 'user', 'accepted'),
+      ...linkItems(BOTTEGA, ADA, 'user', 'pending'),
+      ...linkItems(GONE, ADA, 'user', 'pending'),
+    );
+    const me = await readMe(ada);
+    expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user' }]);
+    expect(me.invitations).toEqual([]);
+  });
+
+  it('a super-user: superuser true, both lists empty, no link read', async () => {
+    people.add(ROOT, 'root@example.com');
+    seed(calendarItem(STUDIO, 'Studio', BOB), ...linkItems(STUDIO, ROOT, 'user', 'accepted'));
+    await expect(readMe({ sub: ROOT, groups: ['superuser'] })).resolves.toEqual({
+      id: ROOT,
+      email: 'root@example.com',
+      givenName: null,
+      familyName: null,
+      address: null,
+      superuser: true,
+      calendars: [],
+      invitations: [],
+    });
+    expect(table.ddb.calls()).toHaveLength(0);
+  });
+
+  it('throws PersonNotFoundError for an account that is gone, and any other failure as it is', async () => {
+    people.reset();
+    await expect(readMe(ada)).rejects.toBeInstanceOf(PersonNotFoundError);
+
+    people.add(ADA, 'ada@example.com');
+    table.ddb.on(QueryCommand).rejects(new Error('down'));
+    await expect(readMe(ada)).rejects.toThrow('down');
+  });
+});

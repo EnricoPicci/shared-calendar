@@ -277,8 +277,9 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # deliberately absent: a value here would win over the template, and the CalendarTimeZone
 # parameter (default Europe/Rome, or --parameter-overrides) must stay its one source. The
 # functions that also read an account in Cognito get the pool, the emulator's address and the
-# dummy credentials in a section of their own: HelloFunction and GetMeFunction (the caller's own
-# account), ListCalendarUsersFunction and the six appointment functions (the names of a
+# dummy credentials in a section of their own: HelloFunction, GetMeFunction, UpdateMeFunction,
+# AcceptInvitationFunction and DeclineInvitationFunction (the caller's own account),
+# InviteUserFunction and ResendInvitationFunction (the invited person's account), ListCalendarUsersFunction and the six appointment functions (the names of a
 # calendar's Users), the three assistant functions that run tools, which run the code of those
 # routes, and the mailer and the mail route (the recipient's address).
 # ASSISTANT_TABLE, like CALENDAR_TABLE, reaches every function that declares it in template.yaml:
@@ -420,6 +421,36 @@ EOF
     "AWS_SECRET_ACCESS_KEY": "local"
   },
   "ListCalendarUsersFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "InviteUserFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "ResendInvitationFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "UpdateMeFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "AcceptInvitationFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "DeclineInvitationFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",

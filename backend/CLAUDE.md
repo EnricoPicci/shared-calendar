@@ -20,7 +20,7 @@ Paths in this file are relative to `backend/`.
   including the seeded people and calendars, `signIn()` by address, `createPerson()` and
   `removePersonIfPresent()` for a throw-away person, `putLink()`, `resetCalendarTable()`,
   `putCalendarItem()`, `getCalendarItem()`, `deleteCalendarItem()`,
-  `queryCalendarPartition()`), `journeys.test.ts` (the sign-in, hello, `GET /me`, the Users of a calendar),
+  `queryCalendarPartition()`), `journeys.test.ts` (the sign-in, hello, `GET /me`, the Users of a calendar, the invitations),
   `calendar.test.ts` (the calendar's journeys), `assistant.test.ts` (the assistant's),
   `mail.test.ts` (the mail's, which also need `local:lambda` and the fake mail).
 - `scripts/`: shell scripts behind the npm scripts (`local-seed.sh`, `local-api.sh`,
@@ -124,22 +124,33 @@ Paths in this file are relative to `backend/`.
     `toResponse`, an appointment as a response: with `user` (the name from the `names` passed
     in, `null` for an account that is gone) for the Administrator, without it when `names` is
     `null`, a User's own answer.
-- `cognito.ts` reads people and does nothing else, always by identifier (the `sub`):
-  `getPerson(id)` gives a `Person` (`id`, `email`, the three details and the language, each
-  `null` when the account holds none) or throws `PersonNotFoundError`; `peopleByIds(ids)` reads
-  several at the same time and leaves out an identifier no account has.
+- `cognito.ts` is the only door to the people. By identifier (the `sub`): `getPerson(id)`
+  gives a `Person` (`id`, `email`, the three details and the language, each `null` when the
+  account holds none, and `signedIn`, false until the first sign-in) or throws
+  `PersonNotFoundError`; `peopleByIds(ids)` reads several at the same time and leaves out an
+  identifier no account has; `updatePersonDetails(id, details)` writes the three details, which
+  the caller has checked. By address, for an invitation only: `findPersonByEmail(email)` (`null`
+  when no account has it), `createInvitedPerson(email)` (an account with no detail and no
+  group; Cognito e-mails its invitation; answers the identifier) and
+  `resendCognitoInvitation(email)`. It never sets a password and never touches a group.
+- `me.ts`: `readMe(claims)`, the `PersonResponse` every route under `/me` answers: the caller's
+  own account and links, each with its calendar's name. It asks no gate.
 - `calendarPeople.ts`: `usersOfCalendar(calendarId)`, the accepted Users of a calendar by
   identifier, each with first name, last name and address: the calendar's links, then one read
   of each User's account, once per answer, never one per appointment.
 - E-mail (`docs/ARCHITECTURE.md` sections 4 and 5.5): `mailDb.ts`, the only module that knows
-  the `mail` table (the day's count, the mail settings, the daily mark, each write one
-  conditional write but the settings'; "now" passed in); `excel.ts`, the only file that imports
+  the `mail` table (a person's count of the day, a calendar's invitations of the day with
+  `countInvitation`, the mail settings, the daily mark, each write one conditional write but
+  the settings'; "now" passed in); `excel.ts`, the only file that imports
   `write-excel-file` (`npm run lint`); `ses.ts`, one mail through SESv2; `lambdaInvoke.ts`, the
-  mailer started with an `Event` invoke; `mailerEvent.ts`, the mailer's event (the `sub` and the
-  role, never an address or a name) and the role's kind. Their handlers: `sendCalendarMail.ts` (`POST /mail/calendar`),
+  mailer started with an `Event` invoke; `mailerEvent.ts`, the mailer's events (the `sub` and the
+  role, never an address or a name; `InvitationEvent`, the `sub` alone, no calendar) and the
+  role's kind. Their handlers: `sendCalendarMail.ts` (`POST /mail/calendar`),
   `getMailSettings.ts` and `updateMailSettings.ts` (`/mail/settings`, admin), and `mailer.ts` (no
-  route; kinds `calendar`, `mine` and `daily`, the hourly timer's, which goes to the calendar's
-  one Administrator; the error's name only in its log, an SES message can quote an address).
+  route; kinds `calendar`, `mine`, `daily`, the hourly timer's, which goes to the calendar's
+  one Administrator, and `invitation`, one mail with no file to a person who has an account,
+  with the page's address from `PAGE_ADDRESS`; the error's name only in its log, an SES message
+  can quote an address).
 - `http.ts`: `parseJsonBody` for bodies, `parseQuery` for query strings (the object a
   `.strict()` query schema checks).
 
@@ -200,11 +211,24 @@ role (`entered.role`; `403 forbidden` for a User on an Administrator's route) �
 - Change: `changeAppointment.ts` (`POST …/{appointmentId}/change`, admin or owner:
   the User is the old appointment's; `checkBookingTimes` before the lock; the order of its
   section 8.4; logs `appointmentId` and `newAppointmentId`).
-- Users: `listCalendarUsers.ts` (`GET /calendars/{calendarId}/users`, admin; the one handler
-  that takes its calendar from the path; the links with the role `user` and each person's
-  account; logs `userCount`).
+- Users, admin, the calendar from the path, through the gate: `listCalendarUsers.ts`
+  (`GET /calendars/{calendarId}/users`; the links with the role `user` and each person's
+  account; logs `userCount`), `inviteUser.ts` (`POST` on the same path; one answer, `202`, for
+  an address with an account and for one without; `409 already_invited` for a pending or an
+  accepted link, while a declined one is made pending anew; logs `invitedId`, never the address) and
+  `resendInvitation.ts` (`POST …/users/{userId}/invitation`; Cognito's invitation again for a
+  person who has never signed in, the mailer's for any other). Both count in the calendar's 20
+  a day and answer `503 mail_unavailable` unless `MAIL_STAGE` is `on`. These three are
+  `GATED_HANDLERS` of `eslint.config.js`: a new handler whose path names its calendar is added
+  there.
 - No calendar and no gate, a valid token only: `hello.ts`, `getMe.ts` (the caller's own account
-  and links) and `endConversation.ts`.
+  and links), `updateMe.ts` (`PUT /me`, the caller's own three details) and
+  `endConversation.ts`.
+- A calendar in the path and no gate: `acceptInvitation.ts` and `declineInvitation.ts`
+  (`POST /me/invitations/{calendarId}/accept`, `…/decline`). The caller is nothing on that
+  calendar yet, so they act only on the caller's own link, found by the token's `sub`
+  (`acceptLink`, `declineLink`), answer `404 invitation_not_found` for anything that is not a
+  pending invitation of the caller's, and are **not** in `GATED_HANDLERS`.
 - `calendarDb.markUserDeleted` and the marker's check in a booking are called by no handler.
 - A new calendar function: its variables, and when it needs a line in `scripts/local-seed.sh`
   (never `CALENDAR_TIME_ZONE`): `docs/COMMANDS.md` section 3.2.

@@ -750,9 +750,9 @@ too (R-TIME-01), before the path is looked at.
 
 The route `DELETE /users/{username}` was removed, and no route deletes an account or takes a User
 out of a calendar. Its successor is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6
-(removing a User from a calendar, and a User's own leaving; the routes are in its section 9, the
-invitations that bring a User in are in its section 5) and is not built yet. Until it is, D19 has
-no route that carries it out.
+(removing a User from a calendar, and a User's own leaving; the routes are in its section 9) and
+is not built yet. Until it is, D19 has no route that carries it out. The invitation that brings a
+User into a calendar is built (`docs/ARCHITECTURE.md` section 6.3).
 
 The calendar's part of the removed route stays in the library, `markUserDeleted` of
 `backend/src/lib/calendarDb.ts`, called by no handler, and a booking still checks its marker
@@ -1568,7 +1568,7 @@ The seeded people are fixtures that no test deletes (Hello World plan, step 6). 
 scenarios' `alice` and `bob` are therefore played by two throw-away Users, **`dave`** (alice) and
 **`erin`** (bob), made straight in the local stack at the start, each an account with an accepted
 link with the role `user` to the first local calendar (`createPerson` of
-`backend/tests/integration/setup.ts`: no route creates a person), and removed at the end (and
+`backend/tests/integration/setup.ts`, with no invitation), and removed at the end (and
 removed first, so a failed run can be repeated). The journeys write the two local calendars and
 their links again after emptying the table.
 

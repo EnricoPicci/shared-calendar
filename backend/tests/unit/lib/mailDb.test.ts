@@ -1,7 +1,7 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
-import { countMailRequest, finishDailyMark, getMailSettings, mailConfig, MailConfigError, putMailSettings, takeDailyMark } from '../../../src/lib/mailDb';
+import { countInvitation, countMailRequest, finishDailyMark, getMailSettings, mailConfig, MailConfigError, putMailSettings, takeDailyMark } from '../../../src/lib/mailDb';
 
 // The calendar every call of these tests names.
 const CAL = '00000000000000000000000000';
@@ -69,6 +69,41 @@ describe('countMailRequest', () => {
   it('throws MailConfigError, calling nothing, without its table', async () => {
     vi.stubEnv('MAIL_TABLE', '');
     await expect(countMailRequest('sub-alice', '2026-11-25', NOW)).rejects.toBeInstanceOf(MailConfigError);
+    expect(ddb.calls()).toHaveLength(0);
+  });
+});
+
+// A calendar's invitations of the day (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.1 and 10.5).
+describe('countInvitation', () => {
+  it('adds one to the counter of the calendar and the local date, below the 20 of a day, kept two days', async () => {
+    ddb.on(UpdateCommand).resolves({});
+
+    await expect(countInvitation(CAL, '2026-11-25', NOW)).resolves.toBe(true);
+
+    expect(ddb.commandCalls(UpdateCommand)[0]!.args[0].input).toEqual({
+      TableName: 'mail',
+      Key: { PK: `INVITES#${CAL}`, SK: '2026-11-25' },
+      UpdateExpression: 'SET #count = if_not_exists(#count, :zero) + :one, expiresAt = :expiresAt',
+      ConditionExpression: 'attribute_not_exists(#count) OR #count < :limit',
+      ExpressionAttributeNames: { '#count': 'count' },
+      ExpressionAttributeValues: { ':zero': 0, ':one': 1, ':limit': 20, ':expiresAt': Date.parse(NOW) / 1000 + 2 * 86_400 },
+    });
+  });
+
+  it('answers false when the condition fails: the calendar has its twenty', async () => {
+    ddb.on(UpdateCommand).rejects(new ConditionalCheckFailedException({ message: 'The conditional request failed', $metadata: {} }));
+    await expect(countInvitation(CAL, '2026-11-25', NOW)).resolves.toBe(false);
+  });
+
+  it('throws any other failure as it came', async () => {
+    const denied = Object.assign(new Error('denied'), { name: 'AccessDeniedException' });
+    ddb.on(UpdateCommand).rejects(denied);
+    await expect(countInvitation(CAL, '2026-11-25', NOW)).rejects.toBe(denied);
+  });
+
+  it('throws MailConfigError, calling nothing, without its table', async () => {
+    vi.stubEnv('MAIL_TABLE', '');
+    await expect(countInvitation(CAL, '2026-11-25', NOW)).rejects.toBeInstanceOf(MailConfigError);
     expect(ddb.calls()).toHaveLength(0);
   });
 });

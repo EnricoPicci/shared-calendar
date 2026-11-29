@@ -55,6 +55,7 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
   putMailSettings: (c) => mailDb.putMailSettings(c, { dailyEnabled: true, dailyHour: 7 }, 'admin', NOW),
   takeDailyMark: (c) => mailDb.takeDailyMark(c, TODAY, 'hour', NOW),
   finishDailyMark: (c) => mailDb.finishDailyMark(c, TODAY, NOW, { state: 'failed' }, NOW),
+  countInvitation: (c) => mailDb.countInvitation(c, TODAY, NOW),
 };
 
 // Every partition key a call sent to DynamoDB: of a key, of an item, of a query, of each item of a
@@ -70,8 +71,10 @@ function partitions(): string[] {
   return [...single, ...transacted];
 }
 
-// A partition of some calendar. The others belong to no calendar: a person's, or the list of the calendars.
-const ofACalendar = (pk: string) => pk.startsWith('CAL#');
+// A partition of some calendar: one of its kinds, or its invitations of a day in the table `mail`.
+// The others belong to no calendar: a person's, or the list of the calendars.
+const ofACalendar = (pk: string) => pk.startsWith('CAL#') || pk.startsWith('INVITES#');
+const ofCalendar = (pk: string, calendarId: string) => pk.startsWith(`CAL#${calendarId}#`) || pk === `INVITES#${calendarId}`;
 
 beforeEach(() => {
   ddb.reset();
@@ -98,7 +101,7 @@ describe('two calendars in one table', () => {
     await CALLS[name]!(A);
     const touched = partitions();
     expect(touched.length).toBeGreaterThan(0);
-    for (const pk of touched.filter(ofACalendar)) expect(pk.startsWith(`CAL#${A}#`), pk).toBe(true);
+    for (const pk of touched.filter(ofACalendar)) expect(ofCalendar(pk, A), pk).toBe(true);
   });
 
   it.each(Object.keys(CALLS))('%s for calendar B touches no partition of a calendar that the same call for A touched', async (name) => {

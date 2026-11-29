@@ -28,6 +28,15 @@ describe('startMailer', () => {
     expect(JSON.parse(new TextDecoder().decode(input.Payload as Uint8Array))).toEqual(EVENT);
   });
 
+  it('starts the invitation of a person who has an account with its own event: the kind, the identifier, the request id', async () => {
+    lambda.on(InvokeCommand).resolves({ StatusCode: 202 });
+    const invitation = { kind: 'invitation', sub: 'sub-alice', requestId: 'req-1' } as const;
+
+    await startMailer(invitation);
+
+    expect(JSON.parse(new TextDecoder().decode(lambda.commandCalls(InvokeCommand)[0]!.args[0].input.Payload as Uint8Array))).toEqual(invitation);
+  });
+
   it('throws when Lambda answers anything but 202', async () => {
     lambda.on(InvokeCommand).resolves({ StatusCode: 200 });
     await expect(startMailer(EVENT)).rejects.toThrow("Lambda answered 200 to the mailer's start");

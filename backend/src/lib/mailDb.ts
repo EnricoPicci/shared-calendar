@@ -1,6 +1,6 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { DEFAULT_MAIL_SETTINGS, isValidTimeZone, MAIL_LIMITS, type MailSettings } from '@shared-calendar/shared';
+import { CALENDARS_LIMITS, DEFAULT_MAIL_SETTINGS, isValidTimeZone, MAIL_LIMITS, type MailSettings } from '@shared-calendar/shared';
 import { calendarPartition } from './calendarKeys';
 import { documentClient } from './db';
 
@@ -55,6 +55,38 @@ export async function countMailRequest(sub: string, date: string, now: string): 
           ':zero': 0,
           ':one': 1,
           ':limit': MAIL_LIMITS.mailsPerDay,
+          ':expiresAt': Math.floor(Date.parse(now) / 1000) + COUNTER_KEPT_SECONDS,
+        },
+      }),
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
+/**
+ * Counts one invitation of a calendar on a local date (the item `INVITES#<calendarId>` /
+ * `<date>`), in one conditional write, as a mail on demand is counted: the count goes up only
+ * while it is below the day's limit (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.1). An
+ * invitation and one sent again count the same. Answers false, writing nothing, when the
+ * calendar's invitations of the day are used up.
+ */
+export async function countInvitation(calendarId: string, date: string, now: string): Promise<boolean> {
+  const { table } = mailConfig();
+  try {
+    await documentClient.send(
+      new UpdateCommand({
+        TableName: table,
+        Key: { PK: `INVITES#${calendarId}`, SK: date },
+        UpdateExpression: 'SET #count = if_not_exists(#count, :zero) + :one, expiresAt = :expiresAt',
+        ConditionExpression: 'attribute_not_exists(#count) OR #count < :limit',
+        ExpressionAttributeNames: { '#count': 'count' },
+        ExpressionAttributeValues: {
+          ':zero': 0,
+          ':one': 1,
+          ':limit': CALENDARS_LIMITS.invitationsPerDay,
           ':expiresAt': Math.floor(Date.parse(now) / 1000) + COUNTER_KEPT_SECONDS,
         },
       }),

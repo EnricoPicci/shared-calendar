@@ -721,3 +721,11 @@ export async function deleteMailItem(PK: string, SK: string): Promise<void> {
   const client = await localCalendar();
   await client.send(new DeleteCommand({ TableName: MAIL_TABLE, Key: { PK, SK } }));
 }
+
+// Gives an account a permanent password straight in cognito-local, which ends its wait for the
+// first sign-in as the person's own choice of a password would. For an account an invitation made:
+// cognito-local mails no temporary password, so a journey cannot sign in with it
+// (docs/ARCHITECTURE.md section 8). `who` is the account's address or its identifier.
+export async function setPasswordOf(who: string, password: string): Promise<void> {
+  await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId: localPool().userPoolId, Username: who, Password: password, Permanent: true }));
+}

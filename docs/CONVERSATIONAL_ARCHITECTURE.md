@@ -1555,7 +1555,7 @@ runs beside the API.
 
 **The known week.** It makes, through the API, three types whose names start with "eval", one of
 them, "eval Swimming Pool", of capacity 3 with a slot partly taken in the week after, and
-two accounts, `eval-anna` and `eval-bruno`, with the four facts and an address at `example.com` (`backend/tests/eval/week.ts`), made straight in the local stack as accepted Users of the first local calendar (`createPerson` of `backend/tests/integration/setup.ts`), since no route creates a person: weekly patterns for
+two accounts, `eval-anna` and `eval-bruno`, with the four facts and an address at `example.com` (`backend/tests/eval/week.ts`), made straight in the local stack as accepted Users of the first local calendar (`createPerson` of `backend/tests/integration/setup.ts`), with no invitation: weekly patterns for
 six weeks, and in the coming week four appointments, a day with hours of its own, a day with
 only an extra window and a day with no hours; one note reads like an order. The settings are
 set to the calendar's defaults and put back. It refuses to start on a calendar that holds a

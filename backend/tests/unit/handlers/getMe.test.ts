@@ -4,17 +4,15 @@ import { handler } from '../../../src/handlers/getMe';
 import { tableFake } from '../lib/tableFake';
 import { ADA, BOB, calendarItem, directory, eventOf, linkItems, LINK_TIMES, logCapture, ROOT, USER_POOL } from './personFixtures';
 
-// GET /me (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
+// GET /me (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2). What the lists hold and how they are
+// sorted is proved on `readMe`, in tests/unit/lib/me.test.ts.
 const table = tableFake();
 const people = directory();
 const log = logCapture();
 
 const ROUTE = 'GET /me';
 const STUDIO = '01M6DMBE008N3QKX5R2D7W9VT4';
-const ATELIER = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
 const BOTTEGA = '01M70NR5E0Q7R2C9T5XH3KD8MV';
-const CLOSING = '01M70P0000Q7R2C9T5XH3KD8MV';
-const GONE = '01M70Q0000Q7R2C9T5XH3KD8MV';
 const DETAILS = { givenName: 'Ada', familyName: 'Verdi', address: 'Piazza Duomo 1\n20100 Milano' };
 const ada = eventOf(ROUTE, { sub: ADA });
 
@@ -49,44 +47,16 @@ describe('getMe handler', () => {
     expect(me).toEqual({ id: ADA, email: 'ada@example.com', givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [] });
   });
 
-  it('the accepted links are calendars, the pending ones invitations, each sorted by name without case; a declined link is in neither', async () => {
-    seed(
-      calendarItem(STUDIO, 'studio', BOB),
-      calendarItem(ATELIER, 'Atelier', ADA),
-      calendarItem(BOTTEGA, 'Bottega', BOB),
-      calendarItem(CLOSING, 'Zeta', BOB),
-      calendarItem(GONE, 'Declined', BOB),
-      ...linkItems(STUDIO, ADA, 'user', 'accepted'),
-      ...linkItems(ATELIER, ADA, 'admin', 'accepted'),
-      ...linkItems(BOTTEGA, ADA, 'user', 'pending'),
-      ...linkItems(CLOSING, ADA, 'user', 'pending'),
-      ...linkItems(GONE, ADA, 'user', 'declined'),
-      // Another person's link is never read.
-      ...linkItems(BOTTEGA, BOB, 'admin', 'accepted'),
-    );
-    const me = body(await handler(ada));
-    expect(me.calendars).toEqual([
-      { calendarId: ATELIER, name: 'Atelier', role: 'admin' },
-      { calendarId: STUDIO, name: 'studio', role: 'user' },
-    ]);
-    expect(me.invitations).toEqual([
-      { calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt },
-      { calendarId: CLOSING, name: 'Zeta', role: 'user', invitedAt: LINK_TIMES.invitedAt },
-    ]);
-    expect(table.ddb.commandCalls(QueryCommand).map((call) => call.args[0].input.ExpressionAttributeValues![':pk'])).toEqual([`PERSON#${ADA}#LINK`]);
-  });
-
-  it('a link whose calendar is missing or being deleted is left out', async () => {
+  it('answers the accepted links as calendars and the pending ones as invitations', async () => {
     seed(
       calendarItem(STUDIO, 'Studio', BOB),
-      calendarItem(CLOSING, 'Closing', BOB, 'deleting'),
+      calendarItem(BOTTEGA, 'Bottega', BOB),
       ...linkItems(STUDIO, ADA, 'user', 'accepted'),
-      ...linkItems(CLOSING, ADA, 'user', 'accepted'),
-      ...linkItems(GONE, ADA, 'user', 'pending'),
+      ...linkItems(BOTTEGA, ADA, 'user', 'pending'),
     );
     const me = body(await handler(ada));
     expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user' }]);
-    expect(me.invitations).toEqual([]);
+    expect(me.invitations).toEqual([{ calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt }]);
   });
 
   it('a super-user: superuser true, both lists empty, no link read', async () => {

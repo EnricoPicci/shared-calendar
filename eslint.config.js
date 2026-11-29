@@ -3,7 +3,7 @@ import calendarGate from './scripts/eslint-calendar-gate.mjs';
 import docReferences from './scripts/eslint-doc-references.mjs';
 
 // The handlers of the routes that name a calendar in their path (the rule local/calendar-gate below).
-const GATED_HANDLERS = ['backend/src/handlers/listCalendarUsers.ts'];
+const GATED_HANDLERS = ['listCalendarUsers', 'inviteUser', 'resendInvitation'].map((name) => `backend/src/handlers/${name}.ts`);
 
 const NODE_GLOBALS = ['process', 'Buffer', 'global', 'require', '__dirname', '__filename'].map((name) => ({
   name,

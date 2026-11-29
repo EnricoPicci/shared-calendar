@@ -89,7 +89,9 @@ stays at the root.
 │   │                            # the links between people and calendars; calendarKeys.ts:
 │   │                            # a calendar's and a person's partition keys; access.ts: the
 │   │                            # gate, what a caller is on a calendar; cognito.ts: a person
-│   │                            # read by identifier; calendarPeople.ts: the Users of a
+│   │                            # read by identifier, an invited person's account made, the
+│   │                            # three details written; me.ts: the person as the routes
+│   │                            # under /me answer them; calendarPeople.ts: the Users of a
 │   │                            # calendar with their names; calendarRules.ts:
 │   │                            # the calendar's checks, pure, no AWS; assistantDb.ts: the
 │   │                            # assistant table's item layout, its reads and conditional writes;
@@ -98,7 +100,7 @@ stays at the root.
 │   │                            # mailDb.ts: the mail table's item layout; excel.ts: the only
 │   │                            # file that imports write-excel-file; ses.ts: one mail through
 │   │                            # SES; lambdaInvoke.ts: a function started in the background;
-│   │                            # mailerEvent.ts: the mailer's event, checked)
+│   │                            # mailerEvent.ts: the mailer's events, checked)
 │   ├── tests/
 │   │   ├── unit/                # mirrors src/; unit/eval/ tests the pure parts of tests/eval/
 │   │   ├── eval/                # the evaluation with the real model (npm run assistant:eval):

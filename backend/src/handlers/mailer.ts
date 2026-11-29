@@ -1,4 +1,4 @@
-import { addDays, calendarMailText, dailyMailText, localDateOf, localTimeOf, mailTexts, mineMailText, readLanguage, type Language } from '@shared-calendar/shared';
+import { addDays, calendarMailText, dailyMailText, localDateOf, localTimeOf, mailTexts, mineMailText, readLanguage, waitingInvitationMailText, type Language } from '@shared-calendar/shared';
 import type { Context } from 'aws-lambda';
 import type { ZodError } from 'zod';
 import { calendarConfig, listAppointments, readCalendar, readLink } from '../lib/calendarDb';
@@ -7,7 +7,7 @@ import { getPerson, PersonNotFoundError, type Person } from '../lib/cognito';
 import { appointmentsFile } from '../lib/excel';
 import { log } from '../lib/logger';
 import { finishDailyMark, getMailSettings, takeDailyMark, type DailyTake } from '../lib/mailDb';
-import { DailyEvent, isDailyEvent, MailerEvent } from '../lib/mailerEvent';
+import { DailyEvent, InvitationEvent, isDailyEvent, isInvitationEvent, MailerEvent } from '../lib/mailerEvent';
 import { sendMail, XLSX_CONTENT_TYPE } from '../lib/ses';
 import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
@@ -36,6 +36,9 @@ export type DailyResult = {
   backupCount?: number;
 };
 
+/** What one run of the invitation ends with: the outcome of the log line. */
+export type InvitationResult = { outcome: 'sent' | 'invalid_event' | 'user_not_found' };
+
 // The installation's language, for a recipient whose account holds none
 // (docs/MULTILANGUAGE_ARCHITECTURE.md section 4.3): the stack's parameter `DefaultLanguage`, given
 // as DEFAULT_LANGUAGE. The template allows only the calendar's languages; English when it is unset,
@@ -55,7 +58,8 @@ const nameOf = (err: unknown) => {
 };
 
 // The mailer (docs/EMAIL_ARCHITECTURE.md section 6.1). An event of the kind `daily`, from the hourly
-// timer or `npm run mail:daily`, is the daily mail, below. Any other is one mail on demand, of the
+// timer or `npm run mail:daily`, is the daily mail, below; one of the kind `invitation` is the
+// invitation of a person who has an account, below too. Any other is one mail on demand, of the
 // kind `calendar` (every appointment of the range, to the Administrator who asked) or `mine` (a
 // User's own appointments of the range, listed in the mail and in the file). It is started in the
 // background by POST /mail/calendar, or by hand with `npm run mail:send`, never by a person's
@@ -77,8 +81,9 @@ const nameOf = (err: unknown) => {
 // (docs/EMAIL_ARCHITECTURE.md section 16): the kind, the recipient's identifier, the range, the
 // language's code, the count, the SES message id, the outcome; never an address, a name, a text or
 // a file.
-export const handler = async (event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<MailerResult | DailyResult> => {
+export const handler = async (event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<MailerResult | DailyResult | InvitationResult> => {
   if (isDailyEvent(event)) return daily(event, context);
+  if (isInvitationEvent(event)) return invitation(event, context);
   const started = Date.now();
   const now = new Date(started).toISOString();
   const invocationId = context?.awsRequestId ?? 'unknown';
@@ -133,6 +138,55 @@ async function personOrNull(id: string): Promise<Person | null> {
   } catch (err) {
     if (err instanceof PersonNotFoundError) return null;
     throw err;
+  }
+}
+
+// The mailer's invitation (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.1 and 5.5), started in
+// the background by the routes that invite a person who already has an account, or send their
+// invitation again: one mail saying that an invitation to a calendar is waiting and where to sign
+// in, with no file. It names no calendar and no inviter, and reads no calendar. The address is
+// read in Cognito, by the identifier of the event, and so is the person's language, else the
+// installation's; the page's address is the stack's, given as PAGE_ADDRESS.
+//
+// As for a mail on demand, an event that is not one and an account deleted since are logged
+// failures that send nothing; any other failure, a missing PAGE_ADDRESS among them, is thrown, so
+// that Lambda tries the run twice more and the mailer's errors count it. One log line per run: the
+// kind, the person's identifier, the language's code, the SES message id, the outcome; never an
+// address or a text.
+async function invitation(event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<InvitationResult> {
+  const started = Date.now();
+  const invocationId = context?.awsRequestId ?? 'unknown';
+  const done = (result: InvitationResult, fields: Record<string, unknown>): InvitationResult => {
+    const level = result.outcome === 'sent' ? 'info' : 'error';
+    log(level, { requestId: 'unknown', invocationId, kind: 'invitation', ...fields, outcome: result.outcome, durationMs: Date.now() - started });
+    return result;
+  };
+
+  const parsed = InvitationEvent.safeParse(event);
+  if (!parsed.success) return done({ outcome: 'invalid_event' }, { problems: problemsOf(parsed.error) });
+  const { sub, requestId } = parsed.data;
+  const fields = { requestId, userId: sub };
+
+  try {
+    const page = process.env.PAGE_ADDRESS;
+    if (!page) throw new MailerSetupError('PAGE_ADDRESS is not set');
+    const person = await personOrNull(sub);
+    if (!person) return done({ outcome: 'user_not_found' }, fields);
+    const language = person.language ?? defaultLanguage();
+    const sesMessageId = await sendMail(person.email, waitingInvitationMailText(language, { page }), []);
+    return done({ outcome: 'sent' }, { ...fields, language, sesMessageId });
+  } catch (err) {
+    const name = nameOf(err);
+    log('error', { ...fields, invocationId, kind: 'invitation', outcome: 'error', reason: name, durationMs: Date.now() - started });
+    throw new Error(`The invitation was not sent: ${name}`);
+  }
+}
+
+// A variable of the mailer's environment is missing: a broken deployment, named in the log line.
+class MailerSetupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'MailerSetupError';
   }
 }
 

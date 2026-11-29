@@ -42,3 +42,17 @@ export type DailyEvent = z.infer<typeof DailyEvent>;
 export function isDailyEvent(event: unknown): boolean {
   return typeof event === 'object' && event !== null && (event as { kind?: unknown }).kind === 'daily';
 }
+
+/**
+ * The event of the mailer's invitation (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.1): the
+ * kind, the invited person's identifier and the id of the request that started it, for the log
+ * line. Never an address, and no calendar: the mail names none, and the mailer reads the person's
+ * address in Cognito itself, by the identifier.
+ */
+export const InvitationEvent = z.object({ kind: z.literal('invitation'), sub: z.string().min(1), requestId: z.string().min(1) }).strict();
+export type InvitationEvent = z.infer<typeof InvitationEvent>;
+
+/** Whether an event asks for the invitation: its kind alone decides which schema checks it. */
+export function isInvitationEvent(event: unknown): boolean {
+  return typeof event === 'object' && event !== null && (event as { kind?: unknown }).kind === 'invitation';
+}

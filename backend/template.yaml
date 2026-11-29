@@ -303,19 +303,22 @@ Resources:
       UsernameConfiguration:
         CaseSensitive: false
       # In the invitation Cognito puts the person's e-mail address for {username}, since the
-      # address is the sign-in name, and the temporary password for {####}.
+      # address is the sign-in name, and the temporary password for {####}. These English words
+      # are what Cognito sends when the invitation function's answer is unusable; the function's
+      # own are the same sentences, in the installation's language
+      # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.5).
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true
         InviteMessageTemplate: !If
           - MailOn
-          - EmailSubject: Your account on the shared calendar
+          - EmailSubject: Your invitation to the shared calendar
             EmailMessage: !Sub >-
-              <p>Hello, an account was created for you.</p>
-              <p>Sign in with: {username}<br>Temporary password: {####}</p>
-              <p>Sign in at <a href="${PageAddress}">${PageAddress}</a>: you will be asked to choose
-              your own password. The temporary password works once and expires in 7 days.</p>
+              <p>Hello, you have been invited to a shared calendar.</p>
+              <p>Sign in at <a href="${PageAddress}">${PageAddress}</a> with your e-mail address,
+              {username}, and this temporary password: {####}.</p>
+              <p>You will be asked to choose your own password, then you can accept or decline the
+              invitation. The temporary password works once and expires in 7 days.</p>
               <p>If you did not expect this e-mail, ignore it.</p>
-              <p>This is an automatic e-mail.</p>
           - !Ref AWS::NoValue
       LambdaConfig: !If
         - MailOn
@@ -438,7 +441,8 @@ Resources:
   # still has its own role, which lists the sets its route needs under ManagedPolicyArns. Written
   # once here instead of repeated in every role. Resource: the calendar table only. Writes go
   # through TransactWriteItems, which DynamoDB authorizes by the actions of its parts (Put,
-  # Update...). CalendarBookPolicy adds the one action only a booking needs (ConditionCheckItem).
+  # Update...). CalendarBookPolicy adds the one action a booking and the write of a link need
+  # (ConditionCheckItem).
   CalendarReadPolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
@@ -486,7 +490,8 @@ Resources:
   # booking transaction ends with a ConditionCheck that no deleted-user marker exists for the User.
   # A ConditionCheck reads one item and writes nothing, and DynamoDB authorizes it as its own
   # action. Attached to the roles of booking and of changing an appointment, which books the new one
-  # (docs/SHARED_CALENDAR_SPEC.md section 11.1, routes 17 and 20).
+  # (docs/SHARED_CALENDAR_SPEC.md section 11.1, routes 17 and 20), and to those that write a
+  # person's link to a calendar, which check in the same transaction that the calendar is there.
   CalendarBookPolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
@@ -568,7 +573,8 @@ Resources:
             Resource: !GetAtt AssistantTable.Arn
 
   # The table of e-mail (docs/EMAIL_ARCHITECTURE.md section 10.1): how many mails on demand each
-  # person asked for on each day, kept apart from the calendar so that the calendar's table, lock and
+  # person asked for on each day, how many invitations each calendar sent on each day, the daily
+  # mail's settings and marks, kept apart from the calendar so that the calendar's table, lock and
   # permissions stay as they are. It holds no personal data: no address, no name, only a person's
   # `sub`. The same generic two-part key as the other tables. Fixed capacity of 2 reads and 2 writes
   # per second: with the three other tables 21 reads and 19 writes, inside the always-free 25 and 25.
@@ -1027,6 +1033,454 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListCalendarUsersLogGroup}:log-stream:*
         - PolicyName: read-people
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminGetUser
+                Resource: !GetAtt PeoplePool.Arn
+  # POST /calendars/{calendarId}/users (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.1 and 9.3,
+  # the calendar's Administrator or a super-user): invites a person, by e-mail address, as a User.
+  # What it may do, and nothing more: read and write the calendar table (the gate, and the link,
+  # written in a transaction that also checks the calendar still exists: CalendarBookPolicy); look
+  # an address up in the pool of people and make the account of a person who has none
+  # (AdminGetUser, AdminCreateUser: Cognito then e-mails its invitation; an account made this way
+  # is in no group, and no function can put it in one); add one to the calendar's invitations of
+  # the day in the mail table (UpdateItem); and start the mailer, that one function only, at
+  # MailStage 'on' where it exists, for a person who already had an account. MAIL_STAGE is the
+  # stack's stage: anything but 'on' answers 503 and invites nobody. The endpoints are empty in
+  # the cloud: only the local stack fills them.
+  InviteUserFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: inviteUser.handler
+      Role: !GetAtt InviteUserRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref InviteUserLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
+          MAIL_STAGE: !Ref MailStage
+          MAIL_TABLE: !Ref MailTable
+          MAILER_FUNCTION: !If [MailOn, !Ref MailerFunction, '']
+          LAMBDA_ENDPOINT: ''
+      Events:
+        InviteUser:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /calendars/{calendarId}/users
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/inviteUser.ts
+
+  InviteUserLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-inviteUser
+      RetentionInDays: 14
+
+  InviteUserRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+        - !Ref CalendarWritePolicy
+        - !Ref CalendarBookPolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${InviteUserLogGroup}:log-stream:*
+        - PolicyName: find-or-make-account
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminGetUser
+                  - cognito-idp:AdminCreateUser
+                Resource: !GetAtt PeoplePool.Arn
+        - PolicyName: count-invitations
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt MailTable.Arn
+        - !If
+          - MailOn
+          - PolicyName: start-mailer
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - lambda:InvokeFunction
+                  Resource: !GetAtt MailerFunction.Arn
+          - !Ref AWS::NoValue
+
+  # POST /calendars/{calendarId}/users/{userId}/invitation (docs/MULTI_CALENDAR_ARCHITECTURE.md
+  # section 5.3, the calendar's Administrator or a super-user): sends a pending invitation again.
+  # It reads the calendar table (the gate and the link) and writes nothing there; reads the
+  # person's account, and has Cognito send its invitation again to an account that never signed
+  # in (AdminGetUser, AdminCreateUser, which is the call Cognito resends with); counts the
+  # invitation in the mail table; and starts the mailer for any other account.
+  ResendInvitationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: resendInvitation.handler
+      Role: !GetAtt ResendInvitationRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref ResendInvitationLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
+          MAIL_STAGE: !Ref MailStage
+          MAIL_TABLE: !Ref MailTable
+          MAILER_FUNCTION: !If [MailOn, !Ref MailerFunction, '']
+          LAMBDA_ENDPOINT: ''
+      Events:
+        ResendInvitation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /calendars/{calendarId}/users/{userId}/invitation
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/resendInvitation.ts
+
+  ResendInvitationLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-resendInvitation
+      RetentionInDays: 14
+
+  ResendInvitationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ResendInvitationLogGroup}:log-stream:*
+        - PolicyName: read-account-and-resend
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminGetUser
+                  - cognito-idp:AdminCreateUser
+                Resource: !GetAtt PeoplePool.Arn
+        - PolicyName: count-invitations
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt MailTable.Arn
+        - !If
+          - MailOn
+          - PolicyName: start-mailer
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - lambda:InvokeFunction
+                  Resource: !GetAtt MailerFunction.Arn
+          - !Ref AWS::NoValue
+
+  # PUT /me (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 4.2 and 9.2, every person): stores the
+  # caller's own three details, first name, last name and postal address, and answers as GET /me.
+  # It writes one account of the pool of people, the caller's (AdminUpdateUserAttributes), reads
+  # it back (AdminGetUser), and reads the caller's links in the calendar table.
+  UpdateMeFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: updateMe.handler
+      Role: !GetAtt UpdateMeRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref UpdateMeLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
+      Events:
+        UpdateMe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /me
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/updateMe.ts
+
+  UpdateMeLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-updateMe
+      RetentionInDays: 14
+
+  UpdateMeRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdateMeLogGroup}:log-stream:*
+        - PolicyName: read-and-write-own-details
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminGetUser
+                  - cognito-idp:AdminUpdateUserAttributes
+                Resource: !GetAtt PeoplePool.Arn
+
+  # POST /me/invitations/{calendarId}/accept (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.2 and
+  # 9.2, the invited person): makes the caller's own pending link accepted, once the account holds
+  # the three details, and answers as GET /me. It reads and writes the calendar table (the link,
+  # in a transaction that also checks the calendar still exists: CalendarBookPolicy) and reads
+  # one account, the caller's (AdminGetUser).
+  AcceptInvitationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: acceptInvitation.handler
+      Role: !GetAtt AcceptInvitationRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref AcceptInvitationLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
+      Events:
+        AcceptInvitation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /me/invitations/{calendarId}/accept
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/acceptInvitation.ts
+
+  AcceptInvitationLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-acceptInvitation
+      RetentionInDays: 14
+
+  AcceptInvitationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+        - !Ref CalendarWritePolicy
+        - !Ref CalendarBookPolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${AcceptInvitationLogGroup}:log-stream:*
+        - PolicyName: read-own-details
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminGetUser
+                Resource: !GetAtt PeoplePool.Arn
+
+  # POST /me/invitations/{calendarId}/decline (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.2
+  # and 9.2, the invited person): makes the caller's own pending link declined and answers as
+  # GET /me. The table and the account as for accepting.
+  DeclineInvitationFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: declineInvitation.handler
+      Role: !GetAtt DeclineInvitationRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref DeclineInvitationLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
+      Events:
+        DeclineInvitation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /me/invitations/{calendarId}/decline
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/declineInvitation.ts
+
+  DeclineInvitationLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-declineInvitation
+      RetentionInDays: 14
+
+  DeclineInvitationRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+        - !Ref CalendarWritePolicy
+        - !Ref CalendarBookPolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeclineInvitationLogGroup}:log-stream:*
+        - PolicyName: read-own-details
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
@@ -3028,10 +3482,11 @@ Resources:
 
   # The mailer (docs/EMAIL_ARCHITECTURE.md section 6.1): no route of its own, and only at MailStage
   # 'on' (docs/EMAIL_ARCHITECTURE.md section 13.2), with its log group, its role, its timer and its
-  # alarm. At the other stages the routes that would start it answer 503 first. A mail route starts it
-  # in the background, Lambda keeps the request and runs it, and tries a failed run twice more. It
-  # reads the person's address and names in Cognito, the appointments in the calendar table, makes
-  # the Excel file and hands the mail to SES. It is the only function that carries the Excel
+  # alarm. At the other stages the routes that would start it answer 503 first. A mail route, or the
+  # invitation of a person who already has an account, starts it in the background, Lambda keeps
+  # the request and runs it, and tries a failed run twice more. It reads the person's address and
+  # names in Cognito and, for a mail of appointments, the calendar table, makes the Excel file and
+  # hands the mail to SES. It is the only function that carries the Excel
   # library and the only one allowed to send mail.
   # Its memory and time, measured in AWS's Lambda image for Node 22 on the local stack, with the
   # CPU share Lambda gives each size: a mail of a whole year, 3 000 appointments, took 5.2 s to 5.8 s
@@ -3066,6 +3521,8 @@ Resources:
           MAIL_TABLE: !Ref MailTable
           SES_ENDPOINT: ''
           DEFAULT_LANGUAGE: !Ref DefaultLanguage
+          # Where the mail of a waiting invitation tells the person to sign in.
+          PAGE_ADDRESS: !Ref PageAddress
           # Local development only, never set in the cloud. 'true' lets the daily run take its
           # "now" from the event, so that the journeys and npm run mail:daily can run it at any
           # hour (docs/EMAIL_ARCHITECTURE.md section 14.2); env.local.json sets it for the local

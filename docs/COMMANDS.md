@@ -122,8 +122,12 @@ printf '%s' 'Alice-Local-Pass-1!' | COGNITO_URL=http://localhost:9229 \
   (`docs/EMAIL_ARCHITECTURE.md` section 14.1). A temporary password it sets itself is 6
   characters, not by the pool's rule. It mails no invitation: it prints the temporary password in
   its log instead, in a box "Confirmation Code Delivery", on the line "Code"; and it does not
-  support sending an invitation again. No route invites: the seed, `test-user` and the journeys
-  make their accounts without an invitation.
+  support sending an invitation again. So locally `POST /calendars/{calendarId}/users` for an
+  address with no account makes the account and mails nothing: its temporary password is that
+  line of `docker compose logs cognito` (in `backend/`). Sending it again to a person who has
+  never signed in answers `500`. For an address that has an account the mailer's invitation
+  goes to the fake mail (section 3.5). The seed, `test-user` and the journeys make their
+  accounts without an invitation.
 - The tables are plain `calendar`, `hello-messages`, `assistant` and `mail`; in the cloud they carry the
   stack's name (`shared-calendar-api-calendar`, `shared-calendar-api-hello-messages`; the
   assistant's table is in the template and not deployed yet).
@@ -166,7 +170,10 @@ settings only the local stack makes (`docs/ARCHITECTURE.md` section 8):
 template's default is `off`, which makes `POST /mail/calendar` answer `503 mail_unavailable`),
 `MAIL_TABLE`, `SES_ENDPOINT` (the fake mail), `LAMBDA_ENDPOINT` and `MAILER_FUNCTION` (the
 mailer as `local:lambda` names it); and sections of their own for `MailerFunction` and
-`SendCalendarMailFunction`, which call Cognito.
+`SendCalendarMailFunction`, which call Cognito. The five functions of the people of a calendar
+(`InviteUserFunction`, `ResendInvitationFunction`, `UpdateMeFunction`,
+`AcceptInvitationFunction`, `DeclineInvitationFunction`) have sections of their own too, with
+the pool and the emulator's address.
 
 ### 3.3 When the local stack misbehaves
 
@@ -304,7 +311,10 @@ mailer as `local:lambda` names it); and sections of their own for `MailerFunctio
 - **`npm run local:lambda -w backend`** runs `sam local start-lambda` on 127.0.0.1:3001, from
   the same build as `local:api` and with the same `env.local.json`. `POST /mail/calendar`
   reaches it from its container at `http://host.docker.internal:3001` and gets `202` at once;
-  the mailer then runs there, and its log line is in this process's output. Tried on macOS with
+  the mailer then runs there, and its log line is in this process's output. The invitation of
+  a person who has an account, and its resend, start the mailer the same way: the mail "An
+  invitation is waiting for you" is on the fake mail's page, with `https://example.com` as the
+  page's address, the template's default. Tried on macOS with
   Docker Desktop. **On Linux, a Codespace among them, it is not tried**: `host.docker.internal`
   needs the mapping `--add-host host.docker.internal:host-gateway` and the process a bind other
   than `127.0.0.1`, neither of which the scripts set.

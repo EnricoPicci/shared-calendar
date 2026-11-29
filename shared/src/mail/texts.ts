@@ -7,8 +7,9 @@ import { MAIL_TEXTS_IT } from './texts.it';
 // the calendar (docs/MULTILANGUAGE_ARCHITECTURE.md section 8, docs/EMAIL_ARCHITECTURE.md section
 // 6.6 and decision M17; the invitation to a person who has an account and the closing mail,
 // docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.5). A mail is a subject, a plain-text body and an HTML body with the same
-// words, marked with its language. The invitation is Cognito's mail, worded here and answered to
-// Cognito by the invitation function (docs/MULTILANGUAGE_ARCHITECTURE.md section 7).
+// words, marked with its language. The invitation to a person with no account is Cognito's mail,
+// worded here and answered to Cognito by the invitation function
+// (docs/MULTILANGUAGE_ARCHITECTURE.md section 7).
 
 /** One mail's words. */
 export type MailText = { subject: string; text: string; html: string };
@@ -29,7 +30,7 @@ export type MineMailFacts = { from: string; to: string; appointments: MailLine[]
 export const EXCEL_COLUMNS = ['date', 'start', 'end', 'type', 'email', 'givenName', 'familyName', 'status', 'cancelReason', 'note', 'bookedAt'] as const;
 export type ExcelColumn = (typeof EXCEL_COLUMNS)[number];
 
-/** The invitation: where Cognito puts the username and the temporary password, and the page's address. */
+/** Cognito's invitation: what Cognito gives in the place of the username and of the temporary password, and the page's address. */
 export type InvitationFacts = { username: string; password: string; page: string };
 
 /** The mailer's invitation, to a person who already has an account: the page's address. */
@@ -44,19 +45,21 @@ export type MailParts = { subject: string; paragraphs: string[]; items?: string[
 // The words of one language: one object of this type per language, so that a language with a text
 // missing does not compile. A text that carries a value is a function of that value.
 export type MailTexts = {
-  // The last line of every mail: `noreply@` receives nothing, the Reply-To does.
+  // The last line of every mail the mailer sends: `noreply@` receives nothing, the Reply-To does.
   footer: string;
-  // The invitation's words, put together around the username, the password and the page's link.
+  // The words of Cognito's invitation, to a person who has no account yet, put together around
+  // the page's link and the two values Cognito fills in.
   invitation: {
     subject: string;
     hello: string;
-    username: string;
-    password: string;
-    // The sentence that holds the page's link: the words before it and after it.
-    signIn: { before: string; after: string };
+    // The sentence that holds the page's link, the address the person signs in with and the
+    // temporary password: the words before the link, between the three, and after the password.
+    signIn: { before: string; address: string; password: string; after: string };
+    // What happens after the sign-in, and how long the temporary password lasts.
+    next: string;
     unexpected: string;
   };
-  // The three mails, from their facts.
+  // The mailer's mails, from their facts.
   daily: (facts: DailyMailFacts) => MailParts;
   calendar: (facts: CalendarMailFacts) => MailParts;
   mine: (facts: MineMailFacts) => MailParts;
@@ -112,20 +115,21 @@ function mail(language: Language, { subject, paragraphs, items }: MailParts): Ma
 }
 
 /**
- * The invitation, a subject and an HTML body: Cognito sends no plain text with it. The username and
- * the password are what Cognito gives in their place, `{username}` and `{####}`, which it fills in
- * after; the password never passes through this code.
+ * Cognito's invitation, a subject and an HTML body: Cognito sends no plain text with it. The
+ * username and the password are what Cognito gives in their place, `{username}` and `{####}`, which
+ * it fills in after: the username with the person's e-mail address, the name they sign in with
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.5); the password never passes through this code.
+ * It names no calendar, and it has no footer: a reply to it does not reach the Administrator who
+ * invited.
  */
 export function invitationMailText(language: Language, { username, password, page }: InvitationFacts): { subject: string; html: string } {
-  const words = mailTexts(language);
-  const { invitation: say } = words;
+  const { invitation: say } = mailTexts(language);
   const link = `<a href="${escapeHtml(page)}">${escapeHtml(page)}</a>`;
   const paragraphs = [
     escapeHtml(say.hello),
-    `${escapeHtml(say.username)}: ${escapeHtml(username)}<br>${escapeHtml(say.password)}: ${escapeHtml(password)}`,
-    `${escapeHtml(say.signIn.before)}${link}${escapeHtml(say.signIn.after)}`,
+    `${escapeHtml(say.signIn.before)}${link}${escapeHtml(say.signIn.address)}${escapeHtml(username)}${escapeHtml(say.signIn.password)}${escapeHtml(password)}${escapeHtml(say.signIn.after)}`,
+    escapeHtml(say.next),
     escapeHtml(say.unexpected),
-    escapeHtml(words.footer),
   ];
   return { subject: say.subject, html: `<div lang="${language}">${paragraphs.map((p) => `<p>${p}</p>`).join('\n')}</div>` };
 }

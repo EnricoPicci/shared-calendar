@@ -203,6 +203,88 @@ describe('mailer handler', () => {
   });
 });
 
+// The mailer's invitation, to a person who has an account (docs/MULTI_CALENDAR_ARCHITECTURE.md
+// sections 5.1 and 5.5).
+describe('mailer handler, the invitation', () => {
+  const PAGE = 'https://calendar.example.com';
+  const INVITATION = { kind: 'invitation', sub: 'sub-alice', requestId: 'req-route' };
+
+  beforeEach(() => {
+    vi.stubEnv('PAGE_ADDRESS', PAGE);
+  });
+
+  it("one mail to the person's own address, read in Cognito: an invitation is waiting, and the page; no file, no calendar read", async () => {
+    await expect(handler(INVITATION, { awsRequestId: 'inv-1' })).resolves.toEqual({ outcome: 'sent' });
+
+    expect(accountReads()).toEqual(['sub-alice']);
+    const mail = sent();
+    expect(mail.Destination).toEqual({ ToAddresses: ['alice@example.com'] });
+    expect(mail.Content!.Simple!.Subject!.Data).toBe('An invitation is waiting for you');
+    expect(mail.Content!.Simple!.Body!.Text!.Data).toContain(`Hello, you have been invited to a calendar. Sign in at ${PAGE} to accept or decline.`);
+    expect(mail.Content!.Simple!.Body!.Html!.Data).toMatch(/^<div lang="en">/);
+    expect(mail.Content!.Simple!.Attachments).toEqual([]);
+    expect(ses.commandCalls(SendEmailCommand)).toHaveLength(1);
+    expect(ddb.calls()).toHaveLength(0);
+  });
+
+  it("in the person's own language, else the installation's", async () => {
+    alice('it');
+    await handler(INVITATION);
+    expect(sent().Content!.Simple!.Subject!.Data).toBe('Un invito la sta aspettando');
+    expect(sent().Content!.Simple!.Body!.Html!.Data).toMatch(/^<div lang="it">/);
+
+    ses.resetHistory();
+    alice();
+    vi.stubEnv('DEFAULT_LANGUAGE', 'it');
+    await handler(INVITATION);
+    expect(sent().Content!.Simple!.Subject!.Data).toBe('Un invito la sta aspettando');
+  });
+
+  it('writes one log line with the kind, the identifier, the language and the message id, no address and no text', async () => {
+    await handler(INVITATION, { awsRequestId: 'inv-1' });
+    expect(logLines()).toEqual([
+      { timestamp: expect.any(String), level: 'info', requestId: 'req-route', invocationId: 'inv-1', kind: 'invitation', userId: 'sub-alice', language: 'en', sesMessageId: 'ses-1', outcome: 'sent', durationMs: expect.any(Number) },
+    ]);
+    for (const secret of ['example.com', 'Alice', 'Liddell', 'waiting']) expect(output.join('')).not.toContain(secret);
+  });
+
+  it('an event that is not one sends nothing and logs only the paths of what is wrong', async () => {
+    await expect(handler({ ...INVITATION, email: 'someone@example.com' })).resolves.toEqual({ outcome: 'invalid_event' });
+    await expect(handler({ kind: 'invitation', sub: 'sub-alice' })).resolves.toEqual({ outcome: 'invalid_event' });
+    expect(ses.calls()).toHaveLength(0);
+    expect(cognito.calls()).toHaveLength(0);
+    expect(logLines()[0]).toMatchObject({ level: 'error', requestId: 'unknown', invocationId: 'unknown', kind: 'invitation', outcome: 'invalid_event', problems: ['email'] });
+    expect(logLines()[1]).toMatchObject({ problems: ['requestId'] });
+    expect(output.join('')).not.toContain('someone@example.com');
+  });
+
+  it('an account deleted since the invitation is a logged failure, not a mail, and not tried again', async () => {
+    cognito.on(AdminGetUserCommand, { Username: 'sub-alice' }).rejects(notFound());
+    await expect(handler(INVITATION)).resolves.toEqual({ outcome: 'user_not_found' });
+    expect(ses.calls()).toHaveLength(0);
+    expect(logLines()[0]).toMatchObject({ level: 'error', kind: 'invitation', outcome: 'user_not_found', userId: 'sub-alice' });
+  });
+
+  it.each([
+    ['unset', undefined],
+    ['empty', ''],
+  ])('PAGE_ADDRESS %s is an error: thrown, with no account read and nothing sent', async (_case, value) => {
+    if (value === undefined) delete process.env.PAGE_ADDRESS;
+    else vi.stubEnv('PAGE_ADDRESS', value);
+    await expect(handler(INVITATION)).rejects.toThrow(new Error('The invitation was not sent: MailerSetupError'));
+    expect(cognito.calls()).toHaveLength(0);
+    expect(ses.calls()).toHaveLength(0);
+    expect(logLines()[0]).toMatchObject({ level: 'error', kind: 'invitation', outcome: 'error', reason: 'MailerSetupError', requestId: 'req-route' });
+  });
+
+  it("any other failure is thrown, for Lambda's retries, carrying and logging the error's name only", async () => {
+    ses.on(SendEmailCommand).rejects(Object.assign(new Error('Email address is not verified: alice@example.com'), { name: 'MessageRejected' }));
+    await expect(handler(INVITATION)).rejects.toThrow(new Error('The invitation was not sent: MessageRejected'));
+    expect(logLines()[0]).toMatchObject({ level: 'error', outcome: 'error', reason: 'MessageRejected', userId: 'sub-alice' });
+    expect(output.join('')).not.toContain('example.com');
+  });
+});
+
 // The daily mail (docs/EMAIL_ARCHITECTURE.md sections 6.2 and 6.3), to the calendar's Administrator
 // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2). "Now" is 07:00 in Rome on Monday 16 November
 // 2026, the default hour: alice's appointment of that day is in the next 7 days, bob's cancelled

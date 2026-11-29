@@ -1,6 +1,7 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v7 (2026-11-29): step cal6 done, the accounts in the pool of people and the roles
+**Version:** v8 (2026-11-29): step cal7 done, the invitations, accepting and declining, and a
+person's own details. v7 (2026-11-29): step cal6 done, the accounts in the pool of people and the roles
 from the links. v6 (2026-11-29): step cal5 done, calendars, links and the gate in the library.
 v5 (2026-11-29): step cal4 done, a person is named by their identifier on today's
 pool. v4 (2026-11-29): step cal3 done, every key of the tables `calendar` and `mail`
@@ -621,7 +622,61 @@ root `CLAUDE.md`, `backend/CLAUDE.md`, `shared/CLAUDE.md`,
 - **Documents:** `docs/ARCHITECTURE.md` sections 4, 6.3 and 7.1; `docs/EMAIL_ARCHITECTURE.md`
   (the note at its top).
 
-**As done (step cal7).**
+**As done (step cal7).** Done on 2026-11-29. **Five new routes**, each a function with its
+own role: `POST /calendars/{calendarId}/users` (`inviteUser`),
+`POST /calendars/{calendarId}/users/{userId}/invitation` (`resendInvitation`), `PUT /me`
+(`updateMe`), `POST /me/invitations/{calendarId}/accept` and `…/decline`. The list of a
+calendar's Users was built in step cal6, so the functions added are five, not six. The first two
+go through the gate by the calendar of their path and are in the lint rule's list; accepting and
+declining ask no gate, since the caller is nothing on the calendar yet, and act only on the link
+of the token's own identifier. **The library:** `cognito.ts` finds a person by address, makes an
+invited account, has Cognito resend, writes the three details, and tells whether a person has
+ever signed in; `lib/me.ts` builds the one answer of the routes under `/me`; `mailDb.ts`
+counts a calendar's invitations of the day (`INVITES#<calendarId>` / local date, 20); the
+mailer has the kind `invitation`, in the person's language, with the page's address
+(`PAGE_ADDRESS`). **The words:** Cognito's invitation by the design's section 5.5, in both
+languages and in the template's fallback, without the footer, which was untrue on it.
+**Check:** typecheck and lint green; unit tests 716 (shared), 2343 (back end), 3327 (front end),
+100 % lines; `sam validate --lint` green; `journeys.test.ts` green, 39 tests, 21 of them new in
+four blocks, with the pages `docs/journeys/backend/invitation-answered.md`,
+`invitation-two-calendars.md`, `invitation-sent-again.md`, `invitation-daily-limit.md`. No
+answer told an Administrator whether an address had an account, and none held anything of
+another calendar. **F10:** the first request with 40 functions took 0.85, 0.83 and 0.91 s
+(1.14, 0.80 and 0.86 s before): no stall.
+
+What differs from the plan and the design, or was decided in the step:
+
+- **The order of an invitation.** The address is looked up and the link read before the
+  invitation is counted (the design's section 5.1 counts first): the link is stored by the
+  person's identifier, so the check of step 1 needs the look-up, and an address already invited
+  costs nothing of the 20.
+- **A person who declined may be invited again**, as the design's section 3.2 says; its section
+  5.1, step 1, reads "no link to it yet" and should say "no pending or accepted link". Proposed
+  for the design at Stop 2; the design is not changed here.
+- **Declining deletes no account**: that is step cal9's, with leaving and removal. Until then
+  the roles of accepting and declining hold no delete.
+- **Roles beside the design's section 12.2:** accepting and declining also read the caller's
+  account (`AdminGetUser`: the details' check and the answer); the three that write a link hold
+  `CalendarBookPolicy`, the check in the transaction that the calendar is there;
+  `resendInvitation` only reads the calendar table.
+- **Answers the design does not list:** `400` for a path, `409 concurrent_update` on the
+  person's lock, `404 user_not_found` for an account gone while its token lives. An invitation
+  answers `{ userId, email, status }`, as the design's section 9.3.
+- **An account made and no link**, when the write of the link fails after Cognito made the
+  account: nothing is rolled back (the role cannot delete); a second invitation finds the
+  account and sends the mailer's mail. Step cal9's deletion of accounts with no link may sweep
+  this case: to decide there.
+- **The mailer not started** after the link is written: `202` all the same and a warning in the
+  log; the Administrator sends it again. A resend whose mail fails answers `500`, counted.
+- **Locally** cognito-local sends no invitation and refuses a resend: the resend for an account
+  that never signed in answers `500` on the local stack, so its `202` is proved by unit tests
+  alone, and by the look in the cloud of step cal16.
+- **The footer** "replies reach the Administrator" is still on the mailer's waiting invitation,
+  where the Reply-To is the operator's: left for step cal10, which gives each mail its calendar.
+- **Left stale:** `docs/EMAIL_ARCHITECTURE.md` section 10.1 shows the keys of the settings and of
+  the daily mark without their calendar; `docs/ARCHITECTURE.md` section 9.3 and
+  `docs/EMAIL_ARCHITECTURE.md` section 13.3 describe the smoke test on removed routes. Both go
+  with step cal10 and with the smoke test's own step.
 
 ### Step cal8 — Every route under its calendar
 
@@ -935,6 +990,10 @@ Each line: the text's key, the English, the Italian written, the doubt.
 | `html.login.email` (the page) | E-mail address | Indirizzo e-mail | The sign-in's first field; or only "E-mail" |
 | `failures.invalid_credentials` (the page) | The e-mail address or the password is not correct. | L’indirizzo e-mail o la password non sono corretti. | The verb in the plural after "o"; the singular "non è corretto" is also heard |
 | `failures.no_role` (the page) | Your account is in no calendar yet, so there is nothing to show. Please ask the Administrator of a calendar. | Il suo account non è ancora in nessun calendario, quindi non c’è nulla da mostrare. Si rivolga all’Amministratore di un calendario. | "account" is kept in English, as elsewhere in the page; the sentence is rewritten in step cal13, when a person with no calendar sees their invitations |
+| `MailTexts.invitation`, subject | Your invitation to the shared calendar | Il suo invito al calendario condiviso | Or "Invito al calendario condiviso", without the possessive |
+| `MailTexts.invitation`, first sentence | Hello, you have been invited to a shared calendar. | Buongiorno, ha ricevuto un invito a un calendario condiviso. | "ha ricevuto un invito" as in the waiting invitation; "è stato invitato" would need a gender |
+| `MailTexts.invitation`, the sign-in | Sign in at {page} with your e-mail address, {address}, and this temporary password: {password}. | Acceda da {page} con il suo indirizzo e-mail, {address}, e con questa password temporanea: {password}. | The full stop right after the password, in both languages, could be copied with it; "Acceda da" or "Acceda a" |
+| `MailTexts.invitation`, what follows | You will be asked to choose your own password, then you can accept or decline the invitation. The temporary password works once and expires in 7 days. | Le verrà chiesto di scegliere una password sua, poi potrà accettare o rifiutare l'invito. La password temporanea vale una sola volta e scade dopo 7 giorni. | "una password sua" or "una sua password"; "rifiutare" or "declinare" |
 
 ---
 

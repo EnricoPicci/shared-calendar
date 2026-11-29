@@ -1,4 +1,4 @@
-import { DailyEvent, isDailyEvent, kindFor, MailerEvent } from '../../../src/lib/mailerEvent';
+import { DailyEvent, InvitationEvent, isDailyEvent, isInvitationEvent, kindFor, MailerEvent } from '../../../src/lib/mailerEvent';
 
 // The mailer's event (docs/EMAIL_ARCHITECTURE.md section 6.1).
 const MINE = { kind: 'mine', sub: 'sub-alice', role: 'user', from: '2026-12-01', to: '2026-12-07', requestId: 'req-1' };
@@ -61,5 +61,29 @@ describe('isDailyEvent', () => {
     expect(isDailyEvent(MINE)).toBe(false);
     expect(isDailyEvent(null)).toBe(false);
     expect(isDailyEvent('daily')).toBe(false);
+  });
+});
+
+// The event of the mailer's invitation (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.1).
+describe('InvitationEvent', () => {
+  const INVITATION = { kind: 'invitation', sub: 'sub-alice', requestId: 'req-1' };
+
+  it('accepts the kind, the identifier and the request id, and nothing else', () => {
+    expect(InvitationEvent.safeParse(INVITATION).success).toBe(true);
+    expect(InvitationEvent.safeParse({ ...INVITATION, email: 'someone@example.com' }).success).toBe(false);
+    expect(InvitationEvent.safeParse({ ...INVITATION, calendarId: '00000000000000000000000000' }).success).toBe(false);
+    expect(InvitationEvent.safeParse({ ...INVITATION, sub: '' }).success).toBe(false);
+    expect(InvitationEvent.safeParse({ kind: 'invitation', sub: 'sub-alice' }).success).toBe(false);
+    expect(InvitationEvent.safeParse({ ...INVITATION, kind: 'mine' }).success).toBe(false);
+  });
+
+  it('is no mail on demand, and a mail on demand is no invitation', () => {
+    expect(MailerEvent.safeParse(INVITATION).success).toBe(false);
+    expect(isInvitationEvent(INVITATION)).toBe(true);
+    expect(isInvitationEvent({ kind: 'invitation', anything: 1 })).toBe(true);
+    expect(isInvitationEvent(MINE)).toBe(false);
+    expect(isInvitationEvent(null)).toBe(false);
+    expect(isInvitationEvent('invitation')).toBe(false);
+    expect(isDailyEvent(INVITATION)).toBe(false);
   });
 });
