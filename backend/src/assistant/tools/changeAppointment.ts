@@ -69,7 +69,7 @@ const parts: ChangeTool<Input, MoveSummary> = {
       }
       const forced = overbook === true;
       const admin = context.role === 'admin';
-      const slot = await freeSlotAt(route, date, time, when.start, context.timeZone, { overbook: forced, username: admin ? found.appointment.username : null, leaveOut: appointmentId });
+      const slot = await freeSlotAt(route, date, time, when.start, context.timeZone, { overbook: forced, userId: admin ? (found.appointment.user?.userId ?? null) : null, leaveOut: appointmentId });
       if (!slot.ok) return slot;
       return {
         ok: true,
@@ -80,7 +80,7 @@ const parts: ChangeTool<Input, MoveSummary> = {
           body: { start: when.start, ...(forced && { overbook: true }) },
         },
         subjects: [appointmentSubject(appointmentId)],
-        place: { slot: slotKey(when.start), left: slot.placesLeft, who: admin ? found.appointment.username : '', overbook: forced },
+        place: { slot: slotKey(when.start), left: slot.placesLeft, who: admin ? (found.appointment.user?.userId ?? '') : '', overbook: forced },
         facts: { appointment: summaryOf(found.appointment, context), to: { date, start: time, end: slot.end, type: slot.type, secondTime: when.secondTime, over: slot.over } },
       };
     },

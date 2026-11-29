@@ -47,8 +47,8 @@ const MONDAY = pattern(P1);
 const TUESDAY = pattern(P2, { weekday: 2, start: '15:00', end: '18:00', typeId: POOL });
 const FIELDS: PatternFields = { weekday: '3', start: '09:00', end: '13:00', typeId: STUDIO, validFrom: '2026-11-20', validUntil: '' };
 const BODY = { weekday: 3, start: '09:00', end: '13:00', typeId: STUDIO, validFrom: '2026-11-20', validUntil: null };
-const CONFLICTS: AppointmentConflict[] = [{ appointmentId: 'appt-1', username: 'alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }];
-const IN_THE_WAY = { sentence: '1 appointment is in the way:', rows: [{ date: 'Mon 23 Nov', time: '09:00–10:00', username: 'alice' }] };
+const CONFLICTS: AppointmentConflict[] = [{ appointmentId: 'appt-1', userId: 'id-alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }];
+const IN_THE_WAY = { sentence: '1 appointment is in the way:', rows: [{ date: 'Mon 23 Nov', time: '09:00–10:00' }] };
 const settingsOf = (timeZone: string): CalendarSettings => ({ timeZone, cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: null, updatedBy: null });
 // What the form of a type holds: a name, and a capacity of 1 unless another is given.
 const fields = (name: string, capacity = '1') => ({ name, capacity });
@@ -843,7 +843,7 @@ describe('AvailabilityScreen', () => {
       const { screen, zoned } = screenOf();
       screen.start();
       zoned('Asia/Tokyo');
-      expect(screen.conflicts(CONFLICTS)!.rows).toEqual([{ date: 'Mon 23 Nov', time: '17:00–18:00', username: 'alice' }]);
+      expect(screen.conflicts(CONFLICTS)!.rows).toEqual([{ date: 'Mon 23 Nov', time: '17:00–18:00' }]);
     });
 
     it('results of writes that were already there before start() are not this start\'s: nothing is said and nothing more read for them', () => {

@@ -208,7 +208,6 @@
       "appointments": [
         {
           "appointmentId": "01M7Z9KAW21NGBYF14RES3C89G",
-          "username": "alice",
           "start": "2026-11-24T09:00:00.000Z",
           "end": "2026-11-24T10:00:00.000Z",
           "date": "2026-11-24",
@@ -218,12 +217,12 @@
           "status": "booked",
           "createdAt": "2026-11-21T14:54:06.180Z",
           "createdBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "updatedAt": "2026-11-21T14:54:06.180Z",
           "updatedBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "cancelledAt": null,
@@ -235,7 +234,6 @@
         },
         {
           "appointmentId": "01M7Z9KAY26BWT91TYBQ44D438",
-          "username": "alice",
           "start": "2026-11-26T08:00:00.000Z",
           "end": "2026-11-26T09:00:00.000Z",
           "date": "2026-11-26",
@@ -245,12 +243,12 @@
           "status": "booked",
           "createdAt": "2026-11-21T14:54:06.271Z",
           "createdBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "updatedAt": "2026-11-21T14:54:06.271Z",
           "updatedBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "cancelledAt": null,
@@ -266,7 +264,6 @@
       "appointments": [
         {
           "appointmentId": "01M7Z9KAW21NGBYF14RES3C89G",
-          "username": "alice",
           "start": "2026-11-24T09:00:00.000Z",
           "end": "2026-11-24T10:00:00.000Z",
           "date": "2026-11-24",
@@ -276,12 +273,12 @@
           "status": "booked",
           "createdAt": "2026-11-21T14:54:06.180Z",
           "createdBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "updatedAt": "2026-11-21T14:54:06.180Z",
           "updatedBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "cancelledAt": null,
@@ -293,7 +290,6 @@
         },
         {
           "appointmentId": "01M7Z9KAY26BWT91TYBQ44D438",
-          "username": "alice",
           "start": "2026-11-26T08:00:00.000Z",
           "end": "2026-11-26T09:00:00.000Z",
           "date": "2026-11-26",
@@ -303,12 +299,12 @@
           "status": "booked",
           "createdAt": "2026-11-21T14:54:06.271Z",
           "createdBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "updatedAt": "2026-11-21T14:54:06.271Z",
           "updatedBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "cancelledAt": null,
@@ -563,7 +559,11 @@
       "appointments": [
         {
           "appointmentId": "01M7Z9KAW21NGBYF14RES3C89G",
-          "username": "alice",
+          "user": {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "givenName": "Alice",
+            "familyName": "Rossi"
+          },
           "start": "2026-11-24T09:00:00.000Z",
           "end": "2026-11-24T10:00:00.000Z",
           "date": "2026-11-24",
@@ -573,12 +573,12 @@
           "status": "booked",
           "createdAt": "2026-11-21T14:54:06.180Z",
           "createdBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "updatedAt": "2026-11-21T14:54:06.180Z",
           "updatedBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "cancelledAt": null,
@@ -590,7 +590,11 @@
         },
         {
           "appointmentId": "01M7Z9KAZDYHH47PB6FJDHRSZP",
-          "username": "trialbob",
+          "user": {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "givenName": "Bob",
+            "familyName": "Bianchi"
+          },
           "start": "2026-11-25T10:00:00.000Z",
           "end": "2026-11-25T11:00:00.000Z",
           "date": "2026-11-25",
@@ -600,12 +604,12 @@
           "status": "booked",
           "createdAt": "2026-11-21T14:54:06.313Z",
           "createdBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "updatedAt": "2026-11-21T14:54:06.313Z",
           "updatedBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "cancelledAt": null,
@@ -617,7 +621,11 @@
         },
         {
           "appointmentId": "01M7Z9KAY26BWT91TYBQ44D438",
-          "username": "alice",
+          "user": {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "givenName": "Alice",
+            "familyName": "Rossi"
+          },
           "start": "2026-11-26T08:00:00.000Z",
           "end": "2026-11-26T09:00:00.000Z",
           "date": "2026-11-26",
@@ -627,12 +635,12 @@
           "status": "booked",
           "createdAt": "2026-11-21T14:54:06.271Z",
           "createdBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "updatedAt": "2026-11-21T14:54:06.271Z",
           "updatedBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "cancelledAt": null,
@@ -648,7 +656,11 @@
       "appointments": [
         {
           "appointmentId": "01M7Z9KAW21NGBYF14RES3C89G",
-          "username": "alice",
+          "user": {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "givenName": "Alice",
+            "familyName": "Rossi"
+          },
           "start": "2026-11-24T09:00:00.000Z",
           "end": "2026-11-24T10:00:00.000Z",
           "date": "2026-11-24",
@@ -658,12 +670,12 @@
           "status": "booked",
           "createdAt": "2026-11-21T14:54:06.180Z",
           "createdBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "updatedAt": "2026-11-21T14:54:06.180Z",
           "updatedBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "cancelledAt": null,
@@ -675,7 +687,11 @@
         },
         {
           "appointmentId": "01M7Z9KAZDYHH47PB6FJDHRSZP",
-          "username": "trialbob",
+          "user": {
+            "userId": "22222222-2222-4222-8222-222222222222",
+            "givenName": "Bob",
+            "familyName": "Bianchi"
+          },
           "start": "2026-11-25T10:00:00.000Z",
           "end": "2026-11-25T11:00:00.000Z",
           "date": "2026-11-25",
@@ -685,12 +701,12 @@
           "status": "booked",
           "createdAt": "2026-11-21T14:54:06.313Z",
           "createdBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "updatedAt": "2026-11-21T14:54:06.313Z",
           "updatedBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "cancelledAt": null,
@@ -702,7 +718,11 @@
         },
         {
           "appointmentId": "01M7Z9KAY26BWT91TYBQ44D438",
-          "username": "alice",
+          "user": {
+            "userId": "11111111-1111-4111-8111-111111111111",
+            "givenName": "Alice",
+            "familyName": "Rossi"
+          },
           "start": "2026-11-26T08:00:00.000Z",
           "end": "2026-11-26T09:00:00.000Z",
           "date": "2026-11-26",
@@ -712,12 +732,12 @@
           "status": "booked",
           "createdAt": "2026-11-21T14:54:06.271Z",
           "createdBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "updatedAt": "2026-11-21T14:54:06.271Z",
           "updatedBy": {
-            "username": "admin",
+            "id": "0a0a0a0a-0a0a-4a0a-8a0a-0a0a0a0a0a0a",
             "role": "admin"
           },
           "cancelledAt": null,

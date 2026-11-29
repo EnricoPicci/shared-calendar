@@ -19,7 +19,7 @@ export const AC21_NOW = '2026-11-15T08:01:00.000Z';
 export const BOOKED_AT = '2026-11-10T09:00:00.000Z';
 export const NOTE = 'private note, never logged';
 
-const ALICE_ACTOR = { username: 'alice', role: 'user' } as const;
+const ALICE_ACTOR = { id: 'sub-alice', role: 'user' } as const;
 
 /**
  * Alice's appointment item with every attribute (docs/ARCHITECTURE.md section 5.3), as a booking
@@ -29,7 +29,6 @@ export const storedItem = (more: Record<string, unknown> = {}) => ({
   PK: 'CAL#00000000000000000000000000#APPT',
   SK,
   userId: 'sub-alice',
-  username: 'alice',
   start: START,
   end: END,
   date: '2026-11-16',

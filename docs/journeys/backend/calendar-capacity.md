@@ -8,6 +8,7 @@
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT` (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys: [the settings](../concepts.md#the-settings),
+[a person is named by their identifier](../concepts.md#a-person-is-named-by-their-identifier),
 [availability types](../concepts.md#availability-types),
 [where a window comes from](../concepts.md#where-a-window-comes-from),
 [windows and slots](../concepts.md#windows-and-slots),
@@ -100,8 +101,9 @@ three. Then `cap-dan` loads the day. The test checks that:
 
 ## Test 4 (AC-39): the Administrator goes over the capacity
 
-1. The Administrator books `{ username: 'cap-dan', start: 14:00 }`. The test checks `409
-   slot_taken`: the Administrator meets the capacity too.
+1. The Administrator books `{ userId: cap-dan's sub, start: 14:00 }`, naming `cap-dan` by the
+   identifier read from their token (`idOf()`). The test checks `409 slot_taken`: the
+   Administrator meets the capacity too.
 2. The Administrator sends the same request with `overbook: true`. The test checks `201`.
 3. The Administrator loads the day. The test checks that the slot 14:00 is still listed, with
    `capacity` 3 and `placesLeft` 0: the Administrator's view keeps the full slots, so a booking
@@ -110,9 +112,11 @@ three. Then `cap-dan` loads the day. The test checks that:
 In the table, the test checks that:
 
 - the booked `APPT` items at 14:00 are those of `cap-alice`, `cap-bob`, `cap-carol` and `cap-dan`:
-  four people in a place for three;
-- the new `APPT` item names `cap-dan`, was created by the Administrator and has no `overbook`
-  attribute;
+  four people in a place for three. An item holds only its User's `userId`, so `bookedAt()` tells
+  whose each is by comparing it with the `sub` of each of the four tokens (`whose()`);
+- the new `APPT` item has `cap-dan`'s `sub` as `userId` and no `username`, was created by the
+  Administrator (`createdBy` `{ id: the Administrator's sub, role: 'admin' }`) and has no
+  `overbook` attribute;
 - its only event is `appointment.booked`, and no event of it holds the word `overbook`: the force
   is not stored anywhere (`docs/SHARED_CALENDAR_SPEC.md` decision D31).
 
@@ -163,7 +167,8 @@ another](../concepts.md#a-change-cancels-one-appointment-and-books-another)).
 1. The Administrator moves `cap-dan`'s 14:00 (the forced one of test 4) to 09:00, in the full Pair.
    The test checks `409 slot_taken`.
 2. The same change with `overbook: true`. The test checks `201`, and that the new appointment
-   names `cap-dan` and has the Pair's type. In the table, the test checks that the booked
+   has `user` `{ userId: cap-dan's sub, givenName: 'Throw', familyName: 'Away cap-dan' }`, as the
+   Administrator is answered whose it is, and the Pair's type. In the table, the test checks that the booked
    appointments at 14:00 are those of `cap-alice`, `cap-bob` and `cap-carol` again: the change
    cancelled the forced one.
 3. The Administrator moves `cap-alice`'s 09:00–09:30 to 14:00, without and with `overbook: true`.
@@ -245,7 +250,7 @@ and need them empty of windows; this block leaves its Saturday so.
 | Change | `POST /calendar/appointments/{appointmentId}/change`: `backend/src/handlers/changeAppointment.ts`; `checkChange()` |
 | The view | `GET /calendar`: `calendarView()` in `backend/src/lib/calendarRules.ts` (`capacity`, `placesLeft`, the full slots for the Administrator, `busy`) |
 | People at their peak | `peopleIn()` in `shared/src/calendar/rules.ts` |
-| Test helpers | in the block: `S()`, `at()`, `book()`, `dayOf()`, `slotAt()`, `bookedAt()`; in `backend/tests/integration/setup.ts`: `api()`, `setPasswordOf()`, `signIn()`, `removeUserIfPresent()`, `getCalendarItem()`, `queryCalendarPartition()` |
+| Test helpers | in the block: `S()`, `at()`, `book()`, `idOf()`, `whose()`, `dayOf()`, `slotAt()`, `bookedAt()`; at the top of the file: `adminActor()`, `person()`; in `backend/tests/integration/setup.ts`: `subOf()`, `api()`, `setPasswordOf()`, `signIn()`, `removeUserIfPresent()`, `getCalendarItem()`, `queryCalendarPartition()` |
 | Constants | `ZONE` (`Europe/Rome`), `SETTINGS`, `PEOPLE`; the state `tokens`, `types`, `patterns`, `appts`, `leftover` |
 
 ## Background: which test proves which rule

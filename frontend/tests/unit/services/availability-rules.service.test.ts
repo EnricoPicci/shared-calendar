@@ -233,7 +233,7 @@ describe('AvailabilityRulesService', () => {
 
   // The routes that can answer availability_conflict hand its list to the view
   // (docs/SHARED_CALENDAR_SPEC.md section 16.3).
-  const CONFLICT = { appointmentId: '01JCZZZZZZZZZZZZZZZZZZZZZZ', username: 'alice', start: '2027-10-11T07:00:00.000Z', end: '2027-10-11T08:00:00.000Z' };
+  const CONFLICT = { appointmentId: '01JCZZZZZZZZZZZZZZZZZZZZZZ', userId: '00000000-0000-4000-8000-00000000000a', start: '2027-10-11T07:00:00.000Z', end: '2027-10-11T08:00:00.000Z' };
   it.each([createPattern, updatePattern, deletePattern, setOverride, deleteOverride, deleteWindow].map((spec) => [spec.name, spec]))(
     '%s: availability_conflict carries conflicts',
     async (_name, spec) => {

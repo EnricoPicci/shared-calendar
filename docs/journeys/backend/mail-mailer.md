@@ -19,8 +19,11 @@ Ideas used here, explained once for all journeys:
 
 - The mailer sends one mail, only to the asker's own address, read in Cognito: the event that
   starts it carries none (`docs/EMAIL_ARCHITECTURE.md` section 6.1).
-- The Administrator's mail holds every appointment of the range with the names; a User's holds
-  only their own, without names (`docs/EMAIL_ARCHITECTURE.md` section 6.3).
+- The Administrator's mail holds every appointment of the range, each with its person's e-mail
+  address and first and last name; a User's holds only their own, and says nothing of a person.
+  No file has a username (`docs/EMAIL_ARCHITECTURE.md` section 6.3).
+  A file is the Administrator's or a User's own; `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.5
+  says how a person is named.
 - The mail, its file and the file's name are in the recipient's own language, read in Cognito
   with the address (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 8).
 - An event the mailer does not accept sends nothing (`docs/EMAIL_ARCHITECTURE.md` section 6.1).
@@ -67,7 +70,8 @@ The file's `beforeAll`, shared by both blocks of the file:
 | 22:00–23:00 | `alice` | cancelled by alice (`POST …/cancel`) |
 
 The test keeps the three answers as `booked`, in that order, the third being the answer of the
-cancel. The calendar table is never emptied (see [one local calendar,
+cancel. They are each User's own answers, which name nobody; the test also keeps `mail-bob`'s
+`sub` of that moment (`bookerOfSecond`), which the block of the daily mail uses. The calendar table is never emptied (see [one local calendar,
 shared](../concepts.md#one-local-calendar-shared)): `D` may also hold cancelled appointments of
 earlier runs, with another mark. So every check on a file looks at the rows whose `Note` is
 `MARK` (`journeyRows()`), never at the count of all rows.
@@ -90,7 +94,7 @@ sequenceDiagram
   T->>L: 1 invoke, kind calendar
   L->>C: 2 the address of admin
   L->>D: 3 the appointments of D
-  L->>C: 3 the names of the Users
+  L->>C: 3 the Users, by identifier
   L->>F: 4 SendEmail
   L-->>T: 5 outcome sent
   T->>F: 6 the mails of admin
@@ -100,7 +104,7 @@ sequenceDiagram
 |---|---|
 | 1 | `runMailer()` sends the event `{ kind: calendar, sub, username: admin, role: admin, from: D, to: D, requestId }` and waits |
 | 2 | the mailer reads `admin`'s e-mail (`getProfile()`) |
-| 3 | at the same time, it reads the appointments of `D`, every status, and the names of the Users (`namesBySub()`) |
+| 3 | at the same time, it reads the appointments of `D`, every status, and the Users' e-mail addresses and names by identifier (`peopleBySub()`): an appointment holds its User's `userId` and nothing else of them |
 | 4 | it sends one mail to `admin@example.com`, with the file |
 | 5 | it answers `{ outcome: sent, appointmentCount }` |
 | 6 | the test reads the mails of `admin@example.com` from the fake |
@@ -115,13 +119,14 @@ sequenceDiagram
      `AlertEmail`);
    - a subject starting `Calendar, `, and a file named `calendar-D-to-D.xlsx`.
 3. It opens the file (`rowsOf()`, which also checks there is exactly one file). The test checks
-   the heading row: `Date`, `Start`, `End`, `Type`, `Username`, `First name`, `Last name`,
-   `Status`, `Cancelled because`, `Note`, `Booked at`.
+   the heading row: `Date`, `Start`, `End`, `Type`, `E-mail`, `First name`, `Last name`,
+   `Status`, `Cancelled because`, `Note`, `Booked at`. There is no column of usernames.
 4. The test checks the rows marked `MARK` are exactly the three appointments, by start: for each
-   its date `D`, its local start and end, the type, the username, the status, `Cancelled
+   its date `D`, its local start and end, the type, the status, `Cancelled
    because` (`cancelled` for alice's cancelled one, empty otherwise), the note, a `Booked at`
-   in the form `YYYY-MM-DD HH:mm`, and the names: Alice Liddell for both of alice's,
-   `Throw` and `Away mail-bob` for mail-bob's.
+   in the form `YYYY-MM-DD HH:mm`, and the three columns of the person: `alice@example.com`,
+   Alice, Liddell for both of alice's (`ALICE`); `mail-bob@example.com`, `Throw` and
+   `Away mail-bob` for mail-bob's. The rows are compared whole, so a row has no other column.
 5. The test checks `alice@example.com` holds no mail.
 
 ## Test 2: their own, to alice
@@ -133,10 +138,12 @@ sequenceDiagram
 3. The test checks the plain text lists both of alice's appointments, each as
    `<start>–<end>, mail journey, <status>`. The list names nobody; that mail-bob's is not there
    is seen in the file.
-4. It opens the file. The test checks the heading row has no `First name` or `Last name`
-   (`Date`, `Start`, `End`, `Type`, `Username`, `Status`, `Cancelled because`, `Note`,
-   `Booked at`); that every row's `Username` is `alice`, the earlier runs' rows too; and that the
-   rows marked `MARK` are exactly alice's two of the journey, by start.
+4. It opens the file. The test checks the heading row has none of the three columns of the
+   person (`Date`, `Start`, `End`, `Type`, `Status`, `Cancelled because`, `Note`,
+   `Booked at`); that no cell of the file, the earlier runs' rows too, holds the text `alice`,
+   `Liddell`, `mail-bob` or `Away mail-bob`; and that the
+   rows marked `MARK` are exactly alice's two of the journey, by start: mail-bob's, which
+   carries the same mark, is not there.
 5. The test checks `admin@example.com` holds no mail.
 
 ## Test 3: their own, to mail-bob, in Italian
@@ -152,8 +159,9 @@ sequenceDiagram
    `<start>–<end>, mail journey, prenotato` and holding the Italian footer's first sentence,
    `Questa è un'e-mail automatica.`; the file `miei-appuntamenti-dal-D-al-D.xlsx`.
 4. It opens the file. The test checks the heading row in Italian (`Data`, `Inizio`, `Fine`,
-   `Tipo`, `Nome utente`, `Stato`, `Motivo dell'annullamento`, `Nota`, `Prenotato il`), and
-   that the rows marked `MARK` are exactly one: `D`, `mail-bob`, `prenotato`. The dates and
+   `Tipo`, `Stato`, `Motivo dell'annullamento`, `Nota`, `Prenotato il`), and
+   that the rows marked `MARK` are exactly one: `D`, the local start of mail-bob's appointment,
+   `prenotato`. The dates and
    times stay as they are in every language.
 5. The fake mail forgets mail-bob's mails again.
 
@@ -197,9 +205,9 @@ history, which is why the checks look for `MARK`.
 | The mailer | `backend/src/handlers/mailer.ts`; its event `backend/src/lib/mailerEvent.ts` |
 | The file | `appointmentsFile()` in `backend/src/lib/excel.ts` |
 | The mail | `sendMail()` in `backend/src/lib/ses.ts`; the texts `calendarMailText()` and `mineMailText()` of `shared/src/mail/texts.ts` |
-| The address, the language and the names | `getProfile()` and `namesBySub()` in `backend/src/lib/cognito.ts` |
+| The address, the language and the people of the file | `getProfile()` and `peopleBySub()` in `backend/src/lib/cognito.ts` |
 | The words of each language | `mailTexts()` of `shared/src/mail/texts.ts`, with `texts.en.ts` and `texts.it.ts` |
 | The appointments | `listAppointments()` in `backend/src/lib/calendarDb.ts` |
 | The fake mail | `backend/docker/fake-mail.mjs` |
-| Test helpers | in the file: `removeFromCalendar()`, `newUser()`, `bookSlot()`, `rowsOf()`, `journeyRows()`, `rowOf()`; in `backend/tests/integration/setup.ts`: `api()`, `setPasswordOf()`, `setLanguageOf()`, `signIn()`, `subOf()`, `factsOf()`, `withFacts()`, `removeUserIfPresent()`, `runMailer()`, `waitForMails()`, `forgetMailsTo()` |
+| Test helpers | in the file: `removeFromCalendar()`, `newUser()`, `bookSlot()`, `rowsOf()`, `journeyRows()`, `rowOf()`, `ALICE`; in `backend/tests/integration/setup.ts`: `api()`, `setPasswordOf()`, `setLanguageOf()`, `signIn()`, `subOf()`, `factsOf()`, `withFacts()`, `removeUserIfPresent()`, `runMailer()`, `waitForMails()`, `forgetMailsTo()` |
 | Constants | `TYPE`, `DAYS_AHEAD`, `MARK`, `FROM`, `REPLY_TO` |

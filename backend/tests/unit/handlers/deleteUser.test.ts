@@ -50,7 +50,6 @@ const appt = (n: number, userId: string) => ({
   PK: 'CAL#00000000000000000000000000#APPT',
   SK: `2026-11-16T0${n}:00:00.000Z#01M70NR5E0Q7R2C9T5XH3K000${n}`,
   userId,
-  username: 'bob',
   start: `2026-11-16T0${n}:00:00.000Z`,
   end: `2026-11-16T0${n + 1}:00:00.000Z`,
   date: '2026-11-16',
@@ -59,9 +58,9 @@ const appt = (n: number, userId: string) => ({
   note: 'a private note',
   status: 'booked',
   createdAt: '2026-11-10T09:00:00.000Z',
-  createdBy: { username: 'bob', role: 'user' },
+  createdBy: { id: 'sub-bob', role: 'user' },
   updatedAt: '2026-11-10T09:00:00.000Z',
-  updatedBy: { username: 'bob', role: 'user' },
+  updatedBy: { id: 'sub-bob', role: 'user' },
   cancelledAt: null,
   cancelledBy: null,
   cancelReason: null,
@@ -142,13 +141,12 @@ describe('deleteUser handler', () => {
     expect(marker!.Put!.Item).toEqual({
       PK: `CAL#00000000000000000000000000#DELETEDUSER#${SUB}`,
       SK: 'DELETEDUSER',
-      username: 'bob',
       deletedAt: NOW,
-      deletedBy: { username: 'admin', role: 'admin' },
+      deletedBy: { id: 'sub-admin', role: 'admin' },
     });
     expect(update!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#APPT', SK: appt(8, SUB).SK });
-    expect(update!.Update!.ExpressionAttributeValues).toMatchObject({ ':cancelReason': 'user_deleted', ':cancelledBy': { username: 'admin', role: 'admin' } });
-    expect(event!.Put!.Item).toMatchObject({ type: 'appointment.cancelled', occurredAt: NOW, actor: { username: 'admin', role: 'admin' } });
+    expect(update!.Update!.ExpressionAttributeValues).toMatchObject({ ':cancelReason': 'user_deleted', ':cancelledBy': { id: 'sub-admin', role: 'admin' } });
+    expect(event!.Put!.Item).toMatchObject({ type: 'appointment.cancelled', occurredAt: NOW, actor: { id: 'sub-admin', role: 'admin' } });
     expect(event!.Put!.Item!.eventId).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
   });
 
@@ -339,7 +337,7 @@ describe('deleteUser handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: 'DELETE /users/{username}',
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         target: 'bob',
         cancelledCount: 1,
@@ -356,14 +354,14 @@ describe('deleteUser handler logging', () => {
   it('logs a forbidden caller with no target', async () => {
     await handler(asCaller('alice', ['user']));
     const [line] = logLines();
-    expect(line).toEqual(expect.objectContaining({ level: 'info', username: 'alice', role: 'user', outcome: 'forbidden', status: 403 }));
+    expect(line).toEqual(expect.objectContaining({ level: 'info', userId: 'sub-alice', role: 'user', outcome: 'forbidden', status: 403 }));
     expect(line).not.toHaveProperty('target');
   });
 
   it('logs a rejected path parameter without echoing it', async () => {
     await handler(asAdmin('Not Valid'));
     const [line] = logLines();
-    expect(line).toEqual(expect.objectContaining({ level: 'info', username: 'admin', outcome: 'invalid_request', status: 400 }));
+    expect(line).toEqual(expect.objectContaining({ level: 'info', userId: 'sub-admin', outcome: 'invalid_request', status: 400 }));
     expect(line).not.toHaveProperty('target');
     expect(output.join('')).not.toContain('Not Valid');
   });

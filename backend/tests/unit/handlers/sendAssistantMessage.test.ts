@@ -86,7 +86,7 @@ describe('sendAssistantMessage handler (6)', () => {
       level: 'info',
       requestId: 'req-1',
       route: ROUTE,
-      username: 'alice',
+      userId: 'sub-alice',
       role,
       ...STEP_LOG,
       status: 200,
@@ -107,7 +107,7 @@ describe('sendAssistantMessage handler (6)', () => {
 
     expect(response.statusCode).toBe(status);
     expect(body(response)).toEqual({ error: refusal, message: expect.any(String) });
-    expect(logLine()).toMatchObject({ level, username: 'alice', role: 'user', conversationId: null, outcome, reason: 'overloaded', status });
+    expect(logLine()).toMatchObject({ level, userId: 'sub-alice', role: 'user', conversationId: null, outcome, reason: 'overloaded', status });
   });
 
   it('answers 401 without the identity of the authorizer', async () => {
@@ -122,7 +122,7 @@ describe('sendAssistantMessage handler (6)', () => {
     expect(response.statusCode).toBe(403);
     expect(body(response)).toEqual({ error: 'forbidden', message: expect.any(String) });
     expect(core.sendMessage).not.toHaveBeenCalled();
-    expect(logLine()).toMatchObject({ outcome: 'forbidden', username: 'mallory', role: null, status: 403 });
+    expect(logLine()).toMatchObject({ outcome: 'forbidden', userId: 'sub-mallory', role: null, status: 403 });
   });
 
   it.each([
@@ -141,7 +141,7 @@ describe('sendAssistantMessage handler (6)', () => {
     expect(response.statusCode).toBe(400);
     expect(body(response).error).toBe(code);
     expect(core.sendMessage).not.toHaveBeenCalled();
-    expect(logLine()).toMatchObject({ outcome: 'invalid_request', status: 400, username: 'alice' });
+    expect(logLine()).toMatchObject({ outcome: 'invalid_request', status: 400, userId: 'sub-alice' });
   });
 
   it('gives the core the page\'s language with the text', async () => {

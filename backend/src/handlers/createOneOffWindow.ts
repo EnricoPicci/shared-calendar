@@ -40,7 +40,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { username: claims.value.username, role: resolveRole(claims.value.groups) };
+  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
 
   // A broken CalendarTimeZone answers 500 to every request, whatever the role
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
@@ -71,7 +71,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   // Generated once, outside the lock loop: a retry writes the same id.
   const windowId = ulid();
   const window = { windowId, ...body.value };
-  const by = { username: caller.username, role: 'admin' as const };
+  const by = { id: caller.userId, role: 'admin' as const };
   try {
     const { result, attempts } = await createOneOffWindow(INTERIM_CALENDAR_ID, window, by, today, now, (state) =>
       checkAvailabilityWrite({ kind: 'one_off', windowId, window }, state, today, now, timeZone),

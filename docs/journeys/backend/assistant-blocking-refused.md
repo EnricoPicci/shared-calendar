@@ -162,7 +162,7 @@ sequenceDiagram
    `conflicts`, and writes nothing.
 3. The server saves the outcome `refused` with the route's code, and the result Claude will
    read, marked as an error: the route's code and message, and each appointment in the way as
-   its id, its username, its local date and its times (`refusalForModel()`). Then it asks
+   its id, the `userId` of its User, its local date and its times (`refusalForModel()`). Then it asks
    Claude for the closing words. The fake answers with that result as its text.
 
 The test checks:
@@ -172,11 +172,12 @@ The test checks:
   `error` `availability_conflict`;
 - the text of the first message of the reply is JSON equal to exactly: `error`
   `availability_conflict`, `message` "1 appointment would fall outside the availability", and
-  `conflicts` with one item, `{ id: <the appointment's id>, username: "chat-in-the-way", date:
-  <the day>, start: "05:00", end: "06:00" }`.
+  `conflicts` with one item, `{ id: <the appointment's id>, userId: <the sub of
+  chat-in-the-way>, date: <the day>, start: "05:00", end: "06:00" }` (`subOf()` on the User's
+  token).
 
-So Claude is told which appointment is in the way, whose it is and when, in the calendar's
-local time, where the route answered instants. The list `conflicts` is one only the
+So Claude is told which appointment is in the way, the identifier of whose it is and when, in
+the calendar's local time, where the route answered instants. The list `conflicts` is one only the
 Administrator ever sees, and only the Administrator can cause this refusal.
 
 ## Test 3: the calendar's own route

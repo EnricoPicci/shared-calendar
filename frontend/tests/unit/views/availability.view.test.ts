@@ -30,8 +30,8 @@ const P3 = '01M6PATTERN000000000000003';
 const pattern = (patternId: string, over: Partial<WeeklyPattern> = {}): WeeklyPattern => ({ patternId, weekday: 1, start: '09:00', end: '13:00', typeId: STUDIO, validFrom: '2026-11-20', validUntil: null, ...STAMPS, ...over });
 const PATTERNS = [pattern(P1), pattern(P2, { weekday: 2, start: '15:00', end: '18:00', typeId: POOL, validUntil: '2027-01-19' }), pattern(P3, { weekday: 2, start: '07:00', end: '08:00', validFrom: '2026-01-01', validUntil: '2026-06-30' })];
 const CONFLICTS: AppointmentConflict[] = [
-  { appointmentId: 'appt-2', username: 'bob', start: '2026-11-30T08:00:00.000Z', end: '2026-11-30T09:00:00.000Z' },
-  { appointmentId: 'appt-1', username: 'alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' },
+  { appointmentId: 'appt-2', userId: 'id-bob', start: '2026-11-30T08:00:00.000Z', end: '2026-11-30T09:00:00.000Z' },
+  { appointmentId: 'appt-1', userId: 'id-alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' },
 ];
 const IN_THE_WAY = conflictList(PAGE_TEXTS_EN, CONFLICTS, 'Europe/Rome')!;
 
@@ -126,7 +126,7 @@ const conflictsOf = (place: string) => {
   const box = one(`${place} .conflicts`);
   return box.hidden ? null : [box.querySelector('.conflicts-count')!.textContent, ...[...box.querySelectorAll('.conflicts-list li')].map((row) => [...row.children].map((part) => part.textContent).join(' | '))];
 };
-const SHOWN_CONFLICTS = ['2 appointments are in the way:', 'Mon 23 Nov | 09:00–10:00 | alice', 'Mon 30 Nov | 09:00–10:00 | bob'];
+const SHOWN_CONFLICTS = ['2 appointments are in the way:', 'Mon 23 Nov | 09:00–10:00', 'Mon 30 Nov | 09:00–10:00'];
 
 const typeItems = () => all('.types .list > li');
 const typeNames = () => typeItems().map((item) => item.querySelector('.name')!.textContent);
@@ -594,7 +594,7 @@ describe('mountAvailability', () => {
   });
 
   describe('the conflicts list of the form that creates a pattern', () => {
-    it('under the failure: the sentence that counts them, then one row each with its date, its time and its User', () => {
+    it('under the failure: the sentence that counts them, then one row each with its date and its time, and nobody\'s name', () => {
       mounted(listed({ patternCreate: ask({ failure: 'This would leave booked appointments outside.', conflicts: IN_THE_WAY }) }));
       expect(failureOf(CREATE_PATTERN).textContent).toBe('This would leave booked appointments outside.');
       expect(conflictsOf(CREATE_PATTERN)).toEqual(SHOWN_CONFLICTS);
@@ -607,13 +607,13 @@ describe('mountAvailability', () => {
       availability$.next(listed({ patternCreate: ask({ busy: true }) }));
       expect(conflictsOf(CREATE_PATTERN)).toBeNull();
       expect(one(`${CREATE_PATTERN} .conflicts-list`).children).toHaveLength(0);
-      expect(anywhere('alice')).toBe(false);
+      expect(anywhere('Mon 23 Nov')).toBe(false);
     });
 
-    it('a username containing <script> is shown as text', () => {
-      const conflicts = { sentence: '1 appointment is in the way:', rows: [{ date: 'Mon 23 Nov', time: '09:00–10:00', username: SCRIPT }] };
+    it('a row\'s text containing <script> is shown as text', () => {
+      const conflicts = { sentence: '1 appointment is in the way:', rows: [{ date: SCRIPT, time: '09:00–10:00' }] };
       mounted(listed({ patternCreate: ask({ failure: FAILURE, conflicts }) }));
-      expect(one(`${CREATE_PATTERN} .conflicts-list .username`).textContent).toBe(SCRIPT);
+      expect(one(`${CREATE_PATTERN} .conflicts-list .date`).textContent).toBe(SCRIPT);
       expect(one(`${CREATE_PATTERN} .conflicts-list`).querySelectorAll('script, b')).toHaveLength(0);
     });
   });
@@ -819,13 +819,13 @@ describe('mountAvailability', () => {
       expect([conflictsOf(CREATE_PATTERN), conflictsOf('dialog.delete')]).toEqual([null, null]);
       // The next try.
       availability$.next(listed({ change: ask({ about: P2, busy: true }) }));
-      expect([conflictsOf(CHANGE), anywhere('alice')]).toEqual([null, false]);
+      expect([conflictsOf(CHANGE), anywhere('Mon 23 Nov')]).toEqual([null, false]);
       // Refused again, closed, and opened again: nothing of it is left.
       availability$.next(listed({ change: ask({ about: P2, failure: FAILURE, conflicts: IN_THE_WAY }) }));
       expect(conflictsOf(CHANGE)).toEqual(SHOWN_CONFLICTS);
       dialog('change').close();
       patternButton(2, '.ask-change').click();
-      expect([conflictsOf(CHANGE), failureOf(CHANGE).textContent, anywhere('alice'), anywhere('bob')]).toEqual([null, '', false, false]);
+      expect([conflictsOf(CHANGE), failureOf(CHANGE).textContent, anywhere('Mon 23 Nov'), anywhere('Mon 30 Nov')]).toEqual([null, '', false, false]);
     });
 
     it('a success closes it', () => {
@@ -1020,12 +1020,12 @@ describe('mountAvailability', () => {
       // The next try.
       removeSubmit().click();
       deletePatternState$.next({ status: 'pending', patternId: P2 });
-      expect([conflictsOf('dialog.delete'), one('dialog.delete .error').textContent, anywhere('alice')]).toEqual([null, '', false]);
+      expect([conflictsOf('dialog.delete'), one('dialog.delete .error').textContent, anywhere('Mon 23 Nov')]).toEqual([null, '', false]);
       // Refused again, then closed and opened about another row.
       deletePatternState$.next({ status: 'failure', reason: 'availability_conflict', message: 'for a developer', conflicts: CONFLICTS });
       dialog('delete').close();
       patternButton(0, '.ask-delete').click();
-      expect([conflictsOf('dialog.delete'), one('dialog.delete .error').textContent, anywhere('alice'), anywhere('bob')]).toEqual([null, '', false, false]);
+      expect([conflictsOf('dialog.delete'), one('dialog.delete .error').textContent, anywhere('Mon 23 Nov'), anywhere('Mon 30 Nov')]).toEqual([null, '', false, false]);
     });
 
     it('availability_conflict with no list shows the sentence alone', () => {

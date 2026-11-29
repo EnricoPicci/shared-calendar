@@ -18,7 +18,7 @@ import { validate } from '../lib/validation';
 //      account become active between 3 and 4, Cognito refuses the resend: 409 too.
 // cognito-local does not support the resend (docs/EMAIL_ARCHITECTURE.md section 14.1): locally the
 // refusals above answer as in the cloud, and step 4 ends in a 500.
-// One log line (docs/ARCHITECTURE.md section 11): "username" is the caller, "target" the account;
+// One log line (docs/ARCHITECTURE.md section 11): "userId" is the caller, "target" the account;
 // never a fact or an address (docs/EMAIL_ARCHITECTURE.md section 12.4).
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
@@ -32,7 +32,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { username: claims.value.username, role: resolveRole(claims.value.groups) };
+  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
 
   const forbidden = requireGroup(claims.value, 'admin');
   if (forbidden) return done('forbidden', forbidden, caller);

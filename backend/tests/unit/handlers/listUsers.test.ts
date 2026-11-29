@@ -25,6 +25,7 @@ const member = (Username: string, UserStatus: 'CONFIRMED' | 'FORCE_CHANGE_PASSWO
   UserCreateDate: new Date('2026-11-10T09:00:00.000Z'),
   UserStatus,
   Attributes: [
+    { Name: 'sub', Value: `sub-${Username}` },
     { Name: 'given_name', Value: Username },
     { Name: 'family_name', Value: 'Rossi' },
     { Name: 'email', Value: `${Username}@example.com` },
@@ -56,15 +57,15 @@ const logLines = () => output.map((line) => JSON.parse(line) as Record<string, u
 const body = (response: Awaited<ReturnType<Handler>>) => JSON.parse(response.body ?? '') as Record<string, unknown>;
 
 describe('listUsers handler', () => {
-  it('answers 200 with the plain Users, their facts and state, sorted by username, admins excluded', async () => {
+  it('answers 200 with the plain Users, their identifier, facts and state, sorted by username, admins excluded', async () => {
     const response = await handler(asCaller('admin', ['admin']));
     expect(response.statusCode).toBe(200);
     const createdAt = '2026-11-10T09:00:00.000Z';
     expect(body(response)).toEqual({
       users: [
-        { username: 'alice', createdAt, status: 'active', ...factsOf('alice') },
-        { username: 'dave', createdAt, status: 'invited', ...factsOf('dave') },
-        { username: 'erin', createdAt, status: 'active', ...factsOf('erin') },
+        { userId: 'sub-alice', username: 'alice', createdAt, status: 'active', ...factsOf('alice') },
+        { userId: 'sub-dave', username: 'dave', createdAt, status: 'invited', ...factsOf('dave') },
+        { userId: 'sub-erin', username: 'erin', createdAt, status: 'active', ...factsOf('erin') },
       ],
     });
   });
@@ -108,7 +109,7 @@ describe('listUsers handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: 'GET /users',
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         userCount: 3,
         outcome: 'listed',
@@ -121,6 +122,6 @@ describe('listUsers handler logging', () => {
 
   it('logs a forbidden caller', async () => {
     await handler(asCaller('alice', ['user']));
-    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', username: 'alice', outcome: 'forbidden', status: 403 })]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: 'sub-alice', outcome: 'forbidden', status: 403 })]);
   });
 });

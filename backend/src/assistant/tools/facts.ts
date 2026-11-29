@@ -1,4 +1,5 @@
 import {
+  FORMER_USER,
   lastsWholeHours,
   LocalEndTime,
   overlaps,
@@ -32,13 +33,13 @@ import { handler as listAppointments } from '../../handlers/listAppointments';
 import { handler as listTypes } from '../../handlers/listAvailabilityTypes';
 import { handler as listPatterns } from '../../handlers/listPatterns';
 import { handler as listUsers } from '../../handlers/listUsers';
-import { hoursAfter, localEndTime } from './result';
+import { hoursAfter, localEndTime, personForModel, personName } from './result';
 import { refusalOf, succeeded } from './run';
 import type { CallRoute, ToolContext } from './tool';
 
 // The facts the confirmations of the changes read (docs/CONVERSATIONAL_ARCHITECTURE.md section
 // 5.5, rule 2), shared by the tools: the instant a local date and time stand for, the free slot
-// that starts at an instant, the appointment an id stands for, the User a username names, the
+// that starts at an instant, the appointment an id stands for, the User an identifier names, the
 // settings as they are, the appointment types, the weekly patterns and one day's hours with where
 // they come from. Each is read through the handler of a route that only reads, with the identity
 // of the person, so it is what that person may see.
@@ -86,11 +87,11 @@ export const OVERBOOK = z
 
 // What a booking or a move asks of the slot it goes to, besides its start. `overbook` is the
 // Administrator's request to go over the capacity (docs/SHARED_CALENDAR_SPEC.md R-BOOK-13).
-// `username` is the User the appointment is for, given for the Administrator only, whose view
+// `userId` is the User the appointment is for, given for the Administrator only, whose view
 // holds every appointment; `leaveOut` is the appointment a move takes away, left out of the
 // counting as the route leaves it out (docs/SHARED_CALENDAR_SPEC.md R-CHG-01).
-export type SlotAsked = { overbook: boolean; username: string | null; leaveOut: string | null };
-const PLAIN_ASK: SlotAsked = { overbook: false, username: null, leaveOut: null };
+export type SlotAsked = { overbook: boolean; userId: string | null; leaveOut: string | null };
+const PLAIN_ASK: SlotAsked = { overbook: false, userId: null, leaveOut: null };
 
 // The slot a change goes to, as the proposal shows it: its end, the name of its type, the places
 // it had left when it was read, and, for a booking over the capacity, the people it will hold.
@@ -127,7 +128,7 @@ export async function freeSlotAt(route: CallRoute, date: string, time: string, s
   // The active appointments of the day that count in the slot: the one a move takes away is not
   // among them.
   const present = view.appointments.filter((appointment) => appointment.status === 'booked' && appointment.appointmentId !== asked.leaveOut);
-  const busy = present.filter((appointment) => appointment.username === asked.username && overlaps(appointment, slot)).sort((a, b) => (a.start < b.start ? -1 : 1))[0];
+  const busy = present.filter((appointment) => asked.userId !== null && appointment.user?.userId === asked.userId && overlaps(appointment, slot)).sort((a, b) => (a.start < b.start ? -1 : 1))[0];
   if (busy) {
     const from = localTimeOf(busy.start, timeZone);
     const to = localEndTime(busy.end, busy.date, timeZone);
@@ -135,7 +136,7 @@ export async function freeSlotAt(route: CallRoute, date: string, time: string, s
       ok: false,
       error: 'user_busy',
       message:
-        `${busy.username} already has an appointment at this time: on ${busy.date} from ${from} to ${to} (${busy.typeName}). ` +
+        `${personForModel(busy.user)} already has an appointment at this time: on ${busy.date} from ${from} to ${to} (${busy.typeName}). ` +
         'A person holds one place at a time, also over the capacity. To move that appointment instead, use change_appointment on it.',
     };
   }
@@ -194,24 +195,26 @@ export function summaryOf(appointment: Appointment, { timeZone, role }: ToolCont
     start: localTimeOf(appointment.start, timeZone),
     end: localEndTime(appointment.end, appointment.date, timeZone),
     type: appointment.typeName,
-    username: role === 'admin' ? appointment.username : null,
+    person: role === 'admin' ? (appointment.user ? personName(appointment.user) : FORMER_USER) : null,
   };
 }
 
 /**
- * Whether a username names a User the Administrator can book for, as GET /users answers: the
- * accounts that are Users and not administrators. A name that is not in that list is not found,
- * whatever the reason: no such account, an administrator's account, or an account in no group. The
- * list cannot tell the three apart and the answer does not either, so an administrator's username
- * is never confirmed. Only the Administrator can ask: the route refuses a User.
+ * Whether an identifier names a User the Administrator can book for, as GET /users answers: the
+ * accounts that are Users and not administrators; and that User's first and last name, for the
+ * proposal's sentence. An identifier that is not in that list is not found, whatever the reason:
+ * no such account, an administrator's account, or an account in no group. The list cannot tell
+ * the three apart and the answer does not either, so an administrator's account is never
+ * confirmed. Only the Administrator can ask: the route refuses a User.
  */
-export async function plainUser(route: CallRoute, username: string): Promise<{ ok: true } | NotPossible> {
+export async function plainUser(route: CallRoute, userId: string): Promise<{ ok: true; name: string } | NotPossible> {
   const answer = await route(listUsers, { routeKey: 'GET /users', path: '/users' });
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The users could not be read.') };
-  if (!(answer.body as ListUsersResponse).users.some((user) => user.username === username)) {
-    return { ok: false, error: 'user_not_found', message: `There is no User with the username "${username}". Use list_users to see the Users an appointment can be booked for, and ask the person which one they mean.` };
+  const user = (answer.body as ListUsersResponse).users.find((candidate) => candidate.userId === userId);
+  if (!user) {
+    return { ok: false, error: 'user_not_found', message: 'There is no User with this "userId". Use list_users to see the Users an appointment can be booked for, and ask the person which one they mean.' };
   }
-  return { ok: true };
+  return { ok: true, name: personName(user) };
 }
 
 /** The settings as they are, as GET /calendar/settings answers. */

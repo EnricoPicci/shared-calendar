@@ -49,8 +49,9 @@ const LIST_CODES = ['forbidden', 'internal_error'] as const satisfies readonly A
 // section 4.2).
 const UPDATE_CODES = ['forbidden', 'invalid_json', 'invalid_request', 'user_not_found', 'cannot_edit_admin', 'internal_error'] as const satisfies readonly ApiErrorCode[];
 
-// The fields of a user as GET /users and PUT /users/{username} answer them that the page shows.
-const FACT_KEYS = ['username', 'status', 'givenName', 'familyName', 'email', 'address'] as const;
+// The fields of a user as GET /users and PUT /users/{username} answer them that the page shows,
+// and `userId`, the identifier a booking names the User by.
+const FACT_KEYS = ['userId', 'username', 'status', 'givenName', 'familyName', 'email', 'address'] as const;
 
 /** What "Create user" sends: the username and the four facts, as the form holds them. */
 export type NewUser = { username: string } & UserProfile;
@@ -223,7 +224,7 @@ function toDeleteResult(answer: ApiOk, username: string): DeleteUserResult {
   return transportFailure('unexpected', `API answered ${answer.httpStatus} with an unexpected body`);
 }
 
-// A 200 is checked for its `username` and four facts, as GET /users answers a User.
+// A 200 is checked for its `userId`, its `username` and four facts, as GET /users answers a User.
 function toUpdateResult(answer: ApiOk): UpdateUserResult {
   const body = answer.body;
   if (answer.httpStatus === 200 && FACT_KEYS.every((key) => hasString(body, key))) {
@@ -233,7 +234,8 @@ function toUpdateResult(answer: ApiOk): UpdateUserResult {
 }
 
 // A success is checked for its status, the array under `users` and each element's `username`
-// and four facts, which the users screen shows (docs/FRONTEND_SERVICES.md section 13.5).
+// and four facts, which the users screen shows (docs/FRONTEND_SERVICES.md section 13.5), and its
+// `userId`, which the book dialog sends.
 function toListResult(answer: ApiOk): ListUsersResult {
   const body = answer.body as { users?: unknown } | undefined;
   if (answer.httpStatus === 200 && Array.isArray(body?.users) && body.users.every((u) => FACT_KEYS.every((key) => hasString(u, key)))) {

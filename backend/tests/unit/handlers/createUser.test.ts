@@ -194,7 +194,7 @@ describe('createUser handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: 'POST /users',
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         target: 'bob',
         outcome: 'created',
@@ -214,14 +214,14 @@ describe('createUser handler logging', () => {
   it('logs a forbidden call with the caller and no target', async () => {
     await handler(asCaller('alice', ['user'], create('bob')));
     const [line] = logLines();
-    expect(line).toEqual(expect.objectContaining({ level: 'info', username: 'alice', role: 'user', outcome: 'forbidden', status: 403 }));
+    expect(line).toEqual(expect.objectContaining({ level: 'info', userId: 'sub-alice', role: 'user', outcome: 'forbidden', status: 403 }));
     expect(line).not.toHaveProperty('target');
   });
 
   it('logs a rejected body without echoing the rejected username', async () => {
     await handler(asAdmin(create('Not Valid')));
     const [line] = logLines();
-    expect(line).toEqual(expect.objectContaining({ level: 'info', username: 'admin', outcome: 'invalid_request', status: 400 }));
+    expect(line).toEqual(expect.objectContaining({ level: 'info', userId: 'sub-admin', outcome: 'invalid_request', status: 400 }));
     expect(line).not.toHaveProperty('target');
     expect(output.join('')).not.toContain('Not Valid');
   });
@@ -236,7 +236,7 @@ describe('createUser handler logging', () => {
     vi.stubEnv('MAIL_STAGE', 'domain');
     await handler(asAdmin());
     const [line] = logLines();
-    expect(line).toEqual(expect.objectContaining({ level: 'error', username: 'admin', outcome: 'mail_unavailable', status: 503 }));
+    expect(line).toEqual(expect.objectContaining({ level: 'error', userId: 'sub-admin', outcome: 'mail_unavailable', status: 503 }));
     expect(line).not.toHaveProperty('target');
   });
 

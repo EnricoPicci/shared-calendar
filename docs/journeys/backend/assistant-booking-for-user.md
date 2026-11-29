@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/assistant.test.ts` |
 | `describe` | `the Administrator books for a User through the assistant (3, 5.4, 5.5)` |
-| Tests | 1. "a request to book for a User: the proposal names the person, and nothing is booked"<br>2. "confirm books it: the proposal is shown as done, and Claude is told the appointment and whose it is"<br>3. "the User finds the appointment in their own list, through the calendar's own route, booked by the Administrator"<br>4. "Claude asked for the booking with the username, a day and a time, and nothing else" |
+| Tests | 1. "a request to book for a User: the Users are read first, then the proposal names the person, and nothing is booked"<br>2. "confirm books it: the proposal is shown as done, and Claude is told the appointment and whose it is"<br>3. "the User finds the appointment in their own list, through the calendar's own route, booked by the Administrator"<br>4. "Claude read the Users first, then asked for the booking with the User's identifier, a day and a time, and nothing else" |
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake Claude on port 9230 (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
@@ -33,10 +33,11 @@ Ideas used here, explained once for all journeys:
 - The tool `book_appointment` is offered to both roles
   (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 3), with an input that differs by role as the
   body of the booking route does (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-01): the Administrator
-  names the User the appointment is for.
+  names the User the appointment is for, by the identifier `userId`, which Claude learns from
+  the tool `list_users` (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1).
 - Claude asking to book changes nothing: the answer is a proposal, worded by the server from
   facts it read itself, and for the Administrator the sentence says whose appointment it would
-  be (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.5, rules 1 and 2).
+  be, by first and last name (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.5, rules 1 and 2).
 - The appointment exists only after `POST /assistant/proposals/{proposalId}/confirm`, which
   runs the code of `POST /calendar/appointments` with the identity of the Administrator
   (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.4). It is the User's appointment, booked by
@@ -47,12 +48,17 @@ Ideas used here, explained once for all journeys:
 - **The Administrator** (`admin`): the person of this block, the one who talks to the
   assistant and confirms. It also creates `chat-booked`, and prepares and removes the piece of
   calendar the block books in. It is the seeded account, the same at every run.
-- **`chat-booked`**: a throw-away User, the one the appointment is for. They never talk to the
-  assistant: they only read their own appointments, through the calendar's own route.
-- **The fake Claude**: for the block's sentence it first asks for the tool `book_appointment`,
-  with the username `chat-booked`, a day and the time `05:00`, then answers with the last
-  result of a tool it was given, word for word. The username is written in its script: the
-  block must call its User by that name.
+- **`chat-booked`**: a throw-away User, the one the appointment is for. `newUser()` creates the
+  account with the first name `Throw` and the last name `Away chat-booked` (`factsOf()`), so
+  the assistant calls them "Throw Away chat-booked" (the block's `NAME`). They never talk to
+  the assistant: they only read their own appointments, through the calendar's own route.
+- **The fake Claude**: for the block's sentence it first asks for the tool `list_users`, then
+  for the tool `book_appointment`, with a `userId`, a day and the time `05:00`, then answers
+  with the last result of a tool it was given, word for word. The `userId` is the `sub` of the
+  account, which the server makes and no script can hold: the script holds the mark
+  `{{id:users:Throw Away chat-booked}}`, and the fake puts in its place the `userId` of the
+  User with that name in the list it was just given. The name is written in its script: the
+  block must call its User `chat-booked`.
 
 ## Before the block starts
 
@@ -74,7 +80,7 @@ uses the calendar left on a day still to come (`removeFromCalendar()` for each n
    05:00–07:00 of that type (`openWindow()`), and checks `201` for both;
 5. builds the sentence the proposal must show (`summary`), with the same function of `shared/`
    the server uses (`assistantTexts('en').changes.bookAppointment`): the day, 05:00 to 06:00,
-   the type, no note, and the username `chat-booked`;
+   the type, no note, and the person "Throw Away chat-booked";
 6. starts the Administrator's count of the day again (`forgetDailyUse()`) and ends their
    conversation (`DELETE /assistant/conversation`, checked `204`).
 
@@ -87,27 +93,38 @@ looks only at its own.
 
 `admin` sends `fake: book the slot of the journey for its User`.
 
+`admin` sends `fake: book the slot of the journey for its User` and the test does the steps
+that only read, with `POST /assistant/continue`, until the conversation waits for the person
+(`sayAndRead()`).
+
 1. There is no conversation, so the server asks the language: English.
 2. The server asks Claude for the step. The fake answers with a request for the tool
-   `book_appointment`: `{ username: "chat-booked", date: <the day>, time: "05:00" }`.
-3. The server books nothing. It reads two facts, both as `admin`:
+   `list_users`, with an empty input. It is a read: the server runs the code of `GET /users`
+   as `admin` and gives Claude each User as `{ userId, name }`, the name being the first and
+   last name. The reply is `working`.
+3. `sayAndRead()` calls `POST /assistant/continue`. The fake finds in that list the User named
+   "Throw Away chat-booked" and answers with a request for the tool `book_appointment`:
+   `{ userId: <the sub of chat-booked>, date: <the day>, time: "05:00" }`.
+4. The server books nothing. It reads two facts, both as `admin`:
    - **the person** (`plainUser()`): it calls the code of `GET /users`, the route that lists
-     the Users an Administrator can book for, and looks for the username in the answer.
-     `chat-booked` is there;
+     the Users an Administrator can book for, and looks for the `userId` in the answer.
+     `chat-booked` is there, and the server takes their first and last name for the sentence;
    - **the slot** (`freeSlotAt()`): it calls the code of `GET /calendar` for the day, finds the
      free slot that starts at 05:00, and takes its end and the name of its type.
-4. It saves the message, the line of the application, Claude's request and the proposal in one
-   write.
+5. It saves Claude's request and the proposal.
 
 The test checks:
 
-- `200`, `status` `awaiting_confirmation`, `activity` `null`, `remainingToday` equal to
-  `LIMIT` − 1;
+- one step only read (`reads` is 1), and each reply on the way was `200` with `status`
+  `working` and no proposal (inside `sayAndRead()`);
+- the last reply: `200`, `status` `awaiting_confirmation`, `activity` `null`, `remainingToday`
+  equal to `LIMIT` − 1: `continue` is not a message;
 - the proposal (`proposalOf()`): a `proposalId` that is a ULID, `question` "Make this change?",
   `confirmLabel` "Confirm", `declineLabel` "Don't", and one action whose `outcome` and `error`
   are `null` and whose `summary` is the sentence built in the `beforeAll`;
-- that this sentence holds "Book an appointment for chat-booked on ": the Administrator reads
-  whose appointment they are about to make. A User's own booking has no "for …";
+- that this sentence holds "Book an appointment for Throw Away chat-booked on ": the
+  Administrator reads whose appointment they are about to make, by first and last name. A
+  User's own booking has no "for …";
 - nothing is booked: `GET /calendar/appointments?upcoming=true`, as `chat-booked`, answers an
   empty list (`appointmentsOf()`).
 
@@ -119,7 +136,7 @@ The test keeps the `proposalId`.
 
 1. The server takes the proposal, so no other request can run it.
 2. It calls the code of `POST /calendar/appointments` with the stored request, the body
-   `{ start, username: "chat-booked" }`, as `admin`. The route checks everything again, the
+   `{ start, userId: <the sub of chat-booked> }`, as `admin`. The route checks everything again, the
    account of `chat-booked` among it, and books on that account.
 3. It saves the outcome and the result Claude will read, then asks Claude for the closing
    words. The fake answers with that result as its text.
@@ -131,11 +148,12 @@ The test checks:
   `null`;
 - the text of the first message of the reply is JSON with `outcome` `done` and an
   `appointment` with the day, `start` `05:00`, `end` `06:00`, `type`
-  `assistant booking for a user journey`, `username` `chat-booked`, `note` `null`, `status`
-  `booked`.
+  `assistant booking for a user journey`, `user` "Throw Away chat-booked", `userId` the `sub`
+  of `chat-booked` (`subOf()` on their token), `note` `null`, `status` `booked`.
 
-So Claude is given the appointment as the calendar now holds it, in local times, with the name
-of the User it belongs to. The test keeps the appointment's id from that text.
+So Claude is given the appointment as the calendar now holds it, in local times, with the first
+and last name of the User it belongs to and the identifier a later request names them by
+(`appointmentForModel()`). The test keeps the appointment's id from that text.
 
 ## Test 3: the User's own list
 
@@ -143,20 +161,20 @@ of the User it belongs to. The test keeps the appointment's id from that text.
 (`appointmentsOf()`). The server lists a User's own booked appointments that have not ended,
 by the `sub` of the token; `chat-booked` is a new account, so the list holds what this block
 made and nothing else. The test checks exactly one, with the id Claude was given, `typeName`
-`assistant booking for a user journey`, `username` `chat-booked`, `status` `booked`, `note`
-`null`, and `createdBy` `{ username: "admin", role: "admin" }`: the appointment is the User's,
-and it was booked as the Administrator, not as the assistant.
+`assistant booking for a user journey`, `status` `booked`, `note` `null`, and `createdBy`
+`{ id: <the sub of admin>, role: "admin" }`: the appointment is in the User's list, and it was
+booked as the Administrator, not as the assistant. It also checks that the appointment has no
+field `user`: a User's own appointments do not say whose they are.
 
 ## Test 4: what Claude asked for
 
-This test calls no route of the assistant. In the table, the test checks that the third entry
-of the Administrator's conversation in progress (`storedEntries()`) is one `tool_use` block:
-the tool `book_appointment` with the input
-`{ username: "chat-booked", date: <the day>, time: "05:00" }`, and no other field.
+This test calls no route of the assistant. In the table, the test checks that the requests
+for a tool stored in the Administrator's conversation in progress (`storedToolRequests()`) are
+two, in this order: `list_users`, then `book_appointment`; and that the input of the second is
+`{ userId: <the sub of chat-booked>, date: <the day>, time: "05:00" }`, and no other field.
 
-The first two entries are the message and the line of the application. Claude gave a name, a
-day and a time; the end of the slot and its type, which the proposal showed, came from the
-calendar.
+Claude gave an identifier, a day and a time; the person's name, the end of the slot and its
+type, which the proposal showed, came from the server's own reads.
 
 ## What the block leaves
 
@@ -172,7 +190,7 @@ cognito-local.
 
 A cancelled appointment keeps no slot busy, so the next run finds 05:00 free again. In the
 `assistant` table the Administrator's items stay: the `META` with `conversationId` `null` (the
-conversation is ended), the five entries of the ended conversation beside those of the
+conversation is ended), the seven entries of the ended conversation beside those of the
 Administrator's earlier conversations, and one item of daily use with `messages` 1, which stays
 until a block next calls `forgetDailyUse()`. `chat-booked` has
 no item there: they never talked to the assistant.
@@ -184,14 +202,15 @@ no item there: they never talked to the assistant.
   file open these early hours on other days, and the file's `beforeAll` has removed what an
   interrupted run of theirs left.
 - The tests build on one another: test 2 needs the proposal of test 1, test 3 the appointment
-  of test 2. A failed test 1 takes them down. Test 4 needs only the message of test 1.
+  of test 2. A failed test 1 takes them down. Test 4 needs only the two steps of test 1.
 - The settings cannot stand in the way of test 1, unlike in the blocks where a User books: the
   Administrator is exempt from the booking horizon, the minimum notice and the limit of future
   appointments (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-04, R-BOOK-05, R-BOOK-09), and
   `GET /calendar` gives them every free slot that is still to come.
-- Test 1 gets no proposal when the fake's username is not a User: for example when the block's
-  `USER` and the script of the fake no longer agree. Claude then gets the error
-  `user_not_found`, and the reply is `working`.
+- Test 1 gets no proposal when the name in the fake's script is not the name of a User in the
+  list: for example when the block's `USER` and the script of the fake do not agree. The fake
+  then leaves its mark as it is, which is not an identifier: Claude gets the error
+  `invalid_input`, the reply is `working`, and `sayAndRead()` counts a second step.
 - The `afterAll` ends, cancels, deletes and removes whatever happened. If the run is stopped
   before it, the next run removes the appointment, the window and the type first, in the file's
   `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from tomorrow
@@ -206,16 +225,16 @@ no item there: they never talked to the assistant.
 
 | What | Where |
 |---|---|
-| The routes | `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts`; `POST /assistant/proposals/{proposalId}/confirm`: `backend/src/handlers/confirmProposal.ts`; `DELETE /assistant/conversation`: `backend/src/handlers/endConversation.ts` |
+| The routes | `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts`; `POST /assistant/continue`: `backend/src/handlers/continueAssistant.ts`; `POST /assistant/proposals/{proposalId}/confirm`: `backend/src/handlers/confirmProposal.ts`; `DELETE /assistant/conversation`: `backend/src/handlers/endConversation.ts` |
 | The proposal made | `runStep()` in `backend/src/assistant/exchange.ts`, with `asksForChange()` and `proposeChange()` of `backend/src/assistant/tools/run.ts` |
-| The tool | `backend/src/assistant/tools/bookAppointment.ts`: its input for each role (`AdminInput`, `UserInput`), the facts it reads, the request to run, and what Claude gets of the route's answer |
-| The facts | `plainUser()`, `freeSlotAt()` and `instantOf()` in `backend/src/assistant/tools/facts.ts` |
+| The tools | `backend/src/assistant/tools/listUsers.ts`: what Claude gets of each User; `backend/src/assistant/tools/bookAppointment.ts`: its input for each role (`AdminInput`, `UserInput`), the facts it reads, the request to run, and what Claude gets of the route's answer |
+| The facts | `plainUser()`, `freeSlotAt()` and `instantOf()` in `backend/src/assistant/tools/facts.ts`; `personName()` in `backend/src/assistant/tools/result.ts` |
 | The summary | `changes.bookAppointment` in `shared/src/assistant/texts.en.ts` |
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`; the handler of the change, `book_appointment` in `CHANGE_HANDLERS`, `backend/src/assistant/tools/changeHandlers.ts` |
 | What Claude is told | `DONE` in `backend/src/assistant/proposal.ts`; `appointmentForModel()` in `backend/src/assistant/tools/result.ts` |
 | The calendar's routes | `backend/src/handlers/listUsers.ts`, `backend/src/handlers/getCalendar.ts` and `backend/src/handlers/bookAppointment.ts`, called inside the assistant's functions; `GET /calendar/appointments`: `backend/src/handlers/listAppointments.ts` |
-| The fake's answers | the sentence, `tool-book-for-user-day21-0500` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the mark `{{date+N}}` in `backend/docker/fake-claude.mjs` |
+| The fake's answers | the sentence, `tool-list-users`, `tool-book-for-user-day21-0500` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks `{{date+N}}` and `{{id:LIST:NAME}}` in `backend/docker/fake-claude.mjs` |
 | Creating the User | `POST /users`, as `admin` (`newUser()`) |
 | Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as `admin` |
-| Test helpers | in the file: `newUser()`, `say()`, `confirm()`, `startAgain()`, `appointmentsOf()`, `proposalOf()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `forgetDailyUse()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
-| Constants | the block's `TYPE`, `ASK` and `USER`; `JOURNEY_TYPES`, `LIMIT` |
+| Test helpers | in the file: `newUser()`, `sayAndRead()`, `say()`, `goOn()`, `confirm()`, `startAgain()`, `appointmentsOf()`, `proposalOf()`, `storedToolRequests()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `withFacts()`, `factsOf()`, `setPasswordOf()`, `forgetDailyUse()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
+| Constants | the block's `TYPE`, `ASK`, `USER` and `NAME`; `JOURNEY_TYPES`, `LIMIT` |

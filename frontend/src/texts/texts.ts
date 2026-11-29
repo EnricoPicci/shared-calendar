@@ -136,7 +136,7 @@ export type WeekTexts = {
   // A full time, for the Administrator, who may book over the capacity.
   fullForAdmin: string;
   // `user_busy` with the appointment in the way, `what` being its time and its type.
-  busyFor: (username: string, what: string) => string;
+  busyFor: (name: string, what: string) => string;
   busyYou: (what: string) => string;
 };
 
@@ -145,11 +145,17 @@ export type WeekTexts = {
 export type AppointmentTexts = {
   // The User, for a User reading about their own appointment.
   you: string;
+  // The person of an appointment whose account is gone, for the Administrator.
+  formerUser: string;
+  // The person of an appointment whose account holds neither a first nor a last name.
+  unnamedUser: string;
   // The note when there is none.
   noNote: string;
   bookedBy: (by: string, when: string) => string;
   // Who booked it, when the reader did.
   byYou: string;
+  // Who booked it and when, when an Administrator did.
+  bookedByAdmin: (when: string) => string;
   moved: string;
   cancelled: string;
   ended: string;
@@ -208,12 +214,12 @@ export type UsersTexts = {
 // src/logic/settings.model.ts names them.
 type SettingKeys = 'cancellationNoticeHours' | 'minBookingNoticeHours' | 'bookingHorizonDays' | 'maxFutureAppointmentsPerUser';
 
-// The settings form: who saved last and when, or that nobody did; under each field its range,
+// The settings form: when they were last saved, or that nobody did; under each field its range,
 // and why a value is refused, both with the field's two ends; and the "Daily e-mail" part: the
 // range of the hour, with the calendar's time zone once known, and why a typed hour is refused.
 export type SettingsTexts = {
   defaults: string;
-  lastSaved: (username: string, when: string) => string;
+  lastSaved: (when: string) => string;
   ranges: Record<SettingKeys, (min: number, max: number) => string>;
   refusals: Record<SettingKeys, (min: number, max: number) => string>;
   daily: { range: string; rangeIn: (timeZone: string) => string; refusal: string };

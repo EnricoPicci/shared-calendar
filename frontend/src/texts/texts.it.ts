@@ -260,14 +260,17 @@ export const PAGE_TEXTS_IT: PageTexts = {
     loadingUsers: 'Caricamento degli utenti…',
     noUsers: 'Non c’è nessun Utente per cui prenotare.',
     fullForAdmin: 'Questo orario è pieno: non c’è più posto.',
-    busyFor: (username, what) => `${username} ha già un appuntamento a quest’ora (${what}).`,
+    busyFor: (name, what) => `${name} ha già un appuntamento a quest’ora (${what}).`,
     busyYou: (what) => `Ha già un appuntamento a quest’ora (${what}); lo apra per modificarlo.`,
   },
   appointment: {
     you: 'Lei',
+    formerUser: 'Ex utente',
+    unnamedUser: 'Utente senza nome',
     noNote: '—',
     bookedBy: (by, when) => `Prenotato da ${by} il ${when}`,
     byYou: 'lei',
+    bookedByAdmin: (when) => `Prenotato dall’Amministratore il ${when}`,
     moved: 'Questo appuntamento è stato spostato a un altro orario.',
     cancelled: 'Questo appuntamento è stato annullato.',
     ended: 'Questo appuntamento è terminato.',
@@ -313,7 +316,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
   },
   settings: {
     defaults: 'Queste sono le impostazioni predefinite: nessuno le ha ancora salvate.',
-    lastSaved: (username, when) => `Salvate l’ultima volta da ${username} il ${when}`,
+    lastSaved: (when) => `Salvate l’ultima volta il ${when}`,
     ranges: {
       cancellationNoticeHours: (min, max) => `ore, da ${min} a ${max}`,
       minBookingNoticeHours: (min, max) => `ore, da ${min} a ${max}`,

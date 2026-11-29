@@ -4,12 +4,13 @@
 |---|---|
 | Test file | `backend/tests/integration/journeys.test.ts` |
 | `describe` | `profiles` |
-| Tests | 1. "POST /users with the four facts creates the User; the answer is the username and the state invited only"<br>2. "POST /users without the facts, or with an e-mail that is not one, is 400 naming the fields"<br>3. "GET /users lists the User with the four facts as stored (trimmed, the e-mail lower-cased) and the state active"<br>4. "GET /me: the User reads their own facts; the Administrator reads theirs, those of the seed"<br>5. "PUT /users/profile-user as the Administrator replaces the four facts; the answer and the User's GET /me say the new ones"<br>6. "PUT /users/admin as the Administrator saves their own facts"<br>7. "PUT on a user that does not exist is 404 user_not_found; a body with a field too many is 400"<br>8. "PUT on another administrator is 403 cannot_edit_admin; that administrator's GET /me says no fact is held yet"<br>9. "PUT as a User, even on their own account, is 403 forbidden, and nothing changes" |
+| Tests | 1. "POST /users with the four facts creates the User; the answer is the username and the state invited only"<br>2. "POST /users without the facts, or with an e-mail that is not one, is 400 naming the fields"<br>3. "GET /users lists the User with their identifier, the four facts as stored (trimmed, the e-mail lower-cased) and the state active"<br>4. "GET /me: the User reads their own facts; the Administrator reads theirs, those of the seed"<br>5. "PUT /users/profile-user as the Administrator replaces the four facts; the answer and the User's GET /me say the new ones"<br>6. "PUT /users/admin as the Administrator saves their own facts"<br>7. "PUT on a user that does not exist is 404 user_not_found; a body with a field too many is 400"<br>8. "PUT on another administrator is 403 cannot_edit_admin; that administrator's GET /me says no fact is held yet"<br>9. "PUT as a User, even on their own account, is 403 forbidden, and nothing changes" |
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229 and DynamoDB Local on `DYNAMODB_PORT`, which this block does not touch (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
 [the people of the local stack](../concepts.md#the-people-of-the-local-stack),
-[the four facts of a person](../concepts.md#the-four-facts-of-a-person).
+[the four facts of a person](../concepts.md#the-four-facts-of-a-person),
+[a person is named by their identifier](../concepts.md#a-person-is-named-by-their-identifier).
 
 ## What this block proves
 
@@ -63,8 +64,10 @@ Two `POST /users` for `profile-bare`, an account that is never created. The test
 ## Test 3: the list
 
 The Administrator calls `GET /users`. The test checks that the answer is `200` and that the row of
-`profile-user` is exactly its username, a `createdAt`, `status: 'active'` and the facts of
-`factsOf('profile-user')` with the e-mail `profile-user@example.com`. So the server stored the
+`profile-user` is exactly its `userId`, its username, a `createdAt`, `status: 'active'` and the
+facts of `factsOf('profile-user')` with the e-mail `profile-user@example.com`. The `userId` is
+the `sub` of the token `profile-user` signed in with in test 1 (`subOf()`): the identifier the
+Administrator names this User by when booking for them. So the server stored the
 first name trimmed (`Throw`) and the e-mail lower-cased. `active` is the state of an account whose
 password is set as permanent: test 1 set it, as the User's first sign-in would. Before that the
 account was `invited`.
@@ -82,8 +85,8 @@ Two `GET /me`. The test checks that:
 ## Test 5: the Administrator changes a User's facts
 
 The Administrator sends `PUT /users/profile-user` with four new facts (`CHANGED`). The test checks
-that the answer is `200` and exactly the account as `GET /users` shows it, with the new facts and
-`status: 'active'`, and that `GET /me` with the token of `profile-user` now answers the new facts:
+that the answer is `200` and exactly the account as `GET /users` shows it, with the same `userId`,
+the new facts and `status: 'active'`, and that `GET /me` with the token of `profile-user` now answers the new facts:
 the change is seen by the person at once, with the same token.
 
 ## Test 6: the Administrator saves their own
@@ -135,5 +138,5 @@ the run be killed first, the next run's `beforeAll` removes them before anything
 | The routes | `POST /users` (`backend/src/handlers/createUser.ts`), `GET /users` (`listUsers.ts`), `PUT /users/{username}` (`updateUser.ts`), `GET /me` (`getMe.ts`) |
 | Cognito | `createUser`, `listPlainUsers`, `listGroups`, `getProfile`, `updateProfile`, `asUserSummary`, `asMe` in `backend/src/lib/cognito.ts` |
 | The rules of the facts | `CreateUserBody`, `UpdateUserBody`, `PROFILE_LIMITS` in `shared/src/user.ts` |
-| Helpers | `withFacts()`, `factsOf()`, `setPasswordOf()`, `createSecondAdmin()`, `removeUserIfPresent()`, `signIn()`, `api()` in `backend/tests/integration/setup.ts` |
+| Helpers | `withFacts()`, `factsOf()`, `setPasswordOf()`, `createSecondAdmin()`, `removeUserIfPresent()`, `signIn()`, `subOf()`, `api()` in `backend/tests/integration/setup.ts` |
 | Constants | `USER` (`profile-user`), `OTHER_ADMIN` (`profile-admin`), `OTHER_ADMIN_PASSWORD`, `ADMIN_FACTS`, `CHANGED` |

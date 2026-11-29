@@ -65,7 +65,7 @@ describe('updateUser handler', () => {
   it('replaces the four facts and answers the User as GET /users shows it', async () => {
     const response = await handler(asAdmin());
     expect(response.statusCode).toBe(200);
-    expect(body(response)).toEqual({ username: 'bob', createdAt: '2026-11-10T09:00:00.000Z', status: 'active', ...AFTER });
+    expect(body(response)).toEqual({ userId: 'sub-bob', username: 'bob', createdAt: '2026-11-10T09:00:00.000Z', status: 'active', ...AFTER });
     expect(sent()).toEqual(['AdminListGroupsForUserCommand', 'AdminGetUserCommand', 'AdminUpdateUserAttributesCommand']);
     expect(cognito.commandCalls(AdminUpdateUserAttributesCommand)[0]!.args[0].input).toEqual({
       UserPoolId: POOL,
@@ -97,7 +97,7 @@ describe('updateUser handler', () => {
     cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: CREATED, UserStatus: 'CONFIRMED', UserAttributes: [{ Name: 'sub', Value: 'sub-admin' }] });
     const response = await handler(asAdmin('admin'));
     expect(response.statusCode).toBe(200);
-    expect(body(response)).toEqual({ username: 'admin', createdAt: '2026-11-10T09:00:00.000Z', status: 'active', ...AFTER });
+    expect(body(response)).toEqual({ userId: 'sub-admin', username: 'admin', createdAt: '2026-11-10T09:00:00.000Z', status: 'active', ...AFTER });
   });
 
   it("refuses another administrator's facts with 403 cannot_edit_admin, before reading them", async () => {
@@ -170,7 +170,7 @@ describe('updateUser handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: 'PUT /users/{username}',
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         target: 'bob',
         changed: ['givenName', 'email'],

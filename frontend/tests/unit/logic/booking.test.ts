@@ -3,7 +3,7 @@ import type { Moving } from '../../../src/logic/appointment.detail';
 import { bookingFor, bookingText, changeFor, inTheWay, refusalOf, timeChoice, userChoice, type Asked, type BookingFields } from '../../../src/logic/booking';
 import { weekModel } from '../../../src/logic/week.model';
 import type { SlotBlock } from '../../../src/logic/week.model';
-import { appointment, POOL, STUDIO, view } from './fixtures';
+import { appointment, person, personId, POOL, STUDIO, view } from './fixtures';
 import { useFarBrowserZone } from './zone';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
@@ -24,13 +24,17 @@ function slotOf(date: string, window: [string, string], slot: [string, string], 
   return weekModel(PAGE_TEXTS_EN, week, 'admin').days.find((day) => day.date === date)!.slots[0]!;
 }
 
+// The identifiers of the two Users the Administrator books for.
+const ALICE = personId('alice');
+const BOB = personId('bob');
+
 // Monday 23 November 2026 in Rome (UTC+1): a window 08:30–12:00, the slot 10:00–11:00.
 const winter = () => slotOf('2026-11-23', ['2026-11-23T07:30', '2026-11-23T11:00'], ['2026-11-23T09:00', '2026-11-23T10:00']);
-const fields = (over: Partial<BookingFields> = {}): BookingFields => ({ note: '', username: '', start: '', end: '', ...over });
+const fields = (over: Partial<BookingFields> = {}): BookingFields => ({ note: '', userId: '', start: '', end: '', ...over });
 // What the Administrator's dialog holds when nothing was touched.
 const untouched = (slot: SlotBlock, zone = 'Europe/Rome', over: Partial<BookingFields> = {}): BookingFields => {
   const { start, end } = timeChoice(slot, zone);
-  return fields({ username: 'alice', start, end, ...over });
+  return fields({ userId: ALICE, start, end, ...over });
 };
 
 // Test names: R-… rules are those of docs/SHARED_CALENDAR_SPEC.md.
@@ -98,25 +102,32 @@ describe('booking', () => {
 
   describe('userChoice', () => {
     it('before any list and while one loads: no name, not ready; loading says so', () => {
-      expect(userChoice(PAGE_TEXTS_EN, { status: 'idle' })).toEqual({ usernames: [], message: '', ready: false });
-      expect(userChoice(PAGE_TEXTS_EN, { status: 'pending' })).toEqual({ usernames: [], message: 'Loading the users…', ready: false });
+      expect(userChoice(PAGE_TEXTS_EN, { status: 'idle' })).toEqual({ users: [], message: '', ready: false });
+      expect(userChoice(PAGE_TEXTS_EN, { status: 'pending' })).toEqual({ users: [], message: 'Loading the users…', ready: false });
     });
 
-    it('a list: the names in the order received, ready', () => {
+    it('a list: the usernames to read, each with its identifier to send, in the order received, ready', () => {
       const users = [
-        { username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' },
-        { username: 'bob', createdAt: '2026-11-02T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'bob@example.com', address: 'A' },
+        { userId: ALICE, username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' },
+        { userId: BOB, username: 'bob', createdAt: '2026-11-02T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'bob@example.com', address: 'A' },
       ];
-      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users })).toEqual({ usernames: ['alice', 'bob'], message: '', ready: true });
+      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users })).toEqual({
+        users: [
+          { value: ALICE, label: 'alice' },
+          { value: BOB, label: 'bob' },
+        ],
+        message: '',
+        ready: true,
+      });
     });
 
     it('an empty list says that there is no User to book for', () => {
-      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [] })).toEqual({ usernames: [], message: 'There is no User to book for.', ready: false });
+      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [] })).toEqual({ users: [], message: 'There is no User to book for.', ready: false });
     });
 
     it('a failed list is said in plain words, never with the service\'s message', () => {
       expect(userChoice(PAGE_TEXTS_EN, { status: 'failure', reason: 'network', message: 'TypeError: Failed to fetch' })).toEqual({
-        usernames: [],
+        users: [],
         message: 'The server cannot be reached. Check the connection and try again.',
         ready: false,
       });
@@ -124,7 +135,7 @@ describe('booking', () => {
   });
 
   describe('bookingFor, a User (R-BOOK-01, R-BOOK-02)', () => {
-    it('sends the slot\'s start only: no end, no username, no note', () => {
+    it('sends the slot\'s start only: no end, no person, no note', () => {
       expect(bookingFor(winter(), 'Europe/Rome', 'user', fields())).toEqual({ start: z('2026-11-23T09:00') });
     });
 
@@ -134,7 +145,7 @@ describe('booking', () => {
     });
 
     it('whatever else the form holds is not sent', () => {
-      const body = bookingFor(winter(), 'Europe/Rome', 'user', fields({ username: 'bob', start: '08:30', end: '12:00' }));
+      const body = bookingFor(winter(), 'Europe/Rome', 'user', fields({ userId: BOB, start: '08:30', end: '12:00' }));
       expect(body).toEqual({ start: z('2026-11-23T09:00') });
     });
 
@@ -152,10 +163,10 @@ describe('booking', () => {
       expect(bookingFor(slot, 'Europe/Rome', 'admin', untouched(slot, 'Europe/Rome', { note: ' For Alice ' }))).toEqual({
         start: z('2026-11-23T09:00'),
         end: z('2026-11-23T10:00'),
-        username: 'alice',
+        userId: ALICE,
         note: 'For Alice',
       });
-      expect(bookingFor(slot, 'Europe/Rome', 'admin', untouched(slot))).toEqual({ start: z('2026-11-23T09:00'), end: z('2026-11-23T10:00'), username: 'alice' });
+      expect(bookingFor(slot, 'Europe/Rome', 'admin', untouched(slot))).toEqual({ start: z('2026-11-23T09:00'), end: z('2026-11-23T10:00'), userId: ALICE });
     });
 
     it('a custom start and end in Rome in winter: 10:15–10:45 local', () => {
@@ -163,7 +174,7 @@ describe('booking', () => {
       expect(bookingFor(slot, 'Europe/Rome', 'admin', untouched(slot, 'Europe/Rome', { start: '10:15', end: '10:45' }))).toEqual({
         start: z('2026-11-23T09:15'),
         end: z('2026-11-23T09:45'),
-        username: 'alice',
+        userId: ALICE,
       });
     });
 
@@ -171,7 +182,7 @@ describe('booking', () => {
       const slot = winter();
       for (const [end, utc] of [['10:35', '09:35'], ['10:15', '09:15']] as const) {
         const body = bookingFor(slot, 'Europe/Rome', 'admin', untouched(slot, 'Europe/Rome', { start: '10:10', end }));
-        expect(body).toEqual({ start: z('2026-11-23T09:10'), end: z(`2026-11-23T${utc}`), username: 'alice' });
+        expect(body).toEqual({ start: z('2026-11-23T09:10'), end: z(`2026-11-23T${utc}`), userId: ALICE });
         expect(BookBody.safeParse(body).success).toBe(true);
       }
     });
@@ -234,14 +245,14 @@ describe('booking', () => {
     });
   });
   describe('changeFor, a User (R-CHG-01, R-CHG-03)', () => {
-    it('sends the slot\'s start and the note: no end, never a username', () => {
+    it('sends the slot\'s start and the note: no end, never a person', () => {
       const body = changeFor(winter(), 'Europe/Rome', 'user', fields({ note: 'First lesson' }));
       expect(body).toEqual({ start: z('2026-11-23T09:00'), note: 'First lesson' });
       expect(Object.keys(body).sort()).toEqual(['note', 'start']);
     });
 
     it('whatever else the form holds is not sent', () => {
-      const body = changeFor(winter(), 'Europe/Rome', 'user', fields({ note: 'x', username: 'bob', start: '08:30', end: '12:00' }));
+      const body = changeFor(winter(), 'Europe/Rome', 'user', fields({ note: 'x', userId: BOB, start: '08:30', end: '12:00' }));
       expect(body).toEqual({ start: z('2026-11-23T09:00'), note: 'x' });
     });
 
@@ -267,11 +278,11 @@ describe('booking', () => {
   });
 
   describe('changeFor, the Administrator', () => {
-    it('times not touched: the slot\'s own start and end, the note, and no username even when the form holds one', () => {
+    it('times not touched: the slot\'s own start and end, the note, and no person even when the form holds one', () => {
       const slot = winter();
       const body = changeFor(slot, 'Europe/Rome', 'admin', untouched(slot, 'Europe/Rome', { note: 'For Alice' }));
       expect(body).toEqual({ start: z('2026-11-23T09:00'), end: z('2026-11-23T10:00'), note: 'For Alice' });
-      expect(body).not.toHaveProperty('username');
+      expect(body).not.toHaveProperty('userId');
     });
 
     it('a custom start and end in Rome in winter: 10:15–10:45 local', () => {
@@ -320,7 +331,7 @@ describe('booking', () => {
 
     it('what is handed over never fails the schema for a key it does not know', () => {
       const slot = winter();
-      const body = changeFor(slot, 'Europe/Rome', 'admin', untouched(slot, 'Europe/Rome', { username: 'bob' }));
+      const body = changeFor(slot, 'Europe/Rome', 'admin', untouched(slot, 'Europe/Rome', { userId: BOB }));
       expect(ChangeBody.safeParse(body).success).toBe(true);
     });
   });
@@ -349,8 +360,9 @@ describe('booking', () => {
     const nine = () => slotOf('2026-11-23', ['2026-11-23T07:30', '2026-11-23T11:00'], ['2026-11-23T08:00', '2026-11-23T09:00']);
     // alice's own 09:15–10:00 local, as in docs/SHARED_CALENDAR_SPEC.md AC-15; bob's 10:00–11:00, which only touches the slot.
     const ALICES = appointment({ appointmentId: 'appt-alice', start: z('2026-11-23T08:15'), end: z('2026-11-23T09:00'), date: '2026-11-23' });
-    const BOBS = appointment({ appointmentId: 'appt-bob', start: z('2026-11-23T09:00'), end: z('2026-11-23T10:00'), date: '2026-11-23', username: 'bob', typeId: POOL, typeName: 'Swimming Pool' });
-    const moving = (appointmentId: string, who: string): Moving => ({ appointmentId, when: 'Mon 23 Nov, 11:00–12:00', what: 'Mon 23 Nov, 11:00–12:00 · Studio', who, note: '' });
+    const BOBS = appointment({ appointmentId: 'appt-bob', start: z('2026-11-23T09:00'), end: z('2026-11-23T10:00'), date: '2026-11-23', user: person('bob'), typeId: POOL, typeName: 'Swimming Pool' });
+    // An appointment being moved: a User's own carries no identifier, the Administrator's carries its person's.
+    const moving = (appointmentId: string, who: string, userId: string | null = null): Moving => ({ appointmentId, when: 'Mon 23 Nov, 11:00–12:00', what: 'Mon 23 Nov, 11:00–12:00 · Studio', who, userId, note: '' });
     const asked = (over: Partial<Asked> = {}): Asked => {
       const slot = nine();
       return { slot, zone: 'Europe/Rome', fields: untouched(slot), moving: null, ...over };
@@ -376,7 +388,7 @@ describe('booking', () => {
       });
 
       it('the Administrator booking for bob: alice\'s appointment is not his, so none is found', () => {
-        const forBob = asked({ fields: untouched(nine(), 'Europe/Rome', { username: 'bob' }) });
+        const forBob = asked({ fields: untouched(nine(), 'Europe/Rome', { userId: BOB }) });
         expect(refusalOf(PAGE_TEXTS_EN, 'user_busy', forBob, 'admin', [ALICES])).toEqual({ text: ADMINS, offer: false });
       });
 
@@ -388,8 +400,19 @@ describe('booking', () => {
       });
 
       it('the Administrator\'s change: the User is the moved appointment\'s, not the one the form holds', () => {
-        const change = asked({ moving: moving('appt-other', 'alice'), fields: untouched(nine(), 'Europe/Rome', { username: '' }) });
+        const change = asked({ moving: moving('appt-other', 'alice', ALICE), fields: untouched(nine(), 'Europe/Rome', { userId: '' }) });
         expect(refusalOf(PAGE_TEXTS_EN, 'user_busy', change, 'admin', [ALICES]).text).toBe('alice already has an appointment at this time (09:15–10:00 · Studio).');
+      });
+
+      it('the Administrator\'s change of a former user\'s appointment: no appointment is that person\'s, so none is found', () => {
+        const gone = appointment({ appointmentId: 'appt-gone', start: z('2026-11-23T08:15'), end: z('2026-11-23T09:00'), date: '2026-11-23', user: null });
+        const change = asked({ moving: moving('appt-other', 'Former user'), fields: untouched(nine(), 'Europe/Rome', { userId: '' }) });
+        expect(refusalOf(PAGE_TEXTS_EN, 'user_busy', change, 'admin', [ALICES, gone])).toEqual({ text: ADMINS, offer: false });
+      });
+
+      it('the name in the sentence is the first and the last name of the appointment\'s person', () => {
+        const rossi = appointment({ appointmentId: 'appt-rossi', start: z('2026-11-23T08:15'), end: z('2026-11-23T09:00'), date: '2026-11-23', user: { userId: ALICE, givenName: 'Alice', familyName: 'Rossi' } });
+        expect(refusalOf(PAGE_TEXTS_EN, 'user_busy', asked(), 'admin', [rossi]).text).toBe('Alice Rossi already has an appointment at this time (09:15–10:00 · Studio).');
       });
     });
 
@@ -401,7 +424,7 @@ describe('booking', () => {
       });
 
       it('an appointment that touches the slot is not in the way; of several in the way, the earliest', () => {
-        const forBob = asked({ fields: untouched(nine(), 'Europe/Rome', { username: 'bob' }) });
+        const forBob = asked({ fields: untouched(nine(), 'Europe/Rome', { userId: BOB }) });
         expect(inTheWay([BOBS], 'admin', forBob)).toBeNull();
         const early = appointment({ appointmentId: 'appt-early', start: z('2026-11-23T07:30'), end: z('2026-11-23T08:30'), date: '2026-11-23' });
         expect(inTheWay([ALICES, early], 'user', asked())).toBe(early);
@@ -416,7 +439,7 @@ describe('booking', () => {
     describe('slot_taken: the Administrator is offered to go over the capacity; a User is not', () => {
       it('the Administrator, booking or changing: the time is full, and the offer', () => {
         expect(refusalOf(PAGE_TEXTS_EN, 'slot_taken', asked(), 'admin', [])).toEqual({ text: PAGE_TEXTS_EN.week.fullForAdmin, offer: true });
-        expect(refusalOf(PAGE_TEXTS_EN, 'slot_taken', asked({ moving: moving('appt-alice', 'alice') }), 'admin', [])).toEqual({ text: PAGE_TEXTS_EN.week.fullForAdmin, offer: true });
+        expect(refusalOf(PAGE_TEXTS_EN, 'slot_taken', asked({ moving: moving('appt-alice', 'alice', ALICE) }), 'admin', [])).toEqual({ text: PAGE_TEXTS_EN.week.fullForAdmin, offer: true });
         expect(PAGE_TEXTS_EN.week.fullForAdmin).toBe('This time is full: there is no place left.');
       });
 

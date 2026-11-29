@@ -35,7 +35,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
   const role = resolveRole(claims.value.groups);
-  const caller = { username: claims.value.username, role };
+  const caller = { userId: claims.value.sub, role };
   if (!role) return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
 
   if (process.env.MAIL_STAGE !== 'on') return done('mail_unavailable', error(503, 'mail_unavailable', 'E-mail is not available yet'), caller);
@@ -56,7 +56,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const fields = { ...caller, kind, from, to };
 
   try {
-    const address = (await getProfile(caller.username)).email;
+    const address = (await getProfile(claims.value.username)).email;
     if (address === null) return done('no_email_address', error(409, 'no_email_address', 'This account has no e-mail address'), fields);
 
     const today = localDateOf(now, timeZone);
@@ -64,7 +64,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
       return done('limit_reached', error(429, 'mail_limit_reached', 'No more e-mails can be asked for today'), fields);
     }
 
-    await startMailer({ kind, sub: claims.value.sub, username: caller.username, role, from, to, requestId });
+    await startMailer({ kind, sub: claims.value.sub, username: claims.value.username, role, from, to, requestId });
   } catch (err) {
     if (err instanceof UserNotFoundError) return done('not_found', error(404, 'user_not_found', 'No user with this username'), fields);
     return done('error', error(500, 'internal_error', 'Could not ask for the e-mail'), { ...fields, reason: err });

@@ -247,7 +247,7 @@ describe('settings', () => {
       maxFutureAppointmentsPerUser: before.maxFutureAppointmentsPerUser === 77 ? 78 : 77,
     };
     const saved = ok(await updateSettings(admin, changed), 'update').settings;
-    expect(saved).toMatchObject({ ...changed, timeZone: before.timeZone, updatedBy: { username: 'admin', role: 'admin' } });
+    expect(saved).toMatchObject({ ...changed, timeZone: before.timeZone, updatedBy: { id: expect.any(String), role: 'admin' } });
 
     // Both roles read them (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 1).
     expect(ok(await loadSettings(user), 'load as user').settings).toMatchObject(changed);
@@ -482,6 +482,15 @@ function cancel(store: SessionStore, appointmentId: string) {
   const s = appointments(store);
   return outcome(s.cancelResult$, () => s.cancel(appointmentId));
 }
+// The identifier of a User, as GET /users answers it to the Administrator: a booking, the
+// list's filter and every answer name a person by it (docs/MULTI_CALENDAR_ARCHITECTURE.md
+// section 9.5).
+async function idOf(username: string): Promise<string> {
+  const s = users(admin);
+  const found = ok(await outcome(s.listUsersResult$, () => s.listUsers()), 'list the users').users.find((u) => u.username === username);
+  if (!found) throw new Error(`no User ${username} in the list`);
+  return found.userId;
+}
 function list(store: SessionStore, query: Parameters<AppointmentsService['list']>[0]) {
   const s = appointments(store);
   return outcome(s.appointmentsResult$, () => s.list(query));
@@ -496,8 +505,8 @@ describe('calendar view', () => {
   it(`a week: the Administrator sees sources and names; ${USER} its own appointment and ${USER_B}'s as busy`, async () => {
     const bookable = await bookableDate('View');
     const { type, date, pattern, at } = bookable;
-    const mine = ok(await book(admin, { start: at('08:00'), username: USER }), `book for ${USER}`).appointment;
-    const other = ok(await book(admin, { start: at('10:00'), username: USER_B, note: 'private note' }), `book for ${USER_B}`).appointment;
+    const mine = ok(await book(admin, { start: at('08:00'), userId: await idOf(USER) }), `book for ${USER}`).appointment;
+    const other = ok(await book(admin, { start: at('10:00'), userId: await idOf(USER_B), note: 'private note' }), `book for ${USER_B}`).appointment;
     const to = addDays(date, 6);
     const window = { start: at('08:00'), end: at('12:00'), typeId: type.typeId, typeName: type.name };
 
@@ -508,9 +517,9 @@ describe('calendar view', () => {
     expect(adminDay).toMatchObject({ date, weekday: weekdayOf(date), hasOverride: false, busy: [] });
     expect(adminDay.windows).toEqual([{ ...window, source: 'pattern', sourceId: pattern.patternId }]);
     const adminAppointments = adminView.appointments.filter((a) => a.date === date);
-    expect(adminAppointments.map((a) => [a.appointmentId, a.username, a.cancellableUntil])).toEqual([
-      [mine.appointmentId, USER, null],
-      [other.appointmentId, USER_B, null],
+    expect(adminAppointments.map((a) => [a.appointmentId, a.user?.userId, a.cancellableUntil])).toEqual([
+      [mine.appointmentId, await idOf(USER), null],
+      [other.appointmentId, await idOf(USER_B), null],
     ]);
 
     // The User's view keeps the same service for reload (docs/SHARED_CALENDAR_SPEC.md section 16.3).
@@ -568,15 +577,17 @@ describe('appointments', () => {
 
     // fe-calendar books a free slot for itself.
     const booked = ok(await outcome(a.bookResult$, () => a.book({ start: at('08:00') })), 'book').appointment;
-    expect(booked).toMatchObject({ username: USER, start: at('08:00'), end: at('09:00'), date, typeId: type.typeId, status: 'booked', note: null });
-    expect(booked.createdBy).toEqual({ username: USER, role: 'user' });
+    expect(booked).toMatchObject({ start: at('08:00'), end: at('09:00'), date, typeId: type.typeId, status: 'booked', note: null });
+    // A User's own answer carries no person; who booked is the User, by identifier.
+    expect(booked).not.toHaveProperty('user');
+    expect(booked.createdBy).toEqual({ id: await idOf(USER), role: 'user' });
     expect(booked.cancellableUntil).toEqual(expect.any(String));
 
-    expect(await book(admin, { start: at('08:00'), username: USER_B })).toMatchObject({ status: 'failure', reason: 'slot_taken' });
+    expect(await book(admin, { start: at('08:00'), userId: await idOf(USER_B) })).toMatchObject({ status: 'failure', reason: 'slot_taken' });
 
     // The Administrator books for fe-calendar, with a custom end only an Administrator may set.
-    const forUser = ok(await book(admin, { start: at('10:00'), end: at('10:30'), username: USER }), 'book for the User').appointment;
-    expect(forUser).toMatchObject({ username: USER, end: at('10:30'), createdBy: { username: 'admin', role: 'admin' }, cancellableUntil: null });
+    const forUser = ok(await book(admin, { start: at('10:00'), end: at('10:30'), userId: await idOf(USER) }), 'book for the User').appointment;
+    expect(forUser).toMatchObject({ user: { userId: await idOf(USER) }, end: at('10:30'), createdBy: { id: expect.any(String), role: 'admin' }, cancellableUntil: null });
 
     const noted = ok(await outcome(a.updateNoteResult$, () => a.updateNote(booked.appointmentId, '  Bring shoes  ')), 'note').appointment;
     expect(noted).toMatchObject({ appointmentId: booked.appointmentId, note: 'Bring shoes' });
@@ -598,8 +609,8 @@ describe('appointments', () => {
     const expected = [changed.booked.appointmentId, forUser.appointmentId];
     const mine = ok(await list(user, { upcoming: 'true' }), 'upcoming as the User').appointments;
     expect(mine.filter((x) => x.date === date).map((x) => x.appointmentId)).toEqual(expected);
-    expect(mine.every((x) => x.username === USER && x.status === 'booked' && x.cancellableUntil !== null)).toBe(true);
-    const theirs = ok(await list(admin, { upcoming: 'true', username: USER }), 'upcoming for the User').appointments;
+    expect(mine.every((x) => x.user === undefined && x.status === 'booked' && x.cancellableUntil !== null)).toBe(true);
+    const theirs = ok(await list(admin, { upcoming: 'true', userId: await idOf(USER) }), 'upcoming for the User').appointments;
     expect(theirs.filter((x) => x.date === date).map((x) => x.appointmentId)).toEqual(expected);
     expect(theirs.every((x) => x.cancellableUntil === null)).toBe(true);
     // Every status of the date; an earlier block may have left a cancelled one there.
@@ -612,7 +623,7 @@ describe('appointments', () => {
     ]);
 
     const cancelled = ok(await outcome(a.cancelResult$, () => a.cancel(changed.booked.appointmentId)), 'cancel').appointment;
-    expect(cancelled).toMatchObject({ status: 'cancelled', cancelReason: 'cancelled', cancelledBy: { username: USER, role: 'user' } });
+    expect(cancelled).toMatchObject({ status: 'cancelled', cancelReason: 'cancelled', cancelledBy: { id: await idOf(USER), role: 'user' } });
     expect(await outcome(a.cancelResult$, () => a.cancel(changed.booked.appointmentId))).toMatchObject({ reason: 'appointment_not_active' });
     ok(await cancel(admin, forUser.appointmentId), 'cancel as the Administrator');
     expect(ok(await list(user, { upcoming: 'true' }), 'upcoming').appointments.filter((x) => x.date === date)).toEqual([]);
@@ -636,9 +647,9 @@ describe('appointments', () => {
     expect(onDate.map((x) => x.appointmentId)).toEqual([mine.appointmentId]);
 
     // The Administrator is refused the full slot, then books it over the capacity.
-    expect(await book(admin, { start: at('08:00'), username: USER_B })).toMatchObject({ status: 'failure', reason: 'slot_taken' });
-    const forced = ok(await book(admin, { start: at('08:00'), username: USER_B, overbook: true }), 'book over the capacity').appointment;
-    expect(forced).toMatchObject({ username: USER_B, start: at('08:00'), end: at('09:00'), status: 'booked' });
+    expect(await book(admin, { start: at('08:00'), userId: await idOf(USER_B) })).toMatchObject({ status: 'failure', reason: 'slot_taken' });
+    const forced = ok(await book(admin, { start: at('08:00'), userId: await idOf(USER_B), overbook: true }), 'book over the capacity').appointment;
+    expect(forced).toMatchObject({ user: { userId: await idOf(USER_B) }, start: at('08:00'), end: at('09:00'), status: 'booked' });
 
     ok(await cancel(admin, forced.appointmentId), 'cancel the forced one');
     ok(await cancel(user, mine.appointmentId), 'cancel');
@@ -662,7 +673,7 @@ describe('appointments', () => {
   });
 
   it(`${USER} lists ${USER_B}'s appointments: forbidden`, async () => {
-    expect(await list(user, { upcoming: 'true', username: USER_B })).toMatchObject({ status: 'failure', reason: 'forbidden' });
+    expect(await list(user, { upcoming: 'true', userId: await idOf(USER_B) })).toMatchObject({ status: 'failure', reason: 'forbidden' });
   });
 
   it('cancel an unknown appointment: appointment_not_found', async () => {
@@ -687,7 +698,7 @@ describe('availability conflict', () => {
     const bookable = await bookableDate('Conflict');
     const { type, date, pattern, at } = bookable;
     const booked = ok(await book(user, { start: at('08:00') }), 'book').appointment;
-    const conflict = { appointmentId: booked.appointmentId, username: USER, start: at('08:00'), end: at('09:00') };
+    const conflict = { appointmentId: booked.appointmentId, userId: await idOf(USER), start: at('08:00'), end: at('09:00') };
     const r = rules(admin);
 
     const override = await outcome(r.setOverrideResult$, () => r.setOverride(date, [{ start: '10:00', end: '12:00', typeId: type.typeId }]));

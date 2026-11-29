@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Appointment } from '@shared-calendar/shared';
-import type { CalendarViewInput, ViewAppointment } from '../../../src/lib/calendarRules';
+import type { CalendarViewInput, StoredFields, ViewAppointment } from '../../../src/lib/calendarRules';
 
 // The example of docs/SHARED_CALENDAR_SPEC.md section 11.6, shared by the view's tests (pure and
 // handler): Monday 2026-11-16, Europe/Rome, now 2026-11-10T09:00Z, default settings.
@@ -24,8 +23,16 @@ export const PATTERNS = [
   { patternId: P_POOL, weekday: 1, start: '14:00', end: '18:00', typeId: POOL, validFrom: '2026-11-01', validUntil: null },
 ];
 
-const ALICE = { username: 'alice', role: 'user' } as const;
-const BOB = { username: 'bob', role: 'user' } as const;
+// alice's identifier, the one the example of docs/SHARED_CALENDAR_SPEC.md section 11.6 shows.
+export const ALICE_SUB = '5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f';
+const ALICE = { id: ALICE_SUB, role: 'user' } as const;
+const BOB = { id: 'sub-bob', role: 'user' } as const;
+
+/** The Users' names as the Administrator's answers read them in Cognito, by identifier. */
+export const NAMES = new Map([
+  [ALICE_SUB, { givenName: 'Alice', familyName: 'Rossi', email: 'alice@example.com' }],
+  ['sub-bob', { givenName: 'Bob', familyName: 'Bianchi', email: 'bob@example.com' }],
+]);
 
 /** A booked appointment as calendarDb gives it; `more` overrides any response field. */
 export function appt(
@@ -33,14 +40,14 @@ export function appt(
   appointmentId: string,
   start: string,
   end: string,
-  more: Partial<Omit<Appointment, 'cancellableUntil'>> = {},
+  more: Partial<StoredFields> = {},
 ): ViewAppointment {
-  const by = userId === 'sub-alice' ? ALICE : BOB;
+  const by = userId === ALICE_SUB ? ALICE : BOB;
   return {
     userId,
     appointment: {
       appointmentId,
-      username: by.username,
+      userId,
       start,
       end,
       date: start.slice(0, 10),
@@ -63,7 +70,7 @@ export function appt(
 }
 
 /** alice's 11:00–12:00 local (her own) and bob's 09:00–10:00 local (busy for alice). */
-export const ALICE_11 = appt('sub-alice', ALICE_APPT, '2026-11-16T10:00:00.000Z', '2026-11-16T11:00:00.000Z', { note: 'First lesson' });
+export const ALICE_11 = appt(ALICE_SUB, ALICE_APPT, '2026-11-16T10:00:00.000Z', '2026-11-16T11:00:00.000Z', { note: 'First lesson' });
 export const BOB_09 = appt('sub-bob', BOB_APPT, '2026-11-16T08:00:00.000Z', '2026-11-16T09:00:00.000Z', { note: 'bob secret note' });
 
 /** The example's input: alice's view of 2026-11-16. */
@@ -73,13 +80,14 @@ export const EXAMPLE: CalendarViewInput = {
   now: NOW,
   zone: ZONE,
   role: 'user',
-  callerSub: 'sub-alice',
+  callerSub: ALICE_SUB,
   settings: DEFAULTS,
   types: TYPES,
   patterns: PATTERNS,
   overrides: [],
   oneOffs: [],
   appointments: [BOB_09, ALICE_11],
+  names: null,
 };
 
 /**

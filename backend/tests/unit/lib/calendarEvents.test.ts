@@ -7,12 +7,11 @@ const CAL = '00000000000000000000000000';
 
 const NOW = '2026-11-10T09:00:00.000Z';
 const EVENT_ID = '01M70NR5E0Q7R2C9T5XH3KD8EV';
-const ADMIN = { username: 'admin', role: 'admin' } as const;
+const ADMIN = { id: 'sub-admin', role: 'admin' } as const;
 
 const stored: AppointmentSnapshot = {
   appointmentId: '01M70NR5E0Q7R2C9T5XH3KD8MV',
   userId: 'c0a8-sub-of-alice',
-  username: 'alice',
   start: '2026-11-16T08:00:00.000Z',
   end: '2026-11-16T09:00:00.000Z',
   date: '2026-11-16',
@@ -41,8 +40,8 @@ describe('appointmentEvent (spec 15.2)', () => {
       eventId: EVENT_ID,
       type: 'appointment.booked',
       occurredAt: NOW,
-      actor: { username: 'admin', role: 'admin' },
-      recipients: { userId: 'c0a8-sub-of-alice', username: 'alice', administrator: true },
+      actor: { id: 'sub-admin', role: 'admin' },
+      recipients: { userId: 'c0a8-sub-of-alice', administrator: true },
       appointment: stored,
       schemaVersion: 1,
     });
@@ -69,15 +68,15 @@ describe('appointmentEvent (spec 15.2)', () => {
   });
 
   it('copies the actor field by field', () => {
-    const actor = { username: 'alice', role: 'user', token: 'x' } as unknown as typeof ADMIN;
+    const actor = { id: 'sub-alice', role: 'user', token: 'x' } as unknown as typeof ADMIN;
     expect(appointmentEvent(CAL, { type: 'appointment.booked', eventId: EVENT_ID, occurredAt: NOW, actor, appointment: stored }).actor).toEqual({
-      username: 'alice',
+      id: 'sub-alice',
       role: 'user',
     });
   });
 
   // The cancel and the note write their own types through the same builder, unchanged.
-  const ALICE = { username: 'alice', role: 'user' } as const;
+  const ALICE = { id: 'sub-alice', role: 'user' } as const;
   const LATER = '2026-11-15T08:00:00.000Z';
 
   it('builds the exact appointment.cancelled item: the snapshot after the cancel, no previous', () => {
@@ -98,7 +97,7 @@ describe('appointmentEvent (spec 15.2)', () => {
       type: 'appointment.cancelled',
       occurredAt: LATER,
       actor: ALICE,
-      recipients: { userId: 'c0a8-sub-of-alice', username: 'alice', administrator: true },
+      recipients: { userId: 'c0a8-sub-of-alice', administrator: true },
       appointment: cancelled,
       schemaVersion: 1,
     });
@@ -114,7 +113,7 @@ describe('appointmentEvent (spec 15.2)', () => {
       type: 'appointment.note_updated',
       occurredAt: LATER,
       actor: ALICE,
-      recipients: { userId: 'c0a8-sub-of-alice', username: 'alice', administrator: true },
+      recipients: { userId: 'c0a8-sub-of-alice', administrator: true },
       appointment: noted,
       schemaVersion: 1,
     });
@@ -160,7 +159,7 @@ describe('appointmentEvent (spec 15.2)', () => {
       type: 'appointment.changed',
       occurredAt: LATER,
       actor: ALICE,
-      recipients: { userId: 'c0a8-sub-of-alice', username: 'alice', administrator: true },
+      recipients: { userId: 'c0a8-sub-of-alice', administrator: true },
       appointment: moved,
       previous: old,
       schemaVersion: 1,

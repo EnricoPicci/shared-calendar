@@ -22,7 +22,7 @@ import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 //      anything else 500. Repeating the delete is safe: the marker is written again, cancelled
 //      appointments are skipped;
 //   6. the global sign-out (skipped locally, SKIP_GLOBAL_SIGN_OUT) and AdminDeleteUser; 204.
-// One log line (docs/ARCHITECTURE.md section 11): "username" is the caller, "target" the account
+// One log line (docs/ARCHITECTURE.md section 11): "userId" is the caller, "target" the account
 // being deleted (logged once the path is valid), cancelledCount and lockAttempts on success; never
 // the target's `sub`.
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
@@ -39,7 +39,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { username: claims.value.username, role: resolveRole(claims.value.groups) };
+  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
 
   const forbidden = requireGroup(claims.value, 'admin');
   if (forbidden) return done('forbidden', forbidden, caller);
@@ -59,7 +59,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     calendarConfig();
     const userId = await getUserSub(target);
     // Event ids are made here, one per cancelled appointment on first sight: a retry reuses them.
-    deletion = await markUserDeleted(INTERIM_CALENDAR_ID, { userId, username: target }, { username: caller.username, role: 'admin' }, now, ulid);
+    deletion = await markUserDeleted(INTERIM_CALENDAR_ID, { userId }, { id: caller.userId, role: 'admin' }, now, ulid);
     await globalSignOut(target);
     await deleteUser(target);
   } catch (err) {

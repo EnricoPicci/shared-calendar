@@ -4,6 +4,7 @@ import { ulid } from 'ulid';
 import { getClaims } from '../lib/auth';
 import { calendarConfig, changeAppointment, ConcurrentUpdateError, type CalendarConfig } from '../lib/calendarDb';
 import { cancellableUntilFor, checkBookingTimes, checkChange, toResponse } from '../lib/calendarRules';
+import { peopleBySub } from '../lib/cognito';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
@@ -63,7 +64,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
   const role = resolveRole(claims.value.groups);
-  const caller = { username: claims.value.username, role };
+  const caller = { userId: claims.value.sub, role };
 
   // A broken CalendarTimeZone answers 500 to every request, whatever the role
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
@@ -109,9 +110,12 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     start: times.start,
     end: times.end,
     note: body.value.note,
-    by: { username: caller.username, role: role as Role },
+    by: { id: caller.userId, role: role as Role },
   };
   try {
+    // The names of the Administrator's answer are read before the write: a failure of the
+    // directory then refuses the request with nothing stored, never after the change is made.
+    const names = role === 'admin' ? await peopleBySub() : null;
     const { result, attempts } = await changeAppointment(INTERIM_CALENDAR_ID, change, today, now, (appointment, state, settings) =>
       checkChange({ appointment, caller: who, start: times.start, end: times.end, overbook, settings, state, now, today, zone: timeZone }),
     );
@@ -123,8 +127,8 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     }
     const { cancelled, booked, settings } = result.value;
     const answer = {
-      cancelled: toResponse(cancelled, cancellableUntilFor(cancelled, role, settings)),
-      booked: toResponse(booked, cancellableUntilFor(booked, role, settings)),
+      cancelled: toResponse(cancelled, cancellableUntilFor(cancelled, role, settings), names),
+      booked: toResponse(booked, cancellableUntilFor(booked, role, settings), names),
     };
     return done('changed', ok(201, answer), { ...logged, newAppointmentId: booked.appointmentId });
   } catch (err) {

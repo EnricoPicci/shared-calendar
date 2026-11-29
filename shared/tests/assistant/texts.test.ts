@@ -11,20 +11,20 @@ import {
 
 // A booking as its proposal words it: a Tuesday, with a note and without, and the second 02:00 of
 // the night the clocks go back in Europe/Rome.
-const BOOKING = { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', note: null, secondTime: false, username: null, over: null };
+const BOOKING = { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', note: null, secondTime: false, person: null, over: null };
 const BOOKING_WITH_NOTE = { ...BOOKING, note: 'Bring the documents' };
 // The same booking made by the Administrator for a User.
-const BOOKING_FOR_ALICE = { ...BOOKING_WITH_NOTE, username: 'alice' };
-const BOOKING_SECOND_TIME = { date: '2026-10-25', start: '02:00', end: '03:00', type: 'Visit', note: null, secondTime: true, username: null, over: null };
-// The Administrator's booking for alice over the capacity of a type that holds 3: the time will
+const BOOKING_FOR_ALICE = { ...BOOKING_WITH_NOTE, person: 'Alice Rossi' };
+const BOOKING_SECOND_TIME = { date: '2026-10-25', start: '02:00', end: '03:00', type: 'Visit', note: null, secondTime: true, person: null, over: null };
+// The Administrator's booking for Alice Rossi over the capacity of a type that holds 3: the time will
 // hold 4 people.
 const BOOKING_OVER = { ...BOOKING_FOR_ALICE, type: 'Swimming Pool', over: { people: 4, capacity: 3 } };
 
 // An appointment as the proposal of a change names it: a User's own, which names nobody, and
 // alice's as the Administrator is shown it. A move to a slot of another type, and to the second
 // 02:00 of the night the clocks go back. A note set, set over another, and removed.
-const OWN = { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', username: null };
-const OF_ALICE = { ...OWN, username: 'alice' };
+const OWN = { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', person: null };
+const OF_ALICE = { ...OWN, person: 'Alice Rossi' };
 const TO = { date: '2026-11-26', start: '09:00', end: '10:00', type: 'Checkup', secondTime: false, over: null };
 const TO_SECOND_TIME = { date: '2026-10-25', start: '02:00', end: '03:00', type: 'Visit', secondTime: true, over: null };
 const TO_OVER = { ...TO, type: 'Swimming Pool', over: { people: 5, capacity: 3 } };
@@ -203,9 +203,9 @@ describe('assistantTexts', () => {
 
   it('a cancellation names the appointment, and whose it is for the Administrator only: both languages', () => {
     expect(ASSISTANT_TEXTS_EN.changes.cancelAppointment(OWN)).toBe('Cancel the appointment on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit).');
-    expect(ASSISTANT_TEXTS_EN.changes.cancelAppointment(OF_ALICE)).toBe('Cancel the appointment of alice on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit).');
+    expect(ASSISTANT_TEXTS_EN.changes.cancelAppointment(OF_ALICE)).toBe('Cancel the appointment of Alice Rossi on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit).');
     expect(ASSISTANT_TEXTS_IT.changes.cancelAppointment(OWN)).toBe("Annullare l'appuntamento di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit).");
-    expect(ASSISTANT_TEXTS_IT.changes.cancelAppointment(OF_ALICE)).toBe("Annullare l'appuntamento di alice di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit).");
+    expect(ASSISTANT_TEXTS_IT.changes.cancelAppointment(OF_ALICE)).toBe("Annullare l'appuntamento di Alice Rossi di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit).");
   });
 
   it('a move names the appointment as it is and the slot it goes to, each with its type: both languages', () => {
@@ -215,7 +215,7 @@ describe('assistantTexts', () => {
       'Move the appointment on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Thursday 26 November 2026, from 09:00 to 10:00 (Checkup).',
     );
     expect(en({ appointment: OF_ALICE, to: TO })).toBe(
-      'Move the appointment of alice on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Thursday 26 November 2026, from 09:00 to 10:00 (Checkup).',
+      'Move the appointment of Alice Rossi on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Thursday 26 November 2026, from 09:00 to 10:00 (Checkup).',
     );
     expect(en({ appointment: OWN, to: TO_SECOND_TIME })).toBe(
       'Move the appointment on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Sunday 25 October 2026, from 02:00 to 03:00 (Visit). This is the second 02:00 of that night: the clocks go back.',
@@ -224,7 +224,7 @@ describe('assistantTexts', () => {
       "Spostare l'appuntamento di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit), a giovedì 26 novembre 2026, dalle 09:00 alle 10:00 (Checkup).",
     );
     expect(it_({ appointment: OF_ALICE, to: TO })).toBe(
-      "Spostare l'appuntamento di alice di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit), a giovedì 26 novembre 2026, dalle 09:00 alle 10:00 (Checkup).",
+      "Spostare l'appuntamento di Alice Rossi di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit), a giovedì 26 novembre 2026, dalle 09:00 alle 10:00 (Checkup).",
     );
     expect(it_({ appointment: OWN, to: TO_SECOND_TIME })).toBe(
       "Spostare l'appuntamento di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit), a domenica 25 ottobre 2026, dalle 02:00 alle 03:00 (Visit). È la seconda volta che quella notte l'orologio segna le 02:00: torna l'ora solare.",
@@ -236,22 +236,22 @@ describe('assistantTexts', () => {
     const it_ = ASSISTANT_TEXTS_IT.changes.setAppointmentNote;
     expect(en(NOTE_SET)).toBe('Set the note of the appointment on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to: "Bring the documents"');
     expect(en(NOTE_REPLACED)).toBe(
-      'Set the note of the appointment of alice on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to: "Bring the documents" It replaces the note: "First visit"',
+      'Set the note of the appointment of Alice Rossi on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to: "Bring the documents" It replaces the note: "First visit"',
     );
     expect(en(NOTE_REMOVED)).toBe('Remove the note of the appointment on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit). The note is: "First visit"');
     expect(it_(NOTE_SET)).toBe("Impostare la nota dell'appuntamento di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit): «Bring the documents»");
     expect(it_(NOTE_REPLACED)).toBe(
-      "Impostare la nota dell'appuntamento di alice di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit): «Bring the documents» Sostituisce la nota: «First visit»",
+      "Impostare la nota dell'appuntamento di Alice Rossi di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit): «Bring the documents» Sostituisce la nota: «First visit»",
     );
     expect(it_(NOTE_REMOVED)).toBe("Togliere la nota dell'appuntamento di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit). La nota è: «First visit»");
   });
 
   it('a booking by the Administrator names the User it is for: both languages', () => {
     expect(ASSISTANT_TEXTS_EN.changes.bookAppointment(BOOKING_FOR_ALICE)).toBe(
-      'Book an appointment for alice on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit). Note: "Bring the documents"',
+      'Book an appointment for Alice Rossi on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit). Note: "Bring the documents"',
     );
     expect(ASSISTANT_TEXTS_IT.changes.bookAppointment(BOOKING_FOR_ALICE)).toBe(
-      'Prenotare per alice un appuntamento per martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit). Nota: «Bring the documents»',
+      'Prenotare per Alice Rossi un appuntamento per martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit). Nota: «Bring the documents»',
     );
   });
 
@@ -305,16 +305,16 @@ describe('assistantTexts', () => {
 
   it('a booking and a move over the capacity say how many people the time will hold and its capacity: both languages', () => {
     expect(ASSISTANT_TEXTS_EN.changes.bookAppointment(BOOKING_OVER)).toBe(
-      'Book an appointment for alice on Tuesday 24 November 2026, from 10:00 to 11:00 (Swimming Pool). Over the capacity: it will hold 4 people, its capacity is 3. Note: "Bring the documents"',
+      'Book an appointment for Alice Rossi on Tuesday 24 November 2026, from 10:00 to 11:00 (Swimming Pool). Over the capacity: it will hold 4 people, its capacity is 3. Note: "Bring the documents"',
     );
     expect(ASSISTANT_TEXTS_IT.changes.bookAppointment(BOOKING_OVER)).toBe(
-      'Prenotare per alice un appuntamento per martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Swimming Pool). Oltre la capienza: ospiterà 4 persone, la sua capienza è 3. Nota: «Bring the documents»',
+      'Prenotare per Alice Rossi un appuntamento per martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Swimming Pool). Oltre la capienza: ospiterà 4 persone, la sua capienza è 3. Nota: «Bring the documents»',
     );
     expect(ASSISTANT_TEXTS_EN.changes.changeAppointment({ appointment: OF_ALICE, to: TO_OVER })).toBe(
-      'Move the appointment of alice on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Thursday 26 November 2026, from 09:00 to 10:00 (Swimming Pool). Over the capacity: it will hold 5 people, its capacity is 3.',
+      'Move the appointment of Alice Rossi on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Thursday 26 November 2026, from 09:00 to 10:00 (Swimming Pool). Over the capacity: it will hold 5 people, its capacity is 3.',
     );
     expect(ASSISTANT_TEXTS_IT.changes.changeAppointment({ appointment: OF_ALICE, to: TO_OVER })).toBe(
-      "Spostare l'appuntamento di alice di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit), a giovedì 26 novembre 2026, dalle 09:00 alle 10:00 (Swimming Pool). Oltre la capienza: ospiterà 5 persone, la sua capienza è 3.",
+      "Spostare l'appuntamento di Alice Rossi di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit), a giovedì 26 novembre 2026, dalle 09:00 alle 10:00 (Swimming Pool). Oltre la capienza: ospiterà 5 persone, la sua capienza è 3.",
     );
   });
 

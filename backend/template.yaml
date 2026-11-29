@@ -1896,7 +1896,9 @@ Resources:
 
   # GET /calendar (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 15, Administrator and Users):
   # the calendar view of a date range (at most 31 days): windows, free slots, busy intervals and
-  # appointments. A read: no lock, no write.
+  # appointments. A read: no lock, no write. For the Administrator the appointments name their
+  # Users by first and last name, read in Cognito (USER_POOL_ID, ListUsersInGroup on this pool,
+  # which only reads); COGNITO_ENDPOINT is empty in the cloud, only the local stack fills it.
   GetCalendarFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -1909,6 +1911,8 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref UserPool
+          COGNITO_ENDPOINT: ''
       Events:
         GetCalendar:
           Type: HttpApi
@@ -1959,6 +1963,14 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${GetCalendarLogGroup}:log-stream:*
+        - PolicyName: read-user-names
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:ListUsersInGroup
+                Resource: !GetAtt UserPool.Arn
 
   # PUT /calendar/overrides/{date} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 11,
   # Administrator only): sets or replaces the override of a date under the lock, checked for
@@ -2230,9 +2242,10 @@ Resources:
 
   # POST /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 17, Administrator
   # and Users): books an appointment under the lock, with its event (docs/SHARED_CALENDAR_SPEC.md
-  # section 15.2) in the same transaction. The Administrator books for a User named in the body: the
-  # function asks Cognito for that account's id (AdminGetUser) and groups (AdminListGroupsForUser),
-  # read-only, on this user pool only.
+  # section 15.2) in the same transaction. The Administrator books for a User named in the body by
+  # identifier, and is answered the appointment with that User's first and last name: for both the
+  # function asks Cognito for the members of the two groups (ListUsersInGroup), which only reads,
+  # on this user pool only. COGNITO_ENDPOINT is empty in the cloud: only the local stack fills it.
   BookAppointmentFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2299,20 +2312,21 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${BookAppointmentLogGroup}:log-stream:*
-        - PolicyName: read-booking-target
+        - PolicyName: read-user-names
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
-                  - cognito-idp:AdminGetUser
-                  - cognito-idp:AdminListGroupsForUser
+                  - cognito-idp:ListUsersInGroup
                 Resource: !GetAtt UserPool.Arn
 
   # GET /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16, Administrator
   # and Users): the appointments of a date range (at most 92 days) or the upcoming ones, filtered by
-  # status; a User's own only. A read: no lock, no write, no Cognito call (the Administrator's
-  # username filter is on the stored name).
+  # status; a User's own only. A read: no lock, no write. The Administrator's answer names each
+  # appointment's User by first and last name, which no appointment stores: the function reads
+  # them in Cognito, the members of group user (USER_POOL_ID, and the one permission
+  # ListUsersInGroup on this pool, which only reads). COGNITO_ENDPOINT is empty in the cloud.
   ListAppointmentsFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2325,6 +2339,8 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref UserPool
+          COGNITO_ENDPOINT: ''
       Events:
         ListAppointments:
           Type: HttpApi
@@ -2375,10 +2391,19 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListAppointmentsLogGroup}:log-stream:*
+        - PolicyName: read-user-names
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:ListUsersInGroup
+                Resource: !GetAtt UserPool.Arn
 
   # PATCH /calendar/appointments/{appointmentId} (docs/SHARED_CALENDAR_SPEC.md section 11.1,
   # route 18, Administrator and the appointment's User): sets or clears the note of an active appointment
-  # not yet ended, under the lock, with its event.
+  # not yet ended, under the lock, with its event. The Administrator's answer names the User by
+  # first and last name, read in Cognito (USER_POOL_ID, ListUsersInGroup on this pool, read-only).
   UpdateAppointmentNoteFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2391,6 +2416,8 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref UserPool
+          COGNITO_ENDPOINT: ''
       Events:
         UpdateAppointmentNote:
           Type: HttpApi
@@ -2442,11 +2469,20 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdateAppointmentNoteLogGroup}:log-stream:*
+        - PolicyName: read-user-names
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:ListUsersInGroup
+                Resource: !GetAtt UserPool.Arn
 
   # POST /calendar/appointments/{appointmentId}/cancel (docs/SHARED_CALENDAR_SPEC.md section 11.1,
   # route 19, Administrator and the appointment's User): cancels an active appointment not yet ended
   # (a User only with enough notice), under the lock, with its event. The appointment is kept as
-  # cancelled, never deleted.
+  # cancelled, never deleted. The Administrator's answer names the User by first and last name,
+  # read in Cognito (USER_POOL_ID, ListUsersInGroup on this pool, read-only).
   CancelAppointmentFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2459,6 +2495,8 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref UserPool
+          COGNITO_ENDPOINT: ''
       Events:
         CancelAppointment:
           Type: HttpApi
@@ -2510,12 +2548,21 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CancelAppointmentLogGroup}:log-stream:*
+        - PolicyName: read-user-names
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:ListUsersInGroup
+                Resource: !GetAtt UserPool.Arn
 
   # POST /calendar/appointments/{appointmentId}/change (docs/SHARED_CALENDAR_SPEC.md section 11.1,
   # route 20, Administrator and the appointment's User): cancels the old appointment (cancelReason
   # changed) and books the new one for the same User in one transaction under the lock, with one
-  # appointment.changed event. Like booking it checks the deleted-user marker (CalendarBookPolicy);
-  # unlike booking it needs no Cognito: the User's sub is stored on the old appointment.
+  # appointment.changed event. Like booking it checks the deleted-user marker (CalendarBookPolicy).
+  # The User's sub is stored on the old appointment; Cognito is asked only for the first and last
+  # name in the Administrator's answer (USER_POOL_ID, ListUsersInGroup on this pool, read-only).
   ChangeAppointmentFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2528,6 +2575,8 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref UserPool
+          COGNITO_ENDPOINT: ''
       Events:
         ChangeAppointment:
           Type: HttpApi
@@ -2580,6 +2629,14 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ChangeAppointmentLogGroup}:log-stream:*
+        - PolicyName: read-user-names
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:ListUsersInGroup
+                Resource: !GetAtt UserPool.Arn
 
   # ---------------------------------------------------------------------------
   # The assistant (docs/ARCHITECTURE.md section 4, "The assistant's routes")
@@ -2971,10 +3028,10 @@ Resources:
   # - the check that the User of a booking was not deleted meanwhile (CalendarBookPolicy);
   # - deleting an item of the calendar's table (CalendarDeletePolicy): a type, a weekly pattern,
   #   a date's own hours or an extra window deleted;
-  # - reading one account of the user pool and its groups (AdminGetUser, AdminListGroupsForUser):
-  #   the booking route checks with them that the User the Administrator books for exists and is
-  #   not an administrator, and the mail route reads with AdminGetUser whether the caller has an
-  #   address. Both only read. The function cannot create, change or delete an account;
+  # - reading one account of the user pool (AdminGetUser): the mail route reads with it whether
+  #   the caller has an address. The booking route checks that the User the Administrator books
+  #   for exists and is not an administrator with ListUsersInGroup, which the function has
+  #   already. Both only read. The function cannot create, change or delete an account;
   # - for a confirmed mail, the code of POST /mail/calendar (docs/EMAIL_ARCHITECTURE.md section 7):
   #   adding one to the person's count of the day in the mail table (UpdateItem, on that table
   #   only) and starting the mailer in the background (lambda:InvokeFunction, on the mailer only).
@@ -3079,14 +3136,13 @@ Resources:
                 Action:
                   - cognito-idp:ListUsersInGroup
                 Resource: !GetAtt UserPool.Arn
-        - PolicyName: read-booking-target
+        - PolicyName: read-own-details
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
                   - cognito-idp:AdminGetUser
-                  - cognito-idp:AdminListGroupsForUser
                 Resource: !GetAtt UserPool.Arn
         - PolicyName: count-mail
           PolicyDocument:

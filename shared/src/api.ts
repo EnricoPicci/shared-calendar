@@ -64,7 +64,8 @@ export type ApiErrorCode =
 
 // An appointment that an availability write would leave outside the availability
 // (docs/SHARED_CALENDAR_SPEC.md R-AV-03).
-export type AppointmentConflict = { appointmentId: string; username: string; start: string; end: string };
+// `userId` is the identifier of the person whose appointment it is.
+export type AppointmentConflict = { appointmentId: string; userId: string; start: string; end: string };
 // `conflicts` is set only with `availability_conflict`.
 export type ApiErrorBody = { error: ApiErrorCode; message: string; conflicts?: AppointmentConflict[] };
 
@@ -78,6 +79,7 @@ export type CreateUserResponse = { username: string; status: 'invited' };
 // One account of GET /users (docs/SHARED_CALENDAR_SPEC.md section 10.1): the members of group
 // `user`, never an administrator, with their four facts and the state of their account
 // (docs/EMAIL_ARCHITECTURE.md section 9.1). Also the answer of PUT /users/{username}.
-export type UserSummary = { username: string; createdAt: string; status: UserStatus } & UserProfile;
+// `userId` is the account's identifier, the one an appointment and a booking name the person by.
+export type UserSummary = { userId: string; username: string; createdAt: string; status: UserStatus } & UserProfile;
 // 200 of GET /users.
 export type ListUsersResponse = { users: UserSummary[] };

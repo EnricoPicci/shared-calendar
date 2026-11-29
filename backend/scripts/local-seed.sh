@@ -230,9 +230,12 @@ ensure_user alice "$ALICE_PASSWORD" user "$(facts_of Alice Liddell alice@example
 # "Parameters" applies to every function that declares the variable in template.yaml, so each new
 # calendar function needs no section of its own. CALENDAR_TIME_ZONE is deliberately absent: a value
 # here would win over the template, and the CalendarTimeZone parameter (default Europe/Rome, or
-# --parameter-overrides) must stay its one source. The one exception is BookAppointmentFunction,
-# which also calls Cognito (the Administrator books for a User): it gets the pool, the emulator's
-# address and the dummy credentials in a section of its own, like CreateUserFunction.
+# --parameter-overrides) must stay its one source. The exceptions are the six functions that also
+# call Cognito, for the first and last names in the Administrator's answers (BookAppointmentFunction,
+# which also checks there the User the Administrator books for, GetCalendarFunction,
+# ListAppointmentsFunction, UpdateAppointmentNoteFunction, CancelAppointmentFunction and
+# ChangeAppointmentFunction): each gets the pool, the emulator's address and the dummy
+# credentials in a section of its own, like CreateUserFunction.
 # DeleteUserFunction also declares the calendar variables (it cancels the deleted user's
 # appointments, docs/SHARED_CALENDAR_SPEC.md section 10.2) and gets the table and the endpoint from
 # "Parameters" too, beside its own section. ListUsersFunction, UpdateUserFunction,
@@ -360,6 +363,36 @@ EOF
     "AWS_SECRET_ACCESS_KEY": "local"
   },
   "BookAppointmentFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "GetCalendarFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "ListAppointmentsFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "UpdateAppointmentNoteFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "CancelAppointmentFunction": {
+    "USER_POOL_ID": "$POOL_ID",
+    "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "ChangeAppointmentFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",

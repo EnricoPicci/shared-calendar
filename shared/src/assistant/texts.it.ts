@@ -1,13 +1,14 @@
 import { dateFormats } from '../language/formats';
 import type { AppointmentSummary, AssistantSettingName, AssistantTexts, DayHours, HoursSummary, MailSummary, OverCapacity, PatternSummary, SettingChange, TypeEditSummary } from './texts';
+import { FORMER_USER } from './types';
 
 // A local date written out in full, "martedì 24 novembre 2026", and the name of a weekday.
 const { fullDate, weekdayName } = dateFormats('it');
 
 // An existing appointment as a sentence names it: "l'appuntamento di alice di martedì 24 novembre
-// 2026, dalle 10:00 alle 11:00 (Visit)", without "di alice" when it is the person's own.
-const theAppointment = ({ date, start, end, type, username }: AppointmentSummary) =>
-  `l'appuntamento${username === null ? '' : ` di ${username}`} di ${fullDate(date)}, dalle ${start} alle ${end} (${type})`;
+// 2026, dalle 10:00 alle 11:00 (Visit)", without "di Alice Rossi" when it is the person's own.
+const theAppointment = ({ date, start, end, type, person }: AppointmentSummary) =>
+  `l'appuntamento${person === null ? '' : ` di ${person === FORMER_USER ? 'un ex utente' : person}`} di ${fullDate(date)}, dalle ${start} alle ${end} (${type})`;
 
 // A setting by its name, and what it counts, one and several.
 const SETTINGS: Record<AssistantSettingName, { name: string; one: string; many: string }> = {
@@ -95,8 +96,8 @@ export const ASSISTANT_TEXTS_IT: AssistantTexts = {
   confirmLabel: 'Conferma',
   declineLabel: 'Non lo faccia',
   changes: {
-    bookAppointment: ({ date, start, end, type, note, secondTime, username, over }) =>
-      `Prenotare${username === null ? '' : ` per ${username}`} un appuntamento per ${fullDate(date)}, dalle ${start} alle ${end} (${type}).` +
+    bookAppointment: ({ date, start, end, type, note, secondTime, person, over }) =>
+      `Prenotare${person === null ? '' : ` per ${person}`} un appuntamento per ${fullDate(date)}, dalle ${start} alle ${end} (${type}).` +
       (secondTime ? ` È la seconda volta che quella notte l'orologio segna le ${start}: torna l'ora solare.` : '') +
       overCapacity(over) +
       (note === null ? '' : ` Nota: «${note}»`),

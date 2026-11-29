@@ -1,6 +1,7 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v4 (2026-11-29): step cal3 done, every key of the tables `calendar` and `mail`
+**Version:** v5 (2026-11-29): step cal4 done, a person is named by their identifier on today's
+pool. v4 (2026-11-29): step cal3 done, every key of the tables `calendar` and `mail`
 carries its calendar. v3 (2026-11-29): step cal2 done, the contract of several calendars in `shared/`.
 v2 (2026-11-29): step cal1 done, the facts tried and every one holding; item R12
 written by what the trial's deletion showed; finding F10's base measured. v1 (2026-11-28): the
@@ -389,7 +390,59 @@ of the library already asking for its calendar.
   sections 10 and 11; `docs/CONVERSATIONAL_ARCHITECTURE.md` section 8.
 - **From here to cal13 the page's journeys, `seed:local` and the smoke test are not run** (D4).
 
-**As done (step cal4).**
+**As done (step cal4).** Done on 2026-11-29. Nothing stored and nothing answered names a person
+by username: an appointment holds `userId` alone, an actor is `{ id, role }`, an event's
+recipients are `{ userId, administrator }`, and the deleted-user marker holds no username. The
+Administrator's answers carry `user` (first and last name read in Cognito with the new
+`peopleBySub()`, one listing per answer, `null` for an account that is gone); a User's own
+carry none. A booking for a User and the list's filter take `userId` (`plainUserBySub()`);
+conflicts carry `userId`; `GET /users` answers each `userId`. The Excel file of the
+Administrator has `E-mail`, `First name`, `Last name`; a User's own file has none of the
+three. The assistant: the block about the person holds the role and the zone only;
+`list_users` gives `{ userId, name }`; `book_appointment` and `list_appointments` take
+`userId`; sentences and results name a person by first and last name, "a former user" when the
+account is gone. The log lines of every handler carry `userId`, the caller's `sub`, where
+`username` was. **The template changed**: the six functions that answer an appointment (the
+view, the list, a booking, a cancel, a note, a change) got the pool's id and one read-only
+permission on it, `ListUsersInGroup`; the booking function lost `AdminGetUser` and
+`AdminListGroupsForUser`, and the confirming function `AdminListGroupsForUser`; `sam validate
+--lint` green, and `scripts/local-seed.sh` gives the five new ones the pool.
+**Differed from the plan**, or decided in the work:
+- The names are read **before** the write in a booking, a cancel, a note and a change by the
+  Administrator, so a failure of the directory stores nothing; the price is one listing also
+  when the request is then refused.
+- A booking's target in no group is `404 user_not_found`, where it was `409 target_not_user`:
+  it is looked for among the members of the two groups.
+- The list's filter by `userId` no longer reaches an earlier account of the same username; its
+  appointments are answered with `user: null`.
+- The Excel column is the address **beside** the two names, in the Administrator's file only;
+  the design says "in the place of the username", and a User's file would only repeat their own.
+- Still by username, until step cal6 removes them: the routes under `/users` and their
+  `target` in the log, the Hello message and its log line, the mailer's event, the assistant's
+  identity inside the core (not sent to Claude).
+- The assistant's sentence for an account with neither a first nor a last name reads "a former
+  user": the two names are required by the API, so only a hole in the directory gives it.
+- A conflict told to Claude carries the `userId` and no name; Claude reads `list_users` to say
+  whose it is.
+- The page (D4): it compiles and its 3309 unit tests pass. It shows first and last names,
+  "Former user", "Booked by the Administrator" without a name, "Last saved on" without a name,
+  and conflicts without a name; the picker of a booking still lists usernames. Its two journey
+  files were brought to compile and not run. `docs/FRONTEND_ARCHITECTURE.md`,
+  `docs/FRONTEND_SERVICES.md` and `docs/FRONTEND_WALK.md` still describe the screens of
+  `v3.1.0`: steps cal13 to cal15 rewrite them.
+- The evaluation (`backend/tests/eval`) was brought in line by reading and not run. Its
+  requests still call a User by username ("Book eval-bruno …") while `list_users` gives "Throw
+  Away eval-bruno": to reword before the release's paid run.
+- `backend/tests/unit/assistant/tools/recorded/routes.json` was changed by hand to the new
+  answers, not recorded again from the local API.
+Tests: shared 715, back end 2177, page 3309, 100 % lines each. Journeys, each file run whole:
+`calendar.test.ts`, `assistant.test.ts`, `mail.test.ts`, `journeys.test.ts`. In the fake Claude
+the mark `{{id:users:NAME}}` finds a User's identifier in the result of `list_users`, which the
+six exchanges that book for a User ask first. Pages of the journeys changed: six of the
+calendar's and the mail's, nine of the assistant's, and `docs/journeys/concepts.md`. Merged:
+`docs/ARCHITECTURE.md` (v20's line; sections 4, 5.3, 5.5, 6, 11), `docs/SHARED_CALENDAR_SPEC.md`
+v23, `docs/CONVERSATIONAL_ARCHITECTURE.md` v26, `docs/EMAIL_ARCHITECTURE.md` section 6.3,
+`docs/COMMANDS.md` section 3.2, `backend/CLAUDE.md`. Section 7 gained six lines.
 
 ### Step cal5 — Calendars, links and the gate, in the library
 
@@ -777,6 +830,12 @@ Each line: the text's key, the English, the Italian written, the doubt.
 | `MailTexts.waitingInvitation`, subject | An invitation is waiting for you | Un invito la sta aspettando | Or "C'è un invito per lei": the first is closer, the second plainer |
 | `MailTexts.closing`, second paragraph, one appointment | Attached: {file}, the last backup: its 1 appointment, booked and cancelled. | In allegato: {file}, l'ultima copia di sicurezza: il suo appuntamento, prenotato o annullato. | "il suo" reads as the calendar's and could be read as the reader's; the plural, "i suoi 12 appuntamenti, prenotati e annullati", has the same doubt |
 | `AssistantTexts.inCalendar` | In the calendar "{name}": {change} | Nel calendario «{name}»: {change} | The change's sentence starts with a capital after the colon ("Nel calendario «Studio»: Prenotare…"), in both languages |
+| `AssistantTexts`, the appointment of an account that is gone | the appointment of a former user | l'appuntamento di un ex utente | In the assistant's sentence of a cancel, a move or a note; "ex utente" is common but informal, "un utente non più presente" is longer and plainer |
+| `appointment.formerUser` (the page) | Former user | Ex utente | The same doubt, as a label in the week and in an appointment's detail |
+| `appointment.unnamedUser` (the page) | User without a name | Utente senza nome | Shown when the account has no first and last name; or "Utente senza nominativo" |
+| `appointment.bookedByAdmin` (the page) | Booked by the Administrator on {when} | Prenotato dall’Amministratore il {when} | It no longer names which Administrator; with several Administrators (step cal13) the sentence may want the name |
+| `settings.lastSaved` (the page) | Last saved on {when} | Salvate l’ultima volta il {when} | "Salvate" agrees with "le impostazioni"; or "Ultimo salvataggio il {when}" |
+| `MailTexts`, the Excel column of the address | E-mail | E-mail | The same heading in both languages; or "Indirizzo e-mail" in Italian |
 
 ---
 

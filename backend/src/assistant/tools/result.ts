@@ -63,6 +63,19 @@ export function slotTime(start: string, zone: string): string {
   return localTimeOf(start, zone) + (isSecondTime(start, zone) ? ' (second)' : '');
 }
 
+/** A person's first and last name, as a sentence and a tool's result write them. */
+export function personName(user: { givenName: string; familyName: string }): string {
+  return `${user.givenName} ${user.familyName}`.trim();
+}
+
+/**
+ * Whose an appointment is, as Claude is told: the first and last name, or "a former user" for a
+ * person whose account is gone (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K25).
+ */
+export function personForModel(user: { givenName: string; familyName: string } | null | undefined): string {
+  return user ? personName(user) : 'a former user';
+}
+
 /**
  * The wall-clock time at which something that started on the local date `date` ends. An end at
  * the midnight that closes that date is "24:00", as the calendar writes the end of a window.
@@ -74,7 +87,8 @@ export function localEndTime(end: string, date: string, zone: string): string {
 
 /**
  * An appointment as Claude sees it: its id, which a later change will name, its local date and
- * times, the name of its type, whose it is, its note and its status. For a User, also the moment
+ * times, the name of its type, whose it is for the Administrator (the person's first and last name,
+ * and the identifier a booking or a list names them by), its note and its status. For a User, also the moment
  * up to which they may cancel or move it. Who created and updated it, and when, stays out.
  */
 export function appointmentForModel(appointment: Appointment, zone: string): Record<string, unknown> {
@@ -84,7 +98,7 @@ export function appointmentForModel(appointment: Appointment, zone: string): Rec
     start: localTimeOf(appointment.start, zone),
     end: localEndTime(appointment.end, appointment.date, zone),
     type: appointment.typeName,
-    username: appointment.username,
+    ...(appointment.user !== undefined && { user: personForModel(appointment.user), userId: appointment.user?.userId ?? null }),
     note: appointment.note,
     status: appointment.status,
     ...(appointment.cancellableUntil !== null && { cancellableUntil: localDateTime(appointment.cancellableUntil, zone) }),
@@ -132,20 +146,20 @@ export const windowForModel = (window: OneOffWindow): Record<string, unknown> =>
 
 // The appointments a refused change to the opening hours would have left outside them, as the
 // route lists them (docs/SHARED_CALENDAR_SPEC.md R-AV-03).
-const Conflicts = z.object({ conflicts: z.array(z.object({ appointmentId: z.string(), username: z.string(), start: z.string(), end: z.string() })) });
+const Conflicts = z.object({ conflicts: z.array(z.object({ appointmentId: z.string(), userId: z.string(), start: z.string(), end: z.string() })) });
 
 /**
  * A route's refusal as Claude sees it: the error code and the message, and, when the route listed
- * the appointments in the way of a change to the opening hours, each of them as its id, whose it
- * is, its local date and its wall-clock times. The list is cut like every list. Only the
+ * the appointments in the way of a change to the opening hours, each of them as its id, the
+ * identifier of whose it is, its local date and its wall-clock times. The list is cut like every list. Only the
  * Administrator can cause such a refusal, so only the Administrator's conversation ever holds it.
  */
 export function refusalForModel(refusal: { error: string; message: string }, body: unknown, zone: string): ToolResult {
   const listed = Conflicts.safeParse(body);
   if (!listed.success) return { fields: refusal };
-  const items = listed.data.conflicts.map(({ appointmentId, username, start, end }) => {
+  const items = listed.data.conflicts.map(({ appointmentId, userId, start, end }) => {
     const date = localDateOf(start, zone);
-    return { id: appointmentId, username, date, start: localTimeOf(start, zone), end: localEndTime(end, date, zone) };
+    return { id: appointmentId, userId, date, start: localTimeOf(start, zone), end: localEndTime(end, date, zone) };
   });
   return { fields: refusal, list: { name: 'conflicts', items, rest: 'Use list_appointments to see the others.' } };
 }

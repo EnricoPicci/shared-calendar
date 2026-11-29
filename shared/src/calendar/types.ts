@@ -6,8 +6,15 @@ import type { OneOffWindowBody, PatternBody, WindowBody } from './schemas';
 // from the schemas in schemas.ts. Dates are local `YYYY-MM-DD`; every other time is an instant in
 // the toISOString form.
 
-/** Who did something: the caller's username and role at that moment. */
-export type Actor = { username: string; role: Role };
+/** Who did something: the caller's identifier, the `sub` of their token, and role at that moment. */
+export type Actor = { id: string; role: Role };
+
+/**
+ * Whose an appointment is, as the Administrator is answered it
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5): the person's identifier and their first and
+ * last name as they are now, read when the answer is made and never stored with the appointment.
+ */
+export type AppointmentUser = { userId: string; givenName: string; familyName: string };
 
 // ── Settings and availability ───────────────────────────────────────────────────────────────
 
@@ -53,7 +60,9 @@ export type CancelReason = 'cancelled' | 'changed' | 'user_deleted';
 
 export type Appointment = {
   appointmentId: string;
-  username: string;
+  // Whose it is, for the Administrator: `null` when the person's account is gone. A User's own
+  // answers carry no `user` at all.
+  user?: AppointmentUser | null;
   start: string;
   end: string;
   date: string; // the local date of `start`

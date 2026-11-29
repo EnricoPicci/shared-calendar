@@ -9,7 +9,7 @@ import { log } from '../lib/logger';
 // Administrator and Users alike; the role is the token's (docs/ARCHITECTURE.md section 3). A fact
 // the account does not hold yet is null (docs/EMAIL_ARCHITECTURE.md section 4.3). An account
 // deleted while its token still lives is 404 user_not_found. One log line
-// (docs/ARCHITECTURE.md section 11) with the caller's username, never a fact.
+// (docs/ARCHITECTURE.md section 11) with the caller's identifier, never a fact.
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
   const requestId = event.requestContext?.requestId ?? 'unknown';
@@ -22,13 +22,13 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { username: claims.value.username, role: resolveRole(claims.value.groups) };
+  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
   const role = caller.role;
   if (!role) return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
 
   let me: MeResponse;
   try {
-    me = asMe(await getProfile(caller.username), role);
+    me = asMe(await getProfile(claims.value.username), role);
   } catch (err) {
     if (err instanceof UserNotFoundError) {
       return done('not_found', error(404, 'user_not_found', 'No user with this username'), caller);

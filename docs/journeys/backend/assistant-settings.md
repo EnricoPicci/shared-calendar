@@ -125,7 +125,7 @@ them, and when, is left out (`settingsForModel()`).
 
 `admin` reads `GET /calendar/settings`. The test checks that the four values are those of the
 `beforeAll` with `bookingHorizonDays` 57, and that `updatedBy` is
-`{ username: "admin", role: "admin" }`: the settings were saved as the Administrator who
+`{ id: <the sub of admin>, role: "admin" }` (`subOf()` on the Administrator's token): the settings were saved as the Administrator who
 confirmed, not as the assistant.
 
 ## Test 4: what Claude asked for

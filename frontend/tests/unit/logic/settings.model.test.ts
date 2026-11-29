@@ -11,7 +11,7 @@ const SAVED: CalendarSettings = {
   bookingHorizonDays: 30,
   maxFutureAppointmentsPerUser: 5,
   updatedAt: '2026-11-19T15:44:09.338Z',
-  updatedBy: { username: 'admin', role: 'admin' },
+  updatedBy: { id: 'id-admin', role: 'admin' },
 };
 const TYPED: SettingsFields = { cancellationNoticeHours: '24', minBookingNoticeHours: '0', bookingHorizonDays: '56', maxFutureAppointmentsPerUser: '5', noLimit: false };
 const body = (over: Partial<SettingsFields> = {}) => settingsFor(PAGE_TEXTS_EN.settings, { ...TYPED, ...over });
@@ -48,18 +48,20 @@ describe('the settings form', () => {
 
     it('saved: who and when, in the calendar\'s zone, not the browser\'s', () => {
       // 15:44 UTC is 16:44 in Rome in winter; in the browser's zone of the test it is already Friday.
-      expect(settingsInfo(PAGE_TEXTS_EN, SAVED)).toEqual({ timeZone: 'Europe/Rome', lastSaved: 'Last saved by admin on Thu 19 Nov, 16:44' });
+      expect(settingsInfo(PAGE_TEXTS_EN, SAVED)).toEqual({ timeZone: 'Europe/Rome', lastSaved: 'Last saved on Thu 19 Nov, 16:44' });
     });
 
     it('in summer, in a half-hour zone, and late in the evening', () => {
-      expect(settingsInfo(PAGE_TEXTS_EN, { ...SAVED, updatedAt: '2027-07-05T08:15:00.000Z' }).lastSaved).toBe('Last saved by admin on Mon 5 Jul, 10:15');
-      expect(settingsInfo(PAGE_TEXTS_EN, { ...SAVED, timeZone: 'Asia/Kolkata' })).toEqual({ timeZone: 'Asia/Kolkata', lastSaved: 'Last saved by admin on Thu 19 Nov, 21:14' });
+      expect(settingsInfo(PAGE_TEXTS_EN, { ...SAVED, updatedAt: '2027-07-05T08:15:00.000Z' }).lastSaved).toBe('Last saved on Mon 5 Jul, 10:15');
+      expect(settingsInfo(PAGE_TEXTS_EN, { ...SAVED, timeZone: 'Asia/Kolkata' })).toEqual({ timeZone: 'Asia/Kolkata', lastSaved: 'Last saved on Thu 19 Nov, 21:14' });
       // 23:30 in Rome on Thursday: Friday in UTC is still to come, Friday in the browser is under way.
-      expect(settingsInfo(PAGE_TEXTS_EN, { ...SAVED, updatedAt: '2026-11-19T22:30:00.000Z' }).lastSaved).toBe('Last saved by admin on Thu 19 Nov, 23:30');
+      expect(settingsInfo(PAGE_TEXTS_EN, { ...SAVED, updatedAt: '2026-11-19T22:30:00.000Z' }).lastSaved).toBe('Last saved on Thu 19 Nov, 23:30');
     });
 
-    it('a name with markup is handed over as it is; a moment without a name counts as never saved', () => {
-      expect(settingsInfo(PAGE_TEXTS_EN, { ...SAVED, updatedBy: { username: '<b>x</b>', role: 'admin' } }).lastSaved).toBe('Last saved by <b>x</b> on Thu 19 Nov, 16:44');
+    it('who saved is an identifier, never shown; a moment without an actor counts as never saved', () => {
+      const info = settingsInfo(PAGE_TEXTS_EN, { ...SAVED, updatedBy: { id: 'id-<b>x</b>', role: 'admin' } });
+      expect(info.lastSaved).toBe('Last saved on Thu 19 Nov, 16:44');
+      expect(info.lastSaved).not.toContain('id-');
       expect(settingsInfo(PAGE_TEXTS_EN, { ...SAVED, updatedBy: null }).lastSaved).toBe('These are the default settings: nobody has saved them yet.');
     });
   });

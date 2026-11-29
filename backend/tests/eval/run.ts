@@ -55,7 +55,7 @@ const USAGE_TEXT =
 
 // ── The log line of a step ─────────────────────────────────────────────────────────────────────
 
-type StepLine = { route: string; username: string; outcome: string; model?: string; effort?: string; modelMs?: number; usage?: Usage; languageUsage?: Usage; reason?: string; tools?: unknown[]; proposed?: string[] };
+type StepLine = { route: string; userId: string; outcome: string; model?: string; effort?: string; modelMs?: number; usage?: Usage; languageUsage?: Usage; reason?: string; tools?: unknown[]; proposed?: string[] };
 
 function linesFrom(file: string, offset: number): StepLine[] {
   const size = statSync(file).size;
@@ -80,9 +80,9 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // The line the request just made wrote: the first one after `offset` of that route and person.
 // The handler writes it before it answers, and the file gets it a moment later.
-async function stepLine(file: string, offset: number, route: string, username: string): Promise<StepLine | null> {
+async function stepLine(file: string, offset: number, route: string, userId: string): Promise<StepLine | null> {
   for (let waited = 0; waited <= 10_000; waited += 200) {
-    const line = linesFrom(file, offset).find((candidate) => candidate.username === username && (candidate.route === route || (route.endsWith('/confirm') && candidate.route.endsWith('/confirm'))));
+    const line = linesFrom(file, offset).find((candidate) => candidate.userId === userId && (candidate.route === route || (route.endsWith('/confirm') && candidate.route.endsWith('/confirm'))));
     if (line) return line;
     await sleep(200);
   }
@@ -121,11 +121,8 @@ type Played = {
 
 class NoLogLine extends Error {}
 
-const USERNAMES = { admin: 'admin', anna: 'eval-anna', bruno: 'eval-bruno' };
-
 async function play(request: EvalRequest, world: World, log: string): Promise<Played> {
   const token = world.tokens[request.who];
-  const username = USERNAMES[request.who];
   const sub = subOf(token);
   await forgetDailyUse(sub);
   await api('DELETE', '/assistant/conversation', token);
@@ -140,7 +137,7 @@ async function play(request: EvalRequest, world: World, log: string): Promise<Pl
   const ask = async (exchange: Exchange, method: string, path: string, routeKey: string, body?: unknown): Promise<number> => {
     const offset = statSync(log).size;
     const res = await api(method, path, token, body);
-    const line = await stepLine(log, offset, routeKey, username);
+    const line = await stepLine(log, offset, routeKey, sub);
     if (line === null) throw new NoLogLine(`no log line of ${routeKey} appeared in ${log}`);
     const usage = addUsage(line.usage ?? NO_USAGE, line.languageUsage ?? NO_USAGE);
     exchange.usage = addUsage(exchange.usage, usage);

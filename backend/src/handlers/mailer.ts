@@ -2,7 +2,7 @@ import { addDays, calendarMailText, dailyMailText, localDateOf, localTimeOf, mai
 import type { Context } from 'aws-lambda';
 import type { ZodError } from 'zod';
 import { calendarConfig, listAppointments } from '../lib/calendarDb';
-import { adminRecipients, getProfile, namesBySub, UserNotFoundError } from '../lib/cognito';
+import { adminRecipients, getProfile, peopleBySub, UserNotFoundError } from '../lib/cognito';
 import { appointmentsFile } from '../lib/excel';
 import { log } from '../lib/logger';
 import { finishDailyMark, getMailSettings, takeDailyMark, type DailyTake } from '../lib/mailDb';
@@ -71,7 +71,7 @@ const nameOf = (err: unknown) => {
 // A run that cannot succeed by being tried again (an event that is not one, an account deleted
 // since, no address) is a logged failure and sends nothing; any other failure is thrown, so that
 // Lambda tries the run twice more and the mailer's errors count it. One log line per run
-// (docs/EMAIL_ARCHITECTURE.md section 16): the kind, the recipient's username, the range, the
+// (docs/EMAIL_ARCHITECTURE.md section 16): the kind, the recipient's identifier, the range, the
 // language's code, the count, the SES message id, the outcome; never an address, a name, a text or
 // a file.
 export const handler = async (event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<MailerResult | DailyResult> => {
@@ -88,7 +88,7 @@ export const handler = async (event: unknown, context?: Pick<Context, 'awsReques
   const parsed = MailerEvent.safeParse(event);
   if (!parsed.success) return done({ outcome: 'invalid_event' }, { problems: problemsOf(parsed.error) });
   const { kind, sub, username, role, from, to, requestId } = parsed.data;
-  const fields = { requestId, kind, username, role, from, to };
+  const fields = { requestId, kind, userId: sub, role, from, to };
 
   try {
     const { timeZone } = calendarConfig();
@@ -107,7 +107,7 @@ export const handler = async (event: unknown, context?: Pick<Context, 'awsReques
     const owner = kind === 'mine' ? { userId: sub } : null;
     const [{ appointments }, names] = await Promise.all([
       listAppointments(INTERIM_CALENDAR_ID, { from, to }, { owner, status: 'all' }, now),
-      kind === 'calendar' ? namesBySub() : Promise.resolve(null),
+      kind === 'calendar' ? peopleBySub() : Promise.resolve(null),
     ]);
     const files = mailTexts(language).files;
     const fileName = kind === 'calendar' ? files.calendar(from, to) : files.mine(from, to);
@@ -199,7 +199,7 @@ async function daily(event: unknown, context?: Pick<Context, 'awsRequestId'>): P
 
     const admins = await adminRecipients();
     const recipients = admins.flatMap((a) => (a.email === null ? [] : [{ address: a.email, language: a.language ?? defaultLanguage() }]));
-    const skipped = admins.filter((a) => a.email === null).map((a) => a.username);
+    const skipped = admins.filter((a) => a.email === null).map((a) => a.userId);
     if (recipients.length === 0) {
       await finishDailyMark(INTERIM_CALENDAR_ID, date, mark.startedAt, { state: 'sent', sesMessageIds: [], appointmentCount: 0, backupCount: 0 }, finished());
       return done({ outcome: 'no_recipient', date, hour, mailCount: 0, skipped });
@@ -207,7 +207,7 @@ async function daily(event: unknown, context?: Pick<Context, 'awsRequestId'>): P
 
     const lastOfNext = addDays(date, 6);
     const backupFrom = firstOfLastMonth(date);
-    const [{ appointments }, names] = await Promise.all([listAppointments(INTERIM_CALENDAR_ID, { from: backupFrom, to: addDays(date, 366) }, { owner: null, status: 'all' }, now), namesBySub()]);
+    const [{ appointments }, names] = await Promise.all([listAppointments(INTERIM_CALENDAR_ID, { from: backupFrom, to: addDays(date, 366) }, { owner: null, status: 'all' }, now), peopleBySub()]);
     const next = appointments.filter(({ appointment: a }) => a.status === 'booked' && a.date >= date! && a.date <= lastOfNext);
     // The mail and its two files in one language, made once for all who read it.
     const today = date;

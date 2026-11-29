@@ -63,7 +63,7 @@ describe('deletePattern handler', () => {
     expect(body(response)).toEqual({
       error: 'availability_conflict',
       message: '1 appointment would fall outside the availability',
-      conflicts: [{ appointmentId: 'A1', username: 'alice', start: aliceItem.start, end: aliceItem.end }],
+      conflicts: [{ appointmentId: 'A1', userId: 'sub-alice', start: aliceItem.start, end: aliceItem.end }],
     });
     expect(transactions()).toHaveLength(0);
   });
@@ -131,7 +131,7 @@ describe('deletePattern handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         patternId: P1,
         lockAttempts: 1,

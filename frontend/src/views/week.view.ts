@@ -2,7 +2,7 @@ import type { Role } from '@shared-calendar/shared';
 import type { Subscription } from 'rxjs';
 import type { Moving } from '../logic/appointment.detail';
 import type { MailScreen } from '../logic/mail.screen';
-import { bookingFor, bookingText, changeFor, timeChoice, userChoice, type Asked } from '../logic/booking';
+import { bookingFor, bookingText, changeFor, timeChoice, userChoice, type Asked, type UserOption } from '../logic/booking';
 import type { AppointmentBlock, BusyBlock, DayModel, GroupBlock, Placed, SlotBlock, WeekModel, WindowBlock } from '../logic/week.model';
 import type { WeekScreen } from '../logic/week.screen';
 import { LAST_TIME } from '../logic/times';
@@ -69,7 +69,7 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
   const inBooking = all('dialog.book .in-booking');
   const inChange = all('dialog.book .in-change');
   const bookChoices = find('dialog.book .choices');
-  const bookUser = find('dialog.book [name="username"]');
+  const bookUser = find('dialog.book [name="userId"]');
   const bookUsersMessage = find('dialog.book .users-message');
   const bookError = find('dialog.book .error');
   const bookSubmit = find<HTMLButtonElement>('dialog.book .submit');
@@ -222,7 +222,12 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
   // the time before: the form is reset and the failure emptied.
   // The choices of a list of the book dialog: one <option> per text.
   const option = (text: string) => itemFor('tpl-option', text);
-  const choices = (select: HTMLElement, texts: readonly string[]) => select.replaceChildren(...texts.map(option));
+  // The picker's choices: one <option> per User, read as its label and sent as its value.
+  const userOption = ({ value, label }: UserOption) => {
+    const element = option(label) as HTMLOptionElement;
+    element.value = value;
+    return element;
+  };
   // The Administrator's two times, an hour and a minute each. A start chosen by the person sets
   // the end one hour later, never past `last`, the end of the window that holds the slot of the
   // opening.
@@ -315,7 +320,7 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
     event.preventDefault();
     const data = new FormData(bookForm);
     const field = (name: string) => String(data.get(name) ?? '');
-    send({ ...booking!, fields: { note: field('note'), username: field('username'), start: bookStart.read(), end: bookEnd.read() } }, false);
+    send({ ...booking!, fields: { note: field('note'), userId: field('userId'), start: bookStart.read(), end: bookEnd.read() } }, false);
   };
   // "Book anyway" sends the request that was refused again, over the capacity. It is offered for
   // that request only: anything changed in the dialog hides it.
@@ -391,7 +396,7 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
     users.listUsersState$.subscribe((state) => {
       if (!book.open || booking!.moving) return;
       const choice = userChoice(texts, state);
-      choices(bookUser, choice.usernames);
+      bookUser.replaceChildren(...choice.users.map(userOption));
       bookUsersMessage.textContent = choice.message;
       usersReady = choice.ready;
       enableBook();

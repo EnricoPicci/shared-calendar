@@ -1,13 +1,14 @@
 import { dateFormats } from '../language/formats';
 import type { AppointmentSummary, AssistantSettingName, AssistantTexts, DayHours, HoursSummary, MailSummary, OverCapacity, PatternSummary, SettingChange, TypeEditSummary } from './texts';
+import { FORMER_USER } from './types';
 
 // A local date written out in full, "Tuesday 24 November 2026", and the name of a weekday.
 const { fullDate, weekdayName } = dateFormats('en');
 
-// An existing appointment as a sentence names it: "the appointment of alice on Tuesday 24 November
-// 2026, from 10:00 to 11:00 (Visit)", without "of alice" when it is the person's own.
-const theAppointment = ({ date, start, end, type, username }: AppointmentSummary) =>
-  `the appointment${username === null ? '' : ` of ${username}`} on ${fullDate(date)}, from ${start} to ${end} (${type})`;
+// An existing appointment as a sentence names it: "the appointment of Alice Rossi on Tuesday 24 November
+// 2026, from 10:00 to 11:00 (Visit)", without "of Alice Rossi" when it is the person's own.
+const theAppointment = ({ date, start, end, type, person }: AppointmentSummary) =>
+  `the appointment${person === null ? '' : ` of ${person === FORMER_USER ? 'a former user' : person}`} on ${fullDate(date)}, from ${start} to ${end} (${type})`;
 
 // A setting in the words of its label on the settings page, and what it counts, one and several.
 const SETTINGS: Record<AssistantSettingName, { name: string; one: string; many: string }> = {
@@ -91,8 +92,8 @@ export const ASSISTANT_TEXTS_EN: AssistantTexts = {
   confirmLabel: 'Confirm',
   declineLabel: "Don't",
   changes: {
-    bookAppointment: ({ date, start, end, type, note, secondTime, username, over }) =>
-      `Book an appointment${username === null ? '' : ` for ${username}`} on ${fullDate(date)}, from ${start} to ${end} (${type}).` +
+    bookAppointment: ({ date, start, end, type, note, secondTime, person, over }) =>
+      `Book an appointment${person === null ? '' : ` for ${person}`} on ${fullDate(date)}, from ${start} to ${end} (${type}).` +
       (secondTime ? ` This is the second ${start} of that night: the clocks go back.` : '') +
       overCapacity(over) +
       (note === null ? '' : ` Note: "${note}"`),

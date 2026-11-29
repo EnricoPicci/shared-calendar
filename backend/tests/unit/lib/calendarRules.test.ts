@@ -164,7 +164,6 @@ describe('checkAvailabilityWrite', () => {
   const appt = (more: Partial<StateAppointment> = {}): StateAppointment => ({
     appointmentId: 'A1',
     userId: 'sub-alice',
-    username: 'alice',
     start: '2026-11-16T08:00:00.000Z',
     end: '2026-11-16T09:00:00.000Z',
     date: '2026-11-16',
@@ -172,7 +171,7 @@ describe('checkAvailabilityWrite', () => {
     status: 'booked',
     ...more,
   });
-  const conflict = (a: StateAppointment) => ({ appointmentId: a.appointmentId, username: a.username, start: a.start, end: a.end });
+  const conflict = (a: StateAppointment) => ({ appointmentId: a.appointmentId, userId: a.userId, start: a.start, end: a.end });
 
   describe('create or update a pattern, against the other patterns', () => {
     it('AC-05: Mon 11:00–13:00 Pool, same validity, overlaps; the message names the first shared date and both windows', () => {
@@ -378,7 +377,7 @@ describe('checkAvailabilityWrite', () => {
   });
 
   describe('conflicts with appointments (R-AV-03, R-AV-04)', () => {
-    it('AC-25: an override [] on the appointment’s date lists it, and the message has no username', () => {
+    it('AC-25: an override [] on the appointment’s date lists it, and the message has no identifier', () => {
       const a = appt();
       const refusal = check({ kind: 'override', date: '2026-11-16', windows: [] }, state({ appointments: [a] }));
       expect(refusal).toEqual({ error: 'availability_conflict', message: '1 appointment would fall outside the availability', conflicts: [conflict(a)] });
@@ -434,7 +433,7 @@ describe('checkAvailabilityWrite', () => {
     });
 
     it('lists several conflicts in start order', () => {
-      const later = appt({ appointmentId: 'A2', username: 'bob', start: '2026-11-16T10:00:00.000Z', end: '2026-11-16T11:00:00.000Z' });
+      const later = appt({ appointmentId: 'A2', userId: 'sub-bob', start: '2026-11-16T10:00:00.000Z', end: '2026-11-16T11:00:00.000Z' });
       const earlier = appt();
       expect(check({ kind: 'pattern', patternId: P1, pattern: null }, state({ appointments: [later, earlier] }))).toEqual({
         error: 'availability_conflict',

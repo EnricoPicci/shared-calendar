@@ -123,7 +123,7 @@ describe('listPatterns handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         outcome: 'ok',
         status: 200,

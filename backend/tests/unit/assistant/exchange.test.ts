@@ -131,7 +131,7 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
       {
         tools: offered,
         instructions: prompt.INSTRUCTIONS,
-        context: 'The person writing to you has the username "alice" and is a User. The calendar\'s time zone is Europe/Rome.',
+        context: "The person writing to you is a User. The calendar's time zone is Europe/Rome.",
         conversation: [
           { role: 'user', content: TEXT },
           { role: 'system', content: LINE_EN_FIRST },
@@ -566,7 +566,7 @@ const waitingAfter = (answers: number, over: Partial<Conversation> = {}) => {
 describe('the step: Claude asks to read (5.1, 7.4, 8.1)', () => {
   beforeEach(() => {
     calendarHandler.mockImplementation(() => routeAnswer({ days: [{ date: '2026-11-24', freeSlots: ['09:00'] }] }));
-    appointmentsHandler.mockImplementation(() => routeAnswer({ appointments: [{ username: 'trialbob', note: NOTE }] }));
+    appointmentsHandler.mockImplementation(() => routeAnswer({ appointments: [{ user: 'trialbob', note: NOTE }] }));
     everyoneHandler.mockImplementation(() => routeAnswer({ everyone: true }));
   });
 
@@ -604,7 +604,7 @@ describe('the step: Claude asks to read (5.1, 7.4, 8.1)', () => {
           role: 'user',
           content: [
             { type: 'tool_result', tool_use_id: 'toolu_a', content: '{"days":[{"date":"2026-11-24","freeSlots":["09:00"]}]}' },
-            { type: 'tool_result', tool_use_id: 'toolu_b', content: `{"appointments":[{"username":"trialbob","note":"${NOTE}"}]}` },
+            { type: 'tool_result', tool_use_id: 'toolu_b', content: `{"appointments":[{"user":"trialbob","note":"${NOTE}"}]}` },
           ],
         },
       },
@@ -637,7 +637,7 @@ describe('the step: Claude asks to read (5.1, 7.4, 8.1)', () => {
     });
   });
 
-  it("the log line names the tools and nothing of what they were asked or answered: no note, no other person's username", async () => {
+  it("the log line names the tools and nothing of what they were asked or answered: no note, no other person's name", async () => {
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: markFor(WITH_ADMIN_ONLY, ADMIN) }), messages: STORED });
     claude.askStep.mockResolvedValue(asksFor(use('toolu_a', 'appointments', { from: 'trialbob' }), use('toolu_b', 'made_up_by_claude')));
 

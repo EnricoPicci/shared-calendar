@@ -427,7 +427,7 @@ describe('BookBody and ChangeBody', () => {
 
   it.each([
     ['a start only (a User: end is start + 60 min)', { start }, { start }],
-    ['start, end, username and note', { start, end: '2026-11-16T08:45:00.000Z', username: 'alice', note: ' First lesson ' }, { start, end: '2026-11-16T08:45:00.000Z', username: 'alice', note: 'First lesson' }],
+    ['start, end, userId and note', { start, end: '2026-11-16T08:45:00.000Z', userId: '5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f', note: ' First lesson ' }, { start, end: '2026-11-16T08:45:00.000Z', userId: '5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f', note: 'First lesson' }],
     ['a null note', { start, note: null }, { start, note: null }],
     ['an empty note, as null', { start, note: '' }, { start, note: null }],
   ])('BookBody accepts %s', (_case, body, data) => {
@@ -443,7 +443,7 @@ describe('BookBody and ChangeBody', () => {
     ['end equal to start', { start, end: start }, ['end']],
     ['no start', { end: start }, ['start']],
     ['a start with an offset', { start: '2026-11-16T09:00:00.000+01:00' }, ['start']],
-    ['an invalid username', { start, username: 'Alice' }, ['username']],
+    ['a userId that is no identifier', { start, userId: 'alice' }, ['userId']],
     ['a note of 501 characters', { start, note: 'a'.repeat(501) }, ['note']],
     ['an unknown field', { start, typeId: STUDIO }, ['(root)']],
   ])('BookBody rejects %s', (_case, body, paths) => {
@@ -470,7 +470,7 @@ describe('BookBody and ChangeBody', () => {
   });
 
   it.each([
-    ['a username: the User of a change never changes (8.4)', { start, username: 'alice' }, ['(root)']],
+    ['a userId: the User of a change never changes (8.4)', { start, userId: '5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f' }, ['(root)']],
     ['end before start', { start, end: '2026-11-16T07:45:00.000Z' }, ['end']],
     ['an unknown field', { start, capacity: 2 }, ['(root)']],
   ])('ChangeBody rejects %s', (_case, body, paths) => {
@@ -544,7 +544,7 @@ describe('AppointmentsQuery (GET /calendar/appointments)', () => {
     ['a range, status defaulting to booked', { from: '2026-11-01', to: '2026-11-30' }, { from: '2026-11-01', to: '2026-11-30', status: 'booked' }],
     ['92 days', { from: '2026-11-01', to: '2027-01-31' }, { from: '2026-11-01', to: '2027-01-31', status: 'booked' }],
     ['upcoming=true', { upcoming: 'true' }, { upcoming: 'true', status: 'booked' }],
-    ['upcoming with a username and status all', { upcoming: 'true', username: 'alice', status: 'all' }, { upcoming: 'true', username: 'alice', status: 'all' }],
+    ['upcoming with a userId and status all', { upcoming: 'true', userId: '5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f', status: 'all' }, { upcoming: 'true', userId: '5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f', status: 'all' }],
     ['a range with status cancelled', { from: '2026-11-01', to: '2026-11-01', status: 'cancelled' }, { from: '2026-11-01', to: '2026-11-01', status: 'cancelled' }],
   ])('accepts %s', (_case, query, data) => {
     expect(AppointmentsQuery.safeParse(query)).toEqual({ success: true, data });
@@ -561,7 +561,7 @@ describe('AppointmentsQuery (GET /calendar/appointments)', () => {
     ['upcoming=false', { upcoming: 'false' }, ['upcoming']],
     ['upcoming=1', { upcoming: '1' }, ['upcoming']],
     ['an unknown status', { upcoming: 'true', status: 'ended' }, ['status']],
-    ['an invalid username', { upcoming: 'true', username: 'A' }, ['username']],
+    ['a userId that is no identifier', { upcoming: 'true', userId: 'A' }, ['userId']],
     ['an unknown parameter', { upcoming: 'true', limit: '10' }, ['(root)']],
   ])('rejects %s', (_case, query, paths) => {
     expect(rejectedPaths(AppointmentsQuery, query)).toEqual(paths);

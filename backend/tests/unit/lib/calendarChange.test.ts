@@ -30,7 +30,6 @@ const ac04 = { patternId: 'P1', weekday: 1, start: '08:00', end: '12:00', typeId
 const stateAppt = (id: string, start: string, end: string, more: Partial<StateAppointment> = {}): StateAppointment => ({
   appointmentId: id,
   userId: 'sub-alice',
-  username: 'alice',
   start,
   end,
   date: start.slice(0, 10),
@@ -74,7 +73,7 @@ describe('checkChange (8.4, R-CHG-01)', () => {
   });
 
   it('AC-23: 10:00 taken by bob: 409 slot_taken', () => {
-    const taken = state({ appointments: [OLD, stateAppt(OTHER_ID, H1000, H1100, { userId: 'sub-bob', username: 'bob' })] });
+    const taken = state({ appointments: [OLD, stateAppt(OTHER_ID, H1000, H1100, { userId: 'sub-bob' })] });
     expect(change(H1000, H1100, { state: taken })).toEqual({ error: 'slot_taken', message: 'The time is already booked' });
   });
 
@@ -188,8 +187,8 @@ describe('checkChange (8.4, R-CHG-01)', () => {
 // capacity of 2.
 const studioOf = (capacity: number, appointments: StateAppointment[]) =>
   state({ types: [{ typeId: STUDIO, capacity }, { typeId: POOL, capacity: 1 }], appointments });
-const bobAt = (id: string, start: string, end: string) => stateAppt(id, start, end, { userId: 'sub-bob', username: 'bob' });
-const carolAt = (id: string, start: string, end: string) => stateAppt(id, start, end, { userId: 'sub-carol', username: 'carol' });
+const bobAt = (id: string, start: string, end: string) => stateAppt(id, start, end, { userId: 'sub-bob' });
+const carolAt = (id: string, start: string, end: string) => stateAppt(id, start, end, { userId: 'sub-carol' });
 
 // Test names: R-… rules and AC-… scenarios are those of docs/SHARED_CALENDAR_SPEC.md (scenarios in
 // its section 18.3).

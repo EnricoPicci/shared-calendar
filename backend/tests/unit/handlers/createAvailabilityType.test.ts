@@ -209,7 +209,7 @@ describe('createAvailabilityType handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         typeId: body(response).typeId,
         lockAttempts: 1,

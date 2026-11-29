@@ -63,7 +63,9 @@ Paths in this file are relative to `backend/`.
     the first chunk also writes the `DELETEDUSER#<sub>` marker; per appointment an `Update`
     with `cancelReason` `user_deleted` and `Put EVENT`, its event id kept across retries).
   - `listAppointments` (a read: a range as the view, or upcoming `SK ≥ now − 24 h` with
-    `end > now`; owner by `userId` or stored `username`; status; by start).
+    `end > now`; owner by the stored `userId`; status; by start).
+  - A person is stored by identifier only (`userId`, actors `{ id, role }`): no username and
+    no name is in the table.
 - `assistantDb.ts` is the only module that knows the `assistant` table's item layout
   (`docs/ARCHITECTURE.md` section 5.4); `assistantConfig()` is read once per container. It
   never deletes, never retries and never logs: a writer that lost the race gets
@@ -96,9 +98,13 @@ Paths in this file are relative to `backend/`.
     for its User on the state without it).
   - `cancellableUntilFor` (a User on a booked appointment, else `null`); `calendarView`, the
     calendar view built for one caller's role from what `calendarDb.readCalendarRange` reads;
-    `toResponse`, an appointment as a response.
-- `cognito.ts` also has `getUserSub`, `isPlainUser`, `listPlainUsers` (both groups, every page,
-  sorted by code units, each with its state and four facts) and the facts: `createUser` takes
+    `toResponse`, an appointment as a response: with `user` (the name from the `names` passed
+    in, `null` for an account that is gone) for the Administrator, without it when `names` is
+    `null`, a User's own answer.
+- `cognito.ts` also has `getUserSub`, `listPlainUsers` (both groups, every page, sorted by
+  code units, each with its identifier, state and four facts), `peopleBySub` (the Users' names
+  and addresses by `sub`: one listing per answer, never one read per appointment),
+  `plainUserBySub` (a booking's target) and the facts: `createUser` takes
   them and no password (Cognito mails the invitation), `resendInvitation` sends it again,
   `updateProfile` (`email_verified` true), `getProfile`, `asUserSummary`, `asMe`.
 - E-mail (`docs/ARCHITECTURE.md` sections 4 and 5.5): `mailDb.ts`, the only module that knows
@@ -154,11 +160,12 @@ handlers copy: claims → configuration check → role → path → body → `ca
   the handlers of the types, weekly patterns, date overrides and one-off windows.
 - The view: `getCalendar.ts` (`GET /calendar`, both roles).
 - Booking: `bookAppointment.ts` (`POST /calendar/appointments`, both roles; the checks in the
-  order of its section 8.2, the Administrator's target through Cognito before the lock).
-- Appointments: `listAppointments.ts` (`GET /calendar/appointments`, both roles, read-only, no
-  Cognito), `updateAppointmentNote.ts` (`PATCH …/{appointmentId}`) and `cancelAppointment.ts`
+  order of its section 8.2, the Administrator's target, a `userId`, through Cognito before the lock).
+- Every handler that answers an appointment reads the names for the Administrator's answer
+  with `peopleBySub()`, once, and passes `null` for a User.
+- Appointments: `listAppointments.ts` (`GET /calendar/appointments`, both roles, read-only), `updateAppointmentNote.ts` (`PATCH …/{appointmentId}`) and `cancelAppointment.ts`
   (`POST …/{appointmentId}/cancel`), admin or owner (someone else's is 404).
-- Change: `changeAppointment.ts` (`POST …/{appointmentId}/change`, admin or owner, no Cognito:
+- Change: `changeAppointment.ts` (`POST …/{appointmentId}/change`, admin or owner:
   the User is the old appointment's; `checkBookingTimes` before the lock; the order of its
   section 8.4; logs `appointmentId` and `newAppointmentId`).
 - Users: `listUsers.ts` (`GET /users`, admin, Cognito only, no calendar configuration check;

@@ -4,7 +4,7 @@ import { getSettings } from '../../../../src/assistant/tools/getSettings';
 import { DEFINITIONS, TOOLS } from '../../../../src/assistant/tools/list';
 import { listAppointments } from '../../../../src/assistant/tools/listAppointments';
 import { listTypes } from '../../../../src/assistant/tools/listTypes';
-import { appointmentForModel, cappedJson, localDateTime, localEndTime, refusalForModel, RESULT_CAP_BYTES } from '../../../../src/assistant/tools/result';
+import { appointmentForModel, cappedJson, localDateTime, localEndTime, personForModel, personName, refusalForModel, RESULT_CAP_BYTES } from '../../../../src/assistant/tools/result';
 import { forClaude, offeredTo, toolsForClaude } from '../../../../src/assistant/tools/tool';
 import recorded from './recorded/routes.json';
 
@@ -19,6 +19,9 @@ const ADMIN = { timeZone: ROME, role: 'admin' as const };
 // The types GET /calendar/types answers, which get_calendar asks after the calendar: one type, of
 // capacity 1.
 const TYPES = recorded.user.types;
+// The identifiers of the two Users of the recording, as the Administrator's answers carry them.
+const ALICE_ID = '11111111-1111-4111-8111-111111111111';
+const BOB_ID = '22222222-2222-4222-8222-222222222222';
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('the list of tools (3, 8.2)', () => {
@@ -74,12 +77,16 @@ describe('the list of tools (3, 8.2)', () => {
     expect((tools[3]?.input_schema.properties as Record<string, unknown>).status).toMatchObject({ type: 'string', enum: ['booked', 'cancelled', 'all'] });
   });
 
-  it("offers `username` in the input of list_appointments to the Administrator only", () => {
+  it("offers `userId` in the input of list_appointments to the Administrator only: an identifier as list_users gives it, never a name", () => {
     const of = (role: 'admin' | 'user') => Object.keys(forClaude(listAppointments.definition, role).input_schema.properties as object);
-    expect(of('admin')).toEqual(['from', 'to', 'status', 'username']);
-    expect(of('user')).not.toContain('username');
-    expect(listAppointments.definition.input('user').safeParse({ username: 'bob' }).success).toBe(false);
-    expect(listAppointments.definition.input('admin').safeParse({ username: 'bob' }).success).toBe(true);
+    expect(of('admin')).toEqual(['from', 'to', 'status', 'userId']);
+    expect(of('user')).not.toContain('userId');
+    expect(listAppointments.definition.input('user').safeParse({ userId: BOB_ID }).success).toBe(false);
+    expect(listAppointments.definition.input('admin').safeParse({ userId: BOB_ID }).success).toBe(true);
+    for (const named of [{ userId: 'bob' }, { userId: 'Bob Bianchi' }, { userId: BOB_ID.toUpperCase().replace('2', 'B') }, { username: 'bob' }]) {
+      expect(listAppointments.definition.input('admin').safeParse(named).success).toBe(false);
+    }
+    expect(forClaude(listAppointments.definition, 'admin').description).not.toContain('username');
   });
 });
 
@@ -144,7 +151,6 @@ describe('get_calendar (3, 8.3)', () => {
           start: '10:00',
           end: '11:00',
           type: 'Trial visit',
-          username: 'alice',
           note: 'Bring the forms',
           status: 'booked',
           cancellableUntil: '2026-11-23 10:00',
@@ -163,11 +169,11 @@ describe('get_calendar (3, 8.3)', () => {
     expect(list?.items[1]).toMatchObject({ date: '2026-11-24', freeSlots: ['09:00', '11:00'] });
   });
 
-  it("gives the Administrator everybody's appointments", () => {
+  it("gives the Administrator everybody's appointments, each with the name of its User and the identifier", () => {
     const { list } = getCalendar.toModel(recorded.admin.calendar, ADMIN, TYPES);
     expect(list?.items[2]).toMatchObject({
       date: '2026-11-25',
-      appointments: [{ username: 'trialbob', start: '11:00', end: '12:00', note: 'First visit' }],
+      appointments: [{ user: 'Bob Bianchi', userId: BOB_ID, start: '11:00', end: '12:00', note: 'First visit' }],
     });
     expect((list?.items[2] as { appointments: object[] }).appointments[0]).not.toHaveProperty('cancellableUntil');
   });
@@ -352,7 +358,7 @@ describe('list_appointments (3, 8.3)', () => {
   it('asks for the upcoming ones when no period is given, for the period when it is', () => {
     expect(listAppointments.toHandler.request({}, USER)).toEqual({ routeKey: 'GET /calendar/appointments', path: '/calendar/appointments', query: { upcoming: 'true' } });
     expect(request({ from: '2026-11-23', to: '2026-11-29' })).toEqual({ from: '2026-11-23', to: '2026-11-29' });
-    expect(request({ status: 'all', username: 'trialbob' })).toEqual({ upcoming: 'true', status: 'all', username: 'trialbob' });
+    expect(request({ status: 'all', userId: BOB_ID })).toEqual({ upcoming: 'true', status: 'all', userId: BOB_ID });
     expect(request({ from: '2026-03-29', to: '2026-10-25', status: 'cancelled' })).toEqual({ from: '2026-03-29', to: '2026-10-25', status: 'cancelled' });
   });
 
@@ -372,14 +378,28 @@ describe('list_appointments (3, 8.3)', () => {
     const { list } = listAppointments.toModel(recorded.user.appointments, USER);
     expect(list?.name).toBe('appointments');
     expect(list?.items).toEqual([
-      expect.objectContaining({ date: '2026-11-24', start: '10:00', end: '11:00', username: 'alice', note: 'Bring the forms', cancellableUntil: '2026-11-23 10:00' }),
-      expect.objectContaining({ date: '2026-11-26', start: '09:00', end: '10:00', username: 'alice', note: null, cancellableUntil: '2026-11-25 09:00' }),
+      expect.objectContaining({ date: '2026-11-24', start: '10:00', end: '11:00', note: 'Bring the forms', cancellableUntil: '2026-11-23 10:00' }),
+      expect.objectContaining({ date: '2026-11-26', start: '09:00', end: '10:00', note: null, cancellableUntil: '2026-11-25 09:00' }),
+    ]);
+    // The User's own: nothing says whose they are.
+    for (const item of list?.items as object[]) {
+      expect(item).not.toHaveProperty('user');
+      expect(item).not.toHaveProperty('userId');
+    }
+  });
+
+  it("gives the Administrator everybody's, by start, each with the name of its User and the identifier", () => {
+    const { list } = listAppointments.toModel(recorded.admin.appointments, ADMIN);
+    expect((list?.items as { user: string; userId: string }[]).map(({ user, userId }) => [user, userId])).toEqual([
+      ['Alice Rossi', ALICE_ID],
+      ['Bob Bianchi', BOB_ID],
+      ['Alice Rossi', ALICE_ID],
     ]);
   });
 
-  it("gives the Administrator everybody's, by start", () => {
-    const { list } = listAppointments.toModel(recorded.admin.appointments, ADMIN);
-    expect((list?.items as { username: string }[]).map((appointment) => appointment.username)).toEqual(['alice', 'trialbob', 'alice']);
+  it('gives the Administrator an appointment of an account that is gone as of a former user, with no identifier', () => {
+    const gone = { appointments: [{ ...recorded.admin.appointments.appointments[0]!, user: null }] };
+    expect(listAppointments.toModel(gone, ADMIN).list?.items[0]).toMatchObject({ user: 'a former user', userId: null });
   });
 });
 
@@ -444,7 +464,7 @@ describe('the cap of a result (8.3)', () => {
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('a refusal as Claude sees it (8.3)', () => {
   const REFUSAL = { error: 'availability_conflict', message: '2 appointments would fall outside the availability' };
-  const conflict = (n: number) => ({ appointmentId: `01JD0000000000000000APPT${String(n).padStart(2, '0')}`, username: 'alice', start: '2026-11-24T09:00:00.000Z', end: '2026-11-24T10:00:00.000Z' });
+  const conflict = (n: number) => ({ appointmentId: `01JD0000000000000000APPT${String(n).padStart(2, '0')}`, userId: ALICE_ID, start: '2026-11-24T09:00:00.000Z', end: '2026-11-24T10:00:00.000Z' });
 
   it('is the code and the message alone when the route listed no appointment', () => {
     expect(refusalForModel(REFUSAL, { ...REFUSAL }, ROME)).toEqual({ fields: REFUSAL });
@@ -453,10 +473,10 @@ describe('a refusal as Claude sees it (8.3)', () => {
     expect(cappedJson(refusalForModel(REFUSAL, null, ROME))).toBe(JSON.stringify(REFUSAL));
   });
 
-  it('gives each appointment in the way as its id, whose it is, its local date and its wall-clock times', () => {
+  it('gives each appointment in the way as its id, the identifier of whose it is, its local date and its wall-clock times', () => {
     const result = refusalForModel(REFUSAL, { ...REFUSAL, conflicts: [conflict(1)] }, ROME);
     expect(result.fields).toEqual(REFUSAL);
-    expect(result.list).toMatchObject({ name: 'conflicts', items: [{ id: '01JD0000000000000000APPT01', username: 'alice', date: '2026-11-24', start: '10:00', end: '11:00' }] });
+    expect(result.list).toMatchObject({ name: 'conflicts', items: [{ id: '01JD0000000000000000APPT01', userId: ALICE_ID, date: '2026-11-24', start: '10:00', end: '11:00' }] });
     expect(cappedJson(result)).not.toContain('.000Z');
   });
 
@@ -467,5 +487,22 @@ describe('a refusal as Claude sees it (8.3)', () => {
     expect(cut.error).toBe('availability_conflict');
     expect(cut.conflicts.length).toBeGreaterThan(40);
     expect(cut.cut).toBe(`This result was too long: only the first ${cut.conflicts.length} of 200 conflicts are here. Use list_appointments to see the others.`);
+  });
+});
+
+// Test names: K25 is a decision of docs/MULTI_CALENDAR_ARCHITECTURE.md.
+describe('whose an appointment is, in words (K25)', () => {
+  it('personName: the first and the last name, with no stray space when one is empty', () => {
+    expect(personName({ givenName: 'Alice', familyName: 'Rossi' })).toBe('Alice Rossi');
+    expect(personName({ givenName: 'Alice', familyName: '' })).toBe('Alice');
+    expect(personName({ givenName: '', familyName: 'Rossi' })).toBe('Rossi');
+    // Only the two names are read: an identifier or an address beside them is not written.
+    expect(personName({ givenName: 'Alice', familyName: 'Rossi', userId: 'sub-alice', email: 'alice@example.com' } as { givenName: string; familyName: string })).toBe('Alice Rossi');
+  });
+
+  it('personForModel: the name of a User, and "a former user" for an account that is gone or not given', () => {
+    expect(personForModel({ givenName: 'Alice', familyName: 'Rossi' })).toBe('Alice Rossi');
+    expect(personForModel(null)).toBe('a former user');
+    expect(personForModel(undefined)).toBe('a former user');
   });
 });

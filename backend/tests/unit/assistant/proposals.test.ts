@@ -616,13 +616,15 @@ describe('the tools and the roles (3, 7.4)', () => {
     const forUser = given();
     expect(forUser.map((tool) => tool.name)).toEqual(['get_settings', 'list_types', 'get_calendar', 'list_appointments', 'book_appointment', 'cancel_appointment', 'change_appointment', 'set_appointment_note', 'send_calendar_mail']);
     expect(JSON.stringify(forUser)).not.toContain('list_users');
-    expect(Object.keys(forUser[4]!.input_schema.properties)).not.toContain('username');
+    expect(Object.keys(forUser[4]!.input_schema.properties)).not.toContain('userId');
+    expect(JSON.stringify(forUser)).not.toContain('username');
 
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: real(ADMIN) }), messages: EARLIER });
     await exchange.sendMessage(ADMIN, { text: 'Book alice on Tuesday at 10' }, NOW);
     const forAdmin = given();
     expect(forAdmin.map((tool) => tool.name)).toEqual([...forUser.map((tool) => tool.name), ...ADMIN_ONLY]);
-    expect(Object.keys(forAdmin[4]!.input_schema.properties)).toContain('username');
+    expect(Object.keys(forAdmin[4]!.input_schema.properties)).toContain('userId');
+    expect(Object.keys(forAdmin[4]!.input_schema.properties)).not.toContain('username');
   });
 
   it.each([
@@ -653,7 +655,7 @@ describe('the tools and the roles (3, 7.4)', () => {
     expect(result).toMatchObject({ ok: true, reply: { proposal: null }, log: { tools: [{ name, notRun: 'not_offered' }] } });
   });
 
-  it('an Administrator who asks to book without a username is refused by the schema: no handler is called, no proposal', async () => {
+  it('an Administrator who asks to book without naming the User is refused by the schema: no handler is called, no proposal', async () => {
     const { DEFINITIONS, TOOLS: deployed } = await import('../../../src/assistant/tools/list');
     const mark = prompt.promptVersion(prompt.INSTRUCTIONS, prompt.contextBlock(ADMIN, 'Europe/Rome'), toolsForClaude(DEFINITIONS, 'admin'));
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: mark }), messages: EARLIER });
@@ -1142,7 +1144,7 @@ describe('the log lines of a proposal (10.1)', () => {
 
   // The tools of the deployment, their two read routes replaced: alice asks to cancel one
   // appointment, move another and set a note, in one answer.
-  it('with the three appointment tools: the lines name the tools and hold no id of an appointment, no username, no note, no date and no summary', async () => {
+  it('with the three appointment tools: the lines name the tools and hold no id of an appointment, no name of a person, no note, no date and no summary', async () => {
     const { DEFINITIONS } = await import('../../../src/assistant/tools/list');
     const FIRST = '01JD0000000000000000APPT01';
     const SECOND = '01JD0000000000000000APPT02';
@@ -1151,7 +1153,6 @@ describe('the log lines of a proposal (10.1)', () => {
     const TYPE = '01JD00000000000000000TYPE1';
     const appointment = (appointmentId: string, day: number) => ({
       appointmentId,
-      username: 'alice',
       date: `2026-11-${day}`,
       start: `2026-11-${day}T09:00:00.000Z`,
       end: `2026-11-${day}T10:00:00.000Z`,
@@ -1228,16 +1229,18 @@ describe('the log lines of a proposal (10.1)', () => {
 
   // The tools of the deployment, their read routes replaced: the Administrator asks, in one
   // answer, to create a type, change a setting, book for a User, delete a type and rename one.
-  it("with the Administrator's tools: one proposal mixes them, a type in use is refused at the confirmation, and the lines hold no username but the caller's, no setting's value, no type's name and no summary", async () => {
+  it("with the Administrator's tools: one proposal mixes them, a type in use is refused at the confirmation, and the lines hold nothing of the User booked for (no identifier, no name), no setting's value, no type's name and no summary", async () => {
     const { DEFINITIONS } = await import('../../../src/assistant/tools/list');
     const VISIT = '01JD00000000000000000TYPE1';
     const CHECKUP = '01JD00000000000000000TYPE2';
     const MADE = '01JD00000000000000000TYPE3';
+    // The identifier of the User booked for, as GET /users gives it.
+    const ROBERTA = '33333333-3333-4333-8333-333333333333';
     const type = (typeId: string, name: string) => ({ typeId, name, createdAt: AT, updatedAt: AT });
     const settings = { timeZone: 'Europe/Rome', cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: null, updatedBy: null };
     readRoutes.listTypes.mockImplementation(() => routeAnswer({ types: [type(CHECKUP, 'Checkup'), type(VISIT, 'Visit')] }));
     readRoutes.getSettings.mockImplementation(() => routeAnswer(settings));
-    readRoutes.listUsers.mockImplementation(() => routeAnswer({ users: [{ username: 'roberta', createdAt: AT }] }));
+    readRoutes.listUsers.mockImplementation(() => routeAnswer({ users: [{ userId: ROBERTA, username: 'roberta', givenName: 'Roberta', familyName: 'Neri', createdAt: AT }] }));
     readRoutes.getCalendar.mockImplementation(() =>
       routeAnswer({
         days: [{ date: '2026-11-27', weekday: 5, windows: [{ start: '2026-11-27T08:00:00.000Z', end: '2026-11-27T11:00:00.000Z', typeId: VISIT, typeName: 'Visit' }], slots: [{ start: '2026-11-27T08:00:00.000Z', end: '2026-11-27T09:00:00.000Z', typeId: VISIT, capacity: 1, placesLeft: 1 }], busy: [] }],
@@ -1250,12 +1253,12 @@ describe('the log lines of a proposal (10.1)', () => {
       asksFor(
         use('toolu_create', 'create_type', { name: 'Telefonata' }),
         use('toolu_settings', 'update_settings', { bookingHorizonDays: 317 }),
-        use('toolu_book', 'book_appointment', { username: 'roberta', date: '2026-11-27', time: '09:00' }),
+        use('toolu_book', 'book_appointment', { userId: ROBERTA, date: '2026-11-27', time: '09:00' }),
         use('toolu_delete', 'delete_type', { typeId: VISIT }),
         use('toolu_rename', 'edit_type', { typeId: CHECKUP, name: 'Controllo' }),
       ),
     );
-    const forbidden = ['roberta', 'Telefonata', 'Controllo', 'Checkup', 'Visit', '317', VISIT, CHECKUP, MADE, '2026-11-2', 'novembre', 'impostazioni', CLAUDE_SAID, TEXT];
+    const forbidden = ['roberta', 'Roberta', 'Neri', ROBERTA, 'Telefonata', 'Controllo', 'Checkup', 'Visit', '317', VISIT, CHECKUP, MADE, '2026-11-2', 'novembre', 'impostazioni', CLAUDE_SAID, TEXT];
     const clean = (log: unknown) => {
       for (const text of forbidden) expect(JSON.stringify(log)).not.toContain(text);
     };
@@ -1271,7 +1274,7 @@ describe('the log lines of a proposal (10.1)', () => {
     expect(stored.changes.map((change) => change.summary)).toEqual([
       'Creare il tipo di appuntamento «Telefonata».',
       'Modificare le impostazioni. Orizzonte di prenotazione: da 56 giorni a 317 giorni.',
-      'Prenotare per roberta un appuntamento per venerdì 27 novembre 2026, dalle 09:00 alle 10:00 (Visit).',
+      'Prenotare per Roberta Neri un appuntamento per venerdì 27 novembre 2026, dalle 09:00 alle 10:00 (Visit).',
       'Eliminare il tipo di appuntamento «Visit».',
       'Rinominare il tipo di appuntamento «Checkup» in «Controllo».',
     ]);
@@ -1284,7 +1287,7 @@ describe('the log lines of a proposal (10.1)', () => {
     db.takeProposal.mockResolvedValue({ ...read, executing: { proposalId: stored.proposalId, at: NOW } });
     const create = vi.fn(() => routeAnswer(type(MADE, 'Telefonata'), 201));
     const save = vi.fn(() => routeAnswer({ ...settings, bookingHorizonDays: 317 }));
-    const book = vi.fn(() => routeAnswer({ appointmentId: '01JD0000000000000000APPT01', username: 'roberta', date: '2026-11-27', start: '2026-11-27T08:00:00.000Z', end: '2026-11-27T09:00:00.000Z', typeId: VISIT, typeName: 'Visit', note: null, status: 'booked', cancellableUntil: null }, 201));
+    const book = vi.fn(() => routeAnswer({ appointmentId: '01JD0000000000000000APPT01', user: { userId: ROBERTA, givenName: 'Roberta', familyName: 'Neri' }, date: '2026-11-27', start: '2026-11-27T08:00:00.000Z', end: '2026-11-27T09:00:00.000Z', typeId: VISIT, typeName: 'Visit', note: null, status: 'booked', cancellableUntil: null }, 201));
     // The type is in use, by the appointment just booked: the route says so, under its lock.
     const remove = vi.fn(() => routeAnswer({ error: 'type_in_use', message: 'The type is still used by availability or by appointments that have not ended' }, 409));
     const rename = vi.fn(() => routeAnswer(type(CHECKUP, 'Controllo')));
@@ -1295,7 +1298,7 @@ describe('the log lines of a proposal (10.1)', () => {
     expect(save.mock.calls[0]).toMatchObject([
       { routeKey: 'PUT /calendar/settings', body: JSON.stringify({ cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 317, maxFutureAppointmentsPerUser: null }) },
     ]);
-    expect(book.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendar/appointments', body: JSON.stringify({ start: '2026-11-27T08:00:00.000Z', username: 'roberta' }) }]);
+    expect(book.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendar/appointments', body: JSON.stringify({ start: '2026-11-27T08:00:00.000Z', userId: ROBERTA }) }]);
     expect(remove.mock.calls[0]).toMatchObject([{ routeKey: 'DELETE /calendar/types/{typeId}', pathParameters: { typeId: VISIT } }]);
     expect(rename.mock.calls[0]).toMatchObject([{ routeKey: 'PUT /calendar/types/{typeId}', pathParameters: { typeId: CHECKUP }, body: JSON.stringify({ name: 'Controllo' }) }]);
     expect(getClaims((book.mock.calls[0] as unknown[])[0] as Parameters<typeof getClaims>[0])).toEqual({ ok: true, value: { sub: 'sub-admin', username: 'admin', groups: ['admin'] } });
@@ -1406,8 +1409,8 @@ describe('the log lines of a proposal (10.1)', () => {
       db.takeProposal.mockResolvedValue({ ...read, executing: { proposalId: stored.proposalId, at: NOW } });
       // Two appointments lie in the hours that would close: the route lists them, as instants.
       const conflicts = [
-        { appointmentId: '01JD0000000000000000APPT01', username: 'roberta', start: `${DAY}T15:00:00.000Z`, end: `${DAY}T16:00:00.000Z` },
-        { appointmentId: '01JD0000000000000000APPT02', username: 'roberta', start: `${DAY}T22:00:00.000Z`, end: `${DAY}T23:00:00.000Z` },
+        { appointmentId: '01JD0000000000000000APPT01', userId: 'sub-roberta', start: `${DAY}T15:00:00.000Z`, end: `${DAY}T16:00:00.000Z` },
+        { appointmentId: '01JD0000000000000000APPT02', userId: 'sub-roberta', start: `${DAY}T22:00:00.000Z`, end: `${DAY}T23:00:00.000Z` },
       ];
       const set = vi.fn(() => routeAnswer({ error: 'availability_conflict', message: '2 appointments would fall outside the availability', conflicts }, 409));
       const remove = vi.fn(() => Promise.resolve({ statusCode: 204 }));
@@ -1434,8 +1437,8 @@ describe('the log lines of a proposal (10.1)', () => {
         error: 'availability_conflict',
         message: '2 appointments would fall outside the availability',
         conflicts: [
-          { id: '01JD0000000000000000APPT01', username: 'roberta', date: DAY, start: '16:00', end: '17:00' },
-          { id: '01JD0000000000000000APPT02', username: 'roberta', date: DAY, start: '23:00', end: '24:00' },
+          { id: '01JD0000000000000000APPT01', userId: 'sub-roberta', date: DAY, start: '16:00', end: '17:00' },
+          { id: '01JD0000000000000000APPT02', userId: 'sub-roberta', date: DAY, start: '23:00', end: '24:00' },
         ],
       });
       expect(JSON.parse(results[1]!.content)).toMatchObject({ outcome: 'done', deleted: true });

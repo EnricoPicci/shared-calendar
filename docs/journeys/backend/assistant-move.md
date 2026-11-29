@@ -133,7 +133,7 @@ The test checks:
   the day from 04:00 to 05:00, of the type `assistant moving journey`, moved to the same day from
   06:00 to 07:00, of the same type. The test builds the expected sentence with the same function
   of `shared/` the server uses (`assistantTexts('en').changes.changeAppointment`), so it checks
-  the facts in it, not its wording. It gives that function `username` `null`: a User's proposal
+  the facts in it, not its wording. It gives that function `person` `null`: a User's proposal
   does not say whose the appointment is, since it is their own (`summaryOf()`);
 - nothing is moved: `GET /calendar/appointments?upcoming=true` as `chat-move` still answers
   exactly one appointment, with the id `oldId` (`appointmentsOf()`).

@@ -298,14 +298,17 @@ export const PAGE_TEXTS_EN: PageTexts = {
     loadingUsers: 'Loading the users…',
     noUsers: 'There is no User to book for.',
     fullForAdmin: 'This time is full: there is no place left.',
-    busyFor: (username, what) => `${username} already has an appointment at this time (${what}).`,
+    busyFor: (name, what) => `${name} already has an appointment at this time (${what}).`,
     busyYou: (what) => `You already have an appointment at this time (${what}); open it to change it.`,
   },
   appointment: {
     you: 'You',
+    formerUser: 'Former user',
+    unnamedUser: 'User without a name',
     noNote: '—',
     bookedBy: (by, when) => `Booked by ${by} on ${when}`,
     byYou: 'you',
+    bookedByAdmin: (when) => `Booked by the Administrator on ${when}`,
     moved: 'This appointment was moved to another time.',
     cancelled: 'This appointment was cancelled.',
     ended: 'This appointment has ended.',
@@ -359,7 +362,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
   // A refusal names its field in the words of the field's label.
   settings: {
     defaults: 'These are the default settings: nobody has saved them yet.',
-    lastSaved: (username, when) => `Last saved by ${username} on ${when}`,
+    lastSaved: (when) => `Last saved on ${when}`,
     ranges: {
       cancellationNoticeHours: (min, max) => `hours, from ${min} to ${max}`,
       minBookingNoticeHours: (min, max) => `hours, from ${min} to ${max}`,

@@ -16,7 +16,6 @@ import { calendarPartition } from './calendarKeys';
 export type AppointmentSnapshot = {
   appointmentId: string;
   userId: string;
-  username: string;
   start: string;
   end: string;
   date: string;
@@ -55,7 +54,7 @@ type EventBase = {
   eventId: string;
   occurredAt: string;
   actor: Actor;
-  recipients: { userId: string; username: string; administrator: true };
+  recipients: { userId: string; administrator: true };
   appointment: AppointmentSnapshot;
   schemaVersion: typeof EVENT_SCHEMA_VERSION;
 };
@@ -77,7 +76,7 @@ export type EventInput = {
   appointment: AppointmentSnapshot;
 } & ({ type: SingleEventType } | { type: 'appointment.changed'; previous: AppointmentSnapshot });
 
-const actor = (a: Actor): Actor => ({ username: a.username, role: a.role });
+const actor = (a: Actor): Actor => ({ id: a.id, role: a.role });
 const actorOrNull = (a: Actor | null): Actor | null => (a ? actor(a) : null);
 
 // Field by field, so nothing stored beside the appointment (PK, SK) can reach the event.
@@ -85,7 +84,6 @@ function snapshot(a: AppointmentSnapshot): AppointmentSnapshot {
   return {
     appointmentId: a.appointmentId,
     userId: a.userId,
-    username: a.username,
     start: a.start,
     end: a.end,
     date: a.date,
@@ -123,7 +121,7 @@ export function appointmentEvent(calendarId: string, input: EventInput): EventIt
     eventId,
     occurredAt,
     actor: actor(input.actor),
-    recipients: { userId: appointment.userId, username: appointment.username, administrator: true },
+    recipients: { userId: appointment.userId, administrator: true },
     appointment: snapshot(appointment),
     schemaVersion: EVENT_SCHEMA_VERSION,
   };

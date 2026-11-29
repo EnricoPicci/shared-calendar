@@ -44,6 +44,7 @@ const DETAIL: AppointmentDetail = {
   when: 'Mon 23 Nov, 10:00–11:00',
   typeName: 'Studio',
   who: 'You',
+  userId: null,
   note: 'First lesson',
   noteValue: 'First lesson',
   booked: 'Booked by you on Thu 19 Nov, 13:24',

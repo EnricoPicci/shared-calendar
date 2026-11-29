@@ -114,7 +114,7 @@ The test checks:
   "Confirm", `declineLabel` "Don't", and two actions, in the order 04:00 then 06:00, each with
   `outcome` and `error` `null`. Each `summary` is the sentence the shared texts make for a
   cancellation of that day, 04:00 to 05:00 or 06:00 to 07:00, of the type
-  `assistant cancelling journey`, with no username: a User's proposal is about their own
+  `assistant cancelling journey`, naming no person: a User's proposal is about their own
   appointments. The test builds the expected sentences with the same function of `shared/` the
   server uses (`assistantTexts('en').changes.cancelAppointment`), so it checks the facts in
   them, not their wording;

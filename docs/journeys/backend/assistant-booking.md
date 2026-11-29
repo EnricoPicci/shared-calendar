@@ -135,7 +135,9 @@ The test checks:
 - one new message: `seq` 5, from `assistant`;
 - its text is JSON with `outcome` `done`, a `message` that holds "pressed the confirm button",
   and an `appointment` with the day, `start` `05:00`, `end` `06:00`, `type`
-  `assistant booking journey`, `username` `chat-book`, `note` `null`, `status` `booked`.
+  `assistant booking journey`, `note` `null`, `status` `booked`;
+- that `appointment` has no field `user` and no field `userId`: a User is told no name and no
+  identifier, since the appointment is their own.
 
 So Claude is told two things: that the person confirmed and the change was made, and what the
 calendar now holds, in local times. The test keeps the appointment's id from that text.
@@ -144,9 +146,10 @@ calendar now holds, in local times. The test keeps the appointment's id from tha
 
 `chat-book` lists their appointments with `GET /calendar/appointments?upcoming=true`. The server
 lists a User's own booked appointments that have not ended. The test checks exactly one, with the
-id Claude was given, `typeName` `assistant booking journey`, `username` `chat-book`, `status`
-`booked`, `note` `null`, and `createdBy` `{ username: "chat-book", role: "user" }`: the booking
-was made as the User, not as the assistant or the Administrator.
+id Claude was given, `typeName` `assistant booking journey`, `status` `booked`, `note` `null`,
+and `createdBy` `{ id: <the sub of chat-book>, role: "user" }` (`subOf()` on their token): the
+booking was made as the User, not as the assistant or the Administrator. It also checks that
+the appointment has no field `user`: a User's own appointments do not say whose they are.
 
 ## Test 6: once only
 

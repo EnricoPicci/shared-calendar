@@ -1,5 +1,5 @@
-import { ASSISTANT_LIMITS, CALENDAR_LIMITS, localDateOf, localTimeOf, MAIL_LIMITS, toInstant, type DateFormats, type Role } from '@shared-calendar/shared';
-import { FAILURE_REASONS, type FailureReason, type FailureTexts } from '../texts/texts';
+import { ASSISTANT_LIMITS, CALENDAR_LIMITS, localDateOf, localTimeOf, MAIL_LIMITS, toInstant, type AppointmentUser, type DateFormats, type Role } from '@shared-calendar/shared';
+import { FAILURE_REASONS, type AppointmentTexts, type FailureReason, type FailureTexts } from '../texts/texts';
 
 // The texts that depend on data (docs/FRONTEND_ARCHITECTURE.md section 5 and section 12.4): a
 // time, a range, a date with a time, a UTC offset, and a failure in plain words. Pure functions.
@@ -50,6 +50,16 @@ export function offsetChangesOn(date: string, zone: string): boolean {
 export function dateTimeText(dates: DateFormats, instant: string, zone: string): string {
   const date = localDateOf(instant, zone);
   return `${dates.shortDate(date)}, ${timeText(instant, zone, offsetChangesOn(date, zone))}`;
+}
+
+// The person of an appointment, as the Administrator reads it: the first and the last name the
+// server answers with the appointment (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5). A
+// person whose account is gone (`null`) is the "former user", and one whose account holds
+// neither name is the "user without a name": the identifier is never shown.
+export function personName(texts: Pick<AppointmentTexts, 'formerUser' | 'unnamedUser'>, user: AppointmentUser | null): string {
+  if (user === null) return texts.formerUser;
+  const name = `${user.givenName} ${user.familyName}`.trim();
+  return name === '' ? texts.unnamedUser : name;
 }
 
 // What was being attempted when a call failed, where the same reason needs other words for it.

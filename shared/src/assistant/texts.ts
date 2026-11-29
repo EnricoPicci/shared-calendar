@@ -80,11 +80,11 @@ export type AssistantTexts = {
 // What the proposal of a booking shows: the day as a local date, the two wall-clock times, the
 // name of the type the slot belongs to and the note, as they will be sent to the route.
 // `secondTime` marks the second of the two times a clock shows the same hour on the night the
-// clocks go back. `username` is the User the appointment is for when the Administrator books it,
+// clocks go back. `person` is the first and last name of the User the appointment is for when the Administrator books it,
 // and null when a User books for themself: the sentence then names nobody.
 // `over` is set when the Administrator books a time that is full, over the capacity of its type
 // (docs/SHARED_CALENDAR_SPEC.md R-BOOK-13); null or absent otherwise.
-export type BookingSummary = { date: string; start: string; end: string; type: string; note: string | null; secondTime: boolean; username: string | null; over?: OverCapacity | null };
+export type BookingSummary = { date: string; start: string; end: string; type: string; note: string | null; secondTime: boolean; person: string | null; over?: OverCapacity | null };
 
 // A booking or a move over the capacity, as its proposal says it: how many people the time will
 // hold with it, counted at their peak (docs/SHARED_CALENDAR_SPEC.md R-SLOT-02), and the capacity
@@ -92,10 +92,11 @@ export type BookingSummary = { date: string; start: string; end: string; type: s
 export type OverCapacity = { people: number; capacity: number };
 
 // An existing appointment as a proposal names it: its day as a local date, its two wall-clock
-// times and the name of its type. `username` is whose it is, given only when the person asked is
+// times and the name of its type. `person` is whose it is, by first and last name, given only when the person asked is
 // not its owner: the Administrator. For a User, whose proposals are about their own appointments,
-// it is null and the sentence names nobody.
-export type AppointmentSummary = { date: string; start: string; end: string; type: string; username: string | null };
+// it is null and the sentence names nobody. It is FORMER_USER (types.ts) when no account holds the
+// appointment's identifier.
+export type AppointmentSummary = { date: string; start: string; end: string; type: string; person: string | null };
 
 // What the proposal of a move shows: the appointment as it is, and the slot it would go to, with
 // the type of the hours that slot lies in, which may differ from the appointment's. `secondTime`

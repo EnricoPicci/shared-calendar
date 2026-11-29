@@ -257,7 +257,7 @@ describe('index.html', () => {
     expect([...document.querySelectorAll<HTMLElement>('dialog.book .in-change')].every((element) => element.hidden)).toBe(true);
     expect([...document.querySelectorAll<HTMLElement>('dialog.book .in-booking')].some((element) => element.hidden)).toBe(false);
     // The choice of User is a booking's only.
-    expect(document.querySelector('dialog.book [name="username"]')!.closest('.in-booking')).not.toBeNull();
+    expect(document.querySelector('dialog.book [name="userId"]')!.closest('.in-booking')).not.toBeNull();
     expect(document.querySelector('dialog.book [name="start-hour"]')!.closest('.in-booking')).toBeNull();
   });
 
@@ -609,7 +609,7 @@ describe('index.html', () => {
         expect([box.hidden, box.querySelector('.conflicts-count')!.textContent, box.querySelector('.conflicts-list')!.children.length]).toEqual([true, '', 0]);
       }
       const row = pageAside().querySelector<HTMLTemplateElement>('#tpl-conflict')!.content.firstElementChild!;
-      expect([row.tagName, [...row.children].map((part) => part.className)]).toEqual(['LI', ['date', 'time', 'username']]);
+      expect([row.tagName, [...row.children].map((part) => part.className)]).toEqual(['LI', ['date', 'time']]);
       expect(row.querySelectorAll('button, a, input, select, textarea')).toHaveLength(0);
     });
 

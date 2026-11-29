@@ -1,5 +1,5 @@
 import { CALENDAR_LIMITS, PASSWORD_PROBLEMS, PASSWORD_SYMBOLS } from '@shared-calendar/shared';
-import { dateTimeText, failureText, offsetChangesOn, offsetText, rangeText, timeText } from '../../../src/logic/texts';
+import { dateTimeText, failureText, offsetChangesOn, offsetText, personName, rangeText, timeText } from '../../../src/logic/texts';
 import { PASSWORD_PROBLEM_TEXT, PASSWORD_TEXTS } from './password.words';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
@@ -123,6 +123,32 @@ describe('texts', () => {
       expect(dateTimeText(PAGE_TEXTS_EN.dates, '2027-10-31T00:00:00.000Z', 'Europe/Rome')).toBe('Sun 31 Oct, 02:00 +02:00');
       expect(dateTimeText(PAGE_TEXTS_EN.dates, '2027-10-31T01:00:00.000Z', 'Europe/Rome')).toBe('Sun 31 Oct, 02:00 +01:00');
       expect(dateTimeText(PAGE_TEXTS_EN.dates, '2027-10-30T01:00:00.000Z', 'Europe/Rome')).toBe('Sat 30 Oct, 03:00');
+    });
+  });
+
+  describe('personName: the person of an appointment, as the Administrator reads it', () => {
+    const words = PAGE_TEXTS_EN.appointment;
+
+    it('the first and the last name, with a space between', () => {
+      expect(personName(words, { userId: 'id-alice', givenName: 'Alice', familyName: 'Rossi' })).toBe('Alice Rossi');
+    });
+
+    it('one name alone stands without a space around it', () => {
+      expect(personName(words, { userId: 'id-alice', givenName: 'Alice', familyName: '' })).toBe('Alice');
+      expect(personName(words, { userId: 'id-alice', givenName: '', familyName: 'Rossi' })).toBe('Rossi');
+    });
+
+    it('a person whose account is gone is the former user', () => {
+      expect(personName(words, null)).toBe('Former user');
+    });
+
+    it('neither name, or blanks only: the user without a name, never the identifier', () => {
+      expect(personName(words, { userId: 'id-alice', givenName: '', familyName: '' })).toBe('User without a name');
+      expect(personName(words, { userId: 'id-alice', givenName: ' ', familyName: ' ' })).toBe('User without a name');
+    });
+
+    it('a name with markup is handed over as it is', () => {
+      expect(personName(words, { userId: 'id-x', givenName: '<b>x</b>', familyName: '' })).toBe('<b>x</b>');
     });
   });
 

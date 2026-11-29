@@ -46,3 +46,9 @@ export type AssistantReply = {
   // The messages the person may still send today.
   remainingToday: number;
 };
+
+/**
+ * The name a proposal's summary carries for a person whose account is gone: the sentence then says
+ * "a former user" in its language (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K25).
+ */
+export const FORMER_USER = '';

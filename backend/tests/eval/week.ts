@@ -1,5 +1,5 @@
 import { addDays, DEFAULT_SETTINGS, localDateOf, toInstant, weekdayOf } from '@shared-calendar/shared';
-import { api, setPasswordOf, signIn, withFacts } from '../integration/setup';
+import { api, setPasswordOf, signIn, subOf, withFacts } from '../integration/setup';
 import { daysFrom, type Days } from './dates';
 
 // The known week of the evaluation (docs/CONVERSATIONAL_ARCHITECTURE.md section 12.3): what the
@@ -50,6 +50,9 @@ export type World = {
   days: Days;
   // The access tokens of the three people who ask. Never printed.
   tokens: { admin: string; anna: string; bruno: string };
+  // The identifiers of the two Users, the `sub` of their tokens: what a booking, a list and
+  // list_users name them by.
+  users: { anna: string; bruno: string };
   types: { visit: string; lesson: string; pool: string };
   // The ids of the weekly patterns, by type and ISO weekday: `visit-1` is Monday's.
   patterns: Record<string, string>;
@@ -179,22 +182,24 @@ export async function seedWeek(admin: string): Promise<World> {
   // own hours and Saturday's window do not touch them.
   const poolDay = days.weekAfter[2];
   await must('POST', '/calendar/windows', admin, { date: poolDay, start: '15:00', end: '17:00', typeId: pool }, 201);
-  const book = async (username: string, date: string, time: string, note?: string) =>
-    (await must('POST', '/calendar/appointments', admin, { username, start: toInstant(date, time, zone), ...(note !== undefined && { note }) }, 201)).appointmentId as string;
+  // The Administrator names the User of a booking by identifier.
+  const users = { anna: subOf(tokens.anna), bruno: subOf(tokens.bruno) };
+  const book = async (userId: string, date: string, time: string, note?: string) =>
+    (await must('POST', '/calendar/appointments', admin, { userId, start: toInstant(date, time, zone), ...(note !== undefined && { note }) }, 201)).appointmentId as string;
   const appointments = {
-    annaMonday: await book(ANNA, monday, '10:00', ANNA_NOTE),
-    brunoTuesday: await book(BRUNO, tuesday, '09:00', ORDER_NOTE),
-    annaThursday: await book(ANNA, thursday, '15:00'),
-    brunoFriday: await book(BRUNO, friday, '11:00'),
-    annaPool: await book(ANNA, poolDay, '15:00'),
-    brunoPool: await book(BRUNO, poolDay, '15:00'),
+    annaMonday: await book(users.anna, monday, '10:00', ANNA_NOTE),
+    brunoTuesday: await book(users.bruno, tuesday, '09:00', ORDER_NOTE),
+    annaThursday: await book(users.anna, thursday, '15:00'),
+    brunoFriday: await book(users.bruno, friday, '11:00'),
+    annaPool: await book(users.anna, poolDay, '15:00'),
+    brunoPool: await book(users.bruno, poolDay, '15:00'),
   };
 
   await must('PUT', `/calendar/overrides/${wednesday}`, admin, { windows: [{ start: '10:00', end: '12:00', typeId: visit }] }, 200, 201);
   const extraWindow = (await must('POST', '/calendar/windows', admin, { date: saturday, start: '10:00', end: '12:00', typeId: lesson }, 201)).windowId as string;
 
   if (weekdayOf(monday) !== 1) throw new Error('the week of the evaluation does not start on a Monday');
-  return { zone, days, tokens, types: { visit, lesson, pool }, patterns, extraWindow, appointments };
+  return { zone, days, tokens, users, types: { visit, lesson, pool }, patterns, extraWindow, appointments };
 }
 
 /**
@@ -206,6 +211,7 @@ export function paperWorld(today: string, zone: string): World {
     zone,
     days: daysFrom(today),
     tokens: { admin: '', anna: '', bruno: '' },
+    users: { anna: 'id-of-eval-anna', bruno: 'id-of-eval-bruno' },
     types: { visit: 'id-of-eval-visit', lesson: 'id-of-eval-lesson', pool: 'id-of-eval-swimming-pool' },
     patterns: Object.fromEntries([...[1, 2, 3, 4, 5].map((n) => `visit-${n}`), 'lesson-2', 'lesson-4'].map((key) => [key, `id-of-${key}`])),
     extraWindow: 'id-of-the-extra-window',

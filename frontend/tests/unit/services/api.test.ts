@@ -204,7 +204,7 @@ describe('apiCall: methods, query string and conflicts', () => {
     expect(call(fetchMock)[0]).toBe(url);
   });
 
-  const CONFLICT = { appointmentId: '01JCZZZZZZZZZZZZZZZZZZZZZZ', username: 'alice', start: '2026-11-16T08:00:00.000Z', end: '2026-11-16T09:00:00.000Z' };
+  const CONFLICT = { appointmentId: '01JCZZZZZZZZZZZZZZZZZZZZZZ', userId: '00000000-0000-4000-8000-00000000000a', start: '2026-11-16T08:00:00.000Z', end: '2026-11-16T09:00:00.000Z' };
   const CONFLICT_ROUTE: ApiRequest<'availability_conflict' | 'availability_overlap'> = {
     method: 'DELETE',
     path: '/calendar/windows/x',
@@ -222,7 +222,8 @@ describe('apiCall: methods, query string and conflicts', () => {
     const outcome = await conflict([
       { ...CONFLICT, note: 'private' },
       { ...CONFLICT, end: 1 },
-      { appointmentId: 'x', username: 'y', start: 'z' },
+      { appointmentId: 'x', userId: 'y', start: 'z' },
+      { appointmentId: 'x', username: 'alice', start: 'y', end: 'z' },
       null,
       'alice',
     ]);

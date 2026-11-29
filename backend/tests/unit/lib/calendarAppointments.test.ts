@@ -26,8 +26,8 @@ const NOW = '2026-11-15T08:00:00.000Z';
 const START = '2026-11-16T08:00:00.000Z';
 const END = '2026-11-16T09:00:00.000Z';
 const SK = `${START}#${APPT_ID}`;
-const ALICE = { username: 'alice', role: 'user' } as const;
-const ADMIN = { username: 'admin', role: 'admin' } as const;
+const ALICE = { id: 'sub-alice', role: 'user' } as const;
+const ADMIN = { id: 'sub-admin', role: 'admin' } as const;
 const VALUES = { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null };
 
 const cancelled = (...codes: string[]) =>
@@ -50,7 +50,6 @@ const apptItem = (more: Record<string, unknown> = {}) => ({
   PK: 'CAL#00000000000000000000000000#APPT',
   SK,
   userId: 'sub-alice',
-  username: 'alice',
   start: START,
   end: END,
   date: '2026-11-16',
@@ -75,10 +74,11 @@ const snapshot = (more: Partial<AppointmentSnapshot> = {}): AppointmentSnapshot 
   const attributes = Object.fromEntries(Object.entries(apptItem()).filter(([key]) => key !== 'PK' && key !== 'SK'));
   return { appointmentId: APPT_ID, ...(attributes as Omit<AppointmentSnapshot, 'appointmentId'>), ...more };
 };
-// The response fields (docs/SHARED_CALENDAR_SPEC.md section 11.5) but cancellableUntil.
+// The response fields (docs/SHARED_CALENDAR_SPEC.md section 11.5) but cancellableUntil, with the
+// owner's identifier, from which a handler makes the answer's `user`.
 const response = (more: Record<string, unknown> = {}) => ({
   appointmentId: APPT_ID,
-  username: 'alice',
+  userId: 'sub-alice',
   start: START,
   end: END,
   date: '2026-11-16',
@@ -196,18 +196,16 @@ describe('listAppointments (route 16)', () => {
     expect(ids(await db.listAppointments(CAL, { upcoming: true }, { owner: null, status: 'cancelled' }, NOW))).toEqual(['C1']);
   });
 
-  it('filters on the owner: by userId (a User), or by the stored username (the Administrator’s filter)', async () => {
+  it('filters on the owner by userId only, for a User and for the Administrator’s filter: another identifier is another person', async () => {
     onAppts(
-      item('2026-11-16T08:00:00.000Z', 'D1', { userId: 'sub-old-dave', username: 'dave' }),
-      item('2026-11-16T09:00:00.000Z', 'D2', { userId: 'sub-new-dave', username: 'dave' }),
-      item('2026-11-16T10:00:00.000Z', 'E1', { userId: 'sub-erin', username: 'erin' }),
+      item('2026-11-16T08:00:00.000Z', 'D1', { userId: 'sub-old-dave' }),
+      item('2026-11-16T09:00:00.000Z', 'D2', { userId: 'sub-new-dave' }),
+      item('2026-11-16T10:00:00.000Z', 'E1', { userId: 'sub-erin' }),
     );
     const range = { from: '2026-11-16', to: '2026-11-16' };
     expect(ids(await db.listAppointments(CAL, range, { owner: { userId: 'sub-new-dave' }, status: 'all' }, NOW))).toEqual(['D2']);
-    // The name means every account booked under it, an earlier deleted one included
-    // (docs/SHARED_CALENDAR_SPEC.md section 11.1, the notes on route 16).
-    expect(ids(await db.listAppointments(CAL, range, { owner: { username: 'dave' }, status: 'all' }, NOW))).toEqual(['D1', 'D2']);
-    expect(ids(await db.listAppointments(CAL, range, { owner: { username: 'nobody' }, status: 'all' }, NOW))).toEqual([]);
+    expect(ids(await db.listAppointments(CAL, range, { owner: { userId: 'sub-old-dave' }, status: 'all' }, NOW))).toEqual(['D1']);
+    expect(ids(await db.listAppointments(CAL, range, { owner: { userId: 'sub-nobody' }, status: 'all' }, NOW))).toEqual([]);
     expect(ids(await db.listAppointments(CAL, range, every, NOW))).toEqual(['D1', 'D2', 'E1']);
   });
 
@@ -322,7 +320,7 @@ describe('cancelAppointment (8.3, 13.4)', () => {
           type: 'appointment.cancelled',
           occurredAt: NOW,
           actor: ALICE,
-          recipients: { userId: 'sub-alice', username: 'alice', administrator: true },
+          recipients: { userId: 'sub-alice', administrator: true },
           appointment: after,
           schemaVersion: 1,
         },
@@ -344,7 +342,7 @@ describe('cancelAppointment (8.3, 13.4)', () => {
 
   it('answers the snapshot name when the type is gone, and copies the actor field by field', async () => {
     onType().resolves({});
-    const by = { username: 'admin', role: 'admin', extra: 'x' } as unknown as typeof ADMIN;
+    const by = { id: 'sub-admin', role: 'admin', extra: 'x' } as unknown as typeof ADMIN;
     const { result } = await db.cancelAppointment(CAL, { ...change, by }, NOW, allow);
     expect(result.ok && result.value.appointment.typeName).toBe('Old studio name');
     expect(transactions()[0]!.TransactItems![1]!.Update!.ExpressionAttributeValues![':cancelledBy']).toEqual(ADMIN);
@@ -427,7 +425,7 @@ describe('updateAppointmentNote (8.5, 13.4)', () => {
       type: 'appointment.note_updated',
       occurredAt: NOW,
       actor: ALICE,
-      recipients: { userId: 'sub-alice', username: 'alice', administrator: true },
+      recipients: { userId: 'sub-alice', administrator: true },
       appointment: snapshot({ note: 'Bring shoes', updatedAt: NOW, updatedBy: ALICE, version: 2 }),
       schemaVersion: 1,
     });

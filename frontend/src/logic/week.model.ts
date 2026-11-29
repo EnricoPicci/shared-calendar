@@ -1,6 +1,6 @@
 import { effectiveWindows, localDateOf, localTimeOf, type CalendarView, type Role } from '@shared-calendar/shared';
 import type { PageTexts, WeekTexts } from '../texts/texts';
-import { offsetChangesOn, rangeText, timeText } from './texts';
+import { offsetChangesOn, personName, rangeText, timeText } from './texts';
 
 // The week ready to draw (docs/FRONTEND_ARCHITECTURE.md section 5): what GET /calendar answers
 // (docs/SHARED_CALENDAR_SPEC.md section 11.6) turned into days of blocks, each with its place in
@@ -248,7 +248,7 @@ export function weekModel(texts: PageTexts, view: CalendarView, role: Role): Wee
           what: `${texts.week.people(members.length)} · ${earliest.typeName}`,
           when: `${texts.dates.shortDate(day.date)}, ${time}`,
           colour: colourOf(earliest.typeId),
-          rows: byStart.map((a) => ({ appointmentId: a.appointmentId, time: a.time, who: a.username })),
+          rows: byStart.map((a) => ({ appointmentId: a.appointmentId, time: a.time, who: personName(texts.appointment, a.user ?? null) })),
           beside: overlaps(span, slotSpans),
         };
       });
@@ -280,7 +280,7 @@ export function weekModel(texts: PageTexts, view: CalendarView, role: Role): Wee
           .map((a) => ({
             ...place(a),
             appointmentId: a.appointmentId,
-            who: role === 'admin' ? a.username : texts.appointment.you,
+            who: role === 'admin' ? personName(texts.appointment, a.user ?? null) : texts.appointment.you,
             typeName: a.typeName,
             note: a.note ?? '',
             colour: colourOf(a.typeId),

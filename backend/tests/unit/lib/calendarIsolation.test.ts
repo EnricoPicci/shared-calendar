@@ -11,7 +11,7 @@ const A = '01M6DMBE008N3QKX5R2D7W9VT4';
 const B = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
 const TODAY = '2026-11-10';
 const NOW = '2026-11-10T09:00:00.000Z';
-const ADMIN = { username: 'admin', role: 'admin' } as const;
+const ADMIN = { id: 'sub-admin', role: 'admin' } as const;
 const ID = '01M70NR5E0Q7R2C9T5XH3KD8MV';
 const allow = () => null;
 const refuse = () => ({ error: 'slot_taken' as const });
@@ -34,12 +34,12 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
   deleteOneOffWindow: (c) => calendarDb.deleteOneOffWindow(c, ID, TODAY, NOW, allow),
   readCalendarRange: (c) => calendarDb.readCalendarRange(c, TODAY, TODAY),
   bookAppointment: (c) =>
-    calendarDb.bookAppointment(c, { appointmentId: ID, eventId: ID, userId: 'sub-alice', username: 'alice', start: NOW, end: NOW, note: null, by: ADMIN }, TODAY, NOW, refuse),
+    calendarDb.bookAppointment(c, { appointmentId: ID, eventId: ID, userId: 'sub-alice', start: NOW, end: NOW, note: null, by: ADMIN }, TODAY, NOW, refuse),
   listAppointments: (c) => calendarDb.listAppointments(c, { upcoming: true }, { owner: null, status: 'all' }, NOW),
   cancelAppointment: (c) => calendarDb.cancelAppointment(c, { appointmentId: ID, eventId: ID, by: ADMIN }, NOW, refuse),
   updateAppointmentNote: (c) => calendarDb.updateAppointmentNote(c, { appointmentId: ID, eventId: ID, by: ADMIN, note: null }, NOW, () => ({ error: 'appointment_not_found' as const })),
   changeAppointment: (c) => calendarDb.changeAppointment(c, { appointmentId: ID, newAppointmentId: ID, eventId: ID, start: NOW, end: NOW, note: undefined, by: ADMIN }, TODAY, NOW, refuse),
-  markUserDeleted: (c) => calendarDb.markUserDeleted(c, { userId: 'sub-alice', username: 'alice' }, ADMIN, NOW, () => ID),
+  markUserDeleted: (c) => calendarDb.markUserDeleted(c, { userId: 'sub-alice' }, ADMIN, NOW, () => ID),
   withCalendarLock: (c) => calendarDb.withCalendarLock(c, async () => ({ write: [], result: null })),
   getMailSettings: (c) => mailDb.getMailSettings(c),
   putMailSettings: (c) => mailDb.putMailSettings(c, { dailyEnabled: true, dailyHour: 7 }, 'admin', NOW),

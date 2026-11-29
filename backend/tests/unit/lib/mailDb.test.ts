@@ -84,16 +84,16 @@ describe('getMailSettings and putMailSettings', () => {
   });
 
   it('answers the two values saved, never who saved them', async () => {
-    ddb.on(GetCommand).resolves({ Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', dailyEnabled: false, dailyHour: 18, updatedAt: NOW, updatedBy: 'admin' } });
+    ddb.on(GetCommand).resolves({ Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', dailyEnabled: false, dailyHour: 18, updatedAt: NOW, updatedBy: 'sub-admin' } });
     await expect(getMailSettings(CAL)).resolves.toEqual({ dailyEnabled: false, dailyHour: 18 });
   });
 
-  it('saves both values with the moment and the username, in one write, and answers them', async () => {
+  it('saves both values with the moment and the identifier of who saved them, in one write, and answers them', async () => {
     ddb.on(PutCommand).resolves({});
-    await expect(putMailSettings(CAL, { dailyEnabled: false, dailyHour: 6 }, 'admin', NOW)).resolves.toEqual({ dailyEnabled: false, dailyHour: 6 });
+    await expect(putMailSettings(CAL, { dailyEnabled: false, dailyHour: 6 }, 'sub-admin', NOW)).resolves.toEqual({ dailyEnabled: false, dailyHour: 6 });
     expect(ddb.commandCalls(PutCommand)[0]!.args[0].input).toEqual({
       TableName: 'mail',
-      Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', dailyEnabled: false, dailyHour: 6, updatedAt: NOW, updatedBy: 'admin' },
+      Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', dailyEnabled: false, dailyHour: 6, updatedAt: NOW, updatedBy: 'sub-admin' },
     });
   });
 

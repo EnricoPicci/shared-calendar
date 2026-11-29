@@ -18,6 +18,7 @@ import {
   storeAppointment,
   storedItem,
 } from './appointmentFixtures';
+import { ALICE_USER, directory } from './peopleFixtures';
 
 type Handler = typeof import('../../../src/handlers/cancelAppointment').handler;
 let handler: Handler;
@@ -27,6 +28,7 @@ let handler: Handler;
 // on the exact instants of docs/SHARED_CALENDAR_SPEC.md section 18.3.
 const ROUTE = 'POST /calendar/appointments/{appointmentId}/cancel';
 const { ddb, reset, logLines, transactions, output } = harness();
+const people = directory();
 const alice = claimsOf('alice', ['user']);
 const bob = claimsOf('bob', ['user']);
 
@@ -43,6 +45,7 @@ const at = (instant: string) => vi.setSystemTime(new Date(instant));
 
 beforeEach(async () => {
   reset();
+  people.reset();
   at(AC20_NOW);
   storeAppointment(ddb);
   handler = await load();
@@ -52,13 +55,12 @@ afterEach(cleanUp);
 // Test names: AC-… scenarios are those of docs/SHARED_CALENDAR_SPEC.md (scenarios in its section
 // 18.3).
 describe('cancelAppointment handler', () => {
-  it('AC-20: alice cancels exactly 24 h before: 200 with the cancelled appointment, cancellableUntil null', async () => {
+  it('AC-20: alice cancels exactly 24 h before: 200 with the cancelled appointment, cancellableUntil null, no user and no read of Cognito', async () => {
     const response = await cancel();
     expect(response.statusCode).toBe(200);
     const body = bodyOf(response);
     expect(body).toEqual({
       appointmentId: APPT_ID,
-      username: 'alice',
       start: START,
       end: END,
       date: '2026-11-16',
@@ -67,11 +69,11 @@ describe('cancelAppointment handler', () => {
       note: NOTE,
       status: 'cancelled',
       createdAt: BOOKED_AT,
-      createdBy: { username: 'alice', role: 'user' },
+      createdBy: { id: 'sub-alice', role: 'user' },
       updatedAt: AC20_NOW,
-      updatedBy: { username: 'alice', role: 'user' },
+      updatedBy: { id: 'sub-alice', role: 'user' },
       cancelledAt: AC20_NOW,
-      cancelledBy: { username: 'alice', role: 'user' },
+      cancelledBy: { id: 'sub-alice', role: 'user' },
       cancelReason: 'cancelled',
       replaces: null,
       replacedBy: null,
@@ -79,20 +81,21 @@ describe('cancelAppointment handler', () => {
     });
     expect(Object.keys(body)).not.toContain('userId');
     expect(Object.keys(body)).not.toContain('version');
+    expect(people.cognito.calls()).toHaveLength(0);
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(3);
     expect(items[1]!.Update!.ExpressionAttributeValues).toMatchObject({ ':status': 'cancelled', ':cancelReason': 'cancelled', ':version': 2 });
-    expect(items[2]!.Put!.Item).toMatchObject({ type: 'appointment.cancelled', eventId: expect.any(String), actor: { username: 'alice', role: 'user' } });
+    expect(items[2]!.Put!.Item).toMatchObject({ type: 'appointment.cancelled', eventId: expect.any(String), actor: { id: 'sub-alice', role: 'user' } });
   });
 
-  it('the log line: appointmentId, outcome, attempts; no note, no body, no sub', async () => {
+  it('the log line: the caller’s identifier, appointmentId, outcome, attempts; no note, no body, nothing of the owner', async () => {
     await cancel();
     expect(logLines()).toEqual([
       {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'alice',
+        userId: 'sub-alice',
         role: 'user',
         appointmentId: APPT_ID,
         lockAttempts: 1,
@@ -103,7 +106,11 @@ describe('cancelAppointment handler', () => {
       },
     ]);
     expect(output.join('')).not.toContain(NOTE);
-    expect(output.join('')).not.toContain('sub-alice');
+
+    output.length = 0;
+    await cancel(admin);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-admin', role: 'admin', appointmentId: APPT_ID, outcome: 'cancelled' })]);
+    for (const secret of [NOTE, 'sub-alice', 'Alice', 'Rossi', '@example.com']) expect(output.join('')).not.toContain(secret);
   });
 
   it('AC-21: one minute later alice is 403 cancellation_notice_too_short, nothing written; the Administrator cancels: 200', async () => {
@@ -116,7 +123,17 @@ describe('cancelAppointment handler', () => {
 
     const byAdmin = await cancel(admin);
     expect(byAdmin.statusCode).toBe(200);
-    expect(bodyOf(byAdmin)).toMatchObject({ status: 'cancelled', cancelledBy: { username: 'admin', role: 'admin' }, cancellableUntil: null });
+    expect(bodyOf(byAdmin)).toMatchObject({ status: 'cancelled', cancelledBy: { id: 'sub-admin', role: 'admin' }, cancellableUntil: null, user: ALICE_USER });
+    expect(Object.keys(bodyOf(byAdmin)).slice(0, 2)).toEqual(['appointmentId', 'user']);
+    expect(people.listings()).toBe(1);
+    expect(people.cognito.calls()).toHaveLength(1);
+  });
+
+  it('the Administrator cancels the appointment of an account that is gone: 200 with `user: null`', async () => {
+    people.reset([]);
+    const response = await cancel(admin);
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toMatchObject({ status: 'cancelled', user: null });
   });
 
   it('a now one millisecond past the limit is refused', async () => {
@@ -139,6 +156,13 @@ describe('cancelAppointment handler', () => {
     expect(logLines()[0]).toMatchObject({ outcome: 'not_found', status: 404 });
   });
 
+  it('the Administrator, when the names cannot be read: 500 and nothing is cancelled', async () => {
+    people.cognito.rejects(new Error('directory down'));
+    const response = await cancel(admin);
+    expect(response.statusCode).toBe(500);
+    expect(transactions()).toHaveLength(0);
+  });
+
   it('an unknown id is 404 for both roles', async () => {
     ddb.on(GetCommand, { Key: { PK: `CAL#00000000000000000000000000#APPTID#${APPT_ID}`, SK: 'APPTID' } }).resolves({});
     for (const claims of [alice, admin]) expect((await cancel(claims)).statusCode).toBe(404);
@@ -150,6 +174,8 @@ describe('cancelAppointment handler', () => {
     expect(response.statusCode).toBe(409);
     expect(bodyOf(response)).toEqual({ error: 'appointment_not_active', message: 'The appointment is cancelled or has ended' });
     expect(logLines()[0]).toMatchObject({ outcome: 'conflict', status: 409 });
+    // The Administrator's names are read before the write, so a refusal has read them once.
+    expect(people.cognito.calls()).toHaveLength(1);
   });
 
   it('a cancelled appointment is 409 appointment_not_active', async () => {

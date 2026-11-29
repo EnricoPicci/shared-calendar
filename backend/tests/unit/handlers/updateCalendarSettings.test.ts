@@ -72,7 +72,7 @@ describe('updateCalendarSettings handler', () => {
     const response = await handler(asAdmin());
     expect(response.statusCode).toBe(200);
     expect(response.headers).toEqual({ 'content-type': 'application/json' });
-    const expected = { ...VALUES, updatedAt: NOW, updatedBy: { username: 'admin', role: 'admin' } };
+    const expected = { ...VALUES, updatedAt: NOW, updatedBy: { id: 'sub-admin', role: 'admin' } };
     expect(body(response)).toEqual({ timeZone: 'Europe/Rome', ...expected });
     expect(transactions()).toHaveLength(1);
     expect(transactions()[0]!.args[0].input.TransactItems![1]).toEqual({
@@ -82,7 +82,7 @@ describe('updateCalendarSettings handler', () => {
 
   it('records an admin who is also in user as the Administrator', async () => {
     const response = await handler(asCaller('admin', ['user', 'admin'], JSON.stringify(VALUES)));
-    expect(body(response).updatedBy).toEqual({ username: 'admin', role: 'admin' });
+    expect(body(response).updatedBy).toEqual({ id: 'sub-admin', role: 'admin' });
   });
 
   it('accepts null as an unlimited appointment count, and a base64-encoded body', async () => {
@@ -195,7 +195,7 @@ describe('updateCalendarSettings handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         outcome: 'updated',
         status: 200,
@@ -219,21 +219,21 @@ describe('updateCalendarSettings handler logging', () => {
     await vi.runAllTimersAsync();
     await pending;
     expect(logLines()).toEqual([
-      expect.objectContaining({ level: 'info', username: 'admin', outcome: 'conflict', status: 409, lockAttempts: 3 }),
+      expect.objectContaining({ level: 'info', userId: 'sub-admin', outcome: 'conflict', status: 409, lockAttempts: 3 }),
     ]);
   });
 
   it('logs a forbidden call with the caller', async () => {
     await handler(asCaller('alice', ['user'], JSON.stringify(VALUES)));
     expect(logLines()).toEqual([
-      expect.objectContaining({ level: 'info', username: 'alice', role: 'user', outcome: 'forbidden', status: 403 }),
+      expect.objectContaining({ level: 'info', userId: 'sub-alice', role: 'user', outcome: 'forbidden', status: 403 }),
     ]);
   });
 
   it('logs a rejected body without echoing it', async () => {
     await handler(asAdmin(JSON.stringify({ ...VALUES, secretField: 'do-not-log-me' })));
     expect(logLines()).toEqual([
-      expect.objectContaining({ level: 'info', username: 'admin', outcome: 'invalid_request', status: 400 }),
+      expect.objectContaining({ level: 'info', userId: 'sub-admin', outcome: 'invalid_request', status: 400 }),
     ]);
     expect(output.join('')).not.toContain('do-not-log-me');
   });

@@ -204,7 +204,7 @@ describe('deleteAvailabilityType handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         typeId: STUDIO,
         lockAttempts: 1,

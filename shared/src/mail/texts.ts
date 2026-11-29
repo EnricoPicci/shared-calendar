@@ -26,7 +26,7 @@ export type CalendarMailFacts = { from: string; to: string; count: number; file:
 export type MineMailFacts = { from: string; to: string; appointments: MailLine[]; file: string };
 
 /** The columns of an Excel file, in their order. */
-export const EXCEL_COLUMNS = ['date', 'start', 'end', 'type', 'username', 'givenName', 'familyName', 'status', 'cancelReason', 'note', 'bookedAt'] as const;
+export const EXCEL_COLUMNS = ['date', 'start', 'end', 'type', 'email', 'givenName', 'familyName', 'status', 'cancelReason', 'note', 'bookedAt'] as const;
 export type ExcelColumn = (typeof EXCEL_COLUMNS)[number];
 
 /** The invitation: where Cognito puts the username and the temporary password, and the page's address. */

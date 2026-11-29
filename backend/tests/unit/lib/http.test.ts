@@ -27,7 +27,7 @@ describe('error', () => {
   });
 
   it('adds conflicts when given (availability_conflict), and only then', () => {
-    const conflicts = [{ appointmentId: '01JC0000000000000000000001', username: 'alice', start: '2026-11-16T08:00:00.000Z', end: '2026-11-16T09:00:00.000Z' }];
+    const conflicts = [{ appointmentId: '01JC0000000000000000000001', userId: 'sub-alice', start: '2026-11-16T08:00:00.000Z', end: '2026-11-16T09:00:00.000Z' }];
     const response = error(409, 'availability_conflict', '1 appointment would fall outside the availability', conflicts);
     expect(JSON.parse(response.body as string)).toEqual({
       error: 'availability_conflict',

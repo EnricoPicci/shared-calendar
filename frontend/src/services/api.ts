@@ -153,6 +153,6 @@ function toApiAnswer<C extends ApiErrorCode>(status: number, text: string, codes
 function toConflicts(value: unknown): AppointmentConflict[] {
   if (!Array.isArray(value)) return [];
   return value
-    .filter((c) => (['appointmentId', 'username', 'start', 'end'] as const).every((key) => hasString(c, key)))
-    .map((c: AppointmentConflict) => ({ appointmentId: c.appointmentId, username: c.username, start: c.start, end: c.end }));
+    .filter((c) => (['appointmentId', 'userId', 'start', 'end'] as const).every((key) => hasString(c, key)))
+    .map((c: AppointmentConflict) => ({ appointmentId: c.appointmentId, userId: c.userId, start: c.start, end: c.end }));
 }

@@ -35,7 +35,6 @@ const state = (more: Partial<CalendarState> = {}): CalendarState => ({
 const appt = (start: string, end: string, more: Partial<StateAppointment> = {}): StateAppointment => ({
   appointmentId: 'A1',
   userId: ALICE,
-  username: 'alice',
   start,
   end,
   date: start.slice(0, 10),
@@ -273,7 +272,7 @@ describe('checkBooking (R-BOOK-03..09)', () => {
       it('bob is not limited by alice’s appointment: the count is by userId', () => {
         expect(book(MON_0900, MON_1000, { userId: BOB, state: held, settings: { maxFutureAppointmentsPerUser: 1 } })).not.toHaveProperty('error');
       });
-      it('a same username with another sub (a later account) does not count', () => {
+      it('an appointment under another identifier (an earlier account) does not count', () => {
         const former = state({ appointments: [appt(MON_1000, MON_1100, { userId: 'sub-old-alice' })] });
         expect(book(MON_0900, MON_1000, { state: former, settings: { maxFutureAppointmentsPerUser: 1 } })).not.toHaveProperty('error');
       });
@@ -505,7 +504,7 @@ describe('checkBooking: the capacity of a type (R-BOOK-07, R-BOOK-12, R-BOOK-13)
       expect(book(MON_1400, MON_1500, { state: s })).toEqual(poolWindow);
     });
 
-    it('is decided on the userId, not on the username', () => {
+    it('is decided on the userId: an appointment under another identifier is not the User’s time', () => {
       const formerAlice = at14('A1', 'sub-old-alice');
       expect(book(MON_1400, MON_1500, { state: pool(3, [formerAlice]) })).toEqual(poolWindow);
     });

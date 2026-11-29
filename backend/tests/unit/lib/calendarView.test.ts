@@ -1,12 +1,14 @@
 import { localTimeOf, type CalendarView } from '@shared-calendar/shared';
-import { calendarView, type CalendarViewInput } from '../../../src/lib/calendarRules';
+import { calendarView, toResponse, type CalendarViewInput } from '../../../src/lib/calendarRules';
 import {
   ALICE_11,
   ALICE_APPT,
+  ALICE_SUB,
   BOB_09,
   BOB_APPT,
   DEFAULTS,
   EXAMPLE,
+  NAMES,
   NOW,
   PATTERNS,
   POOL,
@@ -24,7 +26,7 @@ import {
 // docs/SHARED_CALENDAR_SPEC.md section 17.
 
 const view = (more: Partial<CalendarViewInput> = {}): CalendarView => calendarView({ ...EXAMPLE, ...more });
-const admin = (more: Partial<CalendarViewInput> = {}) => view({ role: 'admin', callerSub: 'sub-admin', ...more });
+const admin = (more: Partial<CalendarViewInput> = {}) => view({ role: 'admin', callerSub: 'sub-admin', names: NAMES, ...more });
 const slotStarts = (v: CalendarView, day = 0) => v.days[day]!.slots.map((s) => s.start);
 const localSlots = (v: CalendarView, day = 0) => v.days[day]!.slots.map((s) => localTimeOf(s.start, ZONE));
 const HOUR = 60 * 60 * 1000;
@@ -47,7 +49,7 @@ describe('calendarView: the 11.6 example', () => {
     expect(JSON.stringify(view())).toBe(specExample());
   });
 
-  it('gives the Administrator the same day with sources, hasOverride, the full slots with no place left (D30), no busy, every appointment with its username and no cancellableUntil', () => {
+  it('gives the Administrator the same day with sources, hasOverride, the full slots with no place left (D30), no busy, every appointment with its User and no cancellableUntil', () => {
     const v = admin();
     expect(v.days).toEqual([
       {
@@ -71,10 +73,28 @@ describe('calendarView: the 11.6 example', () => {
         hasOverride: false,
       },
     ]);
-    expect(v.appointments.map((a) => [a.appointmentId, a.username, a.note, a.cancellableUntil])).toEqual([
-      [BOB_APPT, 'bob', 'bob secret note', null],
-      [ALICE_APPT, 'alice', 'First lesson', null],
+    expect(v.appointments.map((a) => [a.appointmentId, a.user, a.note, a.cancellableUntil])).toEqual([
+      [BOB_APPT, { userId: 'sub-bob', givenName: 'Bob', familyName: 'Bianchi' }, 'bob secret note', null],
+      [ALICE_APPT, { userId: ALICE_SUB, givenName: 'Alice', familyName: 'Rossi' }, 'First lesson', null],
     ]);
+    expect(JSON.stringify(v)).not.toContain('@example.com');
+  });
+
+  it('answers the Administrator `user: null` for an appointment whose account is gone, and the others their User', () => {
+    const gone = appt('sub-gone', '01M70N0000000000000000000G', '2026-11-16T09:00:00.000Z', '2026-11-16T10:00:00.000Z');
+    const v = admin({ appointments: [BOB_09, gone] });
+    expect(v.appointments.map((a) => [a.appointmentId, a.user])).toEqual([
+      [BOB_APPT, { userId: 'sub-bob', givenName: 'Bob', familyName: 'Bianchi' }],
+      ['01M70N0000000000000000000G', null],
+    ]);
+    expect(JSON.stringify(v)).not.toContain('sub-gone');
+  });
+
+  it('gives a User their own appointments with no `user` key at all', () => {
+    const [own] = view().appointments;
+    expect(own).not.toHaveProperty('user');
+    expect(own).not.toHaveProperty('userId');
+    expect(own).not.toHaveProperty('username');
   });
 
   it('leaves the admin-only fields absent for a User, not null or false', () => {
@@ -86,21 +106,23 @@ describe('calendarView: the 11.6 example', () => {
     }
   });
 
-  it('never gives a User another User’s username, appointment id or note (section 17, AC-12)', () => {
+  it('never gives a User another User’s identifier, appointment id or note (section 17, AC-12)', () => {
     const json = JSON.stringify(view());
     expect(json).not.toContain('bob');
     expect(json).not.toContain(BOB_APPT);
-    expect(json).not.toContain('sub-');
+    expect(json).not.toContain('sub-bob');
+    expect(json).not.toContain('Bianchi');
     expect(view().days[0]!.busy).toEqual([{ start: BOB_09.appointment.start, end: BOB_09.appointment.end }]);
   });
 
-  it('decides ownership by userId, not by username (a username can be given to a new User)', () => {
-    const formerAlice = appt('sub-old-alice', '01M70N0000000000000000000A', '2026-11-16T09:00:00.000Z', '2026-11-16T10:00:00.000Z', {
-      username: 'alice',
-    });
-    const v = view({ appointments: [formerAlice] });
+  it('decides ownership by userId: an appointment under another identifier is busy time, and its owner’s own', () => {
+    const other = appt('sub-old-alice', '01M70N0000000000000000000A', '2026-11-16T09:00:00.000Z', '2026-11-16T10:00:00.000Z');
+    const v = view({ appointments: [other] });
     expect(v.appointments).toEqual([]);
     expect(v.days[0]!.busy).toEqual([{ start: '2026-11-16T09:00:00.000Z', end: '2026-11-16T10:00:00.000Z' }]);
+    const theirs = view({ appointments: [other], callerSub: 'sub-old-alice' });
+    expect(theirs.appointments.map((a) => a.appointmentId)).toEqual(['01M70N0000000000000000000A']);
+    expect(theirs.days[0]!.busy).toEqual([]);
   });
 
   it('sorts busy intervals and appointments by start, whatever order they come in', () => {
@@ -193,7 +215,7 @@ describe('calendarView: which slots are offered', () => {
 
   it('ignores a cancelled appointment: not busy, not listed, its slot free', () => {
     const cancelledBob = appt('sub-bob', BOB_APPT, '2026-11-16T08:00:00.000Z', '2026-11-16T09:00:00.000Z', { status: 'cancelled', cancelReason: 'cancelled' });
-    const cancelledAlice = appt('sub-alice', ALICE_APPT, '2026-11-16T10:00:00.000Z', '2026-11-16T11:00:00.000Z', { status: 'cancelled', cancelReason: 'changed' });
+    const cancelledAlice = appt(ALICE_SUB, ALICE_APPT, '2026-11-16T10:00:00.000Z', '2026-11-16T11:00:00.000Z', { status: 'cancelled', cancelReason: 'changed' });
     const v = view({ appointments: [cancelledBob, cancelledAlice] });
     expect(v.days[0]!.busy).toEqual([]);
     expect(v.appointments).toEqual([]);
@@ -202,7 +224,7 @@ describe('calendarView: which slots are offered', () => {
   });
 
   it('lists an ended booked appointment as active (it is still status booked)', () => {
-    const ended = appt('sub-alice', ALICE_APPT, '2026-11-09T07:00:00.000Z', '2026-11-09T08:00:00.000Z');
+    const ended = appt(ALICE_SUB, ALICE_APPT, '2026-11-09T07:00:00.000Z', '2026-11-09T08:00:00.000Z');
     const v = view({ from: '2026-11-09', to: '2026-11-09', appointments: [ended] });
     expect(v.appointments.map((a) => [a.appointmentId, a.cancellableUntil])).toEqual([[ALICE_APPT, '2026-11-08T07:00:00.000Z']]);
   });
@@ -313,7 +335,7 @@ describe('calendarView: clock changes and the range', () => {
   });
 
   it('ignores an appointment starting exactly at the next local midnight: it belongs to the day after the range', () => {
-    const midnight = appt('sub-alice', ALICE_APPT, '2026-11-16T23:00:00.000Z', '2026-11-17T00:00:00.000Z', { date: '2026-11-17' });
+    const midnight = appt(ALICE_SUB, ALICE_APPT, '2026-11-16T23:00:00.000Z', '2026-11-17T00:00:00.000Z', { date: '2026-11-17' });
     const otherMidnight = appt('sub-bob', BOB_APPT, '2026-11-16T23:00:00.000Z', '2026-11-17T00:00:00.000Z', { date: '2026-11-17' });
     const v = view({ appointments: [midnight, otherMidnight] });
     expect(v.appointments).toEqual([]);
@@ -355,7 +377,7 @@ const withPool = (capacity: number) => [
   { typeId: POOL, name: 'Swimming Pool', capacity },
 ];
 const inPool = (who: string, n: number, start = '2026-11-16T13:00:00.000Z', end = '2026-11-16T14:00:00.000Z') =>
-  appt(`sub-${who}`, `01M70N00000000000000000P${String(n).padStart(2, '0')}`, start, end, { typeId: POOL, typeName: 'Swimming Pool', username: who });
+  appt(`sub-${who}`, `01M70N00000000000000000P${String(n).padStart(2, '0')}`, start, end, { typeId: POOL, typeName: 'Swimming Pool' });
 const poolSlots = (v: CalendarView) =>
   v.days[0]!.slots.filter((s) => s.typeId === POOL).map((s) => [localTimeOf(s.start, ZONE), s.capacity, s.placesLeft]);
 const asUser = (who: string, more: Partial<CalendarViewInput>) => view({ callerSub: `sub-${who}`, ...more });
@@ -429,7 +451,7 @@ describe('calendarView: the capacity of a type (R-SLOT-02 to R-SLOT-06)', () => 
         appointments: [
           inPool('bob', 1, '2026-11-16T13:00:00.000Z', '2026-11-16T15:00:00.000Z'),
           inPool('carol', 2, '2026-11-16T13:00:00.000Z', '2026-11-16T15:00:00.000Z'),
-          appt('sub-alice', ALICE_APPT, '2026-11-16T13:30:00.000Z', '2026-11-16T14:00:00.000Z', { typeId: POOL }),
+          appt(ALICE_SUB, ALICE_APPT, '2026-11-16T13:30:00.000Z', '2026-11-16T14:00:00.000Z', { typeId: POOL }),
         ],
       };
       expect(view(more).days[0]!.busy).toEqual([
@@ -462,5 +484,32 @@ describe('calendarView: the capacity of a type (R-SLOT-02 to R-SLOT-06)', () => 
       const three = [inPool('alice', 1), inPool('bob', 2), inPool('carol', 3)];
       expect(admin({ types: withPool(3), appointments: three }).days[0]!.busy).toEqual([]);
     });
+  });
+});
+
+// Test names: section numbers are those of docs/MULTI_CALENDAR_ARCHITECTURE.md.
+describe('toResponse: whose the appointment is (9.5)', () => {
+  const stored = ALICE_11.appointment;
+
+  it('with the names, the owner as `user`: the identifier, the first and the last name, and nothing else of the person', () => {
+    const answer = toResponse(stored, null, NAMES);
+    expect(answer.user).toEqual({ userId: ALICE_SUB, givenName: 'Alice', familyName: 'Rossi' });
+    expect(answer).not.toHaveProperty('userId');
+    expect(Object.keys(answer).slice(0, 3)).toEqual(['appointmentId', 'user', 'start']);
+  });
+
+  it('with the names but none for the identifier, `user: null`: the account is gone', () => {
+    const answer = toResponse({ ...stored, userId: 'sub-gone' }, null, NAMES);
+    expect(answer).toHaveProperty('user', null);
+    expect(JSON.stringify(answer)).not.toContain('sub-gone');
+    expect(toResponse(stored, null, new Map())).toHaveProperty('user', null);
+  });
+
+  it('without the names (a User’s own answer), no `user` key, and `cancellableUntil` as given', () => {
+    const answer = toResponse(stored, '2026-11-15T10:00:00.000Z', null);
+    expect(answer).not.toHaveProperty('user');
+    expect(answer).not.toHaveProperty('userId');
+    expect(answer.cancellableUntil).toBe('2026-11-15T10:00:00.000Z');
+    expect(answer.createdBy).toEqual({ id: ALICE_SUB, role: 'user' });
   });
 });

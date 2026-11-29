@@ -1,4 +1,4 @@
-import { api, createSecondAdmin, factsOf, removeUserIfPresent, scanMessages, setPasswordOf, signIn, withFacts } from './setup';
+import { api, createSecondAdmin, factsOf, removeUserIfPresent, scanMessages, setPasswordOf, signIn, subOf, withFacts } from './setup';
 
 // The journeys of docs/ARCHITECTURE.md section 6, end to end through sam local, as numbered in the
 // table of docs/IMPLEMENTATION_PLAN.md step 9 (journeys 1 to 12). They run in order and share
@@ -189,11 +189,13 @@ describe('profiles', () => {
     expect(wrong.body).toEqual({ error: 'invalid_request', message: 'Invalid input: email' });
   });
 
-  it('GET /users lists the User with the four facts as stored (trimmed, the e-mail lower-cased) and the state active', async () => {
+  it('GET /users lists the User with their identifier, the four facts as stored (trimmed, the e-mail lower-cased) and the state active', async () => {
     const res = await api('GET', '/users', adminToken);
     expect(res.status).toBe(200);
     const listed = (res.body?.users as Record<string, unknown>[]).find((user) => user.username === USER);
-    expect(listed).toEqual({ username: USER, createdAt: expect.any(String), status: 'active', ...factsOf(USER), email: 'profile-user@example.com' });
+    // `userId` is the identifier of the account, the `sub` of the User's token: what a booking and
+    // an appointment name the person by.
+    expect(listed).toEqual({ userId: subOf(userToken), username: USER, createdAt: expect.any(String), status: 'active', ...factsOf(USER), email: 'profile-user@example.com' });
   });
 
   it('GET /me: the User reads their own facts; the Administrator reads theirs, those of the seed', async () => {
@@ -207,7 +209,7 @@ describe('profiles', () => {
   it('PUT /users/profile-user as the Administrator replaces the four facts; the answer and the User\'s GET /me say the new ones', async () => {
     const res = await api('PUT', `/users/${USER}`, adminToken, CHANGED);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ username: USER, createdAt: expect.any(String), status: 'active', ...CHANGED });
+    expect(res.body).toEqual({ userId: subOf(userToken), username: USER, createdAt: expect.any(String), status: 'active', ...CHANGED });
     expect((await api('GET', '/me', userToken)).body).toEqual({ username: USER, role: 'user', ...CHANGED });
   });
 

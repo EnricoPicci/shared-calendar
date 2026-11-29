@@ -37,7 +37,7 @@ export const patternItem = (patternId: string, more: object = {}) => ({
 export const aliceItem = {
   PK: 'CAL#00000000000000000000000000#APPT',
   SK: '2026-11-16T08:00:00.000Z#A1',
-  username: 'alice',
+  userId: 'sub-alice',
   start: '2026-11-16T08:00:00.000Z',
   end: '2026-11-16T09:00:00.000Z',
   date: '2026-11-16',

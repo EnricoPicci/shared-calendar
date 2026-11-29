@@ -1,5 +1,5 @@
 import { appointmentDetail, movingOf } from '../../../src/logic/appointment.detail';
-import { appointment } from './fixtures';
+import { appointment, personId } from './fixtures';
 import { useFarBrowserZone } from './zone';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
@@ -32,6 +32,7 @@ describe('appointmentDetail', () => {
         when: 'Mon 23 Nov, 10:00–11:00',
         typeName: 'Studio',
         who: 'You',
+        userId: null,
         note: 'First lesson',
         noteValue: 'First lesson',
         booked: 'Booked by you on Thu 19 Nov, 13:24',
@@ -42,12 +43,13 @@ describe('appointmentDetail', () => {
       });
     });
 
-    it('the Administrator: the User\'s name, who booked it by name, and no sentence while it can be cancelled', () => {
+    it('the Administrator: the User\'s name and identifier, who booked it by name, and no sentence while it can be cancelled', () => {
       expect(appointmentDetail(PAGE_TEXTS_EN, FOR_ADMIN, 'admin', BEFORE, 'Europe/Rome')).toEqual({
         appointmentId: '01M6DMQ0000000000000000001',
         when: 'Mon 23 Nov, 10:00–11:00',
         typeName: 'Studio',
         who: 'alice',
+        userId: personId('alice'),
         note: 'First lesson',
         noteValue: 'First lesson',
         booked: 'Booked by alice on Thu 19 Nov, 13:24',
@@ -64,9 +66,26 @@ describe('appointmentDetail', () => {
     });
 
     it('one booked by the Administrator for a User says so to both', () => {
-      const byAdmin = { createdBy: { username: 'admin', role: 'admin' as const } };
-      expect(appointmentDetail(PAGE_TEXTS_EN, { ...ALICES, ...byAdmin }, 'user', BEFORE, 'Europe/Rome')).toMatchObject({ who: 'You', booked: 'Booked by admin on Thu 19 Nov, 13:24' });
-      expect(appointmentDetail(PAGE_TEXTS_EN, { ...FOR_ADMIN, ...byAdmin }, 'admin', BEFORE, 'Europe/Rome')).toMatchObject({ who: 'alice', booked: 'Booked by admin on Thu 19 Nov, 13:24' });
+      const byAdmin = { createdBy: { id: 'id-admin', role: 'admin' as const } };
+      expect(appointmentDetail(PAGE_TEXTS_EN, { ...ALICES, ...byAdmin }, 'user', BEFORE, 'Europe/Rome')).toMatchObject({ who: 'You', booked: 'Booked by the Administrator on Thu 19 Nov, 13:24' });
+      expect(appointmentDetail(PAGE_TEXTS_EN, { ...FOR_ADMIN, ...byAdmin }, 'admin', BEFORE, 'Europe/Rome')).toMatchObject({ who: 'alice', booked: 'Booked by the Administrator on Thu 19 Nov, 13:24' });
+    });
+
+    it('the Administrator reads the first and the last name, as the person and as who booked', () => {
+      const rossi = { ...FOR_ADMIN, user: { userId: personId('alice'), givenName: 'Alice', familyName: 'Rossi' } };
+      expect(appointmentDetail(PAGE_TEXTS_EN, rossi, 'admin', BEFORE, 'Europe/Rome')).toMatchObject({ who: 'Alice Rossi', booked: 'Booked by Alice Rossi on Thu 19 Nov, 13:24' });
+    });
+
+    it('a person whose account is gone is the former user, with no identifier; an answer without the person reads the same', () => {
+      expect(appointmentDetail(PAGE_TEXTS_EN, { ...FOR_ADMIN, user: null }, 'admin', BEFORE, 'Europe/Rome')).toMatchObject({ who: 'Former user', userId: null, booked: 'Booked by Former user on Thu 19 Nov, 13:24' });
+      const without = { ...FOR_ADMIN };
+      delete without.user;
+      expect(appointmentDetail(PAGE_TEXTS_EN, without, 'admin', BEFORE, 'Europe/Rome')).toMatchObject({ who: 'Former user', userId: null });
+    });
+
+    it('a person with neither name is the user without a name, never the identifier', () => {
+      const unnamed = { ...FOR_ADMIN, user: { userId: personId('alice'), givenName: '', familyName: '' } };
+      expect(appointmentDetail(PAGE_TEXTS_EN, unnamed, 'admin', BEFORE, 'Europe/Rome')).toMatchObject({ who: 'User without a name', userId: personId('alice') });
     });
 
     it('the texts are in the calendar\'s zone, not the browser\'s: the same appointment in Kolkata', () => {
@@ -251,16 +270,18 @@ describe('appointmentDetail', () => {
         when: 'Mon 23 Nov, 10:00–11:00',
         what: 'Mon 23 Nov, 10:00–11:00 · Studio',
         who: 'You',
+        userId: null,
         note: 'First lesson',
       });
     });
 
-    it('the Administrator: the same, with the User\'s name, which also says whose time the move is', () => {
+    it('the Administrator: the same, with the User\'s name, which also says whose time the move is, and the identifier', () => {
       expect(movingOf(appointmentDetail(PAGE_TEXTS_EN, FOR_ADMIN, 'admin', BEFORE, 'Europe/Rome'), 'admin')).toEqual({
         appointmentId: '01M6DMQ0000000000000000001',
         when: 'Mon 23 Nov, 10:00–11:00',
         what: 'Mon 23 Nov, 10:00–11:00 · Studio · alice',
         who: 'alice',
+        userId: personId('alice'),
         note: 'First lesson',
       });
     });

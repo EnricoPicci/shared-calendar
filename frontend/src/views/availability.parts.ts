@@ -38,7 +38,7 @@ export function availabilityParts(root: HTMLElement) {
     box.querySelector('.conflicts-list')!.replaceChildren(
       ...(list?.rows ?? []).map((row) => {
         const item = copy('tpl-conflict');
-        for (const key of ['date', 'time', 'username'] as const) item.querySelector(`.${key}`)!.textContent = row[key];
+        for (const key of ['date', 'time'] as const) item.querySelector(`.${key}`)!.textContent = row[key];
         return item;
       }),
     );

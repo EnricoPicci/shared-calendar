@@ -61,7 +61,7 @@ describe('setOverride handler', () => {
     expect(transactions()[0]!.TransactItems![1]).toEqual({
       Put: {
         TableName: 'calendar-test',
-        Item: { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: MONDAY, windows: [w('09:00', '12:00')], updatedAt: NOW, updatedBy: { username: 'admin', role: 'admin' } },
+        Item: { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: MONDAY, windows: [w('09:00', '12:00')], updatedAt: NOW, updatedBy: { id: 'sub-admin', role: 'admin' } },
       },
     });
   });
@@ -154,7 +154,7 @@ describe('setOverride handler', () => {
   describe('conflicts with appointments (R-AV-03, R-AV-04)', () => {
     // alice holds 2026-11-16 09:00–10:00 local Studio (08:00Z–09:00Z).
     beforeEach(() => onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]));
-    const aliceConflict = { appointmentId: 'A1', username: 'alice', start: aliceItem.start, end: aliceItem.end };
+    const aliceConflict = { appointmentId: 'A1', userId: 'sub-alice', start: aliceItem.start, end: aliceItem.end };
 
     it('AC-25: an empty override under alice’s appointment is 409 with conflicts', async () => {
       const response = await put(MONDAY, { windows: [] });
@@ -199,7 +199,7 @@ describe('setOverride handler', () => {
       expect(bodyOf(response)).toEqual({
         error: 'availability_conflict',
         message: '2 appointments would fall outside the availability',
-        conflicts: [aliceConflict, { appointmentId: 'A2', username: 'bob', start: bobItem.start, end: bobItem.end }],
+        conflicts: [aliceConflict, { appointmentId: 'A2', userId: 'sub-bob', start: bobItem.start, end: bobItem.end }],
       });
     });
   });
@@ -281,7 +281,7 @@ describe('setOverride handler logging (AC-36)', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         date: MONDAY,
         lockAttempts: 1,

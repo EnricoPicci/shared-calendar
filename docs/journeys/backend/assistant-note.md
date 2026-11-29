@@ -109,7 +109,7 @@ The test checks:
 - the proposal (`proposalOf()`): a `proposalId` that is a ULID, `question` "Make this change?",
   `confirmLabel` "Confirm", `declineLabel` "Don't", and one action whose `outcome` and `error`
   are `null` and whose `summary` is the sentence the shared texts make for a note: the
-  appointment on the day, 05:00 to 06:00, of the type `assistant note journey`, with no username
+  appointment on the day, 05:00 to 06:00, of the type `assistant note journey`, naming no person
   (a User's proposals are about their own appointments), the note `bring the documents` and the
   previous note `first note`. The test builds the expected sentence with the same function of
   `shared/` the server uses (`assistantTexts('en').changes.setAppointmentNote`), so it checks

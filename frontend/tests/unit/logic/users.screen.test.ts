@@ -17,7 +17,7 @@ const NO_EDIT = { saving: false, refusals: NO_REFUSALS, failure: null, saved: nu
 const START: UsersState = { loading: false, unread: null, rows: null, empty: null, field: { username: '', ...EMPTY }, refusal: null, refusals: NO_REFUSALS, invite: null, edit: NO_EDIT };
 // A User is invited when its username starts with "new", active otherwise.
 const statusOf = (username: string) => (username.startsWith('new') ? ('invited' as const) : ('active' as const));
-const user = (username: string) => ({ username, createdAt: '2026-11-01T10:00:00.000Z', status: statusOf(username), ...FACTS });
+const user = (username: string) => ({ userId: `id-${username}`, username, createdAt: '2026-11-01T10:00:00.000Z', status: statusOf(username), ...FACTS });
 const row = (username: string) => ({
   username,
   name: 'Anna Rossi',

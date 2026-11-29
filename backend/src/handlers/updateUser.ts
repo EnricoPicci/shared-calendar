@@ -16,7 +16,7 @@ const FACTS = ['givenName', 'familyName', 'email', 'address'] as const satisfies
 //      (403 cannot_edit_admin): another administrator's facts are their own;
 //   3. AdminGetUser: the facts held before, to name the ones that change, and the state;
 //   4. AdminUpdateUserAttributes; 200 with the account as GET /users shows a User.
-// One log line (docs/ARCHITECTURE.md section 11): "username" is the caller, "target" the account,
+// One log line (docs/ARCHITECTURE.md section 11): "userId" is the caller, "target" the account,
 // `changed` the names of the facts that change; never a value (docs/EMAIL_ARCHITECTURE.md
 // section 12.4).
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
@@ -31,7 +31,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { username: claims.value.username, role: resolveRole(claims.value.groups) };
+  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
 
   const forbidden = requireGroup(claims.value, 'admin');
   if (forbidden) return done('forbidden', forbidden, caller);
@@ -51,7 +51,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   let changed: string[];
   try {
     const groups = await listGroups(target);
-    if (groups.includes('admin') && target !== caller.username) {
+    if (groups.includes('admin') && target !== claims.value.username) {
       return done('forbidden', error(403, 'cannot_edit_admin', "Another administrator's details cannot be changed"), fields);
     }
     const before = await getProfile(target);

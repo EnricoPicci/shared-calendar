@@ -1,15 +1,30 @@
-import type { Appointment, CalendarDay, CalendarView } from '@shared-calendar/shared';
+import type { Appointment, AppointmentUser, CalendarDay, CalendarView } from '@shared-calendar/shared';
 
 // Calendar views for the tests of the logic layer and of the week view. Not a test file.
 
 export const STUDIO = '01M6DMBE008N3QKX5R2D7W9VT4';
 export const POOL = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
 
+// The person of an appointment, as the Administrator's answers carry it. The name is one word,
+// so that a test reads the person where it wrote it: `person('bob')` is shown as "bob". A first
+// and a last name together are in the tests of personName.
+export function person(name: string): AppointmentUser {
+  return { userId: personId(name), givenName: name, familyName: '' };
+}
+
+// A person's identifier made from a name, in the shape the shared schemas accept: a UUID in
+// lower case whose last part is the name's letters as hexadecimal digits.
+export function personId(name: string): string {
+  const hex = [...name].map((letter) => letter.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+  return `00000000-0000-4000-8000-${hex.padStart(12, '0').slice(-12)}`;
+}
+
 export function appointment(over: Partial<Appointment> & Pick<Appointment, 'start' | 'end' | 'date'>): Appointment {
-  const actor = { username: over.username ?? 'alice', role: 'user' as const };
+  const user = over.user ?? person('alice');
+  const actor = { id: user.userId, role: 'user' as const };
   return {
     appointmentId: `appt-${over.start}`,
-    username: 'alice',
+    user,
     typeId: STUDIO,
     typeName: 'Studio',
     note: null,

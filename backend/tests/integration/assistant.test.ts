@@ -98,7 +98,7 @@ async function saturdayOfJourney(days: number): Promise<string> {
 
 type JourneyWindow = { start: string; end: string; typeName: string; source?: string; sourceId?: string };
 type JourneyDay = { date: string; hasOverride?: boolean; windows: JourneyWindow[]; slots: { start: string; typeId: string }[] };
-type Booked = { appointmentId: string; typeName: string; start: string; username: string; status: string; note: string | null; createdBy: { username: string; role: string } };
+type Booked = { appointmentId: string; typeName: string; start: string; user?: { userId: string; givenName: string; familyName: string } | null; status: string; note: string | null; createdBy: { id: string; role: string } };
 
 // The type names of the journeys that use the calendar, one per block.
 const JOURNEY_TYPES = [
@@ -232,7 +232,7 @@ const bookingProposal = (day: string, start: string, end: string, type: string, 
   question: 'Make this change?',
   confirmLabel: 'Confirm',
   declineLabel: "Don't",
-  actions: [{ summary: assistantTexts('en').changes.bookAppointment({ date: day, start, end, type, note: null, secondTime: false, username: null }), outcome, error }],
+  actions: [{ summary: assistantTexts('en').changes.bookAppointment({ date: day, start, end, type, note: null, secondTime: false, person: null }), outcome, error }],
 });
 
 // Books, through the calendar's own route and as the person, the slot of the journey's type that
@@ -635,14 +635,18 @@ describe('booking through the assistant (5.4, 5.5, 6)', () => {
     const given = JSON.parse(messages[0]?.text ?? '') as { outcome: string; message: string; appointment: Record<string, unknown> };
     expect(given.outcome).toBe('done');
     expect(given.message).toContain('pressed the confirm button');
-    expect(given.appointment).toMatchObject({ date: day, start: '05:00', end: '06:00', type: TYPE, username: 'chat-book', note: null, status: 'booked' });
+    expect(given.appointment).toMatchObject({ date: day, start: '05:00', end: '06:00', type: TYPE, note: null, status: 'booked' });
+    // A User is told no name and no identifier: the appointment is their own.
+    expect(given.appointment).not.toHaveProperty('user');
+    expect(given.appointment).not.toHaveProperty('userId');
     appointmentId = given.appointment.id as string;
   });
 
   it("the calendar's own route shows the appointment, booked by the User themself", async () => {
     const booked = await appointmentsOf(token);
     expect(booked).toHaveLength(1);
-    expect(booked[0]).toMatchObject({ appointmentId, typeName: TYPE, username: 'chat-book', status: 'booked', note: null, createdBy: { username: 'chat-book', role: 'user' } });
+    expect(booked[0]).toMatchObject({ appointmentId, typeName: TYPE, status: 'booked', note: null, createdBy: { id: subOf(token), role: 'user' } });
+    expect(booked[0]).not.toHaveProperty('user');
   });
 
   it('the same proposal cannot be confirmed or declined again, and nothing more is booked', async () => {
@@ -839,7 +843,7 @@ describe('a note set through the assistant (5.4, 5.5)', () => {
   let proposalId: string;
   const summary = () =>
     assistantTexts('en').changes.setAppointmentNote({
-      appointment: { date: day, start: '05:00', end: '06:00', type: TYPE, username: null },
+      appointment: { date: day, start: '05:00', end: '06:00', type: TYPE, person: null },
       note: 'bring the documents',
       previous: 'first note',
     });
@@ -908,7 +912,7 @@ describe('an appointment moved through the assistant (5.4, 5.5)', () => {
   let proposalId: string;
   const summary = () =>
     assistantTexts('en').changes.changeAppointment({
-      appointment: { date: day, start: '04:00', end: '05:00', type: TYPE, username: null },
+      appointment: { date: day, start: '04:00', end: '05:00', type: TYPE, person: null },
       to: { date: day, start: '06:00', end: '07:00', type: TYPE, secondTime: false },
     });
 
@@ -979,7 +983,7 @@ describe('two cancellations in one proposal (5.4, 5.5 rule 4)', () => {
     [
       ['04:00', '05:00'],
       ['06:00', '07:00'],
-    ].map(([start, end]) => assistantTexts('en').changes.cancelAppointment({ date: day, start: start!, end: end!, type: TYPE, username: null }));
+    ].map(([start, end]) => assistantTexts('en').changes.cancelAppointment({ date: day, start: start!, end: end!, type: TYPE, person: null }));
 
   beforeAll(async () => {
     day = await dayOfJourney(24);
@@ -1334,7 +1338,7 @@ describe('a setting changed through the assistant (3, 5.4, 5.5)', () => {
   it("the calendar's own route gives the new value back, the other settings as they were, changed by the Administrator", async () => {
     const read = (await api('GET', '/calendar/settings', adminToken)).body;
     expect(writable(read)).toEqual({ ...before, bookingHorizonDays: ASKED });
-    expect(read?.updatedBy).toEqual({ username: 'admin', role: 'admin' });
+    expect(read?.updatedBy).toEqual({ id: subOf(adminToken), role: 'admin' });
   });
 
   it('Claude asked for the one setting, and nothing else', async () => {
@@ -1354,8 +1358,10 @@ describe('a setting changed through the assistant (3, 5.4, 5.5)', () => {
 describe('the Administrator books for a User through the assistant (3, 5.4, 5.5)', () => {
   const TYPE = 'assistant booking for a user journey';
   const ASK = 'fake: book the slot of the journey for its User';
-  // The User the fake asks to book for, by the username its answer file holds.
+  // The User the fake asks to book for: the account whose username its answer file holds inside
+  // the User's name, "Throw Away chat-booked", by which it finds the identifier in the list.
   const USER = 'chat-booked';
+  const NAME = `Throw Away ${USER}`;
   // The day the fake asks to book on: {{date+21}} of its answer file, at 05:00.
   let day: string;
   let userToken: string;
@@ -1368,7 +1374,7 @@ describe('the Administrator books for a User through the assistant (3, 5.4, 5.5)
     userToken = await newUser(USER);
     await removeFromCalendar(TYPE);
     await openWindow(day, TYPE, '05:00', '07:00');
-    summary = assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type: TYPE, note: null, secondTime: false, username: USER });
+    summary = assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type: TYPE, note: null, secondTime: false, person: NAME });
     await forgetDailyUse(subOf(adminToken));
     expect((await startAgain(adminToken)).status).toBe(204);
   });
@@ -1379,12 +1385,13 @@ describe('the Administrator books for a User through the assistant (3, 5.4, 5.5)
     await removeUserIfPresent(USER);
   });
 
-  it('a request to book for a User: the proposal names the person, and nothing is booked', async () => {
-    const res = await say(adminToken, ASK);
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ status: 'awaiting_confirmation', activity: null, proposal: proposalOf([summary]), remainingToday: LIMIT - 1 });
-    expect(summary).toContain(`Book an appointment for ${USER} on `);
-    proposalId = (res.body?.proposal as { proposalId: string }).proposalId;
+  it('a request to book for a User: the Users are read first, then the proposal names the person, and nothing is booked', async () => {
+    // One step reads the Users, for the identifier; the next asks for the booking.
+    const { body, reads } = await sayAndRead(adminToken, ASK);
+    expect(reads).toBe(1);
+    expect(body).toMatchObject({ status: 'awaiting_confirmation', activity: null, proposal: proposalOf([summary]), remainingToday: LIMIT - 1 });
+    expect(summary).toContain(`Book an appointment for ${NAME} on `);
+    proposalId = (body?.proposal as { proposalId: string }).proposalId;
     expect(await appointmentsOf(userToken)).toEqual([]);
   });
 
@@ -1395,19 +1402,21 @@ describe('the Administrator books for a User through the assistant (3, 5.4, 5.5)
     const messages = res.body?.messages as { from: string; text: string }[];
     const given = JSON.parse(messages[0]?.text ?? '') as { outcome: string; appointment: Record<string, unknown> };
     expect(given.outcome).toBe('done');
-    expect(given.appointment).toMatchObject({ date: day, start: '05:00', end: '06:00', type: TYPE, username: USER, note: null, status: 'booked' });
+    expect(given.appointment).toMatchObject({ date: day, start: '05:00', end: '06:00', type: TYPE, user: NAME, userId: subOf(userToken), note: null, status: 'booked' });
     appointmentId = given.appointment.id as string;
   });
 
   it("the User finds the appointment in their own list, through the calendar's own route, booked by the Administrator", async () => {
     const booked = await appointmentsOf(userToken);
     expect(booked).toHaveLength(1);
-    expect(booked[0]).toMatchObject({ appointmentId, typeName: TYPE, username: USER, status: 'booked', note: null, createdBy: { username: 'admin', role: 'admin' } });
+    expect(booked[0]).toMatchObject({ appointmentId, typeName: TYPE, status: 'booked', note: null, createdBy: { id: subOf(adminToken), role: 'admin' } });
+    expect(booked[0]).not.toHaveProperty('user');
   });
 
-  it('Claude asked for the booking with the username, a day and a time, and nothing else', async () => {
-    const stored = await storedEntries(adminToken);
-    expect(stored[2]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'book_appointment', input: { username: USER, date: day, time: '05:00' } })]);
+  it("Claude read the Users first, then asked for the booking with the User's identifier, a day and a time, and nothing else", async () => {
+    const requests = await storedToolRequests(adminToken);
+    expect(requests.map((request) => request.name)).toEqual(['list_users', 'book_appointment']);
+    expect(requests[1]?.input).toEqual({ userId: subOf(userToken), date: day, time: '05:00' });
   });
 });
 
@@ -1557,7 +1566,7 @@ describe('a block over an appointment is refused by the calendar (3, 5.4, 8.3)',
     expect(JSON.parse(messages[0]?.text ?? '')).toEqual({
       error: 'availability_conflict',
       message: '1 appointment would fall outside the availability',
-      conflicts: [{ id: appointmentId, username: USER, date: day, start: '05:00', end: '06:00' }],
+      conflicts: [{ id: appointmentId, userId: subOf(userToken), date: day, start: '05:00', end: '06:00' }],
     });
   });
 
@@ -1869,22 +1878,23 @@ const lastSaid = (body: Record<string, unknown> | undefined) => (body?.messages 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('the places of a type through the assistant (3, 5.5 rule 4, 7.3)', () => {
   const TYPE = 'assistant places journey';
-  // The three Users the fake books, by the usernames its answer file holds.
+  // The three Users the fake books: the accounts whose usernames its answer file holds inside
+  // their names ("Throw Away chat-cap-one"), by which it finds each identifier in the list.
   const ONE = 'chat-cap-one';
   const TWO = 'chat-cap-two';
   const THREE = 'chat-cap-three';
   // The day the fake asks for: {{date+20}} of its answer file, at 05:00, under a type of
   // capacity 2. 05:00 to 06:00 of that day are hours no other journey opens.
   let day: string;
+  const nameOf = (username: string) => `Throw Away ${username}`;
   const booking = (username: string, over: { people: number; capacity: number } | null = null) =>
-    assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type: TYPE, note: null, secondTime: false, username, over });
+    assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type: TYPE, note: null, secondTime: false, person: nameOf(username), over });
   const bookedThere = async () => {
     const res = await api('GET', `/calendar/appointments?from=${day}&to=${day}`, adminToken);
-    return (res.body?.appointments as Booked[]).filter((a) => a.typeName === TYPE && a.status === 'booked').map((a) => a.username).sort();
+    return (res.body?.appointments as Booked[]).filter((a) => a.typeName === TYPE && a.status === 'booked').map((a) => a.user?.familyName.replace('Away ', '')).sort();
   };
   const settle = async (summaries: string[]) => {
-    const res = await say(adminToken, summaries.length === 2 ? 'fake: book both Users of the capacity journey' : 'fake: book the third User of the capacity journey anyway');
-    expect(res.status).toBe(200);
+    const res = await sayAndRead(adminToken, summaries.length === 2 ? 'fake: book both Users of the capacity journey' : 'fake: book the third User of the capacity journey anyway');
     expect(res.body).toMatchObject({ status: 'awaiting_confirmation', proposal: proposalOf(summaries) });
     const confirmed = await confirm(adminToken, (res.body?.proposal as { proposalId: string }).proposalId);
     expect(confirmed.status).toBe(200);
@@ -1946,7 +1956,7 @@ describe('the places of a type through the assistant (3, 5.5 rule 4, 7.3)', () =
   it("a User who already holds a place at that time is refused at the proposal: user_busy, naming that appointment's time and type", async () => {
     const { body } = await sayAndRead(adminToken, 'fake: book the first User of the capacity journey again');
     expect(body).toMatchObject({ status: 'idle', proposal: null });
-    expect(JSON.parse(lastSaid(body))).toMatchObject({ error: 'user_busy', message: expect.stringContaining(`${ONE} already has an appointment at this time: on ${day} from 05:00 to 06:00 (${TYPE})`) });
+    expect(JSON.parse(lastSaid(body))).toMatchObject({ error: 'user_busy', message: expect.stringContaining(`${nameOf(ONE)} already has an appointment at this time: on ${day} from 05:00 to 06:00 (${TYPE})`) });
     expect(await bookedThere()).toEqual([ONE, THREE, TWO].sort());
   });
 });

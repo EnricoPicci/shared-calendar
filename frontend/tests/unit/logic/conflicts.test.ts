@@ -3,7 +3,8 @@ import { conflictList } from '../../../src/logic/conflicts';
 import { useFarBrowserZone } from './zone';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
-const conflict = (username: string, start: string, end: string): AppointmentConflict => ({ appointmentId: `appt-${start}-${username}`, username, start, end });
+// An appointment in the way, of the person whose identifier is made from `name`.
+const conflict = (name: string, start: string, end: string): AppointmentConflict => ({ appointmentId: `appt-${start}-${name}`, userId: `id-${name}`, start, end });
 
 // Test names: section numbers are those of docs/SHARED_CALENDAR_SPEC.md.
 describe('conflictList (6.7)', () => {
@@ -14,15 +15,15 @@ describe('conflictList (6.7)', () => {
     expect(conflictList(PAGE_TEXTS_EN, [], 'Europe/Rome')).toBeNull();
   });
 
-  it('one appointment: its date, its time and its User in the calendar\'s zone, and a sentence in the singular', () => {
+  it('one appointment: its date and its time in the calendar\'s zone, nobody\'s name, and a sentence in the singular', () => {
     // Monday 23 November 2026, 09:00 to 10:00 in Rome (UTC+1 in winter).
     expect(conflictList(PAGE_TEXTS_EN, [conflict('alice', '2026-11-23T08:00:00.000Z', '2026-11-23T09:00:00.000Z')], 'Europe/Rome')).toEqual({
       sentence: '1 appointment is in the way:',
-      rows: [{ date: 'Mon 23 Nov', time: '09:00–10:00', username: 'alice' }],
+      rows: [{ date: 'Mon 23 Nov', time: '09:00–10:00' }],
     });
   });
 
-  it('several, given out of order: by start, then by username, and the sentence counts them', () => {
+  it('several, given out of order: by start, then by the person\'s identifier, and the sentence counts them', () => {
     const list = conflictList(PAGE_TEXTS_EN, 
       [
         conflict('carol', '2026-11-30T08:00:00.000Z', '2026-11-30T09:00:00.000Z'),
@@ -33,27 +34,27 @@ describe('conflictList (6.7)', () => {
       'Europe/Rome',
     )!;
     expect(list.sentence).toBe('4 appointments are in the way:');
-    expect(list.rows.map((row) => `${row.date} ${row.time} ${row.username}`)).toEqual([
-      'Mon 23 Nov 08:00–09:00 dave',
-      'Mon 23 Nov 09:00–10:00 alice',
-      'Mon 23 Nov 09:00–09:30 bob',
-      'Mon 30 Nov 09:00–10:00 carol',
+    expect(list.rows.map((row) => `${row.date} ${row.time}`)).toEqual([
+      'Mon 23 Nov 08:00–09:00', // dave's
+      'Mon 23 Nov 09:00–10:00', // alice's
+      'Mon 23 Nov 09:00–09:30', // bob's
+      'Mon 30 Nov 09:00–10:00', // carol's
     ]);
   });
 
   it('the list given is left as it was', () => {
     const given = [conflict('bob', '2026-11-30T08:00:00.000Z', '2026-11-30T09:00:00.000Z'), conflict('alice', '2026-11-23T08:00:00.000Z', '2026-11-23T09:00:00.000Z')];
     conflictList(PAGE_TEXTS_EN, given, 'Europe/Rome');
-    expect(given.map((c) => c.username)).toEqual(['bob', 'alice']);
+    expect(given.map((c) => c.userId)).toEqual(['id-bob', 'id-alice']);
   });
 
   it('Rome in summer is two hours ahead of UTC; the date is the calendar\'s, not UTC\'s nor the browser\'s', () => {
     // 22:30 UTC on Monday 5 July 2027 is 00:30 on Tuesday 6 July in Rome: not UTC's date.
-    expect(conflictList(PAGE_TEXTS_EN, [conflict('alice', '2027-07-05T22:30:00.000Z', '2027-07-05T23:30:00.000Z')], 'Europe/Rome')!.rows).toEqual([{ date: 'Tue 6 Jul', time: '00:30–01:30', username: 'alice' }]);
+    expect(conflictList(PAGE_TEXTS_EN, [conflict('alice', '2027-07-05T22:30:00.000Z', '2027-07-05T23:30:00.000Z')], 'Europe/Rome')!.rows).toEqual([{ date: 'Tue 6 Jul', time: '00:30–01:30' }]);
     // 11:00 UTC on that Monday is 13:00 on Monday in Rome, and 01:00 on Tuesday in the browser's zone.
-    expect(conflictList(PAGE_TEXTS_EN, [conflict('alice', '2027-07-05T11:00:00.000Z', '2027-07-05T12:00:00.000Z')], 'Europe/Rome')!.rows).toEqual([{ date: 'Mon 5 Jul', time: '13:00–14:00', username: 'alice' }]);
+    expect(conflictList(PAGE_TEXTS_EN, [conflict('alice', '2027-07-05T11:00:00.000Z', '2027-07-05T12:00:00.000Z')], 'Europe/Rome')!.rows).toEqual([{ date: 'Mon 5 Jul', time: '13:00–14:00' }]);
     // The same instant in another calendar zone is another date and time.
-    expect(conflictList(PAGE_TEXTS_EN, [conflict('alice', '2027-07-05T22:30:00.000Z', '2027-07-05T23:30:00.000Z')], 'America/New_York')!.rows).toEqual([{ date: 'Mon 5 Jul', time: '18:30–19:30', username: 'alice' }]);
+    expect(conflictList(PAGE_TEXTS_EN, [conflict('alice', '2027-07-05T22:30:00.000Z', '2027-07-05T23:30:00.000Z')], 'America/New_York')!.rows).toEqual([{ date: 'Mon 5 Jul', time: '18:30–19:30' }]);
   });
 
   it('an appointment that ends at midnight ends at 24:00', () => {
@@ -70,14 +71,15 @@ describe('conflictList (6.7)', () => {
       'Europe/Rome',
     )!;
     expect(list.rows).toEqual([
-      { date: 'Sat 30 Oct', time: '09:00–10:00', username: 'carol' },
-      { date: 'Sun 31 Oct', time: '02:00 +02:00 – 02:00 +01:00', username: 'alice' },
-      { date: 'Sun 31 Oct', time: '02:00 +01:00 – 03:00 +01:00', username: 'bob' },
+      { date: 'Sat 30 Oct', time: '09:00–10:00' },
+      { date: 'Sun 31 Oct', time: '02:00 +02:00 – 02:00 +01:00' },
+      { date: 'Sun 31 Oct', time: '02:00 +01:00 – 03:00 +01:00' },
     ]);
   });
 
-  it('a username containing <script> is kept as text, as it is', () => {
-    const name = '<script>alert(1)</script>';
-    expect(conflictList(PAGE_TEXTS_EN, [conflict(name, '2026-11-23T08:00:00.000Z', '2026-11-23T09:00:00.000Z')], 'Europe/Rome')!.rows[0]!.username).toBe(name);
+  it('a row holds a date and a time only: the person\'s identifier is not a text of the page', () => {
+    const list = conflictList(PAGE_TEXTS_EN, [conflict('alice', '2026-11-23T08:00:00.000Z', '2026-11-23T09:00:00.000Z')], 'Europe/Rome')!;
+    expect(Object.keys(list.rows[0]!).sort()).toEqual(['date', 'time']);
+    expect(JSON.stringify(list)).not.toContain('id-alice');
   });
 });

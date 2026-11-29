@@ -18,9 +18,9 @@ const TYPE = '01JC0000000000000000000001';
 const NOW = '2026-11-15T08:00:00.000Z';
 const SINCE = '2026-11-14T08:00:00.000Z';
 const BOOKED_AT = '2026-11-10T09:00:00.000Z';
-const ADMIN = { username: 'admin', role: 'admin' } as const;
-const DAVE = { username: 'dave', role: 'user' } as const;
-const USER = { userId: 'sub-dave', username: 'dave' };
+const ADMIN = { id: 'sub-admin', role: 'admin' } as const;
+const DAVE = { id: 'sub-dave', role: 'user' } as const;
+const USER = { userId: 'sub-dave' };
 
 const cancelledTx = (...codes: string[]) =>
   new TransactionCanceledException({
@@ -48,7 +48,6 @@ const apptItem = (n: number, more: Record<string, unknown> = {}) => {
     PK: 'CAL#00000000000000000000000000#APPT',
     SK: `${start}#${idOf(n)}`,
     userId: 'sub-dave',
-    username: 'dave',
     start,
     end,
     date: start.slice(0, 10),
@@ -101,7 +100,7 @@ afterEach(() => {
 const marker = {
   Put: {
     TableName: TABLE,
-    Item: { PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-dave', SK: 'DELETEDUSER', username: 'dave', deletedAt: NOW, deletedBy: ADMIN },
+    Item: { PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-dave', SK: 'DELETEDUSER', deletedAt: NOW, deletedBy: ADMIN },
   },
 };
 
@@ -204,7 +203,7 @@ describe('markUserDeleted (10.2, 13.4)', () => {
           type: 'appointment.cancelled',
           occurredAt: NOW,
           actor: ADMIN,
-          recipients: { userId: 'sub-dave', username: 'dave', administrator: true },
+          recipients: { userId: 'sub-dave', administrator: true },
           appointment: after,
           schemaVersion: 1,
         },
@@ -213,7 +212,7 @@ describe('markUserDeleted (10.2, 13.4)', () => {
   });
 
   it('copies the actor field by field', async () => {
-    const by = { username: 'admin', role: 'admin', extra: 'x' } as unknown as typeof ADMIN;
+    const by = { id: 'sub-admin', role: 'admin', extra: 'x' } as unknown as typeof ADMIN;
     await db.markUserDeleted(CAL, USER, by, NOW, newEventId);
     expect(transactions()[0]!.TransactItems![1]!.Put!.Item!.deletedBy).toEqual(ADMIN);
   });

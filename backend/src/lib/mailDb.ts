@@ -6,8 +6,8 @@ import { documentClient } from './db';
 
 // The table `mail` (docs/EMAIL_ARCHITECTURE.md section 10.1). This is the only module that knows
 // its item layout: the daily mail's settings, the daily mark, the counts of the mails on demand. It
-// holds no personal data: no address, no name, only a person's `sub` and the username of the last
-// person who saved the settings. It logs nothing, and "now" is passed in.
+// holds no personal data: no address, no name, only a person's `sub`, that of the last person who
+// saved the settings included. It logs nothing, and "now" is passed in.
 
 /** Where the table is, and the calendar's time zone, whose local day the counters count. */
 export type MailConfig = { table: string; timeZone: string };
@@ -86,7 +86,7 @@ export async function getMailSettings(calendarId: string): Promise<MailSettings>
 }
 
 /**
- * Saves the daily mail's settings, with the moment and the Administrator's username, in one write
+ * Saves the daily mail's settings, with the moment and the Administrator's identifier, in one write
  * that replaces the earlier ones: the last save wins, as two saves of the same form would. Answers
  * the settings saved.
  */

@@ -39,8 +39,9 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-// A User as GET /users answers it: the four facts and the state with the username.
+// A User as GET /users answers it: the identifier, the four facts and the state with the username.
 const user = (username: string, givenName: string, familyName: string): UserSummary => ({
+  userId: `sub-${username}`,
   username,
   createdAt: '2026-11-01T10:00:00.000Z',
   status: username === 'bob' ? 'invited' : 'active',
@@ -52,22 +53,42 @@ const user = (username: string, givenName: string, familyName: string): UserSumm
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe("the Administrator's two reads (3, 8.3)", () => {
-  it('list_users: for the Administrator only, no input, the usernames and nothing else of an account', () => {
+  it('list_users: for the Administrator only, no input, each User’s identifier and first and last name and nothing else of an account', () => {
     expect(listUsersDefinition).toMatchObject({ name: 'list_users', kind: 'read', roles: ['admin'], reads: 'users' });
     expect(forClaude(listUsersDefinition, 'admin').input_schema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
     expect(listUsers.toHandler.handler).toBe(listUsersHandler);
     expect(listUsers.toHandler.request({}, ADMIN)).toEqual({ routeKey: 'GET /users', path: '/users' });
     const result = listUsers.toModel({ users: [user('alice', 'Alice', 'Liddell'), user('bob', 'Roberto', 'Bianchi')] }, ADMIN);
-    expect(result).toEqual({ fields: {}, list: { name: 'users', items: ['alice', 'bob'] } });
+    expect(result).toEqual({
+      fields: {},
+      list: {
+        name: 'users',
+        items: [
+          { userId: 'sub-alice', name: 'Alice Liddell' },
+          { userId: 'sub-bob', name: 'Roberto Bianchi' },
+        ],
+      },
+    });
+    expect(listUsersDefinition.description).toContain('"userId"');
+    expect(listUsersDefinition.description).not.toContain('username');
   });
 
-  // docs/EMAIL_PLAN.md finding F6: the names, e-mails and postal addresses that GET /users answers
-  // are never sent to Anthropic.
-  it("list_users: no fact of a person reaches the model, nor an account's state or creation date", () => {
+  // Of what GET /users answers, Claude gets the identifier and the name
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1): the e-mail and the postal address are never
+  // sent to Anthropic, nor the username.
+  it("list_users: no e-mail, postal address or username reaches the model, nor an account's state or creation date", () => {
     const sent = JSON.stringify(listUsers.toModel({ users: [user('alice', 'Alice', 'Liddell'), user('bob', 'Roberto', 'Bianchi')] }, ADMIN));
-    for (const fact of ['Alice', 'Liddell', 'Roberto', 'Bianchi', '@example.com', 'Via ', 'Milano', 'invited', 'active', '2026-11-0']) {
+    for (const fact of ['@example.com', 'Via ', 'Milano', 'invited', 'active', '2026-11-0', 'username', '"alice"', '"bob"']) {
       expect(sent).not.toContain(fact);
     }
+  });
+
+  it('list_users: a User with a first name alone, or none at all, is named without a stray space', () => {
+    const result = listUsers.toModel({ users: [user('carla', 'Carla', ''), user('dan', '', '')] }, ADMIN);
+    expect(result.list!.items).toEqual([
+      { userId: 'sub-carla', name: 'Carla' },
+      { userId: 'sub-dan', name: '' },
+    ]);
   });
 
   it('list_patterns: for the Administrator only, reads the patterns and then the types, and gives each pattern with its id and the name of its type', () => {

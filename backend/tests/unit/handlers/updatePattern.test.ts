@@ -52,7 +52,7 @@ afterEach(() => {
 const logLines = () => output.map((line) => JSON.parse(line) as Record<string, unknown>);
 const body = (response: Awaited<ReturnType<Handler>>) => JSON.parse(response.body ?? '') as Record<string, unknown>;
 const transactions = () => ddb.commandCalls(TransactWriteCommand).map((call) => call.args[0].input);
-const ALICE_CONFLICT = { appointmentId: 'A1', username: 'alice', start: aliceItem.start, end: aliceItem.end };
+const ALICE_CONFLICT = { appointmentId: 'A1', userId: 'sub-alice', start: aliceItem.start, end: aliceItem.end };
 
 // Test names: AC-… scenarios are those of docs/SHARED_CALENDAR_SPEC.md (scenarios in its section
 // 18.3).
@@ -164,7 +164,7 @@ describe('updatePattern handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         patternId: P1,
         lockAttempts: 1,

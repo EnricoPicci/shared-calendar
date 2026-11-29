@@ -161,7 +161,7 @@ describe('resendInvitation handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         target: 'bob',
         outcome: 'resent',
@@ -186,7 +186,7 @@ describe('resendInvitation handler logging', () => {
   ])('logs the refusal of $name as $outcome', async ({ arrange, outcome, level, status }) => {
     arrange();
     await handler(asAdmin());
-    expect(logLines()).toEqual([expect.objectContaining({ level, username: 'admin', outcome, status })]);
+    expect(logLines()).toEqual([expect.objectContaining({ level, userId: 'sub-admin', outcome, status })]);
   });
 
   it('logs a failure at error level with its reason', async () => {

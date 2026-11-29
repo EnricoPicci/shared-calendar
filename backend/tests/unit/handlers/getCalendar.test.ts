@@ -1,13 +1,17 @@
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
-import { ALICE_11, BOB_09, NOW, PATTERNS, POOL, STUDIO, specExample } from '../lib/calendarView.fixtures';
+import { ALICE_11, ALICE_SUB, BOB_09, NOW, PATTERNS, POOL, STUDIO, specExample } from '../lib/calendarView.fixtures';
+import { BOB_USER, directory, member } from './peopleFixtures';
 
 // calendarDb reads its configuration once per container: each test loads a fresh handler.
 type Handler = typeof import('../../../src/handlers/getCalendar').handler;
 let handler: Handler;
 
 const ddb = mockClient(DynamoDBDocumentClient);
+const people = directory();
+const ALICE_USER = { userId: ALICE_SUB, givenName: 'Alice', familyName: 'Rossi' };
+const USERS = [member('alice', 'Alice', 'Rossi', ALICE_SUB), member('bob', 'Bob', 'Bianchi')];
 const ROUTE = 'GET /calendar';
 const EARLIER = '2026-11-02T08:00:00.000Z';
 
@@ -28,14 +32,14 @@ function eventWith(lambda: Record<string, string> | undefined, query: Record<str
 const DAY = { from: '2026-11-16', to: '2026-11-16' };
 // `query` null: the request has no query string at all.
 const caller = (username: string, groups: string[], query: Record<string, string | undefined> | null = DAY) =>
-  eventWith({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) }, query ?? undefined);
+  eventWith({ sub: username === 'alice' ? ALICE_SUB : `sub-${username}`, username, groups: JSON.stringify(groups) }, query ?? undefined);
 
 // The example of docs/SHARED_CALENDAR_SPEC.md section 11.6 as stored: the items calendarDb maps
 // back into the view's input.
 const { appointment: a } = ALICE_11;
 const apptItem = ({ userId, appointment }: typeof ALICE_11) => {
   const { appointmentId, typeName, ...fields } = appointment;
-  return { PK: 'CAL#00000000000000000000000000#APPT', SK: `${appointment.start}#${appointmentId}`, userId, ...fields, typeNameAtBooking: typeName, version: 1 };
+  return { PK: 'CAL#00000000000000000000000000#APPT', SK: `${appointment.start}#${appointmentId}`, ...fields, userId, typeNameAtBooking: typeName, version: 1 };
 };
 const items = {
   'CAL#00000000000000000000000000#TYPE': [
@@ -53,6 +57,7 @@ beforeEach(async () => {
   ddb.reset();
   ddb.on(GetCommand).resolves({});
   ddb.on(QueryCommand).resolves({ Items: [] });
+  people.reset(USERS);
   for (const [pk, list] of Object.entries(items)) ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': pk } }).resolves({ Items: list });
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -80,17 +85,44 @@ describe('getCalendar handler', () => {
     expect(response.body).toBe(specExample());
   });
 
-  it.each([[['admin']], [['user', 'admin']]])('answers the Administrator (groups %j) every appointment with its username, sources and hasOverride', async (groups) => {
+  it.each([[['admin']], [['user', 'admin']]])('answers the Administrator (groups %j) every appointment with its User, sources and hasOverride', async (groups) => {
     const response = await handler(caller('admin', groups));
     expect(response.statusCode).toBe(200);
-    const view = body(response) as { days: { hasOverride: boolean; busy: unknown[]; windows: { source: string }[] }[]; appointments: { username: string; cancellableUntil: null }[] };
+    const view = body(response) as { days: { hasOverride: boolean; busy: unknown[]; windows: { source: string }[] }[]; appointments: { user: unknown; cancellableUntil: null }[] };
     expect(view.days[0]!.hasOverride).toBe(false);
     expect(view.days[0]!.busy).toEqual([]);
     expect(view.days[0]!.windows.map((w) => w.source)).toEqual(['pattern', 'pattern']);
-    expect(view.appointments.map((x) => [x.username, x.cancellableUntil])).toEqual([
-      ['bob', null],
-      ['alice', null],
+    expect(view.appointments.map((x) => [x.user, x.cancellableUntil])).toEqual([
+      [BOB_USER, null],
+      [ALICE_USER, null],
     ]);
+    expect(response.body).not.toContain('@example.com');
+  });
+
+  it('reads the names once for the Administrator’s whole answer, whatever the number of appointments, and never for a User', async () => {
+    await handler(caller('admin', ['admin']));
+    expect(people.listings()).toBe(1);
+    expect(people.cognito.calls()).toHaveLength(1);
+
+    people.cognito.resetHistory();
+    await handler(caller('alice', ['user']));
+    expect(people.cognito.calls()).toHaveLength(0);
+  });
+
+  it('answers the Administrator `user: null` for the appointment of an account that is gone', async () => {
+    people.reset([USERS[0]!]);
+    const view = body(await handler(caller('admin', ['admin']))) as { appointments: { appointmentId: string; user: unknown }[] };
+    expect(view.appointments.map((x) => [x.appointmentId, x.user])).toEqual([
+      [BOB_09.appointment.appointmentId, null],
+      [a.appointmentId, ALICE_USER],
+    ]);
+  });
+
+  it('answers the Administrator 500 when the names cannot be read', async () => {
+    people.cognito.rejects(new Error('directory down'));
+    const response = await handler(caller('admin', ['admin']));
+    expect(response.statusCode).toBe(500);
+    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
   });
 
   it('reads with consistent queries only, and writes nothing', async () => {
@@ -98,6 +130,7 @@ describe('getCalendar handler', () => {
     expect(ddb.commandCalls(QueryCommand).every((call) => call.args[0].input.ConsistentRead === true)).toBe(true);
     expect(ddb.commandCalls(GetCommand).map((call) => call.args[0].input.Key)).toEqual([{ PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' }]);
     expect(ddb.calls().every((call) => ['GetCommand', 'QueryCommand'].includes(call.args[0].constructor.name))).toBe(true);
+    expect(people.cognito.calls()).toHaveLength(0);
   });
 
   it.each([[[]], [['other']]])('answers 403 and reads nothing for groups %j', async (groups) => {
@@ -162,7 +195,7 @@ describe('getCalendar handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'alice',
+        userId: ALICE_SUB,
         role: groups[0],
         from: '2026-11-16',
         to: '2026-11-22',
@@ -172,14 +205,14 @@ describe('getCalendar handler logging', () => {
       },
     ]);
     const log = output.join('');
-    for (const secret of ['bob', 'First lesson', 'bob secret note', a.appointmentId, BOB_09.appointment.appointmentId, 'Studio', 'sub-']) {
+    for (const secret of ['bob', 'Bob', 'Bianchi', 'Rossi', '@example.com', 'First lesson', 'bob secret note', a.appointmentId, BOB_09.appointment.appointmentId, 'Studio']) {
       expect(log).not.toContain(secret);
     }
   });
 
-  it('never sends a User another User’s username, appointment id or note', async () => {
+  it('never sends a User another User’s identifier, name, appointment id or note', async () => {
     const response = await handler(caller('alice', ['user']));
-    for (const secret of ['bob', 'bob secret note', BOB_09.appointment.appointmentId, 'sub-', 'typeNameAtBooking', 'version']) {
+    for (const secret of ['bob', 'Bob', 'Bianchi', 'bob secret note', BOB_09.appointment.appointmentId, '"user":', '"userId"', 'typeNameAtBooking', 'version']) {
       expect(response.body).not.toContain(secret);
     }
   });

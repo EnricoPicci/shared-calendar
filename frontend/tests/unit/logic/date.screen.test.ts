@@ -57,8 +57,8 @@ const W1 = '01M6W1ND0W0000000000000001';
 const pattern = (over: Partial<WeeklyPattern> = {}): WeeklyPattern => ({ patternId: P1, weekday: 1, start: '09:00', end: '13:00', typeId: STUDIO, validFrom: '2026-11-20', validUntil: null, ...STAMPS, ...over });
 const KNOWN: Known = { zone: ROME, zoneWhy: null, types: TYPES, patterns: [pattern()] };
 const NOT_KNOWN: Known = { zone: null, zoneWhy: null, types: null, patterns: null };
-const CONFLICTS: AppointmentConflict[] = [{ appointmentId: 'appt-1', username: 'alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }];
-const IN_THE_WAY = { sentence: '1 appointment is in the way:', rows: [{ date: 'Mon 23 Nov', time: '09:00–10:00', username: 'alice' }] };
+const CONFLICTS: AppointmentConflict[] = [{ appointmentId: 'appt-1', userId: 'id-alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }];
+const IN_THE_WAY = { sentence: '1 appointment is in the way:', rows: [{ date: 'Mon 23 Nov', time: '09:00–10:00' }] };
 const failure = <R extends string>(reason: R) => ({ status: 'failure' as const, reason, message: 'for a developer' });
 const fields = (start: string, end: string, typeId = STUDIO): WindowFields => ({ start, end, typeId });
 

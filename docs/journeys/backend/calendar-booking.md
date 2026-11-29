@@ -4,10 +4,11 @@
 |---|---|
 | Test file | `backend/tests/integration/calendar.test.ts` |
 | `describe` | `booking (route 17)` |
-| Tests | 1. "prepares the settings, two types and the Wednesday pattern 08:00–12:00 from a past Wednesday"<br>2. "AC-10: dave books W 09:00: 201, end + 60 min, the type, cancellableUntil; APPT, APPTID and EVENT items written"<br>3. "AC-11: erin books the same slot: 409 slot_taken"<br>4. "AC-12: erin’s view of W has the busy interval and no slot at 09:00, and nothing of dave’s"<br>5. "AC-13: dave books 09:30, on the step but not a slot: 409 outside_availability"<br>6. "AC-14: the Administrator books dave W2 09:15–10:00: 201, cancellableUntil null"<br>7. "AC-15: dave then books W2 09:00: 409 user_busy, the hour overlaps dave’s own 09:15 in part; erin is refused slot_taken"<br>8. "AC-16: dave books 12:00, outside the window: 409 outside_availability"<br>9. "AC-17: horizon 7, W 11:00 (8 or more days ahead): dave 409 booking_beyond_horizon; the Administrator books it for dave: 201"<br>10. "AC-18: notice 720 h: dave books W 10:00: 409 booking_notice_too_short"<br>11. "AC-19: limit 1 while dave holds future appointments: dave 409 appointment_limit_reached; the Administrator books for dave: 201"<br>12. "a User naming someone else is 403; the Administrator booking without a username is 400, for admin 409 target_not_user, for an unknown username 404"<br>13. "AC-25: an empty override on W is 409 availability_conflict listing dave’s appointments; a User gets 403 and no conflicts"<br>14. "AC-26: changing the pattern’s type is 409 availability_conflict; AC-27: extending it to 07:00–12:00 is 200"<br>15. "AC-34: two bookings of the same slot at the same moment: exactly one 201, the other 409 slot_taken"<br>16. "R-BOOK-10: a deleted-user marker for dave’s sub makes his booking 404 user_not_found and writes nothing"<br>17. "every booking wrote exactly one event; the settings are restored to what the earlier journeys left" |
+| Tests | 1. "prepares the settings, two types and the Wednesday pattern 08:00–12:00 from a past Wednesday"<br>2. "AC-10: dave books W 09:00: 201, end + 60 min, the type, cancellableUntil; APPT, APPTID and EVENT items written"<br>3. "AC-11: erin books the same slot: 409 slot_taken"<br>4. "AC-12: erin’s view of W has the busy interval and no slot at 09:00, and nothing of dave’s"<br>5. "AC-13: dave books 09:30, on the step but not a slot: 409 outside_availability"<br>6. "AC-14: the Administrator books dave W2 09:15–10:00: 201, cancellableUntil null"<br>7. "AC-15: dave then books W2 09:00: 409 user_busy, the hour overlaps dave’s own 09:15 in part; erin is refused slot_taken"<br>8. "AC-16: dave books 12:00, outside the window: 409 outside_availability"<br>9. "AC-17: horizon 7, W 11:00 (8 or more days ahead): dave 409 booking_beyond_horizon; the Administrator books it for dave: 201"<br>10. "AC-18: notice 720 h: dave books W 10:00: 409 booking_notice_too_short"<br>11. "AC-19: limit 1 while dave holds future appointments: dave 409 appointment_limit_reached; the Administrator books for dave: 201"<br>12. "a User naming someone else is 403; the Administrator booking without a userId is 400, for an administrator 409 target_not_user, for an identifier no account has 404; a userId that is not an identifier, or a username, is 400"<br>13. "AC-25: an empty override on W is 409 availability_conflict listing dave’s appointments; a User gets 403 and no conflicts"<br>14. "AC-26: changing the pattern’s type is 409 availability_conflict; AC-27: extending it to 07:00–12:00 is 200"<br>15. "AC-34: two bookings of the same slot at the same moment: exactly one 201, the other 409 slot_taken"<br>16. "R-BOOK-10: a deleted-user marker for dave’s sub makes his booking 404 user_not_found and writes nothing"<br>17. "every booking wrote exactly one event; the settings are restored to what the earlier journeys left" |
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT` (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys: [the settings](../concepts.md#the-settings),
+[a person is named by their identifier](../concepts.md#a-person-is-named-by-their-identifier),
 [availability types](../concepts.md#availability-types),
 [where a window comes from](../concepts.md#where-a-window-comes-from),
 [windows and slots](../concepts.md#windows-and-slots),
@@ -115,12 +116,14 @@ sequenceDiagram
 `end` may be left out. The test checks the answer, exactly:
 
 - `201`, with an `appointmentId` that is a ULID;
-- `username` `dave`, `start` as sent, `end` = `start` + 60 minutes, `date` = `W`;
+- no `user` and no `username`: the answer is compared whole, and a User's own answer names nobody
+  ([a person is named by their identifier](../concepts.md#a-person-is-named-by-their-identifier));
+- `start` as sent, `end` = `start` + 60 minutes, `date` = `W`;
 - `typeId` and `typeName` of "Booking room": the appointment takes the type of the window it lies
   in;
 - `note` `First lesson`: trimmed (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-11);
-- `status` `booked`; `createdBy` and `updatedBy` `{ username: 'dave', role: 'user' }`; `updatedAt`
-  equal to `createdAt`;
+- `status` `booked`; `createdBy` and `updatedBy` `{ id: dave's sub, role: 'user' }`, the `sub` read
+  from `dave`'s token; `updatedAt` equal to `createdAt`;
 - every cancellation and change field `null` (`cancelledAt`, `cancelledBy`, `cancelReason`,
   `replaces`, `replacedBy`);
 - `cancellableUntil` = `start` − 24 hours: `dave` is a User, so the answer says until when `dave`
@@ -130,13 +133,14 @@ The test keeps the answer as `booked.ac10`. In the table, the test checks that:
 
 - **the appointment item** `APPT` / `<start>#<appointmentId>` holds, besides its keys, exactly the
   answer's fields minus `appointmentId`, `typeName` and `cancellableUntil`,
-  plus `userId` (`dave`'s `sub`, read from the token), `typeNameAtBooking` "Booking room" and `version` 1
+  plus `userId` (`dave`'s `sub`, read from the token), `typeNameAtBooking` "Booking room" and `version` 1;
+  the comparison is exact, so the item holds no username
   ([the appointment item](../concepts.md#the-appointment-item));
 - **the pointer** `APPTID#<appointmentId>` / `APPTID` holds `sk`, the appointment's `SK`, and
   nothing else ([why a pointer item](../concepts.md#why-a-pointer-item));
 - **exactly one event** names this appointment: `SK` `<createdAt>#<eventId>`, `type`
-  `appointment.booked`, `occurredAt` = `createdAt`, `actor` `dave`, `recipients`
-  `{ userId: dave's sub, username: 'dave', administrator: true }`, `appointment` the same fields as
+  `appointment.booked`, `occurredAt` = `createdAt`, `actor` `dave` (`{ id: dave's sub, role: 'user' }`),
+  `recipients` exactly `{ userId: dave's sub, administrator: true }`, `appointment` the same fields as
   the `APPT` item with the `appointmentId`, and `schemaVersion` 1
   ([the event log](../concepts.md#the-event-log)).
 
@@ -152,7 +156,8 @@ The test keeps the answer as `booked.ac10`. In the table, the test checks that:
 - the day's `busy` list is exactly one interval, 09:00–10:00;
 - the free `slots` are 08:00, 10:00 and 11:00: 09:00 is gone;
 - `appointments` is empty: `erin` has none;
-- the whole answer contains neither the text `dave` nor the id of `dave`'s appointment.
+- the whole answer contains neither the text `dave`, nor `dave`'s `sub`, nor the id of `dave`'s
+  appointment.
 
 Then `dave` loads the same day. The test checks that the `appointments` are exactly `[booked.ac10]`,
 the answer of test 2, `cancellableUntil` included. This is the privacy rule of
@@ -170,18 +175,24 @@ so `outside_availability` answers.
 
 ## Test 6 (AC-14): the Administrator books `dave` a custom time on `W2`
 
-The Administrator books `{ username: 'dave', start: W2 09:15, end: W2 10:00 }`. A User could not:
+The Administrator books `{ userId: dave's sub, start: W2 09:15, end: W2 10:00 }`: the
+Administrator names the User by identifier, which the test reads from `dave`'s token and a page
+gets from `GET /users`. A User could not:
 the Administrator may book any 5-minute steps inside a window (`docs/SHARED_CALENDAR_SPEC.md`
 R-BOOK-08). It goes on `W2` because on `W` it would overlap `dave`'s 09:00–10:00. The test checks
 that:
 
-- the answer is `201`, with `username` `dave`, `createdBy` `{ username: 'admin', role: 'admin' }`
-  and `cancellableUntil` `null` (the Administrator has no notice to respect).
+- the answer is `201`, with `user` `{ userId: dave's sub, givenName: 'Throw', familyName: 'Away dave' }`
+  (the Administrator's answer says whose the appointment is, with the first and last name the
+  account holds at that moment), `createdBy` `{ id: the Administrator's sub, role: 'admin' }`
+  and `cancellableUntil` `null` (the Administrator has no notice to respect);
+- the answer has no `username`.
 
 In the table, the test checks that:
 
-- the `APPT` item's `userId` is **`dave`'s `sub`**. The Administrator named `dave` by username; the
-  handler looked up `dave`'s `sub` in Cognito before the lock, so the appointment belongs to `dave`.
+- the `APPT` item's `userId` is **`dave`'s `sub`**, the identifier the Administrator sent. Before
+  the lock the handler asked Cognito whether that identifier is a plain User's; after the booking
+  it read the Users' names once, for the answer. The names are never stored with the appointment.
 
 ## Test 7 (AC-15): `dave` books `W2` 09:00, then `erin`
 
@@ -240,16 +251,21 @@ above the limit gives the same answer.
 
 ## Test 12: who may book for whom
 
-All four requests aim at `W2` 11:00, which stays free: none of them is booked.
+All six requests aim at `W2` 11:00, which stays free: none of them is booked. A person is named by
+`userId`, the `sub` of their account.
 
 | Who | Body | The test checks | Why (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-01) |
 |---|---|---|---|
-| `dave` | `username: 'erin'` | `403 forbidden` | a User books only for themself |
-| the Administrator | no `username` | `400`, exactly `{ error: 'invalid_request', message: 'Invalid input: username' }` | the Administrator must name the User |
-| the Administrator | `username: 'admin'` | `409 target_not_user` | the account exists but is not a plain User |
-| the Administrator | `username: 'nobody-here'` | `404 user_not_found` | no such account in Cognito |
+| `dave` | `userId`: `erin`'s `sub` | `403 forbidden` | a User books only for themself |
+| the Administrator | no `userId` | `400`, exactly `{ error: 'invalid_request', message: 'Invalid input: userId' }` | the Administrator must name the User |
+| the Administrator | `userId`: the Administrator's own `sub` | `409 target_not_user` | the account exists but is an administrator's, not a plain User's |
+| the Administrator | `userId`: a well-formed identifier no account has (`NOBODY`) | `404`, exactly `{ error: 'user_not_found', message: 'No user with this identifier' }` | no account of either group has it |
+| the Administrator | `userId: 'dave'` | `400`, exactly `{ error: 'invalid_request', message: 'Invalid input: userId' }` | a username is not an identifier: the body's schema wants a UUID in lower case |
+| the Administrator | `username: 'dave'`, no `userId` | `400`, exactly `{ error: 'invalid_request', message: 'Invalid input: username' }` | the body is strict, and `username` is not one of its fields |
 
-The first two are decided from the body alone; the last two by Cognito, before the lock.
+The first two and the last two are decided from the body alone, the last two by its schema
+(`BookBody` in `shared/src/calendar/schemas.ts`); the third and fourth by Cognito, before the lock
+(`plainUserBySub()`, which looks for the identifier among the members of the two groups).
 
 ## Test 13 (AC-25): the Administrator tries to close `W`
 
@@ -258,7 +274,7 @@ appointments lie on `W`, both `dave`'s: 09:00 (test 2) and 11:00 (test 9). The t
 
 - `409`, exactly `{ error: 'availability_conflict', message: '2 appointments would fall outside the
   availability', conflicts: [...] }`, the two listed by start, each with `appointmentId`,
-  `username` `dave`, `start` and `end`;
+  `userId` (`dave`'s `sub`), `start` and `end`;
 - `dave` sending the same request gets `403`, and the answer has no `conflicts`: only the
   Administrator ever sees that list.
 
@@ -339,11 +355,12 @@ sequenceDiagram
 
 A real User deletion writes this marker before removing the account
 ([the deleted-user marker](../concepts.md#the-deleted-user-marker)). Deleting `dave` here would end
-the block, so the test writes the marker by hand (`putCalendarItem()`) and leaves `dave`'s account
+the block, so the test writes the marker by hand (`putCalendarItem()`, with `deletedAt` and `deletedBy`, the
+Administrator as `{ id, role }`) and leaves `dave`'s account
 alone. It counts the `APPT` and `EVENT` items first. Then:
 
 1. `dave` books `W2` 07:00, the slot test 14 opened, and the Administrator books the same for
-   `dave`. Both pass every rule, and both transactions are cancelled by the marker check. The test
+   `dave`, by `userId`. Both pass every rule, and both transactions are cancelled by the marker check. The test
    checks, for each, `404` with exactly `{ error: 'user_not_found', message: 'The user has been
    deleted' }`. For the Administrator, Cognito still knows `dave`: only the marker refuses.
 2. In the table, the test checks that the numbers of `APPT` and `EVENT` items are unchanged: a
@@ -380,9 +397,10 @@ and so does the Wednesday pattern, now 07:00–12:00 "Booking room". On the two 
 
 Seven appointments, seven events, all booked. The `afterAll` then removes `dave` and `erin`
 straight from cognito-local, not through `DELETE /users`. So no marker is written and nothing is
-cancelled: the seven appointments stay booked, as history under the names `dave` and `erin`. The
-next block, "listing, note and cancel", creates a new `dave` and `erin` (new `sub`s) and books on
-Thursdays.
+cancelled: the seven appointments stay booked, as history under the `sub`s of the two removed accounts,
+which no account has any more. The next block, "listing, note and cancel", creates a new `dave`
+and `erin` (new `sub`s) and books on Thursdays; it relies on these seven: the Administrator's list
+answers them with `user: null`.
 
 ## If the block fails halfway
 
@@ -407,9 +425,9 @@ Thursdays.
 | Rules under the lock | `checkBooking()` in `backend/src/lib/calendarRules.ts` (tests 3, 5, 7–11, 15) |
 | `cancellableUntil` | `cancellableUntilFor()` in `backend/src/lib/calendarRules.ts` (tests 2, 6) |
 | The transaction | `bookAppointment()` and `withCalendarLock()` in `backend/src/lib/calendarDb.ts`; the event item from `appointmentEvent()` in `backend/src/lib/calendarEvents.ts` |
-| The Administrator's target | `getUserSub()` and `isPlainUser()` in `backend/src/lib/cognito.ts` (tests 6, 12) |
+| The Administrator's target, and the names in the Administrator's answer | `plainUserBySub()` and `peopleBySub()` in `backend/src/lib/cognito.ts` (tests 6, 12); `toResponse()` in `backend/src/lib/calendarRules.ts` puts `user` in the answer |
 | Availability writes | `PUT /calendar/overrides/{date}`, `PUT /calendar/patterns/{patternId}`, checked by `checkAvailabilityWrite()` (tests 13, 14) |
-| Test helpers | in the block: `W()`, `W2()`, `at()`, `plus()`, `book()`, `subOf()`, `setSettings()`, `pattern()`; in `backend/tests/integration/setup.ts`: `api()`, `setPasswordOf()`, `signIn()`, `removeUserIfPresent()`, `resetCalendarTable()`, `getCalendarItem()`, `queryCalendarPartition()`, `putCalendarItem()`, `deleteCalendarItem()` |
+| Test helpers | in the block: `W()`, `W2()`, `at()`, `plus()`, `book()`, `setSettings()`, `pattern()`; at the top of the file: `actor()`, `adminActor()`, `person()` and `NOBODY`; in `backend/tests/integration/setup.ts`: `subOf()`, `factsOf()`, `withFacts()`, `api()`, `setPasswordOf()`, `signIn()`, `removeUserIfPresent()`, `resetCalendarTable()`, `getCalendarItem()`, `queryCalendarPartition()`, `putCalendarItem()`, `deleteCalendarItem()` |
 | Constants | `BOOKING_SETTINGS`, `ZONE` (`Europe/Rome`), `ULID` (the id pattern); the state `room`, `booked`, `patternId`, `leftover` |
 
 ## Background: which test proves which rule
@@ -419,10 +437,10 @@ them. The first that fails decides the answer.
 
 | Order | Rule | Error | Test |
 |---|---|---|---|
-| 1 | the body's shape, the note (R-BOOK-11) | `400 invalid_request` | 2 (the note is trimmed) |
+| 1 | the body's shape, the note (R-BOOK-11) | `400 invalid_request` | 2 (the note is trimmed); 12 (a `userId` that is not an identifier, a `username`) |
 | 2 | R-BOOK-01 from the body: a User naming someone else; the Administrator naming nobody; then R-BOOK-13, a User sending `overbook: true` | `403 forbidden`, `400 invalid_request` | 12; R-BOOK-13 in [the capacity journey](calendar-capacity.md) |
 | 3 | R-BOOK-02 times | `400 invalid_request` | 6 (the Administrator's custom times, R-BOOK-08); a time off the step in [the time-step journey](calendar-time-step.md) |
-| 4 | R-BOOK-01 in Cognito: unknown, not a plain User | `404 user_not_found`, `409 target_not_user` | 12 |
+| 4 | R-BOOK-01 in Cognito: an identifier no account has, not a plain User | `404 user_not_found`, `409 target_not_user` | 12 |
 | 5 | under the lock: R-BOOK-03 in the future | `409 booking_in_past` | not in this block |
 | | R-BOOK-04 notice (User only) | `409 booking_notice_too_short` | 10 |
 | | R-BOOK-05 horizon (User only) | `409 booking_beyond_horizon` | 9 |

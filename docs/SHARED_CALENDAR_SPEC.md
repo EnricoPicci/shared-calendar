@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar |
-| Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25; v22 2026-11-29 |
+| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar. v23 — the same work: a person is named by identifier, never by username (sections 8, 10, 11, 13, 14.5 and 15) |
+| Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25; v22 and v23 2026-11-29 |
 | Brief | `prompts/40-create-shared-calendar-spec.md` |
 | Depends on | `docs/ARCHITECTURE.md` v11, `docs/FRONTEND_SERVICES.md` v5, `docs/FOLDER_STRUCTURE.md` v1 |
 | Audience | The architect who updates `docs/ARCHITECTURE.md` and `docs/IMPLEMENTATION_PLAN.md`, and the developers who implement the steps |
@@ -34,6 +34,7 @@
 | v20 | 2026-11-25 | Brief `prompts/slot-s07-pair-w1-w2-implementation.md` (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), decided by the Product Owner on 2026-11-25. **Windows of whole hours**: a window of a pattern, of an override and a one-off window lasts a whole number of hours on the local clock, from any 5-minute start, so no window starts after 23:00 (D33, the glossary, R-TIME-02, 6.2, 11.4); a User's slots are the hours counted from the start of the effective window, 60 real minutes each (R-SLOT-01, R-TIME-03, 6.6); a User's start on the 5-minute step that is not a slot is `409 outside_availability`, under the lock (R-BOOK-02, R-BOOK-06, the order of the checks in 8.2 and 8.4). R-TIME-02's local time corrected to the 5-minute step, left from D32; R-AV-01's example of the night clocks go forward made whole hours. No route, field or error code changes; nothing stored is migrated by code (D33). Section 12 (`lastsWholeHours`, `isWholeLocalHour` gone), 16.8, 18.1, AC-09 (its window made whole hours), AC-13 and AC-48 (a User's start not a slot), AC-45 rewritten, AC-49 to AC-52. |
 | v21 | 2026-11-25 | Brief `prompts/mail-m03-pair-m1-m2-implementation.md` (`docs/EMAIL_PLAN.md` steps m1 and m2). `GET /users` (section 10.1, route 21 of section 11.1) answers each User's state and four facts, first name, last name, e-mail and postal address (`docs/EMAIL_ARCHITECTURE.md` section 4); nothing of the calendar changes. |
 | v22 | 2026-11-29, open | **Several calendars.** The design is `docs/MULTI_CALENDAR_ARCHITECTURE.md`, built in the steps of `docs/MULTI_CALENDAR_PLAN.md` and merged here step by step; not deployed. Section 13: every item belongs to one calendar, its `PK` starting with `CAL#<calendarId>#`, and each calendar has its own lock (13.2, 13.4). Nothing a client sees changes with it. |
+| v23 | 2026-11-29, open | **A person is named by identifier** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.5 and 10.1, decision K25), on today's user pool. An appointment, an actor (`{ id, role }`) and an event's `recipients` store the person's `sub` and no username (8.1, 13.2, 15); the Administrator's answers carry `user: { userId, givenName, familyName }`, read in Cognito once per answer, or `null` for an account that is gone, and a User's own carry none (8.1, 11.5); a booking for a User and the list's filter take `userId` (R-BOOK-01, 11.1, 11.2), so the filter no longer reaches an earlier account of the same username; an account in no group is `404` as a booking's target; `AppointmentConflict` carries `userId` (11.3); `GET /users` answers each `userId` (10.1); the deleted-user marker holds no username (10.2); the log lines carry `userId` where `username` was (14.5). |
 
 ---
 
@@ -398,7 +399,7 @@ and the body lists them:
   "error": "availability_conflict",
   "message": "2 appointments would fall outside the availability",
   "conflicts": [
-    { "appointmentId": "01JC…", "username": "alice", "start": "2026-11-16T09:00:00.000Z", "end": "2026-11-16T10:00:00.000Z" }
+    { "appointmentId": "01JC…", "userId": "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f", "start": "2026-11-16T09:00:00.000Z", "end": "2026-11-16T10:00:00.000Z" }
   ]
 }
 ```
@@ -487,8 +488,8 @@ her there again, forced or not (R-BOOK-12).
 | Field | Meaning |
 |---|---|
 | `appointmentId` | ULID, generated by the server |
-| `userId` | Cognito `sub` of the User (internal; not in API responses) |
-| `username` | the User's username at booking time |
+| `userId` | the identifier of the User, the Cognito `sub` of the account. It is how a person is named everywhere (v23): no username and no name is stored with an appointment |
+| `user` | in the Administrator's responses only: `{ userId, givenName, familyName }`, the first and last name read in Cognito when the answer is made, or `null` when no account has the identifier any more ("former user"). A User's own responses have no `user` |
 | `start`, `end` | instants |
 | `date` | local date of `start` (an appointment never crosses midnight, since it lies inside one window) |
 | `typeId` | the type of the window it lies in |
@@ -496,7 +497,7 @@ her there again, forced or not (R-BOOK-12).
 | `typeNameAtBooking` | snapshot (internal) |
 | `note` | string of 1–500 characters, or `null` |
 | `status` | `booked` or `cancelled` |
-| `createdAt`, `createdBy` | instant; `{ username, role }` of whoever booked |
+| `createdAt`, `createdBy` | instant; `{ id, role }` of whoever booked, `id` the caller's `sub` |
 | `updatedAt`, `updatedBy` | last change of any kind (note or status) |
 | `cancelledAt`, `cancelledBy`, `cancelReason` | set when cancelled; `cancelReason` ∈ `cancelled` (an explicit cancel), `changed` (replaced by a change), `user_deleted` (D19) |
 | `replaces`, `replacedBy` | appointment ids linking the two halves of a change, or `null` |
@@ -522,11 +523,11 @@ stateDiagram-v2
 
 ### 8.2 Booking
 
-Request: `{ start, end?, username?, note?, overbook? }` (section 11.7).
+Request: `{ start, end?, userId?, note?, overbook? }` (section 11.7).
 
 | Rule | User | Administrator | Error if broken |
 |---|---|---|---|
-| **R-BOOK-01** `username`: the User the appointment is for | must be absent or equal to the caller | required; must be an existing account in group `user` and not in `admin` | `400 invalid_request` (admin, absent) · `404 user_not_found` (admin, unknown) · `409 target_not_user` (admin, target not a plain User: an Administrator, or in no group) · `403 forbidden` (User naming someone else) |
+| **R-BOOK-01** `userId`: the User the appointment is for, by identifier (v23) | must be absent or the caller's own `sub` | required; must be the `sub` of an account in group `user` and not in `admin` | `400 invalid_request` (admin, absent) · `404 user_not_found` (admin, unknown) · `409 target_not_user` (admin, the target is an Administrator; an account in no group is unknown, `404`, v23) · `403 forbidden` (User naming someone else) |
 | **R-BOOK-02** Times | `start` on a 5-minute local step (D32); `end` absent or `start + 60 min`; whether `start` is a slot is R-BOOK-06's | `start` and `end` on 5-minute local steps (D32); `end` defaults to `start + 60 min` (then `start` may be any 5-minute step); `end − start ≥ 5 min` | `400 invalid_request` |
 | **R-BOOK-03** In the future | `start > now` | `start > now` | `409 booking_in_past` |
 | **R-BOOK-04** Minimum notice | `start − now ≥ minBookingNoticeHours` | exempt | `409 booking_notice_too_short` |
@@ -547,11 +548,11 @@ always gets the same error:
 1. the body's shape, including the note of R-BOOK-11 and the instant form of 11.4 (`400
    invalid_json` / `invalid_request`);
 2. the parts of R-BOOK-01 that need only the body and the caller: a User naming someone else (`403
-   forbidden`), the Administrator's `username` absent (`400`); then R-BOOK-13, a User sending
+   forbidden`), the Administrator's `userId` absent (`400`); then R-BOOK-13, a User sending
    `overbook: true` (`403 forbidden`);
 3. R-BOOK-02 (`400`);
-4. the Administrator's target through Cognito (R-BOOK-01: `404 user_not_found`, `409
-   target_not_user`), before the calendar lock: its answer does not depend on the calendar, so a
+4. the Administrator's target through Cognito, looked for by its `sub` among the members of the
+   two groups (R-BOOK-01: `404 user_not_found`, `409 target_not_user`), before the calendar lock: its answer does not depend on the calendar, so a
    lock retry does not repeat it;
 5. inside the locked attempt, on the data read in it: R-BOOK-03, 04, 05, 06, 12, 07, 09; for a
    User, R-BOOK-06 includes that `start` is a slot of the window found, so a start on the step that
@@ -619,9 +620,9 @@ out, by id (v11). The old one is always in that state (it passed R-CAN-02, so it
 User at a limit of 1 can therefore move their only future appointment.
 
 What the booking rules mean in a change (v11):
-- R-BOOK-01: the User is the old appointment's (its `userId` and `username`). There is no
-  `username` in the body and no Cognito call, so the account is not re-checked for being a plain
-  User. R-BOOK-08 is applied by R-BOOK-02, as in a booking.
+- R-BOOK-01: the User is the old appointment's (its `userId`). There is no `userId` in the body,
+  and the account is not re-checked for being a plain User (Cognito is asked only for the names
+  of the Administrator's answer, v23). R-BOOK-08 is applied by R-BOOK-02, as in a booking.
 - R-BOOK-02: as in a booking for the caller's role; the Administrator's `end` absent is
   `start + 60 min`, not the old appointment's duration.
 - R-BOOK-06: for a User, the new start is a slot of the window it lies in, as in a booking. The
@@ -728,7 +729,7 @@ event is therefore a real change.
 ### 10.1 Listing Users (D14)
 
 `GET /users`, Administrator only. It returns the members of group `user` that are not in group
-`admin`, sorted by username: `{ "users": [ { "username": "alice", "createdAt": "…", "status":
+`admin`, sorted by username: `{ "users": [ { "userId": "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f", "username": "alice", "createdAt": "…", "status":
 "active", "givenName": "Alice", "familyName": "Liddell", "email": "alice@example.com", "address":
 "…" } ] }` (v21: each User's state, `invited` or `active`, and four facts, whose rules are
 `docs/EMAIL_ARCHITECTURE.md` section 4.1; a listed User that lacks one makes the answer `500`). It
@@ -774,7 +775,7 @@ inside its locked attempt the appointments from now − 24 h and keeping in code
 chunk re-reads and cancels the next 40. A User without appointments writes one transaction: the lock
 update and the marker. A booking at the same moment is serialized by the lock: before the first
 chunk, its appointment is read and cancelled; after it, the marker refuses it. The marker is a plain
-`Put` (`username`, `deletedAt` the request's "now", `deletedBy` the Administrator), so a repeated
+`Put` (`deletedAt` the request's "now", `deletedBy` the Administrator), so a repeated
 deletion writes it again. Each cancellation sets what a cancel sets (13.2), with `cancelReason`
 `user_deleted`; its `appointment.cancelled` event has the Administrator as `actor` and the deleted
 User and the Administrator as `recipients`. One event id is made per appointment on first sight and
@@ -830,12 +831,12 @@ are validated the same way.
 | 13 | `POST /calendar/windows` | admin | `{ date, start, end, typeId }` | `201` `OneOffWindow` | 400 · 409 `date_in_past`, `type_not_found`, `availability_overlap`, `limit_reached`, `concurrent_update` |
 | 14 | `DELETE /calendar/windows/{windowId}` | admin | — | `204` | 400 · 404 `window_not_found` · 409 `date_in_past`, `availability_conflict`, `concurrent_update` |
 | 15 | `GET /calendar` | admin, user | `?from=YYYY-MM-DD&to=YYYY-MM-DD` (inclusive, `from ≤ to`, at most 31 days) | `200` `CalendarView` | 400 `invalid_request` |
-| 16 | `GET /calendar/appointments` | admin, user | `?from&to` (at most 92 days) **or** `?upcoming=true`; optional `username` (admin only), `status` = `booked` (default) \| `cancelled` \| `all` | `200` `{ appointments: Appointment[] }` (by start) | 400 · 403 `forbidden` (a User passing another `username`) |
+| 16 | `GET /calendar/appointments` | admin, user | `?from&to` (at most 92 days) **or** `?upcoming=true`; optional `userId` (admin only), `status` = `booked` (default) \| `cancelled` \| `all` | `200` `{ appointments: Appointment[] }` (by start) | 400 · 403 `forbidden` (a User passing another `username`) |
 | 17 | `POST /calendar/appointments` | admin, user | `BookBody` | `201` `Appointment` | 400 · 403 `forbidden` · 404 `user_not_found` · 409 `target_not_user`, `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` |
 | 18 | `PATCH /calendar/appointments/{appointmentId}` | admin, owner | `{ note }` | `200` `Appointment` | 400 · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
 | 19 | `POST /calendar/appointments/{appointmentId}/cancel` | admin, owner | — | `200` `Appointment` | 400 · 403 `cancellation_notice_too_short` · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
 | 20 | `POST /calendar/appointments/{appointmentId}/change` | admin, owner | `ChangeBody` | `201` `{ cancelled, booked }` | 400 · 403 `cancellation_notice_too_short` · 404 `appointment_not_found`, `user_not_found` · 409 `appointment_not_active`, `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` (v11; in the order of 8.4) |
-| 21 | `GET /users` | admin | — | `200` `{ users: UserSummary[] }`, each `{ username, createdAt, status, givenName, familyName, email, address }` (v21) | — |
+| 21 | `GET /users` | admin | — | `200` `{ users: UserSummary[] }`, each `{ userId, username, createdAt, status, givenName, familyName, email, address }` (v21) | — |
 
 ¹ Deleting a pattern cannot create an overlap. The code is listed only because the shared
 availability-write helper can answer it; in practice it never does.
@@ -848,12 +849,14 @@ Notes on the route design:
   appointments not yet ended: for a User "my next appointments". `status=all` adds the cancelled
   ones whose time has not passed.
 - On route 16 a User's list is always their own appointments, matched on the `sub` of their token
-  (`userId`). A User who passes `username` must pass their own (otherwise `403 forbidden`), and gets
-  the same answer as without it. The Administrator's `username` filters on the `username` stored on
-  the appointment, with no Cognito call. It means "the appointments booked under that name",
-  including those of earlier deleted accounts with the same name (R-DEL-02: a new account gets a new
-  `sub`). A name nobody has booked under answers `200` with an empty list. Without `username`, the
-  Administrator gets every appointment (v10).
+  (`userId`). A User who passes `userId` must pass their own (otherwise `403 forbidden`), and gets
+  the same answer as without it. The Administrator's `userId` filters on the `userId` stored on
+  the appointment: the appointments of that one account, and never those of an earlier deleted
+  account that had the same username (R-DEL-02: a new account gets a new `sub`). An identifier
+  nobody has booked under answers `200` with an empty list. Without `userId`, the Administrator
+  gets every appointment (v10, v23). The Administrator's answer names each appointment's User
+  (`user`, section 8.1): the names are read in Cognito once per answer, the members of group
+  `user`, never once per appointment.
 - There is no `GET` for a single appointment, pattern, override or window: the lists and the
   calendar view carry everything, and every write returns the stored object.
 - Overrides and one-off windows have no list route of their own. The Administrator's calendar
@@ -868,7 +871,7 @@ Notes on the route design:
 | `date` | local date `YYYY-MM-DD`, a real calendar date |
 | `from`, `to` | local dates; `from ≤ to`; span ≤ 31 days (#15) or ≤ 92 days (#16). For #16, the appointments whose `date` (the local date of `start`) lies in `from`..`to`; an appointment never crosses midnight, so this is also every appointment that overlaps the range (v10) |
 | `upcoming` | `true` only. A query has exactly one selection: `from` and `to` together, or `upcoming=true`. Neither, both, or `from` or `to` alone is `400 invalid_request` (v10) |
-| `username` | the shared `Username` schema. Administrator: a filter on the stored `username` (see the notes under 11.1). User: absent or the caller's own (`403 forbidden` otherwise) (v10) |
+| `userId` | a person's identifier, a UUID in lower case (`PersonId`). Administrator: a filter on the stored `userId` (see the notes under 11.1). User: absent or the caller's own (`403 forbidden` otherwise) (v10, v23) |
 | `status` | `booked` (default), `cancelled`, `all`; filters whichever selection the query makes |
 
 ### 11.3 Error codes added to `ApiErrorCode`
@@ -904,7 +907,7 @@ Notes on the route design:
 `availability_conflict`:
 
 ```ts
-export type AppointmentConflict = { appointmentId: string; username: string; start: string; end: string };
+export type AppointmentConflict = { appointmentId: string; userId: string; start: string; end: string };
 export type ApiErrorBody = { error: ApiErrorCode; message: string; conflicts?: AppointmentConflict[] };
 ```
 
@@ -928,7 +931,7 @@ type WindowBody = { start: LocalTime; end: LocalTime; typeId: string };
 type PatternBody = WindowBody & { weekday: 1 | 2 | 3 | 4 | 5 | 6 | 7; validFrom: LocalDate; validUntil: LocalDate | null };
 type OverrideBody = { windows: WindowBody[] }; // 0..10
 type OneOffWindowBody = WindowBody & { date: LocalDate };
-type BookBody = { start: string; end?: string; username?: string; note?: string | null; overbook?: boolean }; // instants
+type BookBody = { start: string; end?: string; userId?: string; note?: string | null; overbook?: boolean }; // instants
 type ChangeBody = { start: string; end?: string; note?: string | null; overbook?: boolean };
 type NoteBody = { note: string | null };
 ```
@@ -946,7 +949,8 @@ and some (a flag, a skin-tone or family emoji) count 4 or more.
 ### 11.5 Response types
 
 ```ts
-type Actor = { username: string; role: Role };
+type Actor = { id: string; role: Role }; // id: the caller's sub
+type AppointmentUser = { userId: string; givenName: string; familyName: string };
 
 type CalendarSettings = {
   timeZone: string;
@@ -966,7 +970,7 @@ type OneOffWindow = OneOffWindowBody & { windowId: string; createdAt: string };
 
 type Appointment = {
   appointmentId: string;
-  username: string;
+  user?: AppointmentUser | null; // the Administrator's answers only; null: no account has the identifier any more
   start: string; end: string; date: LocalDate;
   typeId: string; typeName: string;
   note: string | null;
@@ -979,7 +983,7 @@ type Appointment = {
   cancellableUntil: string | null; // User callers on a booked appointment; null on a cancelled one and for the Administrator
 };
 
-type UserSummary = { username: string; createdAt: string };
+type UserSummary = { userId: string; username: string; createdAt: string };
 ```
 
 ### 11.6 The calendar view (`GET /calendar`)
@@ -1037,12 +1041,12 @@ this JSON once compacted):
     "busy": [ { "start": "2026-11-16T08:00:00.000Z", "end": "2026-11-16T09:00:00.000Z" } ]
   }],
   "appointments": [{
-    "appointmentId": "01M70NR5E0Q7R2C9T5XH3KD8MV", "username": "alice",
+    "appointmentId": "01M70NR5E0Q7R2C9T5XH3KD8MV",
     "start": "2026-11-16T10:00:00.000Z", "end": "2026-11-16T11:00:00.000Z", "date": "2026-11-16",
     "typeId": "01M6DMBE008N3QKX5R2D7W9VT4", "typeName": "Studio",
     "note": "First lesson", "status": "booked",
-    "createdAt": "2026-11-09T17:30:00.000Z", "createdBy": { "username": "alice", "role": "user" },
-    "updatedAt": "2026-11-09T17:30:00.000Z", "updatedBy": { "username": "alice", "role": "user" },
+    "createdAt": "2026-11-09T17:30:00.000Z", "createdBy": { "id": "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f", "role": "user" },
+    "updatedAt": "2026-11-09T17:30:00.000Z", "updatedBy": { "id": "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f", "role": "user" },
     "cancelledAt": null, "cancelledBy": null, "cancelReason": null,
     "replaces": null, "replacedBy": null,
     "cancellableUntil": "2026-11-15T10:00:00.000Z"
@@ -1064,15 +1068,15 @@ Book as a User (a slot's start, `end` omitted):
 ```http
 POST /calendar/appointments
 { "start": "2026-11-16T09:00:00.000Z", "note": "First lesson" }
-→ 201 { "appointmentId": "01JC…", "username": "alice", "start": "2026-11-16T09:00:00.000Z", "end": "2026-11-16T10:00:00.000Z", "status": "booked", "cancellableUntil": "2026-11-15T09:00:00.000Z", … }
+→ 201 { "appointmentId": "01JC…", "start": "2026-11-16T09:00:00.000Z", "end": "2026-11-16T10:00:00.000Z", "status": "booked", "cancellableUntil": "2026-11-15T09:00:00.000Z", … }
 ```
 
 Book as the Administrator with custom times:
 
 ```http
 POST /calendar/appointments
-{ "username": "alice", "start": "2026-11-16T09:15:00.000Z", "end": "2026-11-16T10:00:00.000Z" }
-→ 201 { …, "createdBy": { "username": "admin", "role": "admin" }, "cancellableUntil": null }
+{ "userId": "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f", "start": "2026-11-16T09:15:00.000Z", "end": "2026-11-16T10:00:00.000Z" }
+→ 201 { …, "user": { "userId": "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f", "givenName": "Alice", "familyName": "Liddell" }, "createdBy": { "id": "9b1d…", "role": "admin" }, "cancellableUntil": null }
 ```
 
 Change as a User:
@@ -1146,7 +1150,7 @@ in 13.4 a partition is named by its kind alone for short: `PK = APPT` reads "the
 | Appointment | `CAL#<calendarId>#APPT` | `<start instant>#<appointmentId>` | the fields of 8.1 except `appointmentId` (the `SK` after `#`), `typeName` and `cancellableUntil` (responses only); `version` starts at 1; at creation `updatedAt`/`updatedBy` equal `createdAt`/`createdBy`. Names in architecture 5.3 |
 | Appointment pointer | `CAL#<calendarId>#APPTID#<appointmentId>` | `APPTID` | `sk` (the appointment's `SK`) |
 | Calendar event | `CAL#<calendarId>#EVENT` | `<occurredAt>#<eventId>` | section 15.2 |
-| Deleted-user marker | `CAL#<calendarId>#DELETEDUSER#<sub>` | `DELETEDUSER` | `username`, `deletedAt`, `deletedBy` |
+| Deleted-user marker | `CAL#<calendarId>#DELETEDUSER#<sub>` | `DELETEDUSER` | `deletedAt`, `deletedBy` |
 
 Access patterns, every one a `GetItem` or a `Query` on the base table with `ConsistentRead`:
 
@@ -1158,7 +1162,7 @@ Access patterns, every one a `GetItem` or a `Query` on the base table with `Cons
 | Appointments in a time range (view, overlap check) | `Query PK = APPT, SK BETWEEN <rangeStart> AND <rangeEnd>`; filter `status` in code. `rangeEnd` is exclusive (for the view, the local midnight after `to`): an `SK` is `<start>#<appointmentId>` and instants have one length, so an appointment starting exactly at `rangeEnd` has an `SK` that sorts after `<rangeEnd>` and is not taken. |
 | Active appointments not yet ended (conflict check R-AV-03, `upcoming`, limit R-BOOK-09) | `Query PK = APPT, SK ≥ <now − longest window>`, filter `status = booked` and `end > now`. An appointment lasts at most one day, so `SK ≥ (now − 24 h)` is enough. |
 | Appointment by id | `GetItem APPTID#<id>` → `GetItem APPT / sk`; for a write, both inside the locked attempt (v10). A pointer without its item is treated as absent (it cannot happen: both are written in one transaction, and an appointment is never deleted) |
-| A User's appointments, or those under a name | the range queries above. For a User caller, filtered on `userId` = the token's `sub`. For the Administrator's `username` filter, filtered on the stored `username`, which includes earlier accounts with that name (11.1). Ranges are bounded to 92 days, or "upcoming" (v10) |
+| A User's appointments | the range queries above, filtered on `userId`: the token's `sub` for a User caller, the identifier named for the Administrator's filter (11.1). Ranges are bounded to 92 days, or "upcoming" (v10) |
 
 **Scale note.** All appointments share one partition (`APPT`). That is fine for N6: a partition
 serves 3 000 reads and 1 000 writes per second, and the expected volume is in the thousands of
@@ -1215,7 +1219,7 @@ of its own: every appointment write takes the lock, so a condition on `version` 
 The six items of a change, in this order (v11): the lock update; `Update` of the old `APPT` (`status`
 `cancelled`, `cancelledAt` and `updatedAt` now, `cancelledBy` and `updatedBy` the caller,
 `cancelReason` `changed`, `replacedBy` the new id, `version` + 1); `Put` of the new `APPT` (`replaces`
-the old id, `userId` and `username` the old one's, `createdAt`/`updatedAt` now and
+the old id, `userId` the old one's, `createdAt`/`updatedAt` now and
 `createdBy`/`updatedBy` the caller, `version` 1); `Put` of its `APPTID`; `Put EVENT`
 `appointment.changed`; the `ConditionCheck` on `DELETEDUSER#<userId>`, last, as in a booking.
 
@@ -1278,7 +1282,7 @@ configuration check reads the zone.
 | `calendarDb.ts` | The only module that knows the item layout of 13.2: typed reads, and building the transactions of 13.4, including the retry loop on the lock. Uses the existing `documentClient` of `db.ts`. |
 | `calendarRules.ts` | The server-side checks of sections 6–9, built on `shared/src/calendar/rules.ts`: `checkBooking`, `checkCancel`, `checkChange`, `checkAvailabilityWrite` (overlap + conflict), `checkTypeDelete`. Pure functions (inputs: now, settings, the data read); no AWS. |
 | `calendarEvents.ts` | Builds the event items of section 15 (pure). |
-| `cognito.ts` (extended) | `getUserSub(username)`, `isPlainUser(username)`, `listPlainUsers()` |
+| `cognito.ts` (extended) | `getUserSub(username)`, `isPlainUser(username)`, `listPlainUsers()`; `peopleBySub()` (the Users' names and addresses by `sub`, one listing per answer) and `plainUserBySub(sub)` (a booking's target), v23 |
 | `http.ts` (extended) | `error()` accepts the optional `conflicts`; a `parseQuery()` helper |
 | `auth.ts` | unchanged; the handlers get `sub`, `username`, `groups` as today |
 
@@ -1347,10 +1351,10 @@ response + one log line. Coverage stays at 100 % lines on `src/lib`.
 
 ### 14.5 Logging
 
-One line per request, as today (`requestId`, `route`, `username`, `role`, `outcome`, `status`,
+One line per request, as today (`requestId`, `route`, `userId` (the caller's `sub`, v23), `role`, `outcome`, `status`,
 `durationMs`), plus `appointmentId`, `typeId`, `patternId` or `date` where relevant, and the
 number of lock attempts. **Never**: the note, the body of any request or response, or the
-`conflicts` list (it contains other people's usernames). This extends the existing rule "logs
+`conflicts` list (it says whose appointments are in the way), or a person's name. This extends the existing rule "logs
 never contain tokens, passwords or the body of the create-user response".
 
 ---
@@ -1367,8 +1371,8 @@ transaction as the change**. This is the "transactional outbox" pattern.
 |---|---|
 | that something happened, exactly once, even if a Lambda crashes after the write | an `EVENT` item written in the same `TransactWriteItems` as the change: either both exist or neither does |
 | what happened | `type`: `appointment.booked`, `appointment.cancelled`, `appointment.changed`, `appointment.note_updated` |
-| who did it | `actor` `{ username, role }` |
-| who must be told | `recipients`: the User's `userId` + `username`, and `administrator: true` |
+| who did it | `actor` `{ id, role }` |
+| who must be told | `recipients`: the User's `userId`, and `administrator: true` |
 | what the appointment was / became | `appointment` (the snapshot after the change), and `previous` for `changed` |
 | why (for the wording) | `cancelReason` on the snapshot (`cancelled`, `changed`, `user_deleted`) |
 | the recipient's address | not stored by the calendar: it will be the Cognito `email` attribute, found through `userId` (`sub`). The pool already allows `email` (architecture 7.4 option C). A deleted User's account is gone seconds after the `user_deleted` events are written, so a notifier cannot look the address up then: the future feature must copy it before the delete (onto the marker or the events). v1 stores no address, so nothing changes now (v12) |
@@ -1382,8 +1386,8 @@ transaction as the change**. This is the "transactional outbox" pattern.
   "eventId": "01JC…",
   "type": "appointment.changed",
   "occurredAt": "2026-11-10T09:00:00.000Z",
-  "actor": { "username": "alice", "role": "user" },
-  "recipients": { "userId": "c0a8…", "username": "alice", "administrator": true },
+  "actor": { "id": "c0a8…", "role": "user" },
+  "recipients": { "userId": "c0a8…", "administrator": true },
   "appointment": { "…": "the new appointment, as stored" },
   "previous":    { "…": "the old appointment, as stored (changed only)" },
   "schemaVersion": 1

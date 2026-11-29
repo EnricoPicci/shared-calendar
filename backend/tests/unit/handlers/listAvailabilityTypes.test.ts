@@ -111,7 +111,7 @@ describe('listAvailabilityTypes handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'alice',
+        userId: 'sub-alice',
         role: 'user',
         outcome: 'ok',
         status: 200,

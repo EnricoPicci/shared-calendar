@@ -52,7 +52,7 @@ describe('endConversation handler (6)', () => {
       level: 'info',
       requestId: 'req-1',
       route: ROUTE,
-      username: 'alice',
+      userId: 'sub-alice',
       role,
       conversationId: ID,
       outcome: 'ended',
@@ -77,7 +77,7 @@ describe('endConversation handler (6)', () => {
     const response = await handler(caller('mallory', ['guests']));
     expect(response.statusCode).toBe(403);
     expect(core.closeConversation).not.toHaveBeenCalled();
-    expect(logLine()).toMatchObject({ outcome: 'forbidden', username: 'mallory', role: null });
+    expect(logLine()).toMatchObject({ outcome: 'forbidden', userId: 'sub-mallory', role: null });
   });
 
   it('answers 500 when the conversation cannot be ended', async () => {

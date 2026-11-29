@@ -38,10 +38,11 @@
 //                         stack leave weekly patterns on the working days.
 //   {{id:LIST:NAME}}      anywhere, so in the input of a tool request too: the id of the item
 //                         whose name, or whose type's name, is NAME in the list LIST ("types",
-//                         "patterns") of the latest result of a tool in the request that holds
-//                         one. The ids of a type and of a weekly pattern are made by the server
-//                         too: the fake reads the list first, as the real Claude does, and finds
-//                         the journey's own type or pattern in it by the name the journey gave.
+//                         "patterns", "users") of the latest result of a tool in the request
+//                         that holds one; of a User, the "userId". The ids of a type, of a weekly
+//                         pattern and of a person are made by the server too: the fake reads the
+//                         list first, as the real Claude does, and finds the journey's own type,
+//                         pattern or User in it by the name the journey gave.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -129,13 +130,15 @@ function lastToolResult(request) {
 }
 
 // The id of the item whose name, or whose type's name, is `name` in the list `list` of a result of
-// a tool in the request, the latest result that holds such an item; null when none does.
+// a tool in the request, the latest result that holds such an item; null when none does. A User
+// has a `userId` where a type and a pattern have an `id`.
 function idInList(request, list, name) {
   for (const result of toolResults(request).reverse()) {
     try {
       const items = JSON.parse(result)?.[list];
       const found = Array.isArray(items) ? items.find((item) => item?.name === name || item?.type === name) : null;
-      if (typeof found?.id === 'string') return found.id;
+      const id = found?.id ?? found?.userId;
+      if (typeof id === 'string') return id;
     } catch {
       // A result that is not JSON holds no list.
     }

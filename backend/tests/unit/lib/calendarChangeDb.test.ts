@@ -32,8 +32,8 @@ const NEW_START = '2026-11-16T09:00:00.000Z';
 const NEW_END = '2026-11-16T10:00:00.000Z';
 const OLD_SK = `${OLD_START}#${OLD_ID}`;
 const NEW_SK = `${NEW_START}#${NEW_ID}`;
-const ALICE = { username: 'alice', role: 'user' } as const;
-const ADMIN = { username: 'admin', role: 'admin' } as const;
+const ALICE = { id: 'sub-alice', role: 'user' } as const;
+const ADMIN = { id: 'sub-admin', role: 'admin' } as const;
 const VALUES = { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null };
 const SETTINGS = { timeZone: 'Europe/Rome', ...VALUES, updatedAt: null, updatedBy: null };
 
@@ -56,7 +56,6 @@ const apptItem = (more: Record<string, unknown> = {}) => ({
   PK: 'CAL#00000000000000000000000000#APPT',
   SK: OLD_SK,
   userId: 'sub-alice',
-  username: 'alice',
   start: OLD_START,
   end: OLD_END,
   date: '2026-11-16',
@@ -89,7 +88,6 @@ const oldAfter = (by: typeof ALICE | typeof ADMIN = ALICE) =>
 const newStored = (more: Partial<AppointmentSnapshot> = {}): AppointmentSnapshot => ({
   appointmentId: NEW_ID,
   userId: 'sub-alice',
-  username: 'alice',
   start: NEW_START,
   end: NEW_END,
   date: '2026-11-16',
@@ -109,8 +107,7 @@ const newStored = (more: Partial<AppointmentSnapshot> = {}): AppointmentSnapshot
   version: 1,
   ...more,
 });
-const withoutVersionAndUser = ({ userId, version, typeNameAtBooking, ...rest }: AppointmentSnapshot, typeName: string) => {
-  void userId;
+const withoutVersion = ({ version, typeNameAtBooking, ...rest }: AppointmentSnapshot, typeName: string) => {
   void version;
   void typeNameAtBooking;
   return { ...rest, typeName };
@@ -181,7 +178,7 @@ describe('changeAppointment (8.4, 13.4)', () => {
     const [appointment, state, settings] = check.mock.calls[0]! as unknown as [AppointmentSnapshot, CalendarState, unknown];
     expect(appointment).toEqual(oldSnapshot());
     expect(state.appointments).toEqual([
-      { appointmentId: OLD_ID, userId: 'sub-alice', username: 'alice', start: OLD_START, end: OLD_END, date: '2026-11-16', typeId: STUDIO, status: 'booked' },
+      { appointmentId: OLD_ID, userId: 'sub-alice', start: OLD_START, end: OLD_END, date: '2026-11-16', typeId: STUDIO, status: 'booked' },
     ]);
     expect(state.types.map((t) => t.typeId)).toEqual([STUDIO, POOL]);
     expect(settings).toEqual(SETTINGS);
@@ -245,7 +242,7 @@ describe('changeAppointment (8.4, 13.4)', () => {
           type: 'appointment.changed',
           occurredAt: NOW,
           actor: ALICE,
-          recipients: { userId: 'sub-alice', username: 'alice', administrator: true },
+          recipients: { userId: 'sub-alice', administrator: true },
           appointment: newStored(),
           previous: oldAfter(),
           schemaVersion: 1,
@@ -263,8 +260,8 @@ describe('changeAppointment (8.4, 13.4)', () => {
     expect(result).toEqual({
       ok: true,
       value: {
-        cancelled: withoutVersionAndUser(oldAfter(), 'Studio'),
-        booked: withoutVersionAndUser(newStored(), 'Studio'),
+        cancelled: withoutVersion(oldAfter(), 'Studio'),
+        booked: withoutVersion(newStored(), 'Studio'),
         settings: SETTINGS,
       },
     });
@@ -293,11 +290,11 @@ describe('changeAppointment (8.4, 13.4)', () => {
   });
 
   it('the Administrator’s change: the caller is the actor, the User stays the old one’s; the actor copied field by field', async () => {
-    const by = { username: 'admin', role: 'admin', extra: 'x' } as unknown as typeof ADMIN;
+    const by = { id: 'sub-admin', role: 'admin', extra: 'x' } as unknown as typeof ADMIN;
     await db.changeAppointment(CAL, change({ by }), TODAY, NOW, studio);
     const items = transactions()[0]!.TransactItems!;
     expect(items[1]!.Update!.ExpressionAttributeValues![':cancelledBy']).toEqual(ADMIN);
-    expect(items[2]!.Put!.Item).toMatchObject({ userId: 'sub-alice', username: 'alice', createdBy: ADMIN, updatedBy: ADMIN });
+    expect(items[2]!.Put!.Item).toMatchObject({ userId: 'sub-alice', createdBy: ADMIN, updatedBy: ADMIN });
     expect(items[4]!.Put!.Item).toMatchObject({ actor: ADMIN, previous: oldAfter(ADMIN) });
     expect(items[5]!.ConditionCheck!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-alice', SK: 'DELETEDUSER' });
   });
@@ -330,7 +327,7 @@ describe('changeAppointment (8.4, 13.4)', () => {
   });
 
   it('a retry re-reads the state: the new slot taken meanwhile answers slot_taken, nothing more written', async () => {
-    const taken = { ...apptItem(), SK: `${NEW_START}#X`, userId: 'sub-bob', username: 'bob', start: NEW_START, end: NEW_END };
+    const taken = { ...apptItem(), SK: `${NEW_START}#X`, userId: 'sub-bob', start: NEW_START, end: NEW_END };
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy());
     onAppts().resolvesOnce({ Items: [apptItem()] }).resolves({ Items: [apptItem(), taken] });
     vi.spyOn(Math, 'random').mockReturnValue(0);

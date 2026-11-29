@@ -57,7 +57,7 @@ export const MAIL_TEXTS_EN: MailTexts = {
     start: 'Start',
     end: 'End',
     type: 'Type',
-    username: 'Username',
+    email: 'E-mail',
     givenName: 'First name',
     familyName: 'Last name',
     status: 'Status',

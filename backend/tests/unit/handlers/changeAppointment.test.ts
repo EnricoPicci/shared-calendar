@@ -23,6 +23,7 @@ import {
   ULID,
 } from './appointmentFixtures';
 import { typeItems } from './patternFixtures';
+import { ALICE_USER, directory } from './peopleFixtures';
 
 type Handler = typeof import('../../../src/handlers/changeAppointment').handler;
 let handler: Handler;
@@ -35,13 +36,14 @@ let handler: Handler;
 // otherwise; the notice tests use the now of docs/SHARED_CALENDAR_SPEC.md AC-21.
 const ROUTE = 'POST /calendar/appointments/{appointmentId}/change';
 const { ddb, reset, onPartition, logLines, transactions, output } = harness();
+const people = directory();
 const alice = claimsOf('alice', ['user']);
 const bob = claimsOf('bob', ['user']);
 const H1000 = '2026-11-16T09:00:00.000Z';
 const H1030 = '2026-11-16T09:30:00.000Z';
 const H1100 = '2026-11-16T10:00:00.000Z';
-const ALICE_ACTOR = { username: 'alice', role: 'user' };
-const ADMIN_ACTOR = { username: 'admin', role: 'admin' };
+const ALICE_ACTOR = { id: 'sub-alice', role: 'user' };
+const ADMIN_ACTOR = { id: 'sub-admin', role: 'admin' };
 
 async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
   vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
@@ -57,10 +59,11 @@ const settingsItem = (more: object) => ({
   Item: { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: BOOKED_AT, updatedBy: ADMIN_ACTOR, ...more },
 });
 const withSettings = (more: object) => ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves(settingsItem(more));
-const bobAt = (start: string, end: string) => ({ ...storedItem(), SK: `${start}#01M70NR5E0Q7R2C9T5XH3KD8B0`, userId: 'sub-bob', username: 'bob', start, end });
+const bobAt = (start: string, end: string) => ({ ...storedItem(), SK: `${start}#01M70NR5E0Q7R2C9T5XH3KD8B0`, userId: 'sub-bob', start, end });
 
 beforeEach(async () => {
   reset();
+  people.reset();
   onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
   onPartition('CAL#00000000000000000000000000#APPT', [storedItem()]);
   storeAppointment(ddb);
@@ -71,7 +74,7 @@ afterEach(cleanUp);
 // Test names: R-… rules and AC-… scenarios are those of docs/SHARED_CALENDAR_SPEC.md (scenarios in
 // its section 18.3).
 describe('changeAppointment handler', () => {
-  it('AC-22: alice moves 09:00 to 10:00: 201 { cancelled, booked }, cancellableUntil per status, no userId or version', async () => {
+  it('AC-22: alice moves 09:00 to 10:00: 201 { cancelled, booked }, cancellableUntil per status, no userId, user or version, no read of Cognito', async () => {
     const response = await post({ start: H1000 });
     expect(response.statusCode).toBe(201);
     const body = bodyOf(response) as Record<string, Record<string, unknown>>;
@@ -80,7 +83,6 @@ describe('changeAppointment handler', () => {
     expect(newId).toMatch(ULID);
     expect(body.cancelled).toEqual({
       appointmentId: APPT_ID,
-      username: 'alice',
       start: START,
       end: END,
       date: '2026-11-16',
@@ -101,7 +103,6 @@ describe('changeAppointment handler', () => {
     });
     expect(body.booked).toEqual({
       appointmentId: newId,
-      username: 'alice',
       start: H1000,
       end: H1100,
       date: '2026-11-16',
@@ -124,13 +125,14 @@ describe('changeAppointment handler', () => {
       expect(Object.keys(side)).not.toContain('userId');
       expect(Object.keys(side)).not.toContain('version');
     }
+    expect(people.cognito.calls()).toHaveLength(0);
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(6);
     expect(items[4]!.Put!.Item).toMatchObject({ type: 'appointment.changed', appointment: { appointmentId: newId }, previous: { appointmentId: APPT_ID, replacedBy: newId } });
     expect(items[5]!.ConditionCheck!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-alice', SK: 'DELETEDUSER' });
   });
 
-  it('the log line: both ids, outcome, attempts; no note, no body, no sub', async () => {
+  it('the log line: the caller’s identifier, both ids, outcome, attempts; no note, no body, nothing of the owner', async () => {
     const response = await post({ start: H1000, note: 'a new private note' });
     const newId = (bodyOf(response).booked as Record<string, unknown>).appointmentId;
     expect(logLines()).toEqual([
@@ -138,7 +140,7 @@ describe('changeAppointment handler', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'alice',
+        userId: 'sub-alice',
         role: 'user',
         appointmentId: APPT_ID,
         lockAttempts: 1,
@@ -149,7 +151,12 @@ describe('changeAppointment handler', () => {
         timestamp: NOW,
       },
     ]);
-    for (const secret of [NOTE, 'a new private note', 'sub-alice', H1000]) expect(output.join('')).not.toContain(secret);
+    for (const secret of [NOTE, 'a new private note', H1000]) expect(output.join('')).not.toContain(secret);
+
+    output.length = 0;
+    await post({ start: H1000, note: 'a new private note' }, admin);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-admin', role: 'admin', appointmentId: APPT_ID, outcome: 'changed' })]);
+    for (const secret of [NOTE, 'a new private note', 'sub-alice', 'Alice', 'Rossi', '@example.com', H1000]) expect(output.join('')).not.toContain(secret);
   });
 
   it('AC-23: 10:00 taken by bob: 409 slot_taken, nothing written', async () => {
@@ -162,12 +169,21 @@ describe('changeAppointment handler', () => {
     expect(logLines()[0]).not.toHaveProperty('newAppointmentId');
   });
 
-  it('AC-24: the Administrator changes 09:00–10:00 to 09:00–10:30: 201, cancellableUntil null on both', async () => {
+  it('AC-24: the Administrator changes 09:00–10:00 to 09:00–10:30: 201, cancellableUntil null and the User on both, the names read once', async () => {
     const response = await post({ start: START, end: H1030 }, admin);
     expect(response.statusCode).toBe(201);
     const { cancelled, booked } = bodyOf(response) as Record<string, Record<string, unknown>>;
-    expect(booked).toMatchObject({ username: 'alice', start: START, end: H1030, createdBy: ADMIN_ACTOR, cancellableUntil: null });
-    expect(cancelled).toMatchObject({ cancelledBy: ADMIN_ACTOR, cancelReason: 'changed', cancellableUntil: null });
+    expect(booked).toMatchObject({ user: ALICE_USER, start: START, end: H1030, createdBy: ADMIN_ACTOR, cancellableUntil: null });
+    expect(cancelled).toMatchObject({ user: ALICE_USER, cancelledBy: ADMIN_ACTOR, cancelReason: 'changed', cancellableUntil: null });
+    expect(people.listings()).toBe(1);
+    expect(people.cognito.calls()).toHaveLength(1);
+  });
+
+  it('the Administrator changes the appointment of an account no longer in the directory: `user: null` on both', async () => {
+    people.reset([]);
+    const { cancelled, booked } = bodyOf(await post({ start: H1000 }, admin)) as Record<string, Record<string, unknown>>;
+    expect(cancelled).toHaveProperty('user', null);
+    expect(booked).toHaveProperty('user', null);
   });
 
   it('the Administrator’s end absent is start + 60 min, not the old duration', async () => {
@@ -358,7 +374,7 @@ describe('changeAppointment handler', () => {
 // The Studio of docs/SHARED_CALENDAR_SPEC.md AC-04 with a capacity of 2: alice holds 09:00 local,
 // bob and carol hold 10:00.
 const studioHolds = (capacity: number) => onPartition('CAL#00000000000000000000000000#TYPE', [{ ...typeItems[0]!, capacity }, typeItems[1]!]);
-const carolAt = (start: string, end: string) => ({ ...bobAt(start, end), SK: `${start}#01M70NR5E0Q7R2C9T5XH3KD8C0`, userId: 'sub-carol', username: 'carol' });
+const carolAt = (start: string, end: string) => ({ ...bobAt(start, end), SK: `${start}#01M70NR5E0Q7R2C9T5XH3KD8C0`, userId: 'sub-carol' });
 
 // Test names: R-… rules and AC-… scenarios are those of docs/SHARED_CALENDAR_SPEC.md (scenarios in
 // its section 18.3).
@@ -382,7 +398,7 @@ describe('changeAppointment handler: the capacity (R-CHG-01, R-BOOK-07, R-BOOK-1
 
   it('onto another appointment of the same User: 409 user_busy, also forced', async () => {
     studioHolds(2);
-    onPartition('CAL#00000000000000000000000000#APPT', [storedItem(), { ...bobAt(H1000, H1100), userId: 'sub-alice', username: 'alice' }]);
+    onPartition('CAL#00000000000000000000000000#APPT', [storedItem(), { ...bobAt(H1000, H1100), userId: 'sub-alice' }]);
     expect(bodyOf(await post({ start: H1000 }))).toEqual({ error: 'user_busy', message: 'The User already has an appointment at this time' });
     const forced = await post({ start: H1000, overbook: true }, admin);
     expect(forced.statusCode).toBe(409);

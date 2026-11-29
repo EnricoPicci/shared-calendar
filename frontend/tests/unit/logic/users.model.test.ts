@@ -5,7 +5,7 @@ import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
 const SCRIPT = '<script>window.hacked = true</script>';
 const FACTS = { givenName: 'Anna', familyName: 'Rossi', email: 'anna@example.com', address: 'Via Po 2\n10100 Torino' };
-const user = (username: string, facts = FACTS, status: 'invited' | 'active' = 'active') => ({ username, createdAt: '2026-11-01T10:00:00.000Z', status, ...facts });
+const user = (username: string, facts = FACTS, status: 'invited' | 'active' = 'active') => ({ userId: `id-${username}`, username, createdAt: '2026-11-01T10:00:00.000Z', status, ...facts });
 const row = (username: string, facts = FACTS, status: 'invited' | 'active' = 'active') => ({
   username,
   name: `${facts.givenName} ${facts.familyName}`,

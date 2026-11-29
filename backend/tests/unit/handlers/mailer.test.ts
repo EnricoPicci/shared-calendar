@@ -18,13 +18,14 @@ const ses = mockClient(SESv2Client);
 const MINE = { kind: 'mine', sub: 'sub-alice', username: 'alice', role: 'user', from: '2026-11-16', to: '2026-11-22', requestId: 'req-route' };
 const CALENDAR = { ...MINE, kind: 'calendar', sub: 'sub-admin', username: 'admin', role: 'admin' };
 const ALICE_APPT = storedItem();
-const BOB_APPT = storedItem({ SK: '2026-11-16T10:00:00.000Z#BOB', userId: 'sub-bob', username: 'bob', start: '2026-11-16T10:00:00.000Z', end: '2026-11-16T11:00:00.000Z', status: 'cancelled', cancelReason: 'cancelled', note: null });
+const BOB_APPT = storedItem({ SK: '2026-11-16T10:00:00.000Z#BOB', userId: 'sub-bob', start: '2026-11-16T10:00:00.000Z', end: '2026-11-16T11:00:00.000Z', status: 'cancelled', cancelReason: 'cancelled', note: null });
 
 let output: string[];
 const logLines = () => output.map((line) => JSON.parse(line) as Record<string, unknown>);
 const profile = (email: string | null, locale?: string) => ({
   UserCreateDate: new Date('2026-11-01T00:00:00.000Z'),
   UserAttributes: [
+    { Name: 'sub', Value: 'sub-of-the-recipient' },
     { Name: 'given_name', Value: 'Anna' },
     ...(email === null ? [] : [{ Name: 'email', Value: email }]),
     ...(locale === undefined ? [] : [{ Name: 'locale', Value: locale }]),
@@ -43,7 +44,7 @@ beforeEach(async () => {
   ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } }).resolves({ Items: [ALICE_APPT, BOB_APPT] });
   cognito.on(AdminGetUserCommand).resolves(profile('anna@example.com'));
   cognito.on(ListUsersInGroupCommand).resolves({
-    Users: [{ Username: 'alice', Attributes: [{ Name: 'sub', Value: 'sub-alice' }, { Name: 'given_name', Value: 'Alice' }, { Name: 'family_name', Value: 'Liddell' }] }],
+    Users: [{ Username: 'alice', Attributes: [{ Name: 'sub', Value: 'sub-alice' }, { Name: 'given_name', Value: 'Alice' }, { Name: 'family_name', Value: 'Liddell' }, { Name: 'email', Value: 'alice@example.com' }] }],
   });
   ses.on(SendEmailCommand).resolves({ MessageId: 'ses-1' });
   vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
@@ -77,32 +78,36 @@ describe('mailer handler', () => {
     expect(mail.Content!.Simple!.Body!.Text!.Data).toContain('- Mon 16 Nov 2026, 09:00–10:00, Studio, booked');
     expect(mail.Content!.Simple!.Attachments![0]!.FileName).toBe('my-appointments-2026-11-16-to-2026-11-22.xlsx');
     const rows = await rowsOfSent();
-    expect(rows[0]).not.toContain('First name');
-    expect(rows.slice(1).map((r) => r[4])).toEqual(['alice']);
+    // A User's file names nobody: no column of the person, the status right after the type.
+    expect(rows[0]).toEqual(['Date', 'Start', 'End', 'Type', 'Status', 'Cancelled because', 'Note', 'Booked at']);
+    expect(rows.slice(1).map((r) => [r[3], r[4]])).toEqual([['Studio', 'booked']]);
+    expect(JSON.stringify(rows)).not.toContain('alice');
   });
 
-  it('calendar: every appointment of the range with the names, to the Administrator who asked', async () => {
+  it('calendar: every appointment of the range with the address and the names, read once, empty for an account that is gone, to the Administrator who asked', async () => {
     await expect(handler(CALENDAR)).resolves.toEqual({ outcome: 'sent', appointmentCount: 2 });
 
     expect(sent().Content!.Simple!.Subject!.Data).toBe('Calendar, Mon 16 Nov 2026 to Sun 22 Nov 2026');
     expect(sent().Content!.Simple!.Attachments![0]!.FileName).toBe('calendar-2026-11-16-to-2026-11-22.xlsx');
     const rows = await rowsOfSent();
+    expect(rows[0]!.slice(4, 8)).toEqual(['E-mail', 'First name', 'Last name', 'Status']);
     expect(rows.slice(1).map((r) => [r[4], r[5], r[6], r[7]])).toEqual([
-      ['alice', 'Alice', 'Liddell', 'booked'],
-      ['bob', null, null, 'cancelled'],
+      ['alice@example.com', 'Alice', 'Liddell', 'booked'],
+      [null, null, null, 'cancelled'],
     ]);
+    expect(cognito.commandCalls(ListUsersInGroupCommand).map((c) => c.args[0].input.GroupName)).toEqual(['user']);
     const appt = ddb.commandCalls(QueryCommand).map((c) => c.args[0].input).find((q) => q.ExpressionAttributeValues![':pk'] === 'CAL#00000000000000000000000000#APPT')!;
     expect(appt.ExpressionAttributeValues).toMatchObject({ ':from': '2026-11-15T23:00:00.000Z', ':to': '2026-11-22T23:00:00.000Z' });
   });
 
-  it('writes one log line with the kind, the username, the range, the count and the message id, no address, no name, no text', async () => {
+  it('writes one log line with the kind, the identifier, the range, the count and the message id, no address, no name, no text', async () => {
     await handler(CALENDAR, { awsRequestId: 'inv-1' });
 
     expect(logLines()).toEqual([
-      expect.objectContaining({ level: 'info', requestId: 'req-route', invocationId: 'inv-1', kind: 'calendar', username: 'admin', role: 'admin', from: '2026-11-16', to: '2026-11-22', appointmentCount: 2, sesMessageId: 'ses-1', outcome: 'sent' }),
+      expect.objectContaining({ level: 'info', requestId: 'req-route', invocationId: 'inv-1', kind: 'calendar', userId: 'sub-admin', role: 'admin', from: '2026-11-16', to: '2026-11-22', appointmentCount: 2, sesMessageId: 'ses-1', outcome: 'sent' }),
     ]);
     const all = output.join('');
-    for (const secret of ['anna@example.com', 'Anna', 'Liddell', 'private note', 'Calendar, Mon']) expect(all).not.toContain(secret);
+    for (const secret of ['anna@example.com', 'alice@example.com', 'Anna', 'Liddell', '"admin","role"', 'username', 'private note', 'Calendar, Mon']) expect(all).not.toContain(secret);
   });
 
   // The recipient's language, else the installation's (docs/MULTILANGUAGE_ARCHITECTURE.md section 8).
@@ -157,7 +162,7 @@ describe('mailer handler', () => {
     cognito.on(AdminGetUserCommand).resolves(profile(null));
     await expect(handler(MINE)).resolves.toEqual({ outcome: 'no_email_address' });
     expect(ses.calls()).toHaveLength(0);
-    expect(logLines()[0]).toMatchObject({ level: 'error', outcome: 'no_email_address', username: 'alice' });
+    expect(logLines()[0]).toMatchObject({ level: 'error', outcome: 'no_email_address', userId: 'sub-alice' });
   });
 
   it('an account deleted since the request is a logged failure, not a mail', async () => {
@@ -195,10 +200,10 @@ describe('mailer handler', () => {
 describe('mailer handler, the daily mail (6.2, 6.3)', () => {
   const AT_SEVEN = '2026-11-16T06:00:00.000Z';
   const DAILY = { kind: 'daily', now: AT_SEVEN };
-  const CAROL_APPT = storedItem({ SK: '2026-12-20T09:00:00.000Z#CAROL', userId: 'sub-carol', username: 'carol', date: '2026-12-20', start: '2026-12-20T09:00:00.000Z', end: '2026-12-20T10:00:00.000Z' });
+  const CAROL_APPT = storedItem({ SK: '2026-12-20T09:00:00.000Z#CAROL', userId: 'sub-carol', date: '2026-12-20', start: '2026-12-20T09:00:00.000Z', end: '2026-12-20T10:00:00.000Z' });
   const admin = (username: string, email: string | null, locale?: string) => ({
     Username: username,
-    Attributes: [...(email === null ? [] : [{ Name: 'email', Value: email }]), ...(locale === undefined ? [] : [{ Name: 'locale', Value: locale }])],
+    Attributes: [{ Name: 'sub', Value: `sub-${username}` }, ...(email === null ? [] : [{ Name: 'email', Value: email }]), ...(locale === undefined ? [] : [{ Name: 'locale', Value: locale }])],
   });
   const conditionFailed = () => new ConditionalCheckFailedException({ message: 'The conditional request failed', $metadata: {} });
   const mails = () => ses.commandCalls(SendEmailCommand).map((c) => c.args[0].input);
@@ -218,7 +223,7 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
 
   it('at the chosen hour: the mark taken, one mail with the two files to each administrator with an address, the mark sent', async () => {
     await expect(handler(DAILY, { awsRequestId: 'inv-9' })).resolves.toEqual({
-      outcome: 'sent', date: '2026-11-16', hour: 7, mailCount: 1, skipped: ['nomail'], appointmentCount: 1, backupCount: 3,
+      outcome: 'sent', date: '2026-11-16', hour: 7, mailCount: 1, skipped: ['sub-nomail'], appointmentCount: 1, backupCount: 3,
     });
 
     expect(ddb.commandCalls(PutCommand)[0]!.args[0].input.Item).toMatchObject({ PK: 'CAL#00000000000000000000000000#DAILY', SK: '2026-11-16', state: 'sending', startedAt: AT_SEVEN });
@@ -232,11 +237,11 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
     expect(mail.Content!.Simple!.Subject!.Data).toBe('Calendar: next 7 days and backup, Mon 16 Nov 2026');
     expect(mail.Content!.Simple!.Body!.Text!.Data).toContain('The backup covers every appointment from Thu 1 Oct 2026 onwards.');
     expect(mail.Content!.Simple!.Attachments!.map((a) => a.FileName)).toEqual(['calendar-next-7-days-2026-11-16.xlsx', 'calendar-backup-from-2026-10-01.xlsx']);
-    expect((await fileRows(0, 0)).slice(1).map((r) => [r[0], r[4], r[5], r[7]])).toEqual([['2026-11-16', 'alice', 'Alice', 'booked']]);
+    expect((await fileRows(0, 0)).slice(1).map((r) => [r[0], r[4], r[5], r[7]])).toEqual([['2026-11-16', 'alice@example.com', 'Alice', 'booked']]);
     expect((await fileRows(0, 1)).slice(1).map((r) => [r[0], r[4], r[7]])).toEqual([
-      ['2026-11-16', 'alice', 'booked'],
-      ['2026-11-16', 'bob', 'cancelled'],
-      ['2026-12-20', 'carol', 'booked'],
+      ['2026-11-16', 'alice@example.com', 'booked'],
+      ['2026-11-16', null, 'cancelled'],
+      ['2026-12-20', null, 'booked'],
     ]);
 
     expect(finish()).toEqual([
@@ -265,7 +270,8 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
       ['chief@example.com', 'Calendario: prossimi 7 giorni e copia di sicurezza, lun 16 nov 2026', ['calendario-prossimi-7-giorni-2026-11-16.xlsx', 'calendario-copia-dal-2026-10-01.xlsx']],
     ]);
     expect(mails()[0]!.Content!.Simple!.Body!.Text!.Data).toContain("Nei prossimi 7 giorni c'è 1 appuntamento.");
-    expect((await fileRows(0, 1)).slice(1).map((r) => [r[4], r[7]])).toEqual([['alice', 'prenotato'], ['bob', 'annullato'], ['carol', 'prenotato']]);
+    expect((await fileRows(0, 1)).slice(1).map((r) => [r[4], r[7]])).toEqual([['alice@example.com', 'prenotato'], [null, 'annullato'], [null, 'prenotato']]);
+    expect((await fileRows(0, 1))[0]!.slice(4, 7)).toEqual(['E-mail', 'Nome', 'Cognome']);
     expect((await fileRows(1, 1))[0]![0]).toBe('Date');
     expect(logLines()[0]).toMatchObject({ languages: ['it', 'en'] });
   });
@@ -276,15 +282,15 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
     expect(mails()[0]!.Content!.Simple!.Attachments!.map((a) => a.FileName)).toEqual(['calendario-prossimi-7-giorni-2026-11-16.xlsx', 'calendario-copia-dal-2026-10-01.xlsx']);
   });
 
-  it('writes one log line: the outcome, the date, the hour, the mails sent and skipped, the counts; no address, no name', async () => {
+  it('writes one log line: the outcome, the date, the hour, the mails sent and the identifiers of those skipped, the counts; no address, no name', async () => {
     await handler(DAILY, { awsRequestId: 'inv-9' });
     expect(logLines()).toEqual([
       expect.objectContaining({
         level: 'info', requestId: 'inv-9', invocationId: 'inv-9', kind: 'daily', outcome: 'sent', date: '2026-11-16', hour: 7,
-        mailCount: 1, skipped: ['nomail'], appointmentCount: 1, backupCount: 3, sesMessageIds: ['ses-1'],
+        mailCount: 1, skipped: ['sub-nomail'], appointmentCount: 1, backupCount: 3, sesMessageIds: ['ses-1'],
       }),
     ]);
-    for (const secret of ['ada@example.com', 'Alice', 'Liddell', 'Calendar: next']) expect(output.join('')).not.toContain(secret);
+    for (const secret of ['ada@example.com', 'alice@example.com', 'Alice', 'Liddell', '"nomail"', 'Calendar: next']) expect(output.join('')).not.toContain(secret);
   });
 
   it('a later hour of the same day: only a mark to take again lets the run go on', async () => {
@@ -329,7 +335,7 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
 
   it('nobody to send to is an outcome, not an error: the mark sent with no mail', async () => {
     cognito.on(ListUsersInGroupCommand, { GroupName: 'admin' }).resolves({ Users: [admin('admin', null)] });
-    await expect(handler(DAILY)).resolves.toEqual({ outcome: 'no_recipient', date: '2026-11-16', hour: 7, mailCount: 0, skipped: ['admin'] });
+    await expect(handler(DAILY)).resolves.toEqual({ outcome: 'no_recipient', date: '2026-11-16', hour: 7, mailCount: 0, skipped: ['sub-admin'] });
     expect(mails()).toHaveLength(0);
     expect(finish()[0]!.ExpressionAttributeValues).toMatchObject({ ':state': 'sent', ':ids': [] });
     expect(logLines()[0]).toMatchObject({ level: 'warn', outcome: 'no_recipient' });

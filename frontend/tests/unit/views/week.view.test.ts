@@ -97,6 +97,7 @@ const DETAIL: AppointmentDetail = {
   when: 'Mon 16 Nov, 11:00–12:15',
   typeName: 'Studio',
   who: 'You',
+  userId: null,
   note: 'First lesson',
   noteValue: 'First lesson',
   booked: 'Booked by you on Thu 12 Nov, 13:24',
@@ -368,6 +369,8 @@ describe('mountWeek', () => {
   const bookSubmit = () => find<HTMLButtonElement>('#week dialog.book .submit');
   const select = (name: string) => find<HTMLSelectElement>(`#week dialog.book [name="${name}"]`);
   const options = (name: string) => [...select(name).options].map((option) => option.value);
+  // What the choices of a list read, where that is not what they send: the User picker's.
+  const labels = (name: string) => [...select(name).options].map((option) => option.textContent);
   const usersMessage = () => find('#week dialog.book .users-message');
   // The Administrator's two times, an hour and a minute each, read as one `HH:mm` text.
   const time = (name: 'start' | 'end') => timeIn(bookForm(), name);
@@ -380,8 +383,8 @@ describe('mountWeek', () => {
   const ALICE_AND_BOB: ListUsersState = {
     status: 'success',
     users: [
-      { username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' },
-      { username: 'bob', createdAt: '2026-11-02T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'bob@example.com', address: 'A' },
+      { userId: 'id-alice', username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' },
+      { userId: 'id-bob', username: 'bob', createdAt: '2026-11-02T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'bob@example.com', address: 'A' },
     ],
   };
   const TAKEN = 'This time is full: there is no place left. The calendar has been refreshed: please choose another time.';
@@ -411,7 +414,7 @@ describe('mountWeek', () => {
       const { users } = mounted(state({ week: WEEK }));
       find('#week .slot').click();
       expect(find('#week dialog.book .choices').hidden).toBe(true);
-      expect([options('username'), options('start-hour'), options('start-minute'), options('end-hour'), options('end-minute')]).toEqual([[], [], [], [], []]);
+      expect([options('userId'), options('start-hour'), options('start-minute'), options('end-hour'), options('end-minute')]).toEqual([[], [], [], [], []]);
       expect(users.listUsers).not.toHaveBeenCalled();
     });
 
@@ -531,7 +534,7 @@ describe('mountWeek', () => {
       listUsersState$.next({ status: 'pending' });
       expect(usersMessage().textContent).toBe('Loading the users…');
       listUsersState$.next(ALICE_AND_BOB);
-      expect(options('username')).toEqual(['alice', 'bob']);
+      expect(options('userId')).toEqual(['id-alice', 'id-bob']);
       expect(bookSubmit().disabled).toBe(false);
     });
 
@@ -640,7 +643,7 @@ describe('mountWeek', () => {
       chooseTime(bookForm(), 'start', '10:10');
       chooseTime(bookForm(), 'end', '10:35');
       submit(bookForm());
-      expect(appointments.book).toHaveBeenCalledWith({ start: '2026-11-16T09:10:00.000Z', end: '2026-11-16T09:35:00.000Z', username: 'alice' });
+      expect(appointments.book).toHaveBeenCalledWith({ start: '2026-11-16T09:10:00.000Z', end: '2026-11-16T09:35:00.000Z', userId: 'id-alice' });
     });
 
     it('a time outside the window can be put together: it is sent, and the server\'s refusal is said in the dialog\'s words', () => {
@@ -648,7 +651,7 @@ describe('mountWeek', () => {
       listUsersState$.next(ALICE_AND_BOB);
       chooseTime(bookForm(), 'end', '12:30');
       submit(bookForm());
-      expect(appointments.book).toHaveBeenCalledWith({ start: '2026-11-16T07:00:00.000Z', end: '2026-11-16T11:30:00.000Z', username: 'alice' });
+      expect(appointments.book).toHaveBeenCalledWith({ start: '2026-11-16T07:00:00.000Z', end: '2026-11-16T11:30:00.000Z', userId: 'id-alice' });
       bookState$.next({ status: 'pending', booking: appointments.book.mock.lastCall![0] });
       bookState$.next({ status: 'failure', reason: 'outside_availability', message: 'x' });
       expect([bookError().textContent, book().open, times()]).toEqual(['This time is not within the hours open for booking. Please choose another time.', true, ['08:00', '12:30']]);
@@ -657,18 +660,19 @@ describe('mountWeek', () => {
     it('before the list arrives and while it loads: no choice, "Book" disabled, and loading says so', () => {
       const { listUsersState$ } = opened();
       expect(bookSubmit().disabled).toBe(true);
-      expect(options('username')).toEqual([]);
+      expect(options('userId')).toEqual([]);
       listUsersState$.next({ status: 'pending' });
       expect(usersMessage().textContent).toBe('Loading the users…');
       expect(bookSubmit().disabled).toBe(true);
     });
 
-    it('the list loaded: one choice per User, "Book" enabled, no message', () => {
+    it('the list loaded: one choice per User, read as the username and sent as the identifier, "Book" enabled, no message', () => {
       const { listUsersState$ } = opened();
       listUsersState$.next({ status: 'pending' });
       listUsersState$.next(ALICE_AND_BOB);
-      expect(options('username')).toEqual(['alice', 'bob']);
-      expect(select('username').value).toBe('alice');
+      expect(options('userId')).toEqual(['id-alice', 'id-bob']);
+      expect(labels('userId')).toEqual(['alice', 'bob']);
+      expect(select('userId').value).toBe('id-alice');
       expect(usersMessage().textContent).toBe('');
       expect(bookSubmit().disabled).toBe(false);
     });
@@ -677,7 +681,7 @@ describe('mountWeek', () => {
       const { listUsersState$ } = opened();
       listUsersState$.next({ status: 'success', users: [] });
       expect(usersMessage().textContent).toBe('There is no User to book for.');
-      expect(options('username')).toEqual([]);
+      expect(options('userId')).toEqual([]);
       expect(bookSubmit().disabled).toBe(true);
     });
 
@@ -693,22 +697,22 @@ describe('mountWeek', () => {
       const { listUsersState$ } = opened();
       book().close();
       listUsersState$.next(ALICE_AND_BOB);
-      expect(options('username')).toEqual([]);
+      expect(options('userId')).toEqual([]);
 
       find('#week .slot').click();
       expect(bookSubmit().disabled).toBe(true);
       listUsersState$.next({ status: 'pending' });
-      listUsersState$.next({ status: 'success', users: [{ username: 'carol', createdAt: '2026-11-03T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'x@example.com', address: 'A' }] });
-      expect(options('username')).toEqual(['carol']);
+      listUsersState$.next({ status: 'success', users: [{ userId: 'id-carol', username: 'carol', createdAt: '2026-11-03T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'x@example.com', address: 'A' }] });
+      expect(options('userId')).toEqual(['id-carol']);
     });
 
     it('"Book" with the times not touched: the User chosen, the slot\'s own start and end, the note', () => {
       const { listUsersState$, appointments } = opened();
       listUsersState$.next(ALICE_AND_BOB);
-      select('username').value = 'bob';
+      select('userId').value = 'id-bob';
       note().value = 'For Bob';
       submit(bookForm());
-      expect(appointments.book).toHaveBeenCalledWith({ start: '2026-11-16T07:00:00.000Z', end: '2026-11-16T08:00:00.000Z', username: 'bob', note: 'For Bob' });
+      expect(appointments.book).toHaveBeenCalledWith({ start: '2026-11-16T07:00:00.000Z', end: '2026-11-16T08:00:00.000Z', userId: 'id-bob', note: 'For Bob' });
     });
 
     it('"Book" with a custom start and end: the two times of the slot\'s day in the calendar\'s zone', () => {
@@ -717,7 +721,7 @@ describe('mountWeek', () => {
       chooseTime(bookForm(), 'start', '10:15');
       chooseTime(bookForm(), 'end', '10:45');
       submit(bookForm());
-      expect(appointments.book).toHaveBeenCalledWith({ start: '2026-11-16T09:15:00.000Z', end: '2026-11-16T09:45:00.000Z', username: 'alice' });
+      expect(appointments.book).toHaveBeenCalledWith({ start: '2026-11-16T09:15:00.000Z', end: '2026-11-16T09:45:00.000Z', userId: 'id-alice' });
     });
 
     it('an end not after the start goes to the service, whose refusal is shown in plain words with the dialog open', () => {
@@ -726,7 +730,7 @@ describe('mountWeek', () => {
       chooseTime(bookForm(), 'start', '11:00');
       chooseTime(bookForm(), 'end', '10:00');
       submit(bookForm());
-      expect(appointments.book).toHaveBeenCalledWith({ start: '2026-11-16T10:00:00.000Z', end: '2026-11-16T09:00:00.000Z', username: 'alice' });
+      expect(appointments.book).toHaveBeenCalledWith({ start: '2026-11-16T10:00:00.000Z', end: '2026-11-16T09:00:00.000Z', userId: 'id-alice' });
       bookState$.next({ status: 'pending', booking: appointments.book.mock.lastCall![0] });
       bookState$.next({ status: 'failure', reason: 'invalid_request', message: 'end: end must be after start' });
       expect(bookError().textContent).toBe('The request was not accepted. Check what you entered and try again.');
@@ -746,7 +750,7 @@ describe('mountWeek', () => {
     it('opened a second time: the times are the new slot\'s own, the note is empty, the User is the first again', () => {
       const { listUsersState$ } = opened();
       listUsersState$.next(ALICE_AND_BOB);
-      select('username').value = 'bob';
+      select('userId').value = 'id-bob';
       chooseTime(bookForm(), 'start', '10:15');
       note().value = 'For Bob';
       book().close();
@@ -755,7 +759,7 @@ describe('mountWeek', () => {
       expect(times()).toEqual(['08:00', '09:00']);
       expect(note().value).toBe('');
       listUsersState$.next(ALICE_AND_BOB);
-      expect(select('username').value).toBe('alice');
+      expect(select('userId').value).toBe('id-alice');
     });
   });
 
@@ -807,11 +811,11 @@ describe('mountWeek', () => {
     const { listUsersState$ } = mounted(state({ week }), 'admin', [scripted]);
 
     find('#week .slot').click();
-    listUsersState$.next({ status: 'success', users: [{ username: SCRIPT, createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'x@example.com', address: 'A' }] });
+    listUsersState$.next({ status: 'success', users: [{ userId: 'id-script', username: SCRIPT, createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'x@example.com', address: 'A' }] });
     expect(find('#week dialog.book .what').textContent).toBe(`${SCRIPT}, ${SCRIPT} · ${SCRIPT}`);
     expect(find('#week dialog.book .what').children).toHaveLength(0);
-    expect(select('username').options[0]!.textContent).toBe(SCRIPT);
-    expect(select('username').options[0]!.children).toHaveLength(0);
+    expect(select('userId').options[0]!.textContent).toBe(SCRIPT);
+    expect(select('userId').options[0]!.children).toHaveLength(0);
     book().close();
 
     find('#week .appointment').click();
@@ -878,7 +882,7 @@ describe('mountWeek', () => {
       const before = html();
       const { subscription, listUsersState$, bookState$ } = mounted(state({ week: WEEK }), 'admin');
       find('#week .slot').click();
-      listUsersState$.next({ status: 'success', users: [{ username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' }] });
+      listUsersState$.next({ status: 'success', users: [{ userId: 'id-alice', username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' }] });
       note().value = 'A private note';
       submit(bookForm());
       bookState$.next({ status: 'failure', reason: 'slot_taken', message: 'taken' });
@@ -977,7 +981,7 @@ describe('mountWeek', () => {
   const inChange = () => all('dialog.book .in-change').map((element) => element.hidden);
   const inBooking = () => all('dialog.book .in-booking').map((element) => element.hidden);
 
-  const MOVING: Moving = { appointmentId: APPOINTMENT, when: 'Mon 16 Nov, 11:00–12:15', what: 'Mon 16 Nov, 11:00–12:15 · Studio', who: 'You', note: 'First lesson' };
+  const MOVING: Moving = { appointmentId: APPOINTMENT, when: 'Mon 16 Nov, 11:00–12:15', what: 'Mon 16 Nov, 11:00–12:15 · Studio', who: 'You', userId: null, note: 'First lesson' };
   // The week with a second appointment on Monday.
   const TWO: WeekModel = {
     ...WEEK,
@@ -1266,19 +1270,19 @@ describe('mountWeek', () => {
         expect(find('#week dialog.book .choices').hidden).toBe(false);
         expect(find('#week dialog.book .user').hidden).toBe(true);
         expect(users.listUsers).not.toHaveBeenCalled();
-        expect(options('username')).toEqual([]);
+        expect(options('userId')).toEqual([]);
         expect(options('start-hour')).toHaveLength(4);
         expect(times()).toEqual(['08:00', '09:00']);
         // "Change" does not wait for a list that is never asked for.
         expect(bookSubmit().disabled).toBe(false);
       });
 
-      it('"Change" with the times not touched: the slot\'s own start and end, the note, never a username', () => {
+      it('"Change" with the times not touched: the slot\'s own start and end, the note, never a person', () => {
         const { appointments } = moving('admin', WEEK, FOR_ALICE);
         find('#week .slot').click();
         submit(bookForm());
         expect(appointments.change).toHaveBeenCalledWith(APPOINTMENT, { start: '2026-11-16T07:00:00.000Z', end: '2026-11-16T08:00:00.000Z', note: 'First lesson' });
-        expect(appointments.change.mock.lastCall![1]).not.toHaveProperty('username');
+        expect(appointments.change.mock.lastCall![1]).not.toHaveProperty('userId');
         expect(appointments.book).not.toHaveBeenCalled();
       });
 
@@ -1296,7 +1300,7 @@ describe('mountWeek', () => {
         const { listUsersState$ } = moving('admin', WEEK, FOR_ALICE);
         find('#week .slot').click();
         listUsersState$.next(ALICE_AND_BOB);
-        expect(options('username')).toEqual([]);
+        expect(options('userId')).toEqual([]);
         listUsersState$.next({ status: 'failure', reason: 'network', message: 'x' });
         expect(usersMessage().textContent).toBe('');
         expect(bookSubmit().disabled).toBe(false);
@@ -1391,7 +1395,7 @@ describe('mountWeek', () => {
     });
 
     it('the texts of a move containing <script> are shown as text, and the note is put in the field as text', () => {
-      moving('user', WEEK, { appointmentId: APPOINTMENT, when: SCRIPT, what: SCRIPT, who: 'You', note: SCRIPT });
+      moving('user', WEEK, { appointmentId: APPOINTMENT, when: SCRIPT, what: SCRIPT, who: 'You', userId: null, note: SCRIPT });
       expect(find('#week .moving-what').textContent).toBe(SCRIPT);
       expect(find('#week .moving-what').children).toHaveLength(0);
       find('#week .slot').click();
@@ -1487,9 +1491,9 @@ describe('mountWeek', () => {
     const force = () => find<HTMLButtonElement>('#week dialog.book .force');
     const shown = (element: Element) => [...element.querySelectorAll<HTMLElement>('span')].filter((part) => !part.hidden).map((part) => part.textContent).join('');
     const FULL = 'This time is full: there is no place left.';
-    const ALICE_AND_BOB: ListUsersState = { status: 'success', users: [{ username: 'alice' }, { username: 'bob' }] as never };
+    const ALICE_AND_BOB: ListUsersState = { status: 'success', users: [{ userId: 'id-alice', username: 'alice' }, { userId: 'id-bob', username: 'bob' }] as never };
     // What the Administrator sends for the full slot, 09:00–10:00 in Rome, for alice.
-    const SLOT_BODY = { start: '2026-11-16T08:00:00.000Z', end: '2026-11-16T09:00:00.000Z', username: 'alice', note: 'Extra' };
+    const SLOT_BODY = { start: '2026-11-16T08:00:00.000Z', end: '2026-11-16T09:00:00.000Z', userId: 'id-alice', note: 'Extra' };
     const taken = { status: 'failure' as const, reason: 'slot_taken' as const, message: 'x' };
 
     // Monday: a slot with places left, a full one, and a group of four at 14:00.
@@ -1608,7 +1612,7 @@ describe('mountWeek', () => {
         expect(screen.refusal).toHaveBeenLastCalledWith('slot_taken', {
           slot: CAPACITY.days[0]!.slots[1],
           zone: 'Europe/Rome',
-          fields: { note: 'Extra', username: 'alice', start: '09:00', end: '10:00' },
+          fields: { note: 'Extra', userId: 'id-alice', start: '09:00', end: '10:00' },
           moving: null,
         });
       });
@@ -1629,7 +1633,7 @@ describe('mountWeek', () => {
         for (const change of [
           () => find('#week dialog.book [name="note"]').dispatchEvent(new Event('input', { bubbles: true })),
           () => choose(clock(bookForm(), 'start')[1], '05'),
-          () => find('#week dialog.book [name="username"]').dispatchEvent(new Event('change', { bubbles: true })),
+          () => find('#week dialog.book [name="userId"]').dispatchEvent(new Event('change', { bubbles: true })),
         ]) {
           bookState$.next(taken);
           expect(anyway().hidden).toBe(false);
@@ -1666,7 +1670,7 @@ describe('mountWeek', () => {
 
       it('in a change: "Change anyway" sends the same change again with overbook: true', () => {
         const view = mounted(state({ week: CAPACITY }), 'admin');
-        const moved: Moving = { appointmentId: APPOINTMENT, when: 'Mon 16 Nov, 11:00–12:15', what: 'Mon 16 Nov, 11:00–12:15 · Studio · alice', who: 'alice', note: '' };
+        const moved: Moving = { appointmentId: APPOINTMENT, when: 'Mon 16 Nov, 11:00–12:15', what: 'Mon 16 Nov, 11:00–12:15 · Studio · alice', who: 'alice', userId: null, note: '' };
         view.week$.next(state({ week: CAPACITY, moving: moved }));
         slots()[1]!.click();
         submit(bookForm());
@@ -1737,7 +1741,7 @@ describe('mountWeek', () => {
 
       it('while an appointment is being moved the block cannot be pressed, like every appointment', () => {
         const view = mounted(state({ week: CAPACITY }), 'admin');
-        view.week$.next(state({ week: CAPACITY, moving: { appointmentId: 'appt-x', when: 'w', what: 'w', who: 'erin', note: '' } }));
+        view.week$.next(state({ week: CAPACITY, moving: { appointmentId: 'appt-x', when: 'w', what: 'w', who: 'erin', userId: null, note: '' } }));
         expect(groupBlock().disabled).toBe(true);
       });
 

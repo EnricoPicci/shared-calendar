@@ -95,7 +95,7 @@ describe('getMe handler', () => {
       level: 'info',
       requestId: 'req-1',
       route: 'GET /me',
-      username: 'alice',
+      userId: 'sub-alice',
       role: 'user',
       outcome: 'ok',
       status: 200,

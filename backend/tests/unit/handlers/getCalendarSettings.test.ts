@@ -78,7 +78,7 @@ describe('getCalendarSettings handler', () => {
       bookingHorizonDays: 30,
       maxFutureAppointmentsPerUser: 3,
       updatedAt: '2026-11-12T09:30:00.000Z',
-      updatedBy: { username: 'admin', role: 'admin' },
+      updatedBy: { id: 'sub-admin', role: 'admin' },
     };
     ddb.on(GetCommand).resolves({ Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', ...saved } });
     expect(body(await handler(caller('alice', ['user'])))).toEqual({ timeZone: 'Europe/Rome', ...saved });
@@ -131,7 +131,7 @@ describe('getCalendarSettings handler logging', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'alice',
+        userId: 'sub-alice',
         role: 'user',
         outcome: 'ok',
         status: 200,
@@ -143,7 +143,7 @@ describe('getCalendarSettings handler logging', () => {
   it('logs a forbidden call with a null role', async () => {
     await handler(caller('mallory', []));
     expect(logLines()).toEqual([
-      expect.objectContaining({ level: 'info', username: 'mallory', role: null, outcome: 'forbidden', status: 403 }),
+      expect.objectContaining({ level: 'info', userId: 'sub-mallory', role: null, outcome: 'forbidden', status: 403 }),
     ]);
   });
 
@@ -160,7 +160,7 @@ describe('getCalendarSettings handler logging', () => {
     expect(logLines()).toEqual([
       expect.objectContaining({
         level: 'error',
-        username: 'alice',
+        userId: 'sub-alice',
         outcome: 'error',
         status: 500,
         reason: { name: 'CalendarConfigError', message: 'CALENDAR_TIME_ZONE is not a valid time zone: "Not/AZone"' },

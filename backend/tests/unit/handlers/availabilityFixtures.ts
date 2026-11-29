@@ -42,7 +42,7 @@ export const windowItem = (windowId: string, date: string, start: string, end: s
   end,
   typeId,
   createdAt: NOW,
-  createdBy: { username: 'admin', role: 'admin' },
+  createdBy: { id: 'sub-admin', role: 'admin' },
 });
 /** An override item as stored (OVERRIDE / <date>). */
 export const overrideItem = (date: string, windows: object[]) => ({
@@ -50,13 +50,13 @@ export const overrideItem = (date: string, windows: object[]) => ({
   SK: date,
   windows,
   updatedAt: NOW,
-  updatedBy: { username: 'admin', role: 'admin' },
+  updatedBy: { id: 'sub-admin', role: 'admin' },
 });
 /** Bob's appointment the same Monday, 10:00–11:00 local, stored before alice's on purpose. */
 export const bobItem = {
   ...aliceItem,
   SK: '2026-11-16T09:00:00.000Z#A2',
-  username: 'bob',
+  userId: 'sub-bob',
   start: '2026-11-16T09:00:00.000Z',
   end: '2026-11-16T10:00:00.000Z',
 };

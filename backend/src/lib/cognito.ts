@@ -106,6 +106,16 @@ function languageOf(attributes: AttributeType[] | undefined): Language | null {
   return readLanguage(attributes?.find((attribute) => attribute.Name === 'locale')?.Value);
 }
 
+// The account's identifier, the `sub` Cognito gives it and the calendar stores as `userId`
+// (docs/SHARED_CALENDAR_SPEC.md sections 8.1 and 15.4). Every account has one (Cognito and
+// cognito-local set it at AdminCreateUser); an answer without it is a broken directory, not a
+// missing user, so it is an ordinary error (a 500).
+function subOf(username: string, attributes: AttributeType[] | undefined): string {
+  const sub = attributes?.find((attribute) => attribute.Name === 'sub')?.Value;
+  if (!sub) throw new Error(`User ${username} has no sub attribute`);
+  return sub;
+}
+
 function requiredFacts(username: string, facts: StoredFacts): UserProfile {
   const { givenName, familyName, email, address } = facts;
   if (givenName !== null && familyName !== null && email !== null && address !== null) return { givenName, familyName, email, address };
@@ -118,7 +128,7 @@ function requiredFacts(username: string, facts: StoredFacts): UserProfile {
 function summaryOf(user: UserType): UserSummary {
   if (!user.Username || !user.UserCreateDate) throw new Error('A member of group user has no username or creation date');
   const facts = requiredFacts(user.Username, storedFacts(user.Attributes));
-  return { username: user.Username, createdAt: user.UserCreateDate.toISOString(), status: statusOf(user.UserStatus), ...facts };
+  return { userId: subOf(user.Username, user.Attributes), username: user.Username, createdAt: user.UserCreateDate.toISOString(), status: statusOf(user.UserStatus), ...facts };
 }
 
 // Creates the account with its four facts and no password (docs/EMAIL_ARCHITECTURE.md section
@@ -165,11 +175,11 @@ export async function updateProfile(username: string, profile: UserProfile): Pro
 }
 
 /**
- * One account read whole (AdminGetUser): its facts, each null when missing, its state and creation
- * date, and its language for the mailer, null when it holds none. The language reaches neither
+ * One account read whole (AdminGetUser): its identifier, its facts, each null when missing, its
+ * state and creation date, and its language for the mailer, null when it holds none. The language reaches neither
  * GET /me nor GET /users (docs/MULTILANGUAGE_ARCHITECTURE.md open point O3).
  */
-export type StoredAccount = { username: string; createdAt: string; status: UserStatus; language: Language | null } & StoredFacts;
+export type StoredAccount = { userId: string; username: string; createdAt: string; status: UserStatus; language: Language | null } & StoredFacts;
 
 // An account read by AdminGetUser. The facts may be missing: the Administrator's account exists
 // before its facts are typed (docs/EMAIL_ARCHITECTURE.md section 4.3). An answer without a
@@ -179,13 +189,13 @@ export async function getProfile(username: string): Promise<StoredAccount> {
     .send(new AdminGetUserCommand({ UserPoolId: userPoolId(), Username: username }))
     .catch((err: unknown) => mapError(err, username));
   if (!result.UserCreateDate) throw new Error(`User ${username} has no creation date`);
-  return { username, createdAt: result.UserCreateDate.toISOString(), status: statusOf(result.UserStatus), language: languageOf(result.UserAttributes), ...storedFacts(result.UserAttributes) };
+  return { userId: subOf(username, result.UserAttributes), username, createdAt: result.UserCreateDate.toISOString(), status: statusOf(result.UserStatus), language: languageOf(result.UserAttributes), ...storedFacts(result.UserAttributes) };
 }
 
 /** A stored account as a User of GET /users: every fact required (a missing one is a 500). */
 export function asUserSummary(account: StoredAccount): UserSummary {
-  const { username, createdAt, status, givenName, familyName, email, address } = account;
-  return { username, createdAt, status, ...requiredFacts(username, { givenName, familyName, email, address }) };
+  const { userId, username, createdAt, status, givenName, familyName, email, address } = account;
+  return { userId, username, createdAt, status, ...requiredFacts(username, { givenName, familyName, email, address }) };
 }
 
 /** A stored account as GET /me answers it, with the role the token gives. */
@@ -208,25 +218,12 @@ export async function listGroups(username: string): Promise<string[]> {
   return (result.Groups ?? []).flatMap((group) => (group.GroupName ? [group.GroupName] : []));
 }
 
-// The account's Cognito `sub`, the id the calendar stores as `userId`
-// (docs/SHARED_CALENDAR_SPEC.md sections 8.1 and 15.4). Every account has one (Cognito and
-// cognito-local set it at AdminCreateUser); an answer without it is a broken directory, not a
-// missing user, so it is an ordinary error (a 500).
+// The account's identifier by its username (subOf). An unknown username is UserNotFoundError.
 export async function getUserSub(username: string): Promise<string> {
   const result = await cognitoClient
     .send(new AdminGetUserCommand({ UserPoolId: userPoolId(), Username: username }))
     .catch((err: unknown) => mapError(err, username));
-  const sub = result.UserAttributes?.find((attribute) => attribute.Name === 'sub')?.Value;
-  if (!sub) throw new Error(`User ${username} has no sub attribute`);
-  return sub;
-}
-
-// A plain User: in group 'user' and not in 'admin' (admin wins, docs/ARCHITECTURE.md section 3).
-// An account in neither group is not one either (docs/SHARED_CALENDAR_SPEC.md R-BOOK-01). An
-// unknown username is UserNotFoundError.
-export async function isPlainUser(username: string): Promise<boolean> {
-  const groups = await listGroups(username);
-  return groups.includes('user') && !groups.includes('admin');
+  return subOf(username, result.UserAttributes);
 }
 
 // Every member of one group, following NextToken to the last page (real Cognito pages by 60;
@@ -257,26 +254,44 @@ export async function listPlainUsers(): Promise<UserSummary[]> {
     .sort((a, b) => (a.username < b.username ? -1 : a.username > b.username ? 1 : 0));
 }
 
+/** A person as an answer or a file names them: first and last name, and the e-mail address. */
+export type Person = { givenName: string; familyName: string; email: string };
+
 /**
- * The first and last name of every member of group `user`, by the `sub` the calendar stores as an
- * appointment's `userId`, for the name columns of the Administrator's Excel file
- * (docs/EMAIL_ARCHITECTURE.md section 6.3). Only Users have appointments
- * (docs/SHARED_CALENDAR_SPEC.md R-BOOK-01). A member without a `sub` is left out, and a missing name
- * is empty: a mail is not refused for one gap in the directory.
+ * Every member of group `user` by identifier, the `sub` the calendar stores as an appointment's
+ * `userId`: the first and last name an appointment is answered with
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5), and the address for the Administrator's Excel
+ * file (docs/EMAIL_ARCHITECTURE.md section 6.3). One listing for a whole answer, never one read
+ * per appointment. Only Users have appointments (docs/SHARED_CALENDAR_SPEC.md R-BOOK-01). A member
+ * without a `sub` is left out, and a missing name or address is empty: an answer is not refused
+ * for one gap in the directory.
  */
-export async function namesBySub(): Promise<Map<string, { givenName: string; familyName: string }>> {
-  const names = new Map<string, { givenName: string; familyName: string }>();
+export async function peopleBySub(): Promise<Map<string, Person>> {
+  const people = new Map<string, Person>();
   for (const member of await membersOf('user')) {
     const sub = member.Attributes?.find((attribute) => attribute.Name === 'sub')?.Value;
     if (!sub) continue;
     const facts = storedFacts(member.Attributes);
-    names.set(sub, { givenName: facts.givenName ?? '', familyName: facts.familyName ?? '' });
+    people.set(sub, { givenName: facts.givenName ?? '', familyName: facts.familyName ?? '', email: facts.email ?? '' });
   }
-  return names;
+  return people;
 }
 
-/** An administrator as the daily mail needs one: the username, the e-mail or null when it has none, and the language or null. */
-export type AdminRecipient = { username: string; email: string | null; language: Language | null };
+/**
+ * Whether an identifier names a plain User, the only account an appointment can be booked for
+ * (docs/SHARED_CALENDAR_SPEC.md R-BOOK-01): `user` for a member of `user` that is not in `admin`
+ * (admin wins, docs/ARCHITECTURE.md section 3), `not_user` for an administrator, `null` when no
+ * account of either group has the identifier.
+ */
+export async function plainUserBySub(sub: string): Promise<'user' | 'not_user' | null> {
+  const has = (member: UserType) => member.Attributes?.some((attribute) => attribute.Name === 'sub' && attribute.Value === sub) ?? false;
+  const [users, admins] = await Promise.all([membersOf('user'), membersOf('admin')]);
+  if (admins.some(has)) return 'not_user';
+  return users.some(has) ? 'user' : null;
+}
+
+/** An administrator as the daily mail needs one: the identifier, the username, the e-mail or null when it has none, and the language or null. */
+export type AdminRecipient = { userId: string; username: string; email: string | null; language: Language | null };
 
 /**
  * Every member of group `admin`, with its e-mail, for the daily mail (docs/EMAIL_ARCHITECTURE.md
@@ -288,7 +303,7 @@ export async function adminRecipients(): Promise<AdminRecipient[]> {
   return (await membersOf('admin'))
     .map((member) => {
       if (!member.Username) throw new Error('A member of group admin has no username');
-      return { username: member.Username, email: storedFacts(member.Attributes).email, language: languageOf(member.Attributes) };
+      return { userId: subOf(member.Username, member.Attributes), username: member.Username, email: storedFacts(member.Attributes).email, language: languageOf(member.Attributes) };
     })
     .sort((a, b) => (a.username < b.username ? -1 : a.username > b.username ? 1 : 0));
 }

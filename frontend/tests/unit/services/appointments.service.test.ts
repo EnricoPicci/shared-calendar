@@ -14,11 +14,12 @@ const TYPE_ID = '01JCTTTTTTTTTTTTTTTTTTTTTT';
 const START = '2027-10-11T08:00:00.000Z';
 const END = '2027-10-11T09:00:00.000Z';
 const AT = '2026-11-15T09:00:00.000Z';
-const ADMIN = { username: 'admin', role: 'admin' } as const;
+const ALICE = '00000000-0000-4000-8000-00000000000a';
+const ADMIN = { id: '00000000-0000-4000-8000-0000000000ad', role: 'admin' } as const;
 
 const APPOINTMENT: Appointment = {
   appointmentId: ID,
-  username: 'alice',
+  user: { userId: ALICE, givenName: 'Alice', familyName: 'Rossi' },
   start: START,
   end: END,
   date: '2027-10-11',
@@ -45,14 +46,14 @@ const NOT_A_ULID: [string, string, string] = ['an id with an I', '01JCIIIIIIIIII
 type S = AppointmentsService;
 const make = (store: SessionStore) => new AppointmentsService(CONFIG, store);
 
-const QUERY = { from: '2027-10-11', to: '2027-10-17', username: 'alice', status: 'all' } as const;
+const QUERY = { from: '2027-10-11', to: '2027-10-17', userId: ALICE, status: 'all' } as const;
 const list: MethodSpec<S> = {
   name: 'list',
   result$: (s) => s.appointmentsResult$,
   state$: (s) => s.appointmentsState$,
   call: (s) => s.list(QUERY),
   pending: { status: 'pending', query: QUERY },
-  request: { method: 'GET', path: '/calendar/appointments?from=2027-10-11&to=2027-10-17&username=alice&status=all' },
+  request: { method: 'GET', path: `/calendar/appointments?from=2027-10-11&to=2027-10-17&userId=${ALICE}&status=all` },
   ok: () => json(200, { appointments: [APPOINTMENT, CANCELLED] }),
   success: { status: 'success', appointments: [APPOINTMENT, CANCELLED] },
   wrong: [
@@ -69,18 +70,18 @@ const list: MethodSpec<S> = {
     ['from alone', (s) => s.list({ from: '2027-10-11' }), 'upcoming: expected either from and to, or upcoming=true'],
     ['93 days', (s) => s.list({ from: '2027-10-01', to: '2028-01-01' }), 'to: the range spans more than 92 days'],
     ['an unknown status', (s) => s.list({ upcoming: 'true', status: 'ended' as never }), 'status: Invalid option: expected one of "booked"|"cancelled"|"all"'],
-    ['a bad username', (s) => s.list({ upcoming: 'true', username: 'Alice' }), expect.stringMatching(/^username: /) as never],
+    ['a username where the identifier goes', (s) => s.list({ upcoming: 'true', userId: 'alice' }), 'userId: expected a person identifier'],
   ],
 };
 
-const BOOKING = { start: START, username: 'alice', note: '  First lesson  ' };
+const BOOKING = { start: START, userId: ALICE, note: '  First lesson  ' };
 const book: MethodSpec<S> = {
   name: 'book',
   result$: (s) => s.bookResult$,
   state$: (s) => s.bookState$,
   call: (s) => s.book(BOOKING),
   pending: { status: 'pending', booking: BOOKING },
-  request: { method: 'POST', path: '/calendar/appointments', body: { start: START, username: 'alice', note: 'First lesson' } },
+  request: { method: 'POST', path: '/calendar/appointments', body: { start: START, userId: ALICE, note: 'First lesson' } },
   ok: () => json(201, APPOINTMENT),
   success: { status: 'success', appointment: APPOINTMENT },
   wrong: [
@@ -179,7 +180,7 @@ const change: MethodSpec<S> = {
   notCodes: ['target_not_user'],
   invalid: [
     [`${NOT_A_ULID[0]} (with a bad body: the path's message)`, (s) => s.change(NOT_A_ULID[1], { start: 'x' }), NOT_A_ULID[2]],
-    ['a username in the body', (s) => s.change(ID, { ...CHANGE, username: 'bob' } as never), 'Unrecognized key: "username"'],
+    ['a person in the body', (s) => s.change(ID, { ...CHANGE, userId: ALICE } as never), 'Unrecognized key: "userId"'],
     ['start missing', (s) => s.change(ID, {} as never), 'start: Invalid input: expected string, received undefined'],
     ['overbook not a boolean', (s) => s.change(ID, { ...CHANGE, overbook: 1 } as never), 'overbook: Invalid input: expected boolean, received number'],
   ],
@@ -266,7 +267,7 @@ describe('AppointmentsService', () => {
     // R-BOOK-01 to R-BOOK-03).
     it.each([
       ['a User start off the whole hour', { start: '2027-10-11T08:15:00.000Z' }],
-      ['an Administrator booking without username', { start: START }],
+      ['an Administrator booking without a person', { start: START }],
       ['a custom end', { start: START, end: '2027-10-11T08:45:00.000Z' }],
       ['a start in the past', { start: '2020-01-01T08:00:00.000Z' }],
     ])('book: %s is sent, not refused', async (_name, booking) => {
@@ -282,7 +283,7 @@ describe('AppointmentsService', () => {
       ['false', { overbook: false }],
       ['absent', {}],
     ])('book: overbook %s is sent as given; pending keeps the booking as given', async (_name, extra) => {
-      const booking = { start: START, username: 'alice', ...extra };
+      const booking = { start: START, userId: ALICE, ...extra };
       const states: unknown[] = [];
       service.bookState$.subscribe((s) => states.push(s));
       const [, init] = await sent(service.bookResult$, () => service.book(booking), json(201, APPOINTMENT));

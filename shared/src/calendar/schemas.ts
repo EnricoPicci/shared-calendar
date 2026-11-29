@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { Username } from '../user';
+import { PersonId } from '../person';
 import { CALENDAR_LIMITS, SETTINGS_RANGES, TIME_STEP_MINUTES, TYPE_CAPACITY } from './defaults';
 import { lastsWholeHours } from './rules';
 import { addDays } from './time';
@@ -199,9 +199,9 @@ export type OneOffWindowBody = z.infer<typeof OneOffWindowBody>;
 // send true, which the handler checks, not the schema (docs/SHARED_CALENDAR_SPEC.md R-BOOK-13).
 const appointmentFields = { start: Instant, end: Instant.optional(), note: Note.optional(), overbook: z.boolean().optional() };
 
-/** POST /calendar/appointments. Whether `username` and a custom `end` are allowed depends on the role. */
+/** POST /calendar/appointments. Whether `userId` and a custom `end` are allowed depends on the role. */
 export const BookBody = z
-  .object({ ...appointmentFields, username: Username.optional() })
+  .object({ ...appointmentFields, userId: PersonId.optional() })
   .strict()
   .refine(endAfterStart, onField('end', END_AFTER_START));
 export type BookBody = z.infer<typeof BookBody>;
@@ -252,7 +252,7 @@ export type CalendarQuery = z.infer<typeof CalendarQuery>;
 
 /**
  * GET /calendar/appointments: either `from` and `to` (at most 92 days) or `upcoming=true`, not
- * both and not neither. `username` is the shared Username; whether the caller may pass it is a
+ * both and not neither. `userId` is a person's identifier; whether the caller may pass it is a
  * role check (403), not a schema rule. `status` defaults to `booked`.
  */
 export const AppointmentsQuery = z
@@ -260,7 +260,7 @@ export const AppointmentsQuery = z
     from: LocalDate.optional(),
     to: LocalDate.optional(),
     upcoming: z.literal('true').optional(),
-    username: Username.optional(),
+    userId: PersonId.optional(),
     status: z.enum(['booked', 'cancelled', 'all']).default('booked'),
   })
   .strict()

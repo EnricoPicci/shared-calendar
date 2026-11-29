@@ -3,6 +3,7 @@ import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { getClaims } from '../lib/auth';
 import { calendarConfig, readCalendarRange, type CalendarConfig } from '../lib/calendarDb';
 import { calendarView } from '../lib/calendarRules';
+import { peopleBySub } from '../lib/cognito';
 import { error, ok, parseQuery, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
@@ -29,7 +30,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
   const role = resolveRole(claims.value.groups);
-  const caller = { username: claims.value.username, role };
+  const caller = { userId: claims.value.sub, role };
 
   // A broken CalendarTimeZone answers 500 to every request, whatever the role
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
@@ -48,8 +49,8 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   let view: CalendarView;
   try {
-    const range = await readCalendarRange(INTERIM_CALENDAR_ID, from, to);
-    view = calendarView({ from, to, now, zone: config.timeZone, role, callerSub: claims.value.sub, ...range });
+    const [range, names] = await Promise.all([readCalendarRange(INTERIM_CALENDAR_ID, from, to), role === 'admin' ? peopleBySub() : null]);
+    view = calendarView({ from, to, now, zone: config.timeZone, role, callerSub: claims.value.sub, names, ...range });
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not read the calendar'), { ...caller, from, to, reason: err });
   }

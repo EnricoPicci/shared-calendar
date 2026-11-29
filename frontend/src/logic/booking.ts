@@ -2,7 +2,7 @@ import { localDateOf, localTimeOf, toInstant, type Appointment, type BookBody, t
 import type { ListUsersState } from '../services/users.types';
 import type { PageTexts } from '../texts/texts';
 import type { Moving } from './appointment.detail';
-import { failureText, offsetChangesOn, rangeText } from './texts';
+import { failureText, offsetChangesOn, personName, rangeText } from './texts';
 import { clockOf, DAY_MINUTES, minuteOfClock, windowHours, type TimeHours } from './times';
 import type { SlotBlock } from './week.model';
 
@@ -44,21 +44,25 @@ export function timeChoice(slot: SlotBlock, zone: string): TimeChoice {
   };
 }
 
-// The Users the Administrator may book for, from the state of UsersService.listUsers: the names
-// for the picker, what to say beside it, and whether a User can be chosen yet.
-export type UserChoice = { usernames: string[]; message: string; ready: boolean };
+// The Users the Administrator may book for, from the state of UsersService.listUsers: the
+// picker's choices, what to say beside it, and whether a User can be chosen yet. A choice is
+// read as the User's username and sent as the User's identifier, the one a booking names its
+// person by (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5).
+export type UserOption = { value: string; label: string };
+export type UserChoice = { users: UserOption[]; message: string; ready: boolean };
 
 export function userChoice(texts: PageTexts, state: ListUsersState): UserChoice {
-  if (state.status === 'pending') return { usernames: [], message: texts.week.loadingUsers, ready: false };
-  if (state.status === 'failure') return { usernames: [], message: failureText(texts.failures, state.reason), ready: false };
-  if (state.status === 'idle') return { usernames: [], message: '', ready: false };
-  const usernames = state.users.map((user) => user.username);
-  if (usernames.length === 0) return { usernames, message: texts.week.noUsers, ready: false };
-  return { usernames, message: '', ready: true };
+  if (state.status === 'pending') return { users: [], message: texts.week.loadingUsers, ready: false };
+  if (state.status === 'failure') return { users: [], message: failureText(texts.failures, state.reason), ready: false };
+  if (state.status === 'idle') return { users: [], message: '', ready: false };
+  const users = state.users.map((user) => ({ value: user.userId, label: user.username }));
+  if (users.length === 0) return { users, message: texts.week.noUsers, ready: false };
+  return { users, message: '', ready: true };
 }
 
-// What the dialog's form holds. For a User only the note counts.
-export type BookingFields = { note: string; username: string; start: string; end: string };
+// What the dialog's form holds: `userId` is the identifier of the User chosen. For a User only
+// the note counts.
+export type BookingFields = { note: string; userId: string; start: string; end: string };
 
 // The times of a booking or of a change. A User sends the slot's start and nothing else about
 // the time (docs/SHARED_CALENDAR_SPEC.md R-BOOK-02). The Administrator sends both instants: the
@@ -83,7 +87,7 @@ export function bookingFor(slot: SlotBlock, zone: string, role: Role, fields: Bo
   const noted = note === '' ? {} : { note };
   const times = timesFor(slot, zone, role, fields);
   const forced = overbook ? { overbook } : {};
-  return role === 'admin' ? { ...times, username: fields.username, ...noted, ...forced } : { ...times, ...noted, ...forced };
+  return role === 'admin' ? { ...times, userId: fields.userId, ...noted, ...forced } : { ...times, ...noted, ...forced };
 }
 
 // The argument of AppointmentsService.change, when the dialog confirms the move of an
@@ -119,9 +123,9 @@ function intervalOf({ slot, zone, fields }: Asked, role: Role): { start: string;
 // the moved appointment's; a User's week holds the User's own appointments only.
 export function inTheWay(appointments: readonly Appointment[], role: Role, asked: Asked): Appointment | null {
   const { start, end } = intervalOf(asked, role);
-  const who = asked.moving?.who ?? asked.fields.username;
+  const who = asked.moving ? asked.moving.userId : asked.fields.userId;
   const found = appointments
-    .filter((a) => a.appointmentId !== asked.moving?.appointmentId && (role !== 'admin' || a.username === who))
+    .filter((a) => a.appointmentId !== asked.moving?.appointmentId && (role !== 'admin' || a.user?.userId === who))
     .filter((a) => Date.parse(a.start) < Date.parse(end) && Date.parse(start) < Date.parse(a.end))
     .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   return found[0] ?? null;
@@ -140,7 +144,7 @@ export function refusalOf(texts: PageTexts, reason: string, asked: Asked, role: 
   const found = reason === 'user_busy' ? inTheWay(appointments, role, asked) : null;
   if (found !== null) {
     const what = `${rangeText(found.start, found.end, asked.zone, offsetChangesOn(found.date, asked.zone))} · ${found.typeName}`;
-    return { text: role === 'admin' ? texts.week.busyFor(found.username, what) : texts.week.busyYou(what), offer: false };
+    return { text: role === 'admin' ? texts.week.busyFor(personName(texts.appointment, found.user ?? null), what) : texts.week.busyYou(what), offer: false };
   }
   return { text: failureText(texts.failures, reason, asked.moving === null ? undefined : 'change', role), offer: false };
 }

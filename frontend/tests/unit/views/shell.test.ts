@@ -10,7 +10,7 @@ import { LogoutService } from '../../../src/services/logout.service';
 import { SessionStore } from '../../../src/services/session.store';
 import type { LoginDeps } from '../../../src/views/login.view';
 import { mountShell, runShell, SCREENS, type AccountLanguage, type Screen } from '../../../src/views/shell';
-import { appointment, STUDIO, view, winterWeek } from '../logic/fixtures';
+import { appointment, person, personId, STUDIO, view, winterWeek } from '../logic/fixtures';
 import { call, cognitoError, cognitoTokens, json, jwt, session } from '../services/fixtures';
 import { find, loadPage, setTime, submit, timeIn, useRealPage } from './page';
 
@@ -68,6 +68,7 @@ const html = () => document.documentElement.outerHTML;
 // A user as GET /users answers one: the username, the creation date, the state and four facts
 // made from the username.
 const summary = (username: string, createdAt = '2026-11-01T10:00:00.000Z') => ({
+  userId: personId(username),
   username,
   createdAt,
   status: 'active',
@@ -655,7 +656,7 @@ describe('the navigation', () => {
   const days = () => [...document.querySelectorAll<HTMLElement>('#week .day')];
   const weekDrawn = () => vi.waitFor(() => expect(days()).toHaveLength(7));
   // The Administrator's view of the same week: everyone's appointments, with names.
-  const adminWeek = () => ({ ...winterWeek(), appointments: winterWeek().appointments.map((a) => ({ ...a, username: 'bob', note: 'Bob\'s note' })) });
+  const adminWeek = () => ({ ...winterWeek(), appointments: winterWeek().appointments.map((a) => ({ ...a, user: person('bob'), note: 'Bob\'s note' })) });
 
   it.each([
     ['a User', ALICE, 'access-token-alice', [['Week', '#/week', 'page'], ['My appointments', '#/appointments', null], ['My details', '#/me', null], ['Password', '#/password', null]]],
@@ -890,14 +891,14 @@ describe('the navigation', () => {
       fetchMock.mockResolvedValueOnce(json(200, { users: [summary('alice', '2026-11-01T10:00:00.000Z'), summary('bob', '2026-11-02T10:00:00.000Z')] }));
       find('#week .slot').click();
       expect(apiCalls()[1]).toEqual(['http://api.test/users', 'Bearer access-token-admin']);
-      const picker = find<HTMLSelectElement>('#week dialog.book [name="username"]');
+      const picker = find<HTMLSelectElement>('#week dialog.book [name="userId"]');
       await vi.waitFor(() => expect(picker.options).toHaveLength(2));
 
-      picker.value = 'bob';
-      fetchMock.mockResolvedValueOnce(json(201, { ...OWN, username: 'bob' }));
+      picker.value = personId('bob');
+      fetchMock.mockResolvedValueOnce(json(201, { ...OWN, user: person('bob') }));
       submit(find<HTMLFormElement>('#week dialog.book form'));
       await vi.waitFor(() => expect(book().open).toBe(false));
-      expect(JSON.parse(String(calls()[2]![1].body))).toEqual({ start: '2026-11-16T07:00:00.000Z', end: '2026-11-16T08:00:00.000Z', username: 'bob' });
+      expect(JSON.parse(String(calls()[2]![1].body))).toEqual({ start: '2026-11-16T07:00:00.000Z', end: '2026-11-16T08:00:00.000Z', userId: personId('bob') });
       expect(apiCalls()[3]).toEqual([WEEK_URL, 'Bearer access-token-admin']);
     });
 
@@ -910,7 +911,7 @@ describe('the navigation', () => {
 
       fetchMock.mockResolvedValueOnce(json(200, { users: [summary('carol', '2026-11-01T10:00:00.000Z')] }));
       find('#week .slot').click();
-      await vi.waitFor(() => expect(find<HTMLSelectElement>('#week dialog.book [name="username"]').options).toHaveLength(1));
+      await vi.waitFor(() => expect(find<HTMLSelectElement>('#week dialog.book [name="userId"]').options).toHaveLength(1));
       find<HTMLTextAreaElement>('#week dialog.book [name="note"]').value = 'A private note';
       find('#week .appointment').click(); // the emulated page lets a click through a modal dialog
       expect([book().open, detail().open]).toEqual([true, true]);
@@ -1055,8 +1056,8 @@ describe('the navigation', () => {
       expect(apiCalls()).toHaveLength(3); // giving up asks nothing of the server
     });
 
-    it('the Administrator changes a User\'s appointment: no list of users is asked for, and no username is sent', async () => {
-      await entered(ADMIN, week({ appointments: [{ ...OWN, username: 'bob', cancellableUntil: null }] }));
+    it('the Administrator changes a User\'s appointment: no list of users is asked for, and no person is sent', async () => {
+      await entered(ADMIN, week({ appointments: [{ ...OWN, user: person('bob'), cancellableUntil: null }] }));
       find('#week .appointment').click();
       find('dialog.detail .change').click();
       expect(find('#week .moving p').textContent).toBe('Moving: Mon 16 Nov, 11:00–12:00 · Studio · bob. Choose a free time.');
@@ -1092,7 +1093,7 @@ describe('the navigation', () => {
 
     it('signing out while an appointment is being moved leaves nothing: no banner, no dialog, no note, the page as before anyone signed in; the next person moves nothing', async () => {
       vi.setSystemTime(new Date('2026-11-14T10:00:00.000Z'));
-      fetchMock.mockResolvedValueOnce(json(200, week({ appointments: [{ ...OWN, username: 'bob', note: 'Bob\'s note', cancellableUntil: null }] })));
+      fetchMock.mockResolvedValueOnce(json(200, week({ appointments: [{ ...OWN, user: person('bob'), note: 'Bob\'s note', cancellableUntil: null }] })));
       const { store, signOut } = mounted();
       const before = html();
       store.set(ADMIN);
@@ -1740,7 +1741,7 @@ describe('the navigation', () => {
       bookingHorizonDays: 56,
       maxFutureAppointmentsPerUser: null,
       updatedAt: '2026-11-19T15:44:09.338Z',
-      updatedBy: { username: 'carol', role: 'admin' },
+      updatedBy: { id: 'id-carol', role: 'admin' },
       ...over,
     });
     const MAIL_SETTINGS_URL = 'http://api.test/mail/settings';
@@ -1780,7 +1781,7 @@ describe('the navigation', () => {
       expect(['cancellationNoticeHours', 'minBookingNoticeHours', 'bookingHorizonDays', 'maxFutureAppointmentsPerUser'].map((name) => field(name).value)).toEqual(['24', '0', '56', '']);
       expect([field('noLimit').checked, field('maxFutureAppointmentsPerUser').disabled]).toEqual([true, true]);
       expect(find('#settings .zone-name').textContent).toBe('Europe/Rome');
-      expect(find('#settings .last-saved').textContent).toBe('Last saved by carol on Thu 19 Nov, 16:44');
+      expect(find('#settings .last-saved').textContent).toBe('Last saved on Thu 19 Nov, 16:44');
       expect(find('#settings .loading').hidden).toBe(true);
       for (const token of TOKENS) expect(html()).not.toContain(token);
     });
@@ -1820,7 +1821,7 @@ describe('the navigation', () => {
       field('cancellationNoticeHours').value = ' 48 ';
       field('noLimit').click();
       field('maxFutureAppointmentsPerUser').value = '5';
-      const saved = stored({ cancellationNoticeHours: 48, maxFutureAppointmentsPerUser: 5, updatedAt: '2026-11-19T16:00:00.000Z', updatedBy: { username: 'admin', role: 'admin' } });
+      const saved = stored({ cancellationNoticeHours: 48, maxFutureAppointmentsPerUser: 5, updatedAt: '2026-11-19T16:00:00.000Z', updatedBy: { id: 'id-admin', role: 'admin' } });
       fetchMock.mockResolvedValueOnce(json(200, saved));
       fetchMock.mockResolvedValueOnce(json(200, saved));
       submit(form());
@@ -1834,7 +1835,7 @@ describe('the navigation', () => {
       expect(find<HTMLButtonElement>('#settings .submit').disabled).toBe(false);
       await vi.waitFor(() => expect(settingsCalls()).toHaveLength(3));
       expect([calls()[2]![0], calls()[2]![1].method]).toEqual([SETTINGS_URL, 'GET']);
-      expect(find('#settings .last-saved').textContent).toBe('Last saved by admin on Thu 19 Nov, 17:00');
+      expect(find('#settings .last-saved').textContent).toBe('Last saved on Thu 19 Nov, 17:00');
 
       // An edit takes the sentence away.
       field('bookingHorizonDays').value = '30';
@@ -1870,10 +1871,10 @@ describe('the navigation', () => {
       await onSettings();
       field('bookingHorizonDays').value = '30';
       fetchMock.mockResolvedValueOnce(json(409, { error: 'concurrent_update', message: 'the lock was held' }));
-      fetchMock.mockResolvedValueOnce(json(200, stored({ updatedAt: '2026-11-19T16:30:00.000Z', updatedBy: { username: 'dave', role: 'admin' } })));
+      fetchMock.mockResolvedValueOnce(json(200, stored({ updatedAt: '2026-11-19T16:30:00.000Z', updatedBy: { id: 'id-dave', role: 'admin' } })));
       submit(form());
       await vi.waitFor(() => expect(find('#settings .failure').textContent).toBe('The calendar was being changed at the same moment. Please try again.'));
-      await vi.waitFor(() => expect(find('#settings .last-saved').textContent).toBe('Last saved by dave on Thu 19 Nov, 17:30'));
+      await vi.waitFor(() => expect(find('#settings .last-saved').textContent).toBe('Last saved on Thu 19 Nov, 17:30'));
       expect(settingsCalls()).toHaveLength(3);
       expect(field('bookingHorizonDays').value).toBe('30');
       expect(find('#settings .saved').hidden).toBe(true);
@@ -1911,7 +1912,7 @@ describe('the navigation', () => {
       await weekDrawn();
       expect(find('#week .week-label').textContent).toBe('23 Nov – 29 Nov 2026');
       expect([find('#settings').hidden, form().hidden, field('bookingHorizonDays').value, field('noLimit').checked]).toEqual([true, true, '', false]);
-      expect(find('#settings').textContent).not.toContain('carol');
+      expect(find('#settings').textContent).not.toContain('Last saved on');
       expect(find('#settings').textContent).not.toContain('must be');
 
       fetchMock.mockResolvedValueOnce(json(200, stored()));
@@ -1942,12 +1943,12 @@ describe('the navigation', () => {
       field('noLimit').click();
       submit(form());
       expect(html()).toContain('Cancellation notice must be');
-      expect(html()).toContain('carol');
+      expect(html()).toContain('Last saved on');
 
       signOut.click();
       const fields = [...document.querySelectorAll<HTMLTextAreaElement | HTMLSelectElement | HTMLInputElement>(FIELDS)].map(held);
       expect(fields.every((value) => value === '')).toBe(true);
-      for (const gone of ['carol', 'Europe/Rome', 'must be', 'from 0 to 720', 'aria-invalid']) expect(html()).not.toContain(gone);
+      for (const gone of ['Last saved on', 'Europe/Rome', 'must be', 'from 0 to 720', 'aria-invalid']) expect(html()).not.toContain(gone);
       expect(html()).toBe(before);
       expect(window.location.hash).toBe('#/settings'); // signing out leaves the address
 
@@ -1967,7 +1968,7 @@ describe('the navigation', () => {
         ['http://api.test/calendar/appointments?upcoming=true&status=booked', 'Bearer access-token-alice'],
       ]);
       expect([find('#settings').hidden, form().hidden]).toEqual([true, true]);
-      expect(html()).not.toContain('carol');
+      expect(html()).not.toContain('Last saved on');
     });
     // The daily e-mail, a part of the settings with a service of its own
     // (docs/EMAIL_ARCHITECTURE.md section 11): read beside the calendar's settings, after them,
@@ -2297,8 +2298,8 @@ describe('the navigation', () => {
       // The book dialog asks for its list itself, as before, and holds the new user.
       fetchMock.mockResolvedValueOnce(usersOf('alice', 'carol'));
       find('#week .slot').click();
-      const picker = find<HTMLSelectElement>('#week dialog.book [name="username"]');
-      await vi.waitFor(() => expect([...picker.options].map((option) => option.value)).toEqual(['alice', 'carol']));
+      const picker = find<HTMLSelectElement>('#week dialog.book [name="userId"]');
+      await vi.waitFor(() => expect([...picker.options].map((option) => option.value)).toEqual([personId('alice'), personId('carol')]));
       find<HTMLDialogElement>('#week dialog.book').close();
 
       // Back: the list is read again, not taken from what the book dialog was answered, and
@@ -2412,7 +2413,7 @@ describe('the navigation', () => {
       await quiet();
       return made;
     };
-    const conflict = { error: 'availability_conflict', message: '1 appointment would fall outside the availability', conflicts: [{ appointmentId: '01M6APPT000000000000000001', username: 'alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }] };
+    const conflict = { error: 'availability_conflict', message: '1 appointment would fall outside the availability', conflicts: [{ appointmentId: '01M6APPT000000000000000001', userId: 'id-alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }] };
     const becomesVisible = () => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
       document.dispatchEvent(new Event('visibilitychange'));
@@ -2645,7 +2646,7 @@ describe('the navigation', () => {
       await vi.waitFor(() => expect(one('dialog.change .failure').textContent).toBe('This would leave booked appointments outside the hours open for booking. Cancel or move them in the week first.'));
       expect(one('dialog.change .conflicts').hidden).toBe(false);
       expect(one('dialog.change .conflicts-count').textContent).toBe('1 appointment is in the way:');
-      expect(all('dialog.change .conflicts-list li').map((row) => [...row.children].map((part) => part.textContent))).toEqual([['Mon 23 Nov', '09:00–10:00', 'alice']]);
+      expect(all('dialog.change .conflicts-list li').map((row) => [...row.children].map((part) => part.textContent))).toEqual([['Mon 23 Nov', '09:00–10:00']]);
       await vi.waitFor(() => expect(sent()).toEqual([...READS, `PUT /calendar/patterns/${P1}`, 'GET /calendar/patterns']));
       await quiet();
       expect([dialog('change').open, value('dialog.change', 'start'), anywhere('01M6APPT'), anywhere('would fall outside')]).toEqual([true, '10:00', false, false]);
@@ -2659,7 +2660,7 @@ describe('the navigation', () => {
       expect(one('dialog.delete .question').textContent).toBe('Delete the pattern Monday 09:00 – 13:00 Studio, from 20 November 2026? Its hours will no longer be open for booking. This cannot be undone.');
       fetchMock.mockResolvedValueOnce(json(409, conflict)).mockResolvedValueOnce(patternsOf());
       one('dialog.delete .submit').click();
-      await vi.waitFor(() => expect(all('dialog.delete .conflicts-list li').map((row) => [...row.children].map((part) => part.textContent))).toEqual([['Mon 23 Nov', '09:00–10:00', 'alice']]));
+      await vi.waitFor(() => expect(all('dialog.delete .conflicts-list li').map((row) => [...row.children].map((part) => part.textContent))).toEqual([['Mon 23 Nov', '09:00–10:00']]));
       expect([dialog('delete').open, one('dialog.delete .error').textContent.startsWith('This would leave booked appointments')]).toEqual([true, true]);
       await vi.waitFor(() => expect(sent()).toEqual([...READS, `DELETE /calendar/patterns/${P1}`, 'GET /calendar/patterns']));
       await quiet();
@@ -2669,7 +2670,7 @@ describe('the navigation', () => {
       await vi.waitFor(() => expect(dialog('delete').open).toBe(false));
       await patternsListed(TUESDAY);
       expect(sent().slice(5)).toEqual([`DELETE /calendar/patterns/${P1}`, 'GET /calendar/patterns']);
-      expect(anywhere('alice')).toBe(false);
+      expect(anywhere('Mon 23 Nov')).toBe(false);
     });
 
     it('with the change dialog open, the tab shown again reads both lists again, not the settings, and leaves what is chosen in the dialog', async () => {
@@ -2723,11 +2724,11 @@ describe('the navigation', () => {
       await vi.waitFor(() => expect(all('dialog.change .conflicts-list li')).toHaveLength(1));
       await quiet();
       one('.types .list li:nth-child(1) .ask-delete').click(); // the emulated page lets a click through a modal dialog
-      expect([dialog('change').open, dialog('delete').open, anywhere('alice')]).toEqual([true, true, true]);
+      expect([dialog('change').open, dialog('delete').open, anywhere('Mon 23 Nov')]).toEqual([true, true, true]);
 
       signOut.click();
       expect([dialog('change').open, dialog('delete').open]).toEqual([false, false]);
-      for (const gone of ['Piscina', 'Studio', 'Sala segreta', 'alice', 'Mon 23 Nov', 'admin', STUDIO, POOL, P1, '2026-11-20']) expect(anywhere(gone), gone).toBe(false);
+      for (const gone of ['Piscina', 'Studio', 'Sala segreta', 'Mon 23 Nov', 'admin', STUDIO, POOL, P1, '2026-11-20']) expect(anywhere(gone), gone).toBe(false);
       expect(fields().every((value) => value === '')).toBe(true);
       expect(html()).toBe(before);
       expect(window.location.hash).toBe('#/availability'); // signing out leaves the address
@@ -2844,7 +2845,7 @@ describe('the navigation', () => {
         part('.save').click();
         await vi.waitFor(() => expect(all('.one-date .draft .conflicts-list li')).toHaveLength(1));
         expect(part('.save-failure').textContent).toBe('This would leave booked appointments outside the hours open for booking. Cancel or move them in the week first.');
-        expect([...all('.one-date .draft .conflicts-list li')[0]!.children].map((each) => each.textContent)).toEqual(['Mon 23 Nov', '09:00–10:00', 'alice']);
+        expect([...all('.one-date .draft .conflicts-list li')[0]!.children].map((each) => each.textContent)).toEqual(['Mon 23 Nov', '09:00–10:00']);
         await vi.waitFor(() => expect(sent().slice(4)).toEqual([`PUT /calendar/overrides/${DATE}`, GET_DAY]));
         expect([part('.draft').hidden, lines('draft-rows').length]).toEqual([false, 2]);
         // The server's own words never reach the page.
@@ -2952,11 +2953,11 @@ describe('the navigation', () => {
         await vi.waitFor(() => expect(all('.one-date .draft .conflicts-list li')).toHaveLength(1));
         await vi.waitFor(() => expect(part('.loading').hidden).toBe(true));
         part('.extra-rows .ask-delete').click();
-        expect([part('.draft').hidden, dialog('delete').open, anywhere('alice'), anywhere('Monday 23 November 2026')]).toEqual([false, true, true, true]);
+        expect([part('.draft').hidden, dialog('delete').open, anywhere('Mon 23 Nov'), anywhere('Monday 23 November 2026')]).toEqual([false, true, true, true]);
 
         signOut.click();
         expect(dialog('delete').open).toBe(false);
-        for (const gone of ['Piscina', 'Studio', 'alice', 'Mon 23 Nov', 'Monday 23 November', 'admin', STUDIO, POOL, W1, DATE, '2026-11-19']) expect(anywhere(gone), gone).toBe(false);
+        for (const gone of ['Piscina', 'Studio', 'Mon 23 Nov', 'Monday 23 November', 'admin', STUDIO, POOL, W1, DATE, '2026-11-19']) expect(anywhere(gone), gone).toBe(false);
         expect(fields().every((value) => value === '')).toBe(true);
         expect(html()).toBe(before);
 
@@ -3261,7 +3262,7 @@ describe('"My details", for both roles', () => {
     one('.ask-edit').click();
     expect(one<HTMLDialogElement>('dialog.edit').open).toBe(true);
     for (const [name, value] of Object.entries({ givenName: 'Ada', familyName: 'Lovelace', email: 'Ada@Example.com', address: 'Via dei Calcoli 1' })) one<HTMLInputElement>(`dialog.edit [name="${name}"]`).value = value;
-    fetchMock.mockResolvedValueOnce(json(200, { ...ADA, createdAt: '2026-11-01T10:00:00.000Z', status: 'active' }));
+    fetchMock.mockResolvedValueOnce(json(200, { ...ADA, userId: 'id-admin', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' }));
     fetchMock.mockResolvedValueOnce(json(200, ADA));
     submit(one<HTMLFormElement>('dialog.edit form'));
     await vi.waitFor(() => expect(values()).toEqual(['admin', 'Administrator', 'Ada', 'Lovelace', 'ada@example.com', 'Via dei Calcoli 1']));

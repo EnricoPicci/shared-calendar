@@ -1,5 +1,6 @@
 import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { AC20_NOW, bodyOf, claimsOf, cleanUp, harness, NOTE, queryEvent, storedItem } from './appointmentFixtures';
+import { directory, member } from './peopleFixtures';
 
 type Handler = typeof import('../../../src/handlers/listAppointments').handler;
 let handler: Handler;
@@ -10,8 +11,15 @@ let handler: Handler;
 // docs/SHARED_CALENDAR_SPEC.md AC-20, 2026-11-15T08:00Z (09:00 local).
 const ROUTE = 'GET /calendar/appointments';
 const { ddb, reset, onPartition, logLines, output } = harness();
-const alice = claimsOf('alice', ['user']);
+const people = directory();
+// The identifiers a query names are checked as lower-case UUIDs, so alice and bob have one each.
+const ALICE_ID = '11111111-1111-4111-8111-111111111111';
+const BOB_ID = '22222222-2222-4222-8222-222222222222';
+const NOBODY_ID = '99999999-9999-4999-8999-999999999999';
+const alice = { ...claimsOf('alice', ['user']), sub: ALICE_ID };
 const admin = claimsOf('admin', ['admin']);
+const ALICE_USER = { userId: ALICE_ID, givenName: 'Alice', familyName: 'Rossi' };
+const BOB_USER = { userId: BOB_ID, givenName: 'Bob', familyName: 'Bianchi' };
 
 async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
   vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
@@ -24,20 +32,22 @@ const RANGE = { from: '2026-11-14', to: '2026-11-16' };
 
 // One APPT item per case, each an hour long.
 const appt = (id: string, start: string, more: Record<string, unknown> = {}) =>
-  storedItem({ SK: `${start}#${id}`, start, end: new Date(Date.parse(start) + 3_600_000).toISOString(), ...more });
+  storedItem({ SK: `${start}#${id}`, userId: ALICE_ID, start, end: new Date(Date.parse(start) + 3_600_000).toISOString(), ...more });
 const items = [
   appt('A0ENDED', '2026-11-14T09:00:00.000Z', { date: '2026-11-14' }), // alice, ended yesterday
   // Alice, the appointment of docs/SHARED_CALENDAR_SPEC.md AC-20.
   appt('A1BOOKED', '2026-11-16T08:00:00.000Z'),
   appt('A2CANCELLED', '2026-11-16T10:00:00.000Z', { status: 'cancelled', cancelReason: 'cancelled' }),
-  appt('B1', '2026-11-16T09:00:00.000Z', { userId: 'sub-bob', username: 'bob', note: 'bob private' }),
-  // An earlier, deleted account named alice: same name, another sub (docs/SHARED_CALENDAR_SPEC.md R-DEL-02).
+  appt('B1', '2026-11-16T09:00:00.000Z', { userId: BOB_ID, note: 'bob private' }),
+  // An earlier, deleted account: another identifier, which no account holds any more
+  // (docs/SHARED_CALENDAR_SPEC.md R-DEL-02).
   appt('OLDALICE', '2026-11-16T12:00:00.000Z', { userId: 'sub-old-alice' }),
 ];
 const idsOf = (response: { body?: string }) => (bodyOf(response).appointments as { appointmentId: string }[]).map((a) => a.appointmentId);
 
 beforeEach(async () => {
   reset();
+  people.reset([member('alice', 'Alice', 'Rossi', ALICE_ID), member('bob', 'Bob', 'Bianchi', BOB_ID)]);
   vi.setSystemTime(new Date(AC20_NOW));
   onPartition('CAL#00000000000000000000000000#APPT', items);
   handler = await load();
@@ -67,40 +77,57 @@ describe('listAppointments handler', () => {
       expect(appt.ExpressionAttributeValues![':from']).toBe('2026-11-14T08:00:00.000Z');
     });
 
-    it('their own username changes nothing; another one is 403 forbidden, with nothing read', async () => {
-      expect(idsOf(await list({ ...RANGE, username: 'alice', status: 'all' }))).toEqual(['A0ENDED', 'A1BOOKED', 'A2CANCELLED']);
+    it('their own userId changes nothing; another one is 403 forbidden, with nothing read', async () => {
+      expect(idsOf(await list({ ...RANGE, userId: ALICE_ID, status: 'all' }))).toEqual(['A0ENDED', 'A1BOOKED', 'A2CANCELLED']);
       ddb.resetHistory();
-      const response = await list({ ...RANGE, username: 'bob' });
+      const response = await list({ ...RANGE, userId: BOB_ID });
       expect(response.statusCode).toBe(403);
       expect(bodyOf(response)).toEqual({ error: 'forbidden', message: 'A User can list only their own appointments' });
       expect(ddb.calls()).toHaveLength(0);
     });
 
-    it('the response: cancellableUntil start − notice on booked ones (in the past once passed), null on a cancelled one; typeName; no userId', async () => {
+    it('the response: cancellableUntil start − notice on booked ones (in the past once passed), null on a cancelled one; typeName; no userId, no user, and Cognito never read', async () => {
       const body = bodyOf(await list({ ...RANGE, status: 'all' })).appointments as Record<string, unknown>[];
       expect(body.map((a) => a.cancellableUntil)).toEqual(['2026-11-13T09:00:00.000Z', '2026-11-15T08:00:00.000Z', null]);
-      expect(body[1]).toMatchObject({ typeName: 'Studio', note: NOTE, status: 'booked', username: 'alice' });
+      expect(body[1]).toMatchObject({ typeName: 'Studio', note: NOTE, status: 'booked' });
       for (const a of body) {
         expect(Object.keys(a)).not.toContain('userId');
+        expect(Object.keys(a)).not.toContain('username');
+        expect(Object.keys(a)).not.toContain('user');
         expect(Object.keys(a)).not.toContain('version');
       }
+      expect(people.cognito.calls()).toHaveLength(0);
     });
   });
 
   describe('the Administrator', () => {
-    it('without username: every appointment, every owner, cancellableUntil null', async () => {
+    it('without userId: every appointment, every owner, cancellableUntil null', async () => {
       const response = await list({ ...RANGE, status: 'all' }, admin);
       expect(idsOf(response)).toEqual(['A0ENDED', 'A1BOOKED', 'B1', 'A2CANCELLED', 'OLDALICE']);
       expect((bodyOf(response).appointments as { cancellableUntil: unknown }[]).every((a) => a.cancellableUntil === null)).toBe(true);
     });
 
-    it('username filters on the stored name: the earlier account with that name included', async () => {
-      expect(idsOf(await list({ ...RANGE, status: 'all', username: 'alice' }, admin))).toEqual(['A0ENDED', 'A1BOOKED', 'A2CANCELLED', 'OLDALICE']);
-      expect(idsOf(await list({ ...RANGE, username: 'bob' }, admin))).toEqual(['B1']);
+    it('each appointment with its User, the names read once for the whole answer; `user: null` for the account that is gone', async () => {
+      const response = await list({ ...RANGE, status: 'all' }, admin);
+      const body = bodyOf(response).appointments as Record<string, unknown>[];
+      expect(body.map((a) => a.user)).toEqual([ALICE_USER, ALICE_USER, BOB_USER, ALICE_USER, null]);
+      for (const a of body) {
+        expect(Object.keys(a)).not.toContain('userId');
+        expect(Object.keys(a)).not.toContain('username');
+      }
+      expect(response.body).not.toContain('@example.com');
+      expect(response.body).not.toContain('sub-old-alice');
+      expect(people.listings()).toBe(1);
+      expect(people.cognito.calls()).toHaveLength(1);
     });
 
-    it('an unknown username is 200 with an empty list', async () => {
-      const response = await list({ ...RANGE, username: 'nobody' }, admin);
+    it('userId filters on the identifier: one person’s appointments, never those of another identifier', async () => {
+      expect(idsOf(await list({ ...RANGE, status: 'all', userId: ALICE_ID }, admin))).toEqual(['A0ENDED', 'A1BOOKED', 'A2CANCELLED']);
+      expect(idsOf(await list({ ...RANGE, userId: BOB_ID }, admin))).toEqual(['B1']);
+    });
+
+    it('an unknown userId is 200 with an empty list', async () => {
+      const response = await list({ ...RANGE, userId: NOBODY_ID }, admin);
       expect(response.statusCode).toBe(200);
       expect(bodyOf(response)).toEqual({ appointments: [] });
     });
@@ -120,7 +147,9 @@ describe('listAppointments handler', () => {
       ['both a range and upcoming', { ...RANGE, upcoming: 'true' }],
       ['upcoming=false', { upcoming: 'false' }],
       ['an unknown status', { ...RANGE, status: 'ended' }],
-      ['an invalid username', { ...RANGE, username: 'Not Valid!' }],
+      ['a userId that is not a lower-case UUID', { ...RANGE, userId: 'sub-alice' }],
+      ['a userId in upper case', { ...RANGE, userId: ALICE_ID.replace(/1/g, 'A') }],
+      ['a username, which the query does not take', { ...RANGE, username: 'alice' }],
       ['an unknown field', { ...RANGE, limit: '5' }],
       ['a date that does not exist', { from: '2026-02-30', to: '2026-03-01' }],
     ])('400 invalid_request for %s, nothing read', async (_name, query) => {
@@ -158,17 +187,24 @@ describe('listAppointments handler', () => {
       expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not list the appointments' });
       expect(logLines()[0]).toMatchObject({ level: 'error', outcome: 'error' });
     });
+
+    it('500 internal_error for the Administrator when the names cannot be read', async () => {
+      people.cognito.rejects(new Error('directory down'));
+      const response = await list(RANGE, admin);
+      expect(response.statusCode).toBe(500);
+      expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not list the appointments' });
+    });
   });
 
   describe('the log line (14.5, AC-36)', () => {
-    it('the selection, the status and the count; never a note, a sub or another User’s data', async () => {
+    it('the selection, the status and the count; never a note, a name or another User’s data', async () => {
       await list({ ...RANGE, status: 'all' });
       expect(logLines()).toEqual([
         {
           level: 'info',
           requestId: 'req-1',
           route: ROUTE,
-          username: 'alice',
+          userId: ALICE_ID,
           role: 'user',
           from: RANGE.from,
           to: RANGE.to,
@@ -181,12 +217,14 @@ describe('listAppointments handler', () => {
         },
       ]);
       const all = output.join('');
-      for (const secret of [NOTE, 'bob private', 'sub-alice', 'sub-bob']) expect(all).not.toContain(secret);
+      for (const secret of [NOTE, 'bob private', BOB_ID, 'sub-old-alice']) expect(all).not.toContain(secret);
     });
 
-    it('the Administrator’s filter is logged as target; upcoming as upcoming', async () => {
-      await list({ upcoming: 'true', username: 'bob' }, admin);
-      expect(logLines()[0]).toMatchObject({ upcoming: true, listStatus: 'booked', target: 'bob', count: 1 });
+    it('the Administrator’s filter is logged as target, an identifier; upcoming as upcoming; never a name or an address', async () => {
+      await list({ upcoming: 'true', userId: BOB_ID }, admin);
+      expect(logLines()[0]).toMatchObject({ userId: 'sub-admin', role: 'admin', upcoming: true, listStatus: 'booked', target: BOB_ID, count: 1 });
+      const all = output.join('');
+      for (const secret of ['Bob', 'Bianchi', '@example.com', 'bob private']) expect(all).not.toContain(secret);
     });
   });
 });

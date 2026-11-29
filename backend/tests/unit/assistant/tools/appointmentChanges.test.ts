@@ -1,4 +1,4 @@
-import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, type AppointmentSummary, type MoveSummary, type NoteSummary } from '@shared-calendar/shared';
+import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, FORMER_USER, type AppointmentSummary, type MoveSummary, type NoteSummary } from '@shared-calendar/shared';
 import { cancelAppointment, cancelAppointmentDefinition } from '../../../../src/assistant/tools/cancelAppointment';
 import { changeAppointment, changeAppointmentDefinition } from '../../../../src/assistant/tools/changeAppointment';
 import { setAppointmentNote, setAppointmentNoteDefinition } from '../../../../src/assistant/tools/setAppointmentNote';
@@ -22,10 +22,9 @@ const UNKNOWN = '01JD0000000000000000APPT99';
 
 // The appointments GET /calendar/appointments answers the person, those that have not ended,
 // cancelled ones included: Tuesday 24 November 2026 at 10:00 with a note, Wednesday at 11:00
-// without, and one cancelled.
+// without, and one cancelled. As a User is answered them: whose each is is not said.
 const appointment = (appointmentId: string, day: number, hourUtc: string, over: Record<string, unknown> = {}) => ({
   appointmentId,
-  username: 'alice',
   date: `2026-11-${day}`,
   start: `2026-11-${day}T${hourUtc}:00:00.000Z`,
   end: `2026-11-${day}T${String(Number(hourUtc) + 1).padStart(2, '0')}:00:00.000Z`,
@@ -53,6 +52,14 @@ const THURSDAY = {
     appointments: [] as unknown[],
   },
 };
+// Whose an appointment is, as the Administrator is answered it: the identifier and the names, or
+// null for an account that is gone.
+const ALICE = { userId: 'sub-alice', givenName: 'Alice', familyName: 'Rossi' };
+const BOB = { userId: 'sub-bob', givenName: 'Bob', familyName: 'Bianchi' };
+const CAROL = { userId: 'sub-carol', givenName: 'Carol', familyName: 'Verdi' };
+const ofUser = (user: typeof ALICE | null, list = LIST) => ({ status: 200, body: { appointments: list.body.appointments.map((one) => ({ ...one, user, cancellableUntil: null })) } });
+// The route as it answers the Administrator: the same appointments, each with its User, alice.
+const asAdmin = (user: typeof ALICE | null = ALICE, day: RouteAnswer = THURSDAY) => route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendar' ? day : ofUser(user)));
 const LIST_CALL = { routeKey: 'GET /calendar/appointments', path: '/calendar/appointments', query: { upcoming: 'true', status: 'all' } };
 
 const cancel = cancelAppointment as ChangeTool<Record<string, unknown>, AppointmentSummary>;
@@ -120,6 +127,7 @@ describe('cancel_appointment, change_appointment and set_appointment_note: what 
       expect(schema.safeParse({ ...input, appointmentId: 'tuesday-at-ten' }).success).toBe(false);
       expect(schema.safeParse({ ...input, appointmentId: undefined }).success).toBe(false);
       expect(schema.safeParse({ ...input, username: 'bob' }).success).toBe(false);
+      expect(schema.safeParse({ ...input, userId: '11111111-1111-4111-8111-111111111111' }).success).toBe(false);
     }
   });
 
@@ -175,22 +183,41 @@ describe('cancel_appointment: the facts, the words and the result (5.5 rule 2, 8
       ok: true,
       call: { routeKey: 'POST /calendar/appointments/{appointmentId}/cancel', path: `/calendar/appointments/${TUESDAY}/cancel`, pathParameters: { appointmentId: TUESDAY } },
       subjects: [`appointment ${TUESDAY}`],
-      facts: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', username: null },
+      facts: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', person: null },
     });
-    expect(await cancel.confirmation.read({ appointmentId: TUESDAY }, ADMIN, route)).toMatchObject({ facts: { date: '2026-11-24', start: '10:00', username: 'alice' } });
+    asAdmin();
+    expect(await cancel.confirmation.read({ appointmentId: TUESDAY }, ADMIN, route)).toMatchObject({ facts: { date: '2026-11-24', start: '10:00', person: 'Alice Rossi' } });
+  });
+
+  it('for the Administrator, an appointment of an account that is gone is of a former user: the facts hold the mark, the sentence the words of the language', async () => {
+    asAdmin(null);
+    const result = await cancel.confirmation.read({ appointmentId: TUESDAY }, ADMIN, route);
+    expect(result).toMatchObject({ ok: true, facts: { person: FORMER_USER } });
+    expect(result.ok && cancel.confirmation.summary(ASSISTANT_TEXTS_EN, result.facts)).toBe('Cancel the appointment of a former user on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit).');
+    expect(result.ok && cancel.confirmation.summary(ASSISTANT_TEXTS_IT, result.facts)).toBe("Annullare l'appuntamento di un ex utente di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit).");
   });
 
   it('the summary is the fixed text of the language, for a User and for the Administrator', () => {
-    const own: AppointmentSummary = { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', username: null };
+    const own: AppointmentSummary = { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', person: null };
     expect(cancel.confirmation.summary(ASSISTANT_TEXTS_EN, own)).toBe('Cancel the appointment on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit).');
     expect(cancel.confirmation.summary(ASSISTANT_TEXTS_IT, own)).toBe("Annullare l'appuntamento di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit).");
-    expect(cancel.confirmation.summary(ASSISTANT_TEXTS_EN, { ...own, username: 'alice' })).toBe('Cancel the appointment of alice on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit).');
-    expect(cancel.confirmation.summary(ASSISTANT_TEXTS_IT, { ...own, username: 'alice' })).toBe("Annullare l'appuntamento di alice di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit).");
+    expect(cancel.confirmation.summary(ASSISTANT_TEXTS_EN, { ...own, person: 'Alice Rossi' })).toBe('Cancel the appointment of Alice Rossi on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit).');
+    expect(cancel.confirmation.summary(ASSISTANT_TEXTS_IT, { ...own, person: 'Alice Rossi' })).toBe("Annullare l'appuntamento di Alice Rossi di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit).");
   });
 
   it('gives Claude the appointment as the calendar now holds it: cancelled, in local times', () => {
     const { fields } = cancel.toModel(appointment(TUESDAY, 24, '09', { status: 'cancelled', cancellableUntil: null }), USER);
-    expect(fields).toEqual({ appointment: { id: TUESDAY, date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', username: 'alice', note: null, status: 'cancelled' } });
+    expect(fields).toEqual({ appointment: { id: TUESDAY, date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', note: null, status: 'cancelled' } });
+  });
+
+  it('gives Claude whose it was for the Administrator only: the name with the identifier, or a former user with none', () => {
+    const cancelled = appointment(TUESDAY, 24, '09', { status: 'cancelled', cancellableUntil: null });
+    expect(cancel.toModel({ ...cancelled, user: ALICE }, ADMIN).fields).toEqual({
+      appointment: { id: TUESDAY, date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', user: 'Alice Rossi', userId: 'sub-alice', note: null, status: 'cancelled' },
+    });
+    expect(cancel.toModel({ ...cancelled, user: null }, ADMIN).fields).toEqual({
+      appointment: { id: TUESDAY, date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', user: 'a former user', userId: null, note: null, status: 'cancelled' },
+    });
   });
 });
 
@@ -216,14 +243,24 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
       subjects: [`appointment ${TUESDAY}`],
       place: { slot: 'slot 2026-11-26T08:00:00.000Z', left: 1, who: '', overbook: false },
       facts: {
-        appointment: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', username: null },
+        appointment: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', person: null },
         to: { date: '2026-11-26', start: '09:00', end: '10:00', type: 'Checkup', secondTime: false, over: null },
       },
     });
   });
 
-  it('names whose appointment it is for the Administrator', async () => {
-    expect(await read({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00' }, ADMIN)).toMatchObject({ facts: { appointment: { username: 'alice' } }, place: { who: 'alice' } });
+  it('names whose appointment it is for the Administrator: the name in the facts, the identifier in the place', async () => {
+    asAdmin();
+    expect(await read({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00' }, ADMIN)).toMatchObject({ facts: { appointment: { person: 'Alice Rossi' } }, place: { who: 'sub-alice' } });
+  });
+
+  it("the Administrator's move of an appointment of an account that is gone: a former user, nobody's place, and no appointment of another counts as theirs", async () => {
+    // Another appointment over the new time, of an account that is gone too: it is not the same person's.
+    asAdmin(null, pool(2, [at('B1', null, '08:30', '09:30')]));
+    const result = await read({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00' }, ADMIN);
+    expect(result).toMatchObject({ ok: true, facts: { appointment: { person: FORMER_USER } }, place: { who: '', left: 2 } });
+    expect(result.ok && move.confirmation.summary(ASSISTANT_TEXTS_EN, result.facts)).toContain('Move the appointment of a former user on Tuesday');
+    expect(result.ok && move.confirmation.summary(ASSISTANT_TEXTS_IT, result.facts)).toContain("Spostare l'appuntamento di un ex utente di martedì");
   });
 
   // Thursday's 09:00 (08:00Z) of a type that holds 3, with these appointments of the day and these
@@ -236,41 +273,45 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
     return day;
   };
   const on = (day: RouteAnswer) => route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendar' ? day : LIST));
-  const at = (appointmentId: string, username: string, startUtc: string, endUtc: string, status = 'booked') => ({
-    ...appointment(appointmentId, 26, '08', { username, status, typeName: 'Swimming Pool' }),
+  // An appointment of the day: with its User as the Administrator's view gives it, or `undefined`
+  // for a User's view, which says of nobody whose an appointment is.
+  const at = (appointmentId: string, user: typeof ALICE | null | undefined, startUtc: string, endUtc: string, status = 'booked') => ({
+    ...appointment(appointmentId, 26, '08', { ...(user !== undefined && { user }), status, typeName: 'Swimming Pool' }),
     start: `2026-11-26T${startUtc}:00.000Z`,
     end: `2026-11-26T${endUtc}:00.000Z`,
   });
-  const FULL = [at('B1', 'bob', '08:00', '09:00'), at('B2', 'carol', '08:00', '09:00'), at('B3', 'dan', '08:00', '09:00')];
+  const FULL = [at('B1', BOB, '08:00', '09:00'), at('B2', CAROL, '08:00', '09:00'), at('B3', null, '08:00', '09:00')];
 
   it("the Administrator's move into a full slot: refused without overbook, proposed with it, the route sent overbook and the sentence the people", async () => {
-    on(pool(0, FULL));
+    asAdmin(ALICE, pool(0, FULL));
     expect(await read({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00' }, ADMIN)).toMatchObject({ ok: false, error: 'no_free_slot' });
     const result = await read({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00', overbook: true }, ADMIN);
     expect(result).toMatchObject({
       ok: true,
       call: { body: { start: '2026-11-26T08:00:00.000Z', overbook: true } },
-      place: { left: 0, who: 'alice', overbook: true },
+      place: { left: 0, who: 'sub-alice', overbook: true },
       facts: { to: { type: 'Swimming Pool', over: { people: 4, capacity: 3 } } },
     });
     expect(result.ok && move.confirmation.summary(ASSISTANT_TEXTS_EN, result.facts)).toBe(
-      'Move the appointment of alice on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Thursday 26 November 2026, from 09:00 to 10:00 (Swimming Pool). Over the capacity: it will hold 4 people, its capacity is 3.',
+      'Move the appointment of Alice Rossi on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Thursday 26 November 2026, from 09:00 to 10:00 (Swimming Pool). Over the capacity: it will hold 4 people, its capacity is 3.',
     );
   });
 
   it("user_busy at the proposal of the Administrator's move: another appointment of the same User over the new time, the moved one left out", async () => {
-    on(pool(2, [at('B1', 'alice', '08:30', '09:30')]));
+    asAdmin(ALICE, pool(2, [at('B0', BOB, '08:00', '09:00'), at('B1', ALICE, '08:30', '09:30')]));
     const result = await read({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00' }, ADMIN);
     expect(result).toMatchObject({ ok: false, error: 'user_busy' });
-    expect(result.ok === false && result.message).toContain('alice already has an appointment at this time: on 2026-11-26 from 09:30 to 10:30 (Swimming Pool)');
+    // The person is named to Claude by first and last name, never by identifier.
+    expect(result.ok === false && result.message).not.toContain('sub-alice');
+    expect(result.ok === false && result.message).toContain('Alice Rossi already has an appointment at this time: on 2026-11-26 from 09:30 to 10:30 (Swimming Pool)');
     // The moved appointment itself over the time is no refusal, and frees its place: with it
     // left out, two people of three are there.
-    on(pool(0, [{ ...at(TUESDAY, 'alice', '08:30', '09:30') }, at('B2', 'bob', '08:00', '09:00'), at('B3', 'carol', '08:00', '09:00')]));
+    asAdmin(ALICE, pool(0, [{ ...at(TUESDAY, ALICE, '08:30', '09:30') }, at('B2', BOB, '08:00', '09:00'), at('B3', CAROL, '08:00', '09:00')]));
     expect(await read({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00' }, ADMIN)).toMatchObject({ ok: true, place: { left: 1 }, facts: { to: { over: null } } });
   });
 
   it("a User's move never looks for user_busy: the route offers a User no slot over the User's own", async () => {
-    on(pool(2, [at('B1', 'alice', '08:30', '09:30')]));
+    on(pool(2, [at('B1', undefined, '08:30', '09:30')]));
     expect(await read({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00' })).toMatchObject({ ok: true, place: { left: 2, who: '' } });
   });
 
@@ -316,10 +357,10 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
 
   it('the summary is the fixed text of the language, for a User and for the Administrator', () => {
     const facts: MoveSummary = {
-      appointment: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', username: null },
+      appointment: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', person: null },
       to: { date: '2026-11-26', start: '09:00', end: '10:00', type: 'Checkup', secondTime: false, over: null },
     };
-    const ofAlice = { ...facts, appointment: { ...facts.appointment, username: 'alice' } };
+    const ofAlice = { ...facts, appointment: { ...facts.appointment, person: 'Alice Rossi' } };
     expect(move.confirmation.summary(ASSISTANT_TEXTS_EN, facts)).toBe(
       'Move the appointment on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Thursday 26 November 2026, from 09:00 to 10:00 (Checkup).',
     );
@@ -327,10 +368,10 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
       "Spostare l'appuntamento di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit), a giovedì 26 novembre 2026, dalle 09:00 alle 10:00 (Checkup).",
     );
     expect(move.confirmation.summary(ASSISTANT_TEXTS_EN, ofAlice)).toBe(
-      'Move the appointment of alice on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Thursday 26 November 2026, from 09:00 to 10:00 (Checkup).',
+      'Move the appointment of Alice Rossi on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to Thursday 26 November 2026, from 09:00 to 10:00 (Checkup).',
     );
     expect(move.confirmation.summary(ASSISTANT_TEXTS_IT, ofAlice)).toBe(
-      "Spostare l'appuntamento di alice di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit), a giovedì 26 novembre 2026, dalle 09:00 alle 10:00 (Checkup).",
+      "Spostare l'appuntamento di Alice Rossi di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit), a giovedì 26 novembre 2026, dalle 09:00 alle 10:00 (Checkup).",
     );
   });
 
@@ -338,7 +379,7 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
     const cancelled = appointment(TUESDAY, 24, '09', { status: 'cancelled', cancellableUntil: null, note: 'First visit' });
     const booked = appointment(WEDNESDAY, 26, '08', { typeName: 'Checkup', note: 'First visit' });
     expect(move.toModel({ cancelled, booked }, USER).fields).toEqual({
-      appointment: { id: WEDNESDAY, date: '2026-11-26', start: '09:00', end: '10:00', type: 'Checkup', username: 'alice', note: 'First visit', status: 'booked', cancellableUntil: '2026-11-25 09:00' },
+      appointment: { id: WEDNESDAY, date: '2026-11-26', start: '09:00', end: '10:00', type: 'Checkup', note: 'First visit', status: 'booked', cancellableUntil: '2026-11-25 09:00' },
       replaced: { id: TUESDAY, date: '2026-11-24', start: '10:00', end: '11:00', status: 'cancelled' },
     });
   });
@@ -354,10 +395,11 @@ describe('set_appointment_note: the facts, the words and the result (5.5 rule 2,
       ok: true,
       call: call(TUESDAY, { note: 'Bring the forms' }),
       subjects: [`appointment ${TUESDAY}`],
-      facts: { appointment: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', username: null }, note: 'Bring the forms', previous: 'First visit' },
+      facts: { appointment: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', person: null }, note: 'Bring the forms', previous: 'First visit' },
     });
+    asAdmin();
     expect(await read({ appointmentId: WEDNESDAY, note: 'Bring the forms' }, ADMIN)).toMatchObject({
-      facts: { appointment: { date: '2026-11-25', start: '11:00', end: '12:00', username: 'alice' }, note: 'Bring the forms', previous: null },
+      facts: { appointment: { date: '2026-11-25', start: '11:00', end: '12:00', person: 'Alice Rossi' }, note: 'Bring the forms', previous: null },
     });
   });
 
@@ -381,17 +423,17 @@ describe('set_appointment_note: the facts, the words and the result (5.5 rule 2,
   });
 
   it('the summary is the fixed text of the language: a note set, set over another, and removed', () => {
-    const own = { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', username: null };
+    const own = { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', person: null };
     const set: NoteSummary = { appointment: own, note: 'Bring the forms', previous: null };
-    const replaced: NoteSummary = { appointment: { ...own, username: 'alice' }, note: 'Bring the forms', previous: 'First visit' };
+    const replaced: NoteSummary = { appointment: { ...own, person: 'Alice Rossi' }, note: 'Bring the forms', previous: 'First visit' };
     const removed: NoteSummary = { appointment: own, note: null, previous: 'First visit' };
     expect(note.confirmation.summary(ASSISTANT_TEXTS_EN, set)).toBe('Set the note of the appointment on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to: "Bring the forms"');
     expect(note.confirmation.summary(ASSISTANT_TEXTS_IT, set)).toBe("Impostare la nota dell'appuntamento di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit): «Bring the forms»");
     expect(note.confirmation.summary(ASSISTANT_TEXTS_EN, replaced)).toBe(
-      'Set the note of the appointment of alice on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to: "Bring the forms" It replaces the note: "First visit"',
+      'Set the note of the appointment of Alice Rossi on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit), to: "Bring the forms" It replaces the note: "First visit"',
     );
     expect(note.confirmation.summary(ASSISTANT_TEXTS_IT, replaced)).toBe(
-      "Impostare la nota dell'appuntamento di alice di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit): «Bring the forms» Sostituisce la nota: «First visit»",
+      "Impostare la nota dell'appuntamento di Alice Rossi di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit): «Bring the forms» Sostituisce la nota: «First visit»",
     );
     expect(note.confirmation.summary(ASSISTANT_TEXTS_EN, removed)).toBe('Remove the note of the appointment on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit). The note is: "First visit"');
     expect(note.confirmation.summary(ASSISTANT_TEXTS_IT, removed)).toBe("Togliere la nota dell'appuntamento di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit). La nota è: «First visit»");

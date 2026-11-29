@@ -14,7 +14,6 @@ import {
   localDateOf,
   toInstant,
   type Actor,
-  type Appointment,
   type ApiErrorCode,
   type AppointmentStatus,
   type CancelReason,
@@ -31,7 +30,7 @@ import {
 } from '@shared-calendar/shared';
 import { appointmentEvent, type AppointmentSnapshot, type EventInput } from './calendarEvents';
 import { calendarPartition } from './calendarKeys';
-import type { CalendarState, NoteRefusal, Refusal, StateAppointment, ViewAppointment } from './calendarRules';
+import type { CalendarState, NoteRefusal, Refusal, StateAppointment, StoredFields, ViewAppointment } from './calendarRules';
 import { documentClient } from './db';
 
 // The calendar table (docs/SHARED_CALENDAR_SPEC.md section 13). This is the only module that knows
@@ -466,7 +465,6 @@ async function readState(scope: Scope, today: string, now: string): Promise<Read
       (a): StateAppointment => ({
         appointmentId: idOf(a.SK as string),
         userId: a.userId as string,
-        username: a.username as string,
         start: a.start as string,
         end: a.end as string,
         date: a.date as string,
@@ -612,7 +610,7 @@ export async function deletePattern<C extends ApiErrorCode>(
 
 
 // An actor map as stored (updatedBy, createdBy): picked field by field.
-const actorItem = (by: Actor): Actor => ({ username: by.username, role: by.role });
+const actorItem = (by: Actor): Actor => ({ id: by.id, role: by.role });
 
 /**
  * Sets the override of `date` under the lock (docs/SHARED_CALENDAR_SPEC.md R-OVR-01 and R-OVR-02):
@@ -753,7 +751,7 @@ function toViewAppointment(item: Item, typeNames: ReadonlyMap<string, string>): 
     userId: item.userId as string,
     appointment: {
       appointmentId: idOf(item.SK as string),
-      username: item.username as string,
+      userId: item.userId as string,
       start: item.start as string,
       end: item.end as string,
       date: item.date as string,
@@ -778,7 +776,7 @@ function toViewAppointment(item: Item, typeNames: ReadonlyMap<string, string>): 
 
 // An actor map, picked field by field so nothing else stored with it reaches a response.
 function toActor(item: Item): Actor {
-  return { username: item.username as string, role: item.role as Actor['role'] };
+  return { id: item.id as string, role: item.role as Actor['role'] };
 }
 
 /**
@@ -835,9 +833,8 @@ export async function readCalendarRange(calendarId: string, from: string, to: st
 export type NewBooking = {
   appointmentId: string;
   eventId: string;
-  /** The Cognito `sub` of the User the appointment is for: the token's, or AdminGetUser's. */
+  /** The identifier of the User the appointment is for, the `sub` of their token. */
   userId: string;
-  username: string;
   /** The times docs/SHARED_CALENDAR_SPEC.md R-BOOK-02 accepted, `end` filled in. */
   start: string;
   end: string;
@@ -856,7 +853,7 @@ export type BookingCheck<C extends ApiErrorCode> = (state: CalendarState, settin
  * A stored appointment as the handler answers it: the response fields but `cancellableUntil`, and
  * the settings read with it (the handler works `cancellableUntil` out from them).
  */
-export type StoredAppointment = { appointment: Omit<Appointment, 'cancellableUntil'>; settings: CalendarSettings };
+export type StoredAppointment = { appointment: StoredFields; settings: CalendarSettings };
 
 const deletedUserKey = (scope: Scope, sub: string) => ({ PK: pk(scope, `DELETEDUSER#${sub}`), SK: 'DELETEDUSER' });
 
@@ -880,7 +877,7 @@ export async function bookAppointment<C extends ApiErrorCode>(
 ): Promise<Locked<Checked<StoredAppointment, C | 'user_not_found'>>> {
   const { timeZone } = calendarConfig();
   const scope = scopeOf(calendarId);
-  const { appointmentId, eventId, userId, username, start, end, note, by } = booking;
+  const { appointmentId, eventId, userId, start, end, note, by } = booking;
   const date = localDateOf(start, timeZone);
   return withCalendarLock<Checked<StoredAppointment, C | 'user_not_found'>>(calendarId, async () => {
     const [settings, state] = await Promise.all([readSettings(scope, timeZone), readState(scope, today, now)]);
@@ -888,7 +885,7 @@ export async function bookAppointment<C extends ApiErrorCode>(
     if ('error' in outcome) return { write: null, result: refused(outcome) };
     // The check found the window among the existing types only, so the type is there.
     const type = state.types.find((t) => t.typeId === outcome.window.typeId)!;
-    const stored = newAppointment({ appointmentId, userId, username, start, end, date, type, note, by, now, replaces: null });
+    const stored = newAppointment({ appointmentId, userId, start, end, date, type, note, by, now, replaces: null });
     const marker = 3;
     return {
       write: [
@@ -909,7 +906,6 @@ export async function bookAppointment<C extends ApiErrorCode>(
 function newAppointment(a: {
   appointmentId: string;
   userId: string;
-  username: string;
   start: string;
   end: string;
   date: string;
@@ -922,7 +918,6 @@ function newAppointment(a: {
   return {
     appointmentId: a.appointmentId,
     userId: a.userId,
-    username: a.username,
     start: a.start,
     end: a.end,
     date: a.date,
@@ -963,10 +958,10 @@ const markerCheck = (scope: Scope, userId: string): TransactItem => ({
 
 // The response fields of a stored appointment (docs/SHARED_CALENDAR_SPEC.md section 11.5) but
 // `cancellableUntil`: no userId, no version.
-function toResponseFields(a: AppointmentSnapshot, typeName: string): Omit<Appointment, 'cancellableUntil'> {
+function toResponseFields(a: AppointmentSnapshot, typeName: string): StoredFields {
   return {
     appointmentId: a.appointmentId,
-    username: a.username,
+    userId: a.userId,
     start: a.start,
     end: a.end,
     date: a.date,
@@ -996,13 +991,12 @@ function toResponseFields(a: AppointmentSnapshot, typeName: string): Omit<Appoin
 export type AppointmentSelection = { from: string; to: string } | { upcoming: true };
 
 /**
- * The filters of docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16: the owner, either by `userId`
- * (a User caller: the token's `sub`) or by the stored `username` (the Administrator's filter: every
- * account booked under that name, earlier deleted ones included), or neither (the Administrator,
- * everything); and the status.
+ * The filters of docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16: the owner by `userId` (a
+ * User caller: the token's `sub`; the Administrator's filter: the person named), or none (the
+ * Administrator, everything); and the status.
  */
 export type AppointmentFilter = {
-  owner: { userId: string } | { username: string } | null;
+  owner: { userId: string } | null;
   status: AppointmentStatus | 'all';
 };
 
@@ -1033,7 +1027,7 @@ export async function listAppointments(calendarId: string, selection: Appointmen
   const { owner, status } = filter;
   const kept = items
     .filter((item) => !('upcoming' in selection) || (item.end as string) > now)
-    .filter((item) => owner === null || ('userId' in owner ? item.userId === owner.userId : item.username === owner.username))
+    .filter((item) => owner === null || item.userId === owner.userId)
     .filter((item) => status === 'all' || item.status === status)
     .sort((a, b) => cmp(a.SK as string, b.SK as string));
   const typeNames = new Map(types.map((t) => [t.typeId, t.name]));
@@ -1050,10 +1044,10 @@ export type AppointmentChange = { appointmentId: string; eventId: string; by: Ac
 // mapper (the event snapshot); the response-only `typeName` it adds is left out.
 function toSnapshot(item: Item): AppointmentSnapshot {
   const { userId, appointment } = toViewAppointment(item, new Map());
-  const { appointmentId, username, start, end, date, typeId, note, status, createdAt, createdBy, updatedAt, updatedBy } = appointment;
+  const { appointmentId, start, end, date, typeId, note, status, createdAt, createdBy, updatedAt, updatedBy } = appointment;
   const { cancelledAt, cancelledBy, cancelReason, replaces, replacedBy } = appointment;
   return {
-    appointmentId, userId, username, start, end, date, typeId,
+    appointmentId, userId, start, end, date, typeId,
     typeNameAtBooking: item.typeNameAtBooking as string,
     note, status, createdAt, createdBy, updatedAt, updatedBy,
     cancelledAt, cancelledBy, cancelReason, replaces, replacedBy,
@@ -1247,8 +1241,8 @@ export type ChangeCheck<C extends ApiErrorCode> = (
 
 /** What a change answers before `cancellableUntil`: both appointments as stored, and the settings. */
 export type ChangedAppointments = {
-  cancelled: Omit<Appointment, 'cancellableUntil'>;
-  booked: Omit<Appointment, 'cancellableUntil'>;
+  cancelled: StoredFields;
+  booked: StoredFields;
   settings: CalendarSettings;
 };
 
@@ -1289,7 +1283,6 @@ export async function changeAppointment<C extends ApiErrorCode>(
     const booked = newAppointment({
       appointmentId: newAppointmentId,
       userId: old.userId,
-      username: old.username,
       start,
       end,
       date: localDateOf(start, timeZone),
@@ -1321,8 +1314,8 @@ export async function changeAppointment<C extends ApiErrorCode>(
 // ── Deleting a User (docs/SHARED_CALENDAR_SPEC.md section 10.2) ──────────────────────────────────
 // The DELETEDUSER marker, APPT and EVENT items of docs/SHARED_CALENDAR_SPEC.md section 13.2.
 
-/** The account being deleted: its Cognito `sub` (the appointments' `userId`) and its username. */
-export type DeletedUser = { userId: string; username: string };
+/** The account being deleted: its identifier, the appointments' `userId`. */
+export type DeletedUser = { userId: string };
 
 /**
  * What a user deletion did in the calendar: the appointments it cancelled, and the lock attempts
@@ -1340,10 +1333,9 @@ export const DELETION_CHUNK = 40;
  * Writes the deleted-user marker and cancels the User's active appointments not yet ended
  * (docs/SHARED_CALENDAR_SPEC.md section 10.2, steps 2 and 3), in chunks, each under the lock as its
  * own transaction. Inside each attempt it reads `APPT` from now − 24 h and keeps, in code, those
- * with `userId` = the User's `sub` (never the username: an earlier account with the same name keeps
- * its own, docs/SHARED_CALENDAR_SPEC.md R-DEL-02), `status` `booked` and `end > now`, one in
+ * with `userId` = the User's `sub` (docs/SHARED_CALENDAR_SPEC.md R-DEL-02), `status` `booked` and `end > now`, one in
  * progress included; an ended or cancelled one is left as it is. The first chunk writes the lock
- * update, `Put DELETEDUSER#<sub>` (`username`, `deletedAt`, `deletedBy`; a plain Put, so a repeated
+ * update, `Put DELETEDUSER#<sub>` (`deletedAt`, `deletedBy`; a plain Put, so a repeated
  * deletion writes it again) and up to 40 × (`Update APPT` cancelled with `cancelReason`
  * `user_deleted`, `Put EVENT` `appointment.cancelled`); each later chunk the lock update and the
  * next 40. A chunk re-reads, so a retry or the next chunk skips what is already cancelled.
@@ -1362,7 +1354,7 @@ export async function markUserDeleted(calendarId: string, user: DeletedUser, by:
     return eventIds.get(appointmentId)!;
   };
   const marker: TransactItem = {
-    Put: { TableName: scope.table, Item: { ...deletedUserKey(scope, user.userId), username: user.username, deletedAt: now, deletedBy: actor } },
+    Put: { TableName: scope.table, Item: { ...deletedUserKey(scope, user.userId), deletedAt: now, deletedBy: actor } },
   };
   let cancelledCount = 0;
   let attempts = 0;

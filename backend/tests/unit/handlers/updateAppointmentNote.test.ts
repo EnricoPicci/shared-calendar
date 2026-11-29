@@ -14,6 +14,7 @@ import {
   storeAppointment,
   storedItem,
 } from './appointmentFixtures';
+import { ALICE_USER, directory } from './peopleFixtures';
 
 type Handler = typeof import('../../../src/handlers/updateAppointmentNote').handler;
 let handler: Handler;
@@ -22,6 +23,7 @@ let handler: Handler;
 // 11.1, route 18; docs/SHARED_CALENDAR_SPEC.md R-NOTE-01 and R-NOTE-02).
 const ROUTE = 'PATCH /calendar/appointments/{appointmentId}';
 const { ddb, reset, logLines, transactions, output } = harness();
+const people = directory();
 const alice = claimsOf('alice', ['user']);
 const bob = claimsOf('bob', ['user']);
 const NEW_NOTE = 'Bring shoes — also private';
@@ -38,6 +40,7 @@ const patch = (body: unknown, claims: Record<string, string> | undefined = alice
 
 beforeEach(async () => {
   reset();
+  people.reset();
   vi.setSystemTime(new Date(AC20_NOW));
   storeAppointment(ddb);
   handler = await load();
@@ -46,7 +49,7 @@ afterEach(cleanUp);
 
 // Test names: R-… rules are those of docs/SHARED_CALENDAR_SPEC.md.
 describe('updateAppointmentNote handler', () => {
-  it('alice sets her note: 200, trimmed, cancellableUntil start − notice, typeName, no userId; one note_updated event', async () => {
+  it('alice sets her note: 200, trimmed, cancellableUntil start − notice, typeName, no userId, no user; one note_updated event', async () => {
     const response = await patch({ note: `  ${NEW_NOTE}  ` });
     expect(response.statusCode).toBe(200);
     const body = bodyOf(response);
@@ -57,20 +60,31 @@ describe('updateAppointmentNote handler', () => {
       note: NEW_NOTE,
       status: 'booked',
       updatedAt: AC20_NOW,
-      updatedBy: { username: 'alice', role: 'user' },
+      updatedBy: { id: 'sub-alice', role: 'user' },
       cancellableUntil: '2026-11-15T08:00:00.000Z',
     });
     expect(Object.keys(body)).not.toContain('userId');
+    expect(Object.keys(body)).not.toContain('username');
+    expect(Object.keys(body)).not.toContain('user');
+    expect(people.cognito.calls()).toHaveLength(0);
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(3);
     expect(items[1]!.Update!.ExpressionAttributeValues).toMatchObject({ ':note': NEW_NOTE, ':version': 2 });
     expect(items[2]!.Put!.Item).toMatchObject({ type: 'appointment.note_updated', appointment: { note: NEW_NOTE } });
   });
 
-  it('the Administrator edits it: cancellableUntil null', async () => {
+  it('the Administrator edits it: cancellableUntil null, the User named, the names read once', async () => {
     const response = await patch({ note: NEW_NOTE }, admin);
     expect(response.statusCode).toBe(200);
-    expect(bodyOf(response)).toMatchObject({ note: NEW_NOTE, updatedBy: { username: 'admin', role: 'admin' }, cancellableUntil: null });
+    expect(bodyOf(response)).toMatchObject({ note: NEW_NOTE, updatedBy: { id: 'sub-admin', role: 'admin' }, cancellableUntil: null, user: ALICE_USER });
+    expect(people.listings()).toBe(1);
+    expect(people.cognito.calls()).toHaveLength(1);
+  });
+
+  it('the Administrator edits the note of an account that is gone: `user: null`, also when the note is unchanged', async () => {
+    people.reset([]);
+    expect(bodyOf(await patch({ note: NEW_NOTE }, admin))).toMatchObject({ note: NEW_NOTE, user: null });
+    expect(bodyOf(await patch({ note: NOTE }, admin))).toMatchObject({ note: NOTE, user: null });
   });
 
   it.each([
@@ -90,14 +104,14 @@ describe('updateAppointmentNote handler', () => {
     expect(logLines()[0]).toMatchObject({ outcome: 'unchanged', status: 200, appointmentId: APPT_ID, lockAttempts: 1 });
   });
 
-  it('the log line: appointmentId, outcome, attempts; never the note, the body or a sub (R-NOTE-02)', async () => {
+  it('the log line: appointmentId, outcome, attempts; never the note, the body or anything of the owner (R-NOTE-02)', async () => {
     await patch({ note: NEW_NOTE });
     expect(logLines()).toEqual([
       {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'alice',
+        userId: 'sub-alice',
         role: 'user',
         appointmentId: APPT_ID,
         lockAttempts: 1,
@@ -110,7 +124,11 @@ describe('updateAppointmentNote handler', () => {
     const all = output.join('');
     expect(all).not.toContain(NEW_NOTE);
     expect(all).not.toContain(NOTE);
-    expect(all).not.toContain('sub-alice');
+
+    output.length = 0;
+    await patch({ note: NEW_NOTE }, admin);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-admin', role: 'admin', appointmentId: APPT_ID, outcome: 'updated' })]);
+    for (const secret of [NEW_NOTE, NOTE, 'sub-alice', 'Alice', 'Rossi', '@example.com']) expect(output.join('')).not.toContain(secret);
   });
 
   it('bob editing alice’s note is 404 appointment_not_found (R-PERM-01), nothing written', async () => {

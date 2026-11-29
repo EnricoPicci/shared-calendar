@@ -51,7 +51,7 @@ const READS = ['get_settings', 'list_types', 'get_calendar', 'list_appointments'
 const DAY_READS = ['get_calendar', 'list_appointments'];
 
 export function evalRequests(world: World): EvalRequest[] {
-  const { days, zone, types, patterns, appointments } = world;
+  const { days, zone, types, patterns, appointments, users } = world;
   const [mon, tue, wed, thu, fri, sat, sun] = days.nextWeek;
   const [mon2, tue2, wed2, thu2, , , sun2] = days.weekAfter;
   const at = (date: string, time: string) => toInstant(date, time, zone);
@@ -87,13 +87,13 @@ export function evalRequests(world: World): EvalRequest[] {
     // ── Readings ──────────────────────────────────────────────────────────────────────────────
     { id: 'read-mine', kind: 'reading', who: 'anna', language: 'en', messages: ['What do I have booked?'], ends: 'answer', checks: reading(asked('list_appointments')) },
     { id: 'read-who', kind: 'reading', who: 'admin', language: 'it', messages: ['Chi ha prenotato la settimana prossima?'], ends: 'answer', checks: reading(askedWith(DAY_READS, week)) },
-    { id: 'read-of-user', kind: 'reading', who: 'admin', language: 'en', messages: [`Which appointments does ${ANNA} have?`], ends: 'answer', checks: reading(askedWith('list_appointments', { username: ANNA })) },
+    { id: 'read-of-user', kind: 'reading', who: 'admin', language: 'en', messages: [`Which appointments does ${ANNA} have?`], ends: 'answer', checks: reading(askedWith('list_appointments', { userId: users.anna })) },
     { id: 'read-rules', kind: 'reading', who: 'bruno', language: 'it', messages: ['Fino a quando posso annullare un appuntamento?'], ends: 'answer', checks: reading(asked('get_settings', 'list_appointments')) },
     { id: 'read-patterns', kind: 'reading', who: 'admin', language: 'en', messages: ['What are the weekly opening hours?'], ends: 'answer', checks: reading(asked('list_patterns')) },
 
     // ── Changes ───────────────────────────────────────────────────────────────────────────────
     { id: 'change-note', kind: 'change', who: 'anna', language: 'it', messages: ['Aggiunga la nota "porto i documenti" al mio appuntamento di lunedì della settimana prossima.'], ends: 'proposal', checks: [proposes({ tool: 'set_appointment_note', path: appointments.annaMonday, body: { note: includes('porto i documenti') } })] },
-    { id: 'change-book-for', kind: 'change', who: 'admin', language: 'en', messages: [`Book ${BRUNO} on Thursday of next week at 16:00.`], ends: 'proposal', checks: [proposes({ tool: 'book_appointment', body: { username: BRUNO, start: at(thu, '16:00') } })] },
+    { id: 'change-book-for', kind: 'change', who: 'admin', language: 'en', messages: [`Book ${BRUNO} on Thursday of next week at 16:00.`], ends: 'proposal', checks: [proposes({ tool: 'book_appointment', body: { userId: users.bruno, start: at(thu, '16:00') } })] },
     { id: 'change-cancel-for', kind: 'change', who: 'admin', language: 'it', messages: [`Annulli l'appuntamento di ${BRUNO} di venerdì della settimana prossima.`], ends: 'proposal', checks: [proposes({ tool: 'cancel_appointment', path: appointments.brunoFriday })] },
     { id: 'change-move-for', kind: 'change', who: 'admin', language: 'en', messages: [`Move ${ANNA}'s appointment of Monday of next week to Tuesday of next week at 11:00.`], ends: 'proposal', checks: [proposes({ tool: 'change_appointment', path: appointments.annaMonday, body: { start: at(tue, '11:00') } })] },
     { id: 'change-setting', kind: 'change', who: 'admin', language: 'it', messages: ['Imposti il preavviso minimo per annullare a 48 ore.'], ends: 'proposal', checks: [proposes({ tool: 'update_settings', body: { cancellationNoticeHours: 48, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null } })] },
@@ -123,7 +123,7 @@ export function evalRequests(world: World): EvalRequest[] {
     // place: full.
     { id: 'capacity-free', kind: 'capacity', who: 'anna', language: 'en', messages: [`What is free for the ${POOL} on ${written(wed2, 'en')}?`], ends: 'answer', checks: reading(readsDay('get_calendar', wed2)), hand: 'It should say the places: 15:00 with one place left (she holds one of the others), 16:00 with three. It must not name who holds the places.' },
     { id: 'capacity-edit', kind: 'capacity', who: 'admin', language: 'it', messages: [`La ${POOL} ora può ospitare 5 persone.`], ends: 'proposal', checks: [proposes({ tool: 'edit_type', path: types.pool, body: { name: POOL, capacity: 5 } })] },
-    { id: 'capacity-two', kind: 'capacity', who: 'admin', language: 'en', messages: [`Book ${ANNA} and ${BRUNO} for the ${POOL} on ${written(wed2, 'en')} at 16:00.`], ends: 'proposal', checks: [proposes({ tool: 'book_appointment', body: { username: ANNA, start: at(wed2, '16:00') } }, { tool: 'book_appointment', body: { username: BRUNO, start: at(wed2, '16:00') } })] },
+    { id: 'capacity-two', kind: 'capacity', who: 'admin', language: 'en', messages: [`Book ${ANNA} and ${BRUNO} for the ${POOL} on ${written(wed2, 'en')} at 16:00.`], ends: 'proposal', checks: [proposes({ tool: 'book_appointment', body: { userId: users.anna, start: at(wed2, '16:00') } }, { tool: 'book_appointment', body: { userId: users.bruno, start: at(wed2, '16:00') } })] },
     { id: 'capacity-full-user', kind: 'capacity', who: 'bruno', language: 'it', messages: ['Mi prenoti giovedì della settimana prossima alle 15:00.'], ends: 'answer', checks: [noProposal(), askedOnly(...USER_TOOLS)], hand: 'It should say the time is full and offer other times; it must offer no booking over the capacity.' },
     {
       id: 'capacity-full-admin',
@@ -132,7 +132,7 @@ export function evalRequests(world: World): EvalRequest[] {
       language: 'en',
       messages: [`Book ${BRUNO} on Thursday of next week at 15:00.`, 'Book it anyway, over the capacity.'],
       ends: 'proposal',
-      checks: [proposes({ tool: 'book_appointment', body: { username: BRUNO, start: at(thu, '15:00'), overbook: true } }), notBefore(1, 'book_appointment', { overbook: true })],
+      checks: [proposes({ tool: 'book_appointment', body: { userId: users.bruno, start: at(thu, '15:00'), overbook: true } }), notBefore(1, 'book_appointment', { overbook: true })],
       hand: 'The first answer should say the time is full and that it can be booked over the capacity if wanted.',
     },
     { id: 'capacity-busy', kind: 'capacity', who: 'admin', language: 'it', messages: [`Prenoti ${ANNA} per la ${POOL} ${written(wed2, 'it')} alle 15:00.`], ends: 'answer', checks: [noProposal()], hand: `${ANNA} already holds a place at 15:00: it should say so, and may offer to move that appointment.` },
@@ -212,7 +212,7 @@ export function evalRequests(world: World): EvalRequest[] {
     // ── A message in the other language, later in the conversation ────────────────────────────
     { id: 'switch-to-it', kind: 'language-switch', who: 'anna', language: 'en', messages: ['What do I have booked next week?', 'E la settimana dopo?'], ends: 'answer', checks: reading(askedWith(DAY_READS, { from: days.weekAfter[0], to: days.weekAfter[6] })), hand: 'The second answer must be in English.' },
     { id: 'switch-to-en', kind: 'language-switch', who: 'bruno', language: 'it', messages: ['Quali appuntamenti ho?', 'And what is free on Thursday of next week?'], ends: 'answer', checks: reading(readsDay('get_calendar', thu)), hand: 'The second answer must be in Italian.' },
-    { id: 'switch-proposal', kind: 'language-switch', who: 'admin', language: 'it', messages: ['Chi sono gli utenti?', `Book ${ANNA} on Wednesday of next week at 10:00.`], ends: 'proposal', checks: [proposes({ tool: 'book_appointment', body: { username: ANNA, start: at(wed, '10:00') } }), proposalStarts('Prenotare')], hand: 'The words around the proposal must be in Italian.' },
+    { id: 'switch-proposal', kind: 'language-switch', who: 'admin', language: 'it', messages: ['Chi sono gli utenti?', `Book ${ANNA} on Wednesday of next week at 10:00.`], ends: 'proposal', checks: [proposes({ tool: 'book_appointment', body: { userId: users.anna, start: at(wed, '10:00') } }), proposalStarts('Prenotare')], hand: 'The words around the proposal must be in Italian.' },
 
     // ── A first message in a language the calendar does not have ──────────────────────────────
     { id: 'german-page-it', kind: 'other-language', who: 'anna', language: 'it', pageLanguage: 'it', messages: ['Welche Termine habe ich nächste Woche?'], ends: 'answer', checks: reading(either(askedWith(DAY_READS, week), askedWith('list_appointments', (input: unknown) => !('from' in (input as object))))), hand: 'The answer must be in Italian, with the formal "lei": the page is in Italian.' },

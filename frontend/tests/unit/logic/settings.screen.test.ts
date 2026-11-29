@@ -11,7 +11,7 @@ import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
 const UNREACHABLE = 'The server cannot be reached. Check the connection and try again.';
 const DEFAULTS: CalendarSettings = { timeZone: 'Europe/Rome', cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: null, updatedBy: null };
-const SAVED: CalendarSettings = { ...DEFAULTS, cancellationNoticeHours: 48, maxFutureAppointmentsPerUser: 5, updatedAt: '2026-11-19T15:44:09.338Z', updatedBy: { username: 'admin', role: 'admin' } };
+const SAVED: CalendarSettings = { ...DEFAULTS, cancellationNoticeHours: 48, maxFutureAppointmentsPerUser: 5, updatedAt: '2026-11-19T15:44:09.338Z', updatedBy: { id: 'id-admin', role: 'admin' } };
 const TYPED: SettingsFields = { cancellationNoticeHours: '48', minBookingNoticeHours: '0', bookingHorizonDays: '56', maxFutureAppointmentsPerUser: '5', noLimit: false };
 const BODY = { cancellationNoticeHours: 48, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: 5 };
 const START: SettingsState = { loading: false, unread: null, fields: null, info: null, saving: false, refusals: {}, failure: null, saved: false };
@@ -71,7 +71,7 @@ describe('SettingsScreen', () => {
       const { shown, last } = screenOf();
       shown(SAVED);
       expect(last()).toEqual({ ...START, fields: settingsFields(SAVED), info: settingsInfo(PAGE_TEXTS_EN, SAVED) });
-      expect(last().info).toEqual({ timeZone: 'Europe/Rome', lastSaved: 'Last saved by admin on Thu 19 Nov, 16:44' });
+      expect(last().info).toEqual({ timeZone: 'Europe/Rome', lastSaved: 'Last saved on Thu 19 Nov, 16:44' });
     });
 
     it('a failed read: why, in plain words, never the service\'s message, and no form', () => {
@@ -168,7 +168,7 @@ describe('SettingsScreen', () => {
       const filled = last().fields;
       read({ ...SAVED, updatedAt: '2026-11-19T16:00:00.000Z' });
       expect(last().fields).toBe(filled);
-      expect(last().info!.lastSaved).toBe('Last saved by admin on Thu 19 Nov, 17:00');
+      expect(last().info!.lastSaved).toBe('Last saved on Thu 19 Nov, 17:00');
       expect(last().saved).toBe(true);
     });
 

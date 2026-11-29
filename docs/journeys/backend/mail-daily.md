@@ -46,8 +46,11 @@ type `mail journey`, each with the note `MARK` of this run:
 | 21:00–22:00 | `mail-bob` | booked |
 | 22:00–23:00 | `alice` | cancelled |
 
-The block before (`POST /mail/calendar`) made a new `mail-bob`; the old one's appointment stays
-on `D` under the old account, still booked, with the same username.
+The block before (`POST /mail/calendar`) made a new `mail-bob`, with a new `sub`; the old one's
+appointment stays on `D`, still booked, under the old `sub`, which no account has any more. An
+appointment holds only that identifier of its User, so the files of this block have nothing to
+say about whose it is: its `E-mail`, `First name` and `Last name` are empty
+([mail in the journeys](../concepts.md#mail-in-the-journeys)).
 
 The block's own `beforeAll`:
 
@@ -60,8 +63,13 @@ The block's own `beforeAll`:
 Before each test the fake mail forgets the mails of `admin@example.com`.
 
 Each run is given its "now" as `at(date, hour)`: that local date and whole hour in the calendar's
-zone, as an instant. The test checks a file's rows by the date, start, username and status of the
-rows marked `MARK` (`fileRows()`), never by a count of the file.
+zone, as an instant. The test checks a file's rows by the date, start, `E-mail`, `First name` and status of the
+rows marked `MARK` (`fileRows()`), never by a count of the file. What it expects
+(`expectedRows()`): `alice@example.com` and `Alice` for alice's two; for the second appointment,
+the address and first name of the User who has the `sub` it was booked under, looked up in
+`GET /users` (`whoseSecond()`), and two empty cells when nobody has it, which is the case after
+the block before. So the block also passes when it is run alone, with the first `mail-bob` still
+there.
 
 ## Test 1: the settings' routes
 
@@ -101,7 +109,7 @@ sequenceDiagram
 | 1 | `runDaily(D − 6, 7)`: the event `{ kind: daily, now }`, `now` 07:00 of `D − 6` in the calendar's zone |
 | 2 | the mailer reads the settings (on, 7: the hour) and takes the day's mark: no mark yet, so it writes one, `sending` |
 | 3 | it reads the members of the group `admin` and their addresses: `admin@example.com` |
-| 4 | one read of the appointments, every status, from the 1st of last month to a year ahead, with the Users' names |
+| 4 | one read of the appointments, every status, from the 1st of last month to a year ahead, and one of the Users' e-mail addresses and names by identifier (`peopleBySub()`) |
 | 5 | one mail to `admin@example.com` with the two files |
 | 6 | the mark becomes `sent` |
 | 7 | it answers `{ outcome: sent, date, hour, mailCount, … }` |
@@ -114,9 +122,11 @@ The test checks:
   `Calendar: next 7 days and backup, `;
 - its two files, in this order: `calendar-next-7-days-<D − 6>.xlsx` and a backup named
   `calendar-backup-from-<a 1st of a month>.xlsx`;
-- the first file's rows marked `MARK` are alice's booked one and mail-bob's, by start: not the
-  cancelled one;
-- the backup's rows marked `MARK` are all three, the cancelled one too.
+- the first file's rows marked `MARK` are alice's booked one, with `alice@example.com` and
+  `Alice`, and the one the first mail-bob booked, with the two cells of the person empty, by
+  start: not the cancelled one;
+- the backup's rows marked `MARK` are all three, the cancelled one too, each with its person the
+  same way.
 
 In the table, the test checks that the mark of `D − 6` is `sent`, with `startedAt` the run's now.
 
@@ -124,7 +134,7 @@ In the table, the test checks that the mark of `D − 6` is `sent`, with `starte
 
 `runDaily(D − 7, 7)`. The test checks `outcome` `sent`; then that in the one mail the first file
 has no row marked `MARK` (its days, `D − 7` to `D − 1`, do not reach `D`), and the backup has
-all three.
+all three, each with its person as in test 2.
 
 ## Test 4: the same hour twice
 
@@ -188,5 +198,5 @@ each mail, and test 2's `mailCount` 1 would fail. The block before removes its o
 | The settings and the mark | `getMailSettings()`, `putMailSettings()`, `takeDailyMark()`, `finishDailyMark()` in `backend/src/lib/mailDb.ts` |
 | The administrators | `adminRecipients()` in `backend/src/lib/cognito.ts` |
 | The files and the text | `appointmentsFile()` in `backend/src/lib/excel.ts`; `dailyMailText()` of `shared/src/mail/texts.ts` |
-| Test helpers | in the block: `at()`, `runDaily()`, `removeMarks()`, `putSettings()`, `fileRows()`, `asRow()`, `byStart()`; in the file: `journeyRows()`; in `backend/tests/integration/setup.ts`: `api()`, `runMailer()`, `waitForMails()`, `forgetMailsTo()`, `putMailItem()`, `getMailItem()`, `deleteMailItem()` |
+| Test helpers | in the block: `at()`, `runDaily()`, `removeMarks()`, `putSettings()`, `fileRows()`, `expectedRows()`, `byStart()`; in the file: `journeyRows()`, `whoseSecond()`, `ALICE`, `NOBODY`; in `backend/tests/integration/setup.ts`: `api()`, `runMailer()`, `waitForMails()`, `forgetMailsTo()`, `putMailItem()`, `getMailItem()`, `deleteMailItem()` |
 | Constants | `HOUR`, `ADMIN`; the file's `DAYS_AHEAD`, `MARK` |

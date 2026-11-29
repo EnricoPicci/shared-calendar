@@ -66,6 +66,32 @@ attributes (`docs/ARCHITECTURE.md` section 5.1, `docs/EMAIL_ARCHITECTURE.md` sec
 - **The seed gives `admin` and `alice` their facts** (`backend/scripts/local-seed.sh`). A journey
   that saves `admin`'s facts saves the seed's values, so the local stack is left as it was found.
 
+## A person is named by their identifier
+
+Everything the calendar stores or answers about a person names them by one identifier: the `sub`
+Cognito gives the account, a UUID in lower case, which the person's token carries
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.5 and 10.1). A username is only what a person
+signs in with and what the `/users` routes take in their path; no item of the `calendar` table
+holds one, and no name either.
+
+- **Who did something** (`createdBy`, `updatedBy`, `cancelledBy`, an event's `actor`, a marker's
+  `deletedBy`) is `{ id, role }`: the identifier and the role at that moment.
+- **Whose an appointment is** is stored as `userId` ([the appointment item](#the-appointment-item)).
+  The Administrator is answered it as `user`: `{ userId, givenName, familyName }`, the first and
+  last name the account holds when the answer is made, read in Cognito once per answer and never
+  stored. `user` is `null` when no User has that identifier any more. A User's own answers have no
+  `user` at all: they are the User's, and name nobody.
+- **The Administrator names a User by `userId`**: in the body of a booking
+  (`POST /calendar/appointments`) and in the filter of the list
+  (`GET /calendar/appointments?userId=…`). `GET /users` gives each User's `userId` beside the
+  username. A `username` in either place is an unknown field, a `400`. A User who sends a `userId`
+  that is not their own gets `403`.
+- **In the journeys** the identifier is read from a token with `subOf()` of
+  `backend/tests/integration/setup.ts`. An account made again under the same username gets a new
+  identifier, so it shares nothing with the earlier one: the earlier account's appointments stay
+  under the old identifier, the new account's lists and limits do not count them, and the
+  Administrator is answered them with `user: null`.
+
 ## One local calendar, shared
 
 All journeys and the smoke test use the same local `calendar` table. They treat it differently:
@@ -134,7 +160,7 @@ layout in the code; the handlers never see it.
 | Appointment | `APPT` | `<start>#<appointmentId>` | the appointment ([below](#the-appointment-item)) |
 | Appointment pointer | `APPTID#<appointmentId>` | `APPTID` | `sk`: the `SK` of the appointment |
 | Event | `EVENT` | `<occurredAt>#<eventId>` | one change of one appointment ([the event log](#the-event-log)) |
-| Deleted-user marker | `DELETEDUSER#<sub>` | `DELETEDUSER` | `username`, `deletedAt`, `deletedBy` ([below](#the-deleted-user-marker)) |
+| Deleted-user marker | `DELETEDUSER#<sub>` | `DELETEDUSER` | `deletedAt`, `deletedBy` ([below](#the-deleted-user-marker)) |
 
 ### The appointment item
 
@@ -146,9 +172,12 @@ part of the `SK` after `#`; it is not stored again.
 The item holds what the API answers, with three differences (`docs/SHARED_CALENDAR_SPEC.md`
 section 8.1):
 
-- `userId`: the User's Cognito `sub`. It is stored, never answered. The limit per User and the
-  ownership of an appointment are decided on it, not on the username, which a later account could
-  be given again.
+- `userId`: the User's Cognito `sub`, the only thing the item says about whose it is: no username
+  and no name. The limit per User, the ownership of an appointment and the Administrator's filter
+  are decided on it. An answer never carries it at the top: the Administrator's answer has it
+  inside `user`, with the name, and a User's own answer has no `user`
+  ([a person is named by their identifier](#a-person-is-named-by-their-identifier)). The actors
+  (`createdBy`, `updatedBy`, `cancelledBy`) are stored and answered as `{ id, role }`.
 - `typeNameAtBooking`: the type's name when the appointment was booked. Answers carry `typeName`,
   the type's current name, and fall back on the snapshot only once the type is gone.
 - `version`: an internal counter, 1 at booking. `cancellableUntil` is not stored: it is worked out
@@ -176,8 +205,9 @@ the account is gone. The marker closes that gap: every booking transaction check
 exists for the User's `sub`, and is refused with `404 user_not_found` if one does
 (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-10).
 
-The marker is keyed by the `sub`, not the username. A new account made later with the same name
-gets a new `sub`, so the marker does not affect it (`docs/SHARED_CALENDAR_SPEC.md` R-DEL-02).
+The marker is keyed by the `sub` and holds only `deletedAt` and `deletedBy`, the Administrator as
+`{ id, role }`: no username. A new account made later with the same username gets a new `sub`, so
+the marker does not affect it (`docs/SHARED_CALENDAR_SPEC.md` R-DEL-02).
 
 ## The calendar lock
 
@@ -222,8 +252,8 @@ is.
 | `appointment.changed` | a change (one event for the old and the new appointment, with `previous`) |
 | `appointment.note_updated` | a new note |
 
-An event holds `eventId`, `type`, `occurredAt`, the `actor` who did it (`{ username, role }`), the
-`recipients` (the appointment's User, by `userId` and `username`, and `administrator: true`), a
+An event holds `eventId`, `type`, `occurredAt`, the `actor` who did it (`{ id, role }`), the
+`recipients` (the appointment's User, by `userId` alone, and `administrator: true`), a
 copy of the `appointment` as stored after the change, and `schemaVersion` 1. Events are never
 updated or deleted. Changes to availability and settings write no event: they can never touch an
 appointment ([booked appointments keep their window](#booked-appointments-keep-their-window)).
@@ -468,7 +498,7 @@ list for the whole range.
 
 | Field | For a User | For the Administrator |
 |---|---|---|
-| `appointments` | only the User's own appointments, in full (id, time, type, note, cancellation deadline) | **every** appointment, in full, with the User's name |
+| `appointments` | only the User's own appointments, in full (id, time, type, note, cancellation deadline), with no `user` | **every** appointment, in full, each with its `user`: the identifier and the first and last name, or `null` for an account that is gone |
 | `busy` (per day) | the times that are full, as bare `{ start, end }`: no name, no id, no note | always empty |
 
 - **Why the User needs `busy`.** A User may not see other people's appointments
@@ -510,8 +540,10 @@ nothing (`invalid_event`, `user_not_found`, `no_email_address`).
 
 The file of a mail is an Excel workbook, one sheet `Appointments`, a heading row then one row per
 appointment in the range, of every status, by start (`docs/EMAIL_ARCHITECTURE.md` section 6.3).
-The Administrator's file (kind `calendar`) has every appointment and the columns `First name`
-and `Last name`; a User's (kind `mine`) has only their own, and no names. The journeys open it
+The Administrator's file (kind `calendar`) has every appointment and three columns that say whose
+each is, `E-mail`, `First name` and `Last name`, read in Cognito by the appointment's `userId` and
+empty for an account that is gone; a User's (kind `mine`) has only their own, and none of the
+three. No file has a username. The journeys open it
 again with `read-excel-file`.
 
 The on-demand mails are counted per person (`sub`) and local day, five at most, in the table
@@ -650,9 +682,9 @@ the tools" below). The texts the journeys send:
 | `fake: book me a slot when the money runs out` | first a request for `book_appointment`; then an error (a spending limit) the first time, and the second time the last result of a tool as its text |
 | `fake: add a note to my appointment of the note journey`, `fake: move my appointment of the moving journey`, `fake: cancel both my appointments of the cancelling journey` | first a request for `list_appointments`, for the day 22, 23 or 24 days after today; then a request for the change (`set_appointment_note`, `change_appointment`, or two `cancel_appointment` in one answer), with the id of the first appointment of that list, and of the second for the second cancellation; then the last result of a tool as its text |
 | `fake: set the booking horizon of the settings journey`, `fake: change a setting, which a User cannot` | first a request for the tool `update_settings`, for a booking horizon of 57 days; then, as its text, the last result of a tool word for word |
-| `fake: what is free on the day of the capacity journey?`, `fake: book the first User of the capacity journey twice`, `fake: book both Users of the capacity journey`, `fake: book the third User of the capacity journey`, `fake: book the third User of the capacity journey anyway`, `fake: book the first User of the capacity journey again` | a request for `get_calendar` for the day 20 days after today, or one or two requests for `book_appointment` on that day at 05:00 with the usernames `chat-cap-one`, `chat-cap-two` or `chat-cap-three` (`overbook: true` in the one that says "anyway"); then, as its text, the last result of a tool word for word: answers written by hand |
+| `fake: what is free on the day of the capacity journey?`, `fake: book the first User of the capacity journey twice`, `fake: book both Users of the capacity journey`, `fake: book the third User of the capacity journey`, `fake: book the third User of the capacity journey anyway`, `fake: book the first User of the capacity journey again` | a request for `get_calendar` for the day 20 days after today, or first a request for `list_users`, then one or two requests for `book_appointment` on that day at 05:00, each with the `userId` of the User named "Throw Away chat-cap-one", "Throw Away chat-cap-two" or "Throw Away chat-cap-three" in that list (`overbook: true` in the one that says "anyway"); then, as its text, the last result of a tool word for word: answers written by hand |
 | `fake: create the type of the capacity journey for four people`, `fake: let the type of the capacity journey hold two people` | a request for `create_type` with a capacity of 4; or a request for `list_types`, then one for `edit_type` with the id of the journey's type found by its name in that list and a capacity of 2; then the last result of a tool as its text: answers written by hand |
-| `fake: book the slot of the journey for its User` | first a request for the tool `book_appointment` with the username `chat-booked`, for the day 21 days after today at 05:00; then, as its text, the last result of a tool word for word |
+| `fake: book the slot of the journey for its User` | first a request for the tool `list_users`; then a request for the tool `book_appointment` with the `userId` of the User named "Throw Away chat-booked" in that list, for the day 21 days after today at 05:00; then, as its text, the last result of a tool word for word |
 | `fake: block an hour of the day of the blocking journey`, `fake: block an hour that somebody booked` | first a request for `get_calendar`, for one Saturday (the first on or after the day 12, or 19, days after today); then a request for `list_types`, with the words "I need the type id."; then a request for `set_date_override` on that Saturday, with the hours 04:00–05:00 and 06:00–07:00 under the id of the journey's type, found by its name in that list; then the last result of a tool as its text |
 | `fake: what is free on the day of the blocking journey?` | first a request for `get_calendar`, for the Saturday of the blocking journey; then, as its text, the result of that tool word for word |
 | `fake: open the weekly pattern of the pattern journey` | first a request for `list_types`, with the words "I need the type id."; then a request for `create_pattern`: Sunday, 04:00–06:00, the id of the journey's type found by its name in that list, valid from the day 12 days after today to the day 18 days after; then the last result of a tool as its text |
@@ -727,8 +759,10 @@ an appointment's id, so the fake, like Claude, must read the list to learn it.
 line of the application: a date 12 to 18 days ahead. `{{id:types:NAME}}` becomes the id of the
 type named NAME in the latest result of a tool that holds a list `types` with such a type, and
 `{{id:patterns:NAME}}` the id of the weekly pattern whose type is named NAME in a list
-`patterns`: the server makes these ids too, so the fake reads the list first and finds the
-journey's own type or pattern by the name the journey gave. And a step may be written to fail once: an error the first time a request
+`patterns`, and `{{id:users:NAME}}` the `userId` of the User whose first and last name are NAME
+in a list `users`: the server makes these ids too, so the fake reads the list first and finds
+the journey's own type, pattern or User by the name the journey gave (a throw-away User is
+named "Throw Away" and its username, `factsOf()` of `backend/tests/integration/setup.ts`). And a step may be written to fail once: an error the first time a request
 comes, the answer when the very same request comes again.
 
 ### A proposal, and its two buttons
@@ -742,7 +776,7 @@ the server changes nothing. It reads the facts itself, with the person's identit
 booking, through the code of `GET /calendar`: the free slot at the time asked for, its end, the
 name of its type. For the other three, through the code of `GET /calendar/appointments`: the
 appointment the id stands for, among the person's appointments that have not ended. For the
-Administrator's booking for a User, first through the code of `GET /users`: the username must
+Administrator's booking for a User, first through the code of `GET /users`: the `userId` must
 be in the list. For a change of settings, through the code of `GET /calendar/settings`: the
 values as they are. One more change tool, `send_calendar_mail`, offered to everybody, changes
 nothing in the calendar but sends a mail, an act with an effect outside the application, so it
@@ -804,11 +838,15 @@ role, so that the name is not confirmed. No handler is called and nothing is pro
 (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 7.4).
 
 `book_appointment` is offered to both roles with a different input. A User gives a day and a
-time and books for themself. The Administrator must also give the `username` of the User the
+time and books for themself. The Administrator must also give the `userId` of the User the
 appointment is for, and never books for themself (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-01).
-Before the proposal the server checks that name against the Users the code of `GET /users`
-lists, with the Administrator's identity; the proposal's sentence then names the person: "Book
-an appointment for alice on …".
+Claude learns it from `list_users`, which gives each User as a `userId` and a `name`, the first
+and last name (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1). Before the proposal the
+server looks for that identifier among the Users the code of `GET /users` lists, with the
+Administrator's identity; the proposal's sentence then names the person by first and last
+name: "Book an appointment for Alice Rossi on …". An appointment told to Claude carries, for
+the Administrator, `user` (that name, or "a former user" when the account is gone) and
+`userId`; for a User it carries neither.
 
 `update_settings` takes only the settings to change. The server reads the four values through
 the code of `GET /calendar/settings`, shows in the proposal those that would change, each as it
@@ -875,7 +913,8 @@ override is what the proposals call "this day's own hours", a one-off window an 
   ([booked appointments keep their window](#booked-appointments-keep-their-window),
   [windows never overlap](#windows-never-overlap)). A change refused with
   `availability_conflict` is shown as `refused` with that code, and Claude is given the
-  appointments in the way: each with its id, its username, its local date and its times.
+  appointments in the way: each with its id, the `userId` of its User, its local date and its
+  times.
 
 In the journeys, three blocks of `backend/tests/integration/assistant.test.ts` change the
 opening hours. Two of them block an hour of a day, so they need a day whose hours are theirs

@@ -26,7 +26,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { username: claims.value.username, role: resolveRole(claims.value.groups) };
+  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
   const forbidden = requireGroup(claims.value, 'admin');
   if (forbidden) return done('forbidden', forbidden, caller);
 
@@ -44,7 +44,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   if (!body.ok) return done('invalid_request', body.response, caller);
 
   try {
-    const saved = await putMailSettings(INTERIM_CALENDAR_ID, body.value, caller.username, now);
+    const saved = await putMailSettings(INTERIM_CALENDAR_ID, body.value, caller.userId, now);
     return done('updated', ok(200, saved), { ...caller, ...saved });
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not save the mail settings'), { ...caller, reason: err });

@@ -37,7 +37,7 @@ const state = (over: Partial<UsersState> = {}): UsersState => ({
 const factsOf = (username: string) => ({ givenName: `Given-${username}`, familyName: `Family-${username}`, email: `${username}@example.com`, address: `Street of ${username}\nTown` });
 // A User is invited when its username starts with "new", active otherwise.
 const rows = (...usernames: string[]) =>
-  userRows(PAGE_TEXTS_EN.users, usernames.map((username) => ({ username, createdAt: '2026-11-01T10:00:00.000Z', status: username.startsWith('new') ? ('invited' as const) : ('active' as const), ...factsOf(username) })));
+  userRows(PAGE_TEXTS_EN.users, usernames.map((username) => ({ userId: `id-${username}`, username, createdAt: '2026-11-01T10:00:00.000Z', status: username.startsWith('new') ? ('invited' as const) : ('active' as const), ...factsOf(username) })));
 const TWO = rows('alice', 'bob');
 const listed = (over: Partial<UsersState> = {}) => state({ rows: TWO, ...over });
 // The invitation's dialog as the logic layer describes it: asking, sending, gone, failed.

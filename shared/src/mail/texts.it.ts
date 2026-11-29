@@ -64,7 +64,7 @@ export const MAIL_TEXTS_IT: MailTexts = {
     start: 'Inizio',
     end: 'Fine',
     type: 'Tipo',
-    username: 'Nome utente',
+    email: 'E-mail',
     givenName: 'Nome',
     familyName: 'Cognome',
     status: 'Stato',

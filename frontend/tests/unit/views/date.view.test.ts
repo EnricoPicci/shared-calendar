@@ -32,11 +32,11 @@ const TYPES: AvailabilityType[] = [
 ];
 const PATTERN = { patternId: '01M6PATTERN000000000000001', weekday: 1, start: '09:00', end: '13:00', typeId: STUDIO, validFrom: '2026-11-20', validUntil: null, ...STAMPS };
 const CONFLICTS: AppointmentConflict[] = [
-  { appointmentId: 'appt-2', username: 'bob', start: '2026-11-23T09:00:00.000Z', end: '2026-11-23T10:00:00.000Z' },
-  { appointmentId: 'appt-1', username: 'alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' },
+  { appointmentId: 'appt-2', userId: 'id-bob', start: '2026-11-23T09:00:00.000Z', end: '2026-11-23T10:00:00.000Z' },
+  { appointmentId: 'appt-1', userId: 'id-alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' },
 ];
 const IN_THE_WAY = conflictList(PAGE_TEXTS_EN, CONFLICTS, ROME)!;
-const SHOWN_CONFLICTS = ['2 appointments are in the way:', 'Mon 23 Nov | 09:00–10:00 | alice', 'Mon 23 Nov | 10:00–11:00 | bob'];
+const SHOWN_CONFLICTS = ['2 appointments are in the way:', 'Mon 23 Nov | 09:00–10:00', 'Mon 23 Nov | 10:00–11:00'];
 
 const seen = (start: string, end: string, typeId: string, typeName: string, source: CalendarWindow['source'], sourceId = MONDAY): CalendarWindow => ({ start: toInstant(MONDAY, start, ROME), end: toInstant(MONDAY, end, ROME), typeId, typeName, source, sourceId });
 const dayOf = (windows: CalendarWindow[], hasOverride = false, types = TYPES) => {
@@ -703,16 +703,16 @@ describe('mountDate', () => {
       expect((window as unknown as { hacked?: boolean }).hacked).toBeUndefined();
     });
 
-    it('a username containing <script> in a conflicts list is shown as text, in the draft and in the dialog', () => {
-      const list = conflictList(PAGE_TEXTS_EN, [{ appointmentId: 'appt-1', username: SCRIPT, start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }], ROME)!;
+    it('a row\'s text containing <script> in a conflicts list is shown as text, in the draft and in the dialog', () => {
+      const list = { sentence: '1 appointment is in the way:', rows: [{ date: SCRIPT, time: '09:00–10:00' }] };
       const { date$ } = mounted(editing({ save: ask({ failure: CONFLICT, conflicts: list }) }));
-      expect(draftConflicts()).toEqual(['1 appointment is in the way:', `Mon 23 Nov | 09:00–10:00 | ${SCRIPT}`]);
+      expect(draftConflicts()).toEqual(['1 appointment is in the way:', `${SCRIPT} | 09:00–10:00`]);
       one('.discard').click();
       date$.next(showing(OWN));
       one('.make-closed').click();
       inDialog('.submit').click();
       date$.next(showing(OWN, { confirm: ask({ about: 'close', failure: CONFLICT, conflicts: list }) }));
-      expect(dialogConflicts()).toEqual(['1 appointment is in the way:', `Mon 23 Nov | 09:00–10:00 | ${SCRIPT}`]);
+      expect(dialogConflicts()).toEqual(['1 appointment is in the way:', `${SCRIPT} | 09:00–10:00`]);
       expect(find('#availability').querySelectorAll('script, b')).toHaveLength(0);
     });
   });

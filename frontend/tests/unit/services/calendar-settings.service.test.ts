@@ -15,7 +15,7 @@ const SETTINGS: CalendarSettings = {
   updatedBy: null,
 };
 const INPUT = { cancellationNoticeHours: 48, minBookingNoticeHours: 2, bookingHorizonDays: 30, maxFutureAppointmentsPerUser: 3 };
-const SAVED: CalendarSettings = { ...SETTINGS, ...INPUT, updatedAt: '2026-11-15T09:00:00.000Z', updatedBy: { username: 'admin', role: 'admin' } };
+const SAVED: CalendarSettings = { ...SETTINGS, ...INPUT, updatedAt: '2026-11-15T09:00:00.000Z', updatedBy: { id: 'id-admin', role: 'admin' } };
 
 type S = CalendarSettingsService;
 const make = (store: ConstructorParameters<typeof CalendarSettingsService>[1]) => new CalendarSettingsService(CONFIG, store);

@@ -8,7 +8,7 @@ import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 // these parts is in its own test; here is what neither can see alone: one dialog, opened by
 // two views in turn.
 
-const LIST = conflictList(PAGE_TEXTS_EN, [{ appointmentId: 'appt-1', username: 'alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }], 'Europe/Rome');
+const LIST = conflictList(PAGE_TEXTS_EN, [{ appointmentId: 'appt-1', userId: 'id-alice', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }], 'Europe/Rome');
 const said = (over: Partial<Confirmed> = {}): Confirmed => ({ busy: false, failure: null, conflicts: null, done: false, ...over });
 const root = () => find('#availability');
 const dialog = () => find<HTMLDialogElement>('#availability dialog.delete');

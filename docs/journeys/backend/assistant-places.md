@@ -41,10 +41,26 @@ Ideas used here, explained once for all journeys:
   confirms, in one conversation from test 1 to test 6. It also creates the three Users and the
   piece of calendar, and removes them.
 - **`chat-cap-one`, `chat-cap-two`, `chat-cap-three`**: three throw-away Users the bookings are
-  for. They never talk to the assistant. Their names are written in the fake's script.
-- **The fake Claude**: for each sentence of the block it asks for one tool, or two in one
-  answer, then answers with the last result of a tool it was given, word for word. These answers
-  are written by hand for the journey, not recorded from the real model.
+  for. They never talk to the assistant. `newUser()` gives each the first name `Throw` and the
+  last name `Away <username>` (`factsOf()`), so the assistant calls the first
+  "Throw Away chat-cap-one" (the block's `nameOf()`). These names are written in the fake's
+  script.
+- **The fake Claude**: for the first sentence it asks for `get_calendar`. For each of the other
+  five it first asks for `list_users`, then, in the next step, for one `book_appointment`, or
+  two in one answer. A booking names its User by `userId`, the `sub` of the account, which no
+  script can hold: the script holds a mark such as `{{id:users:Throw Away chat-cap-one}}`, and
+  the fake puts in its place the `userId` of the User with that name in the list it was just
+  given. Last it answers with the last result of a tool it was given, word for word. These
+  answers are written by hand for the journey, not recorded from the real model.
+
+Every message of the block is sent with `sayAndRead()`: it sends the message, then calls
+`POST /assistant/continue` while the reply is `working`, checking on the way that such a reply
+has no proposal, and checks `200` for the reply the conversation stops at.
+
+The tests read what the day holds with the block's `bookedThere()`: `admin` calls
+`GET /calendar/appointments` for the day, keeps the booked appointments of the block's type,
+and takes from each the `familyName` of its `user` without the leading "Away ", which is the
+username.
 
 ## Before the block starts
 
@@ -74,8 +90,9 @@ the day, then answers with its result. The test reads that result and checks tha
 
 ## Test 2: the same User twice
 
-`admin` sends `fake: book the first User of the capacity journey twice`. The fake asks for two
-`book_appointment` in one answer, both for `chat-cap-one` on the day at 05:00. The server reads
+`admin` sends `fake: book the first User of the capacity journey twice`. The fake asks for
+`list_users`, then for two `book_appointment` in one answer, both with the `userId` of
+`chat-cap-one`, on the day at 05:00. The server reads
 the facts of each: both are possible on their own. Then rule 4 counts the places of the answer:
 the second puts the same person into the same slot, so it is refused with `same_thing_twice`,
 and the first is not proposed either (`not_proposed`). Claude is told so, and the fake answers
@@ -87,18 +104,20 @@ that the day holds no booked appointment of the block's type.
 
 ## Test 3: two Users into two places
 
-`admin` sends `fake: book both Users of the capacity journey`: two `book_appointment` in one
-answer, for `chat-cap-one` and `chat-cap-two` at 05:00. Two places are left, so both fit.
+`admin` sends `fake: book both Users of the capacity journey`: after `list_users`, two
+`book_appointment` in one answer, with the `userId` of `chat-cap-one` and of `chat-cap-two`, at
+05:00. Two places are left, so both fit.
 
 The test checks `200`, `awaiting_confirmation` and a proposal of two actions (`proposalOf()`),
-each worded by `assistantTexts('en').changes.bookAppointment` for its User, with no
-over-capacity sentence. It confirms: `200`, `idle`, both actions `done`. The day then holds the
-booked appointments of `chat-cap-one` and `chat-cap-two`.
+each worded by `assistantTexts('en').changes.bookAppointment` for its User, named
+"Throw Away chat-cap-one" and "Throw Away chat-cap-two", with no over-capacity sentence. It
+confirms: `200`, `idle`, both actions `done`. The day then holds the booked appointments of
+`chat-cap-one` and `chat-cap-two` (`bookedThere()`).
 
 ## Test 4: the full time, without `overbook`
 
-`admin` sends `fake: book the third User of the capacity journey`: one `book_appointment` for
-`chat-cap-three` at 05:00, without `overbook`. The slot has no place left, so the tool refuses
+`admin` sends `fake: book the third User of the capacity journey`: after `list_users`, one
+`book_appointment` with the `userId` of `chat-cap-three` at 05:00, without `overbook`. The slot has no place left, so the tool refuses
 it before any proposal with `no_free_slot`. The test checks `idle`, no proposal, and that the
 text Claude was given has `error` `no_free_slot` and a message holding "It can be booked over
 the capacity if the person asks for it": the words that let Claude offer it to the
@@ -106,8 +125,8 @@ Administrator.
 
 ## Test 5: the full time, with `overbook`
 
-`admin` sends `fake: book the third User of the capacity journey anyway`: the same booking with
-`overbook: true`.
+`admin` sends `fake: book the third User of the capacity journey anyway`: after `list_users`,
+the same booking with `overbook: true`.
 
 1. The tool reads the slot: full, but `overbook` is given, so it proposes. The people counted in
    the slot are the 2 booked, plus this one: 3.
@@ -123,12 +142,13 @@ the six requests for `book_appointment` the conversation stores, only the last h
 
 ## Test 6: a User already there
 
-`admin` sends `fake: book the first User of the capacity journey again`: `chat-cap-one` at
-05:00, without `overbook`. The tool finds, in the day's appointments of `GET /calendar`, the
-appointment `chat-cap-one` holds from test 3, and refuses at the proposal with `user_busy`. The
-test checks `idle`, no proposal, and a message holding "chat-cap-one already has an appointment
-at this time: on <the day> from 05:00 to 06:00 (assistant places journey)". The three
-appointments are unchanged.
+`admin` sends `fake: book the first User of the capacity journey again`: after `list_users`,
+the `userId` of `chat-cap-one` at 05:00, without `overbook`. The tool finds, in the day's
+appointments of `GET /calendar`, the one whose `user` has that `userId`, which `chat-cap-one`
+holds from test 3, and refuses at the proposal with `user_busy`, naming the person by first and
+last name (`personForModel()`). The test checks `idle`, no proposal, and a message holding
+"Throw Away chat-cap-one already has an appointment at this time: on <the day> from 05:00 to
+06:00 (assistant places journey)". The three appointments are unchanged.
 
 ## What the block leaves
 
@@ -161,9 +181,9 @@ use counting six messages.
 |---|---|
 | The routes | `POST /assistant/messages`, `POST /assistant/continue`, `POST /assistant/proposals/{proposalId}/confirm`, `DELETE /assistant/conversation`: `backend/src/handlers/` |
 | Rule 4 and the places | `Places` and `runStep()` in `backend/src/assistant/exchange.ts` |
-| The tools | `backend/src/assistant/tools/getCalendar.ts` (`freeSlots`, `capacity`, `fullSlots`); `backend/src/assistant/tools/bookAppointment.ts` (`overbook` in `AdminInput`, the `place` it returns) |
-| The facts | `freeSlotAt()` in `backend/src/assistant/tools/facts.ts`: `no_free_slot`, `user_busy`, the people counted with `peopleIn()` |
+| The tools | `backend/src/assistant/tools/getCalendar.ts` (`freeSlots`, `capacity`, `fullSlots`); `backend/src/assistant/tools/listUsers.ts` (each User's `userId` and `name`); `backend/src/assistant/tools/bookAppointment.ts` (`userId` and `overbook` in `AdminInput`, the `place` it returns) |
+| The facts | `plainUser()` and `freeSlotAt()` in `backend/src/assistant/tools/facts.ts`: `no_free_slot`, `user_busy`, the people counted with `peopleIn()`; `personName()` and `personForModel()` in `backend/src/assistant/tools/result.ts` |
 | The sentence | `changes.bookAppointment` in `shared/src/assistant/texts.en.ts`, with its `over` part |
-| The fake's answers | the six sentences, `tool-get-calendar-day20`, `tool-book-capacity-…` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json` |
-| Test helpers | in the file: `newUser()`, `say()`, `sayAndRead()`, `confirm()`, `startAgain()`, `proposalOf()`, `storedToolRequests()`, `lastSaid()`, `dayOfJourney()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `removeUserIfPresent()`, `forgetDailyUse()`, `subOf()` |
+| The fake's answers | the six sentences, `tool-get-calendar-day20`, `tool-list-users`, `tool-book-capacity-…` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks `{{date+N}}` and `{{id:LIST:NAME}}` in `backend/docker/fake-claude.mjs` |
+| Test helpers | in the block: `nameOf()`, `booking()`, `bookedThere()`, `settle()`; in the file: `newUser()`, `say()`, `goOn()`, `sayAndRead()`, `confirm()`, `startAgain()`, `proposalOf()`, `storedToolRequests()`, `lastSaid()`, `dayOfJourney()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `removeUserIfPresent()`, `factsOf()`, `forgetDailyUse()`, `subOf()`; from `shared/`: `assistantTexts()` |
 | Constants | the block's `TYPE`, `ONE`, `TWO`, `THREE`; `JOURNEY_TYPES` |

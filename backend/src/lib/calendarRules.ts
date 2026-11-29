@@ -52,12 +52,11 @@ const refuse = <C extends ApiErrorCode>(error: C, message?: string): Refusal<C> 
 // ── The calendar as the checks see it ──────────────────────────────────────────────────────────
 
 /**
- * What a check needs of an appointment (docs/SHARED_CALENDAR_SPEC.md section 8.1); `appointmentId`,
- * `username` only for `conflicts`. `userId` (the owner's Cognito `sub`) is internal: the limit of
- * docs/SHARED_CALENDAR_SPEC.md R-BOOK-09 counts on it, never on the username, which a later User
- * could be given.
+ * What a check needs of an appointment (docs/SHARED_CALENDAR_SPEC.md section 8.1); `appointmentId`
+ * only for `conflicts`. `userId` is the owner's identifier, the `sub` of their token: the limit
+ * of docs/SHARED_CALENDAR_SPEC.md R-BOOK-09 counts on it, and a conflict names the person by it.
  */
-export type StateAppointment = Pick<Appointment, 'appointmentId' | 'username' | 'start' | 'end' | 'date' | 'typeId' | 'status'> & {
+export type StateAppointment = Pick<Appointment, 'appointmentId' | 'start' | 'end' | 'date' | 'typeId' | 'status'> & {
   userId: string;
 };
 
@@ -283,7 +282,7 @@ function checkConflicts(
       return !windows.some((w) => w.typeId === a.typeId && w.start <= a.start && a.end <= w.end);
     })
     .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0))
-    .map(({ appointmentId, username, start, end }) => ({ appointmentId, username, start, end }));
+    .map(({ appointmentId, userId, start, end }) => ({ appointmentId, userId, start, end }));
   if (conflicts.length === 0) return null;
   const count = conflicts.length === 1 ? '1 appointment' : `${conflicts.length} appointments`;
   return { error: 'availability_conflict', message: `${count} would fall outside the availability`, conflicts };
@@ -583,12 +582,24 @@ export function checkChange(input: ChangeInput): { window: EffectiveWindow } | C
 // ── The calendar view (docs/SHARED_CALENDAR_SPEC.md sections 11.6, 7, 8.6 and 17) ───────────
 
 /**
- * An appointment as calendarDb reads it for the view: the response fields (typeName already the
- * current name or the snapshot) and, apart, the owner's Cognito `sub`. Ownership is decided on
- * `userId`, never on `username` (a deleted username can be given to a new User), and `userId` is
- * never part of a response: it sits beside the appointment, not in it.
+ * An appointment as calendarDb answers it: the response's fields (typeName already the current
+ * name or the snapshot) but the two worked out per answer, `cancellableUntil` and `user`, and
+ * the owner's identifier, from which `user` is made.
  */
-export type ViewAppointment = { userId: string; appointment: Omit<Appointment, 'cancellableUntil'> };
+export type StoredFields = Omit<Appointment, 'cancellableUntil' | 'user'> & { userId: string };
+
+/**
+ * An appointment as calendarDb reads it for the view and the list: its fields and, apart, the
+ * owner's identifier, on which ownership is decided.
+ */
+export type ViewAppointment = { userId: string; appointment: StoredFields };
+
+/**
+ * The first and last names of the calendar's Users by identifier, read once per answer
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5), for the Administrator's answers; `null` for a
+ * User's, which name nobody.
+ */
+export type Names = ReadonlyMap<string, { givenName: string; familyName: string }> | null;
 
 export type CalendarViewInput = {
   from: string;
@@ -607,15 +618,20 @@ export type CalendarViewInput = {
   oneOffs: readonly OneOffInput[];
   /** The appointments starting in the range, every status; one dated outside the range is ignored. */
   appointments: readonly ViewAppointment[];
+  /** The Users' names for the Administrator's view; `null` for a User's. */
+  names: Names;
 };
 
 // The appointment as a response (docs/SHARED_CALENDAR_SPEC.md section 11.5), field by field in the
 // contract's order, so nothing stored beside it can reach the body. `cancellableUntil` for a User;
-// null for the Administrator.
-export function toResponse(a: Omit<Appointment, 'cancellableUntil'>, until: string | null): Appointment {
+// null for the Administrator. With names (the Administrator's answer), `user` is the owner with
+// their first and last name, or null when no account has the identifier any more; without (a
+// User's own answer), there is no `user` at all.
+export function toResponse(a: StoredFields, until: string | null, names: Names): Appointment {
+  const name = names?.get(a.userId);
   return {
     appointmentId: a.appointmentId,
-    username: a.username,
+    ...(names !== null && { user: name ? { userId: a.userId, givenName: name.givenName, familyName: name.familyName } : null }),
     start: a.start,
     end: a.end,
     date: a.date,
@@ -701,7 +717,7 @@ function busyOf(
  * `cancellableUntil: null`, the caller's own (by `userId`) for a User with `cancellableUntil`.
  */
 export function calendarView(input: CalendarViewInput): CalendarView {
-  const { from, to, now, zone, role, callerSub, settings } = input;
+  const { from, to, now, zone, role, callerSub, settings, names } = input;
   const admin = role === 'admin';
   const today = localDateOf(now, zone);
   const lastBookable = addDays(today, settings.bookingHorizonDays);
@@ -760,6 +776,6 @@ export function calendarView(input: CalendarViewInput): CalendarView {
 
   const appointments = booked
     .filter((a) => admin || a.userId === callerSub)
-    .map((a) => toResponse(a.appointment, cancellableUntilFor(a.appointment, role, settings)));
+    .map((a) => toResponse(a.appointment, cancellableUntilFor(a.appointment, role, settings), names));
   return { timeZone: zone, from, to, generatedAt: now, days, appointments };
 }

@@ -39,7 +39,7 @@ describe('getMailSettings handler', () => {
     const response = await handler(caller('admin', ['admin']));
     expect(response.statusCode).toBe(200);
     expect(body(response)).toEqual({ dailyEnabled: true, dailyHour: 7 });
-    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', requestId: 'req-1', route: ROUTE, username: 'admin', role: 'admin', outcome: 'ok', status: 200 })]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', requestId: 'req-1', route: ROUTE, userId: 'sub-admin', role: 'admin', outcome: 'ok', status: 200 })]);
   });
 
   it('answers the saved settings', async () => {

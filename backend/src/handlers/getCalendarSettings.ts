@@ -21,7 +21,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { username: claims.value.username, role: resolveRole(claims.value.groups) };
+  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
 
   // A broken CalendarTimeZone answers 500 to every request, whatever the role
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).

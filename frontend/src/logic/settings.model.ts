@@ -40,7 +40,7 @@ export function settingsInfo(texts: PageTexts, settings: CalendarSettings): Sett
   const lastSaved =
     updatedAt === null || updatedBy === null
       ? texts.settings.defaults
-      : texts.settings.lastSaved(updatedBy.username, dateTimeText(texts.dates, updatedAt, timeZone));
+      : texts.settings.lastSaved(dateTimeText(texts.dates, updatedAt, timeZone));
   return { timeZone, lastSaved };
 }
 

@@ -1,4 +1,4 @@
-import { LocalDate, Username, type ListAppointmentsResponse, type Role } from '@shared-calendar/shared';
+import { LocalDate, PersonId, type ListAppointmentsResponse, type Role } from '@shared-calendar/shared';
 import { z } from 'zod';
 import { handler } from '../../handlers/listAppointments';
 import { appointmentForModel } from './result';
@@ -7,7 +7,7 @@ import type { ReadTool, ToolDefinition } from './tool';
 // The tool for GET /calendar/appointments (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the
 // appointments of a period, or the upcoming ones. Both roles. A User only ever gets their own, by
 // the route's own check; the Administrator gets everybody's and may ask for one person's, so only
-// the Administrator's input has `username`.
+// the Administrator's input has `userId`.
 
 const fields = {
   from: LocalDate.optional().describe(
@@ -24,7 +24,7 @@ const bothOrNeither = (input: { from?: string; to?: string }) => (input.from ===
 
 const UserInput = z.object(fields).strict().refine(bothOrNeither, { message: BOTH_OR_NEITHER, path: ['to'] });
 const AdminInput = z
-  .object({ ...fields, username: Username.optional().describe('Only the appointments of the User with this username. Leave it out for everybody\'s.') })
+  .object({ ...fields, userId: PersonId.optional().describe('Only the appointments of the User with this "userId", as list_users gives it. Leave it out for everybody\'s.') })
   .strict()
   .refine(bothOrNeither, { message: BOTH_OR_NEITHER, path: ['to'] });
 const INPUTS: Record<Role, z.ZodType> = { user: UserInput, admin: AdminInput };
@@ -32,7 +32,7 @@ const INPUTS: Record<Role, z.ZodType> = { user: UserInput, admin: AdminInput };
 export const listAppointmentsDefinition: ToolDefinition = {
   name: 'list_appointments',
   description:
-    "Lists appointments with their id, date, start and end time, type, username, note and status, sorted by start: the person's own for a User, everybody's for the Administrator. " +
+    "Lists appointments with their id, date, start and end time, type, note and status, and for the Administrator whose each is ('user', a first and last name, and 'userId'), sorted by start: the person's own for a User, everybody's for the Administrator. " +
     'Either those that start in a period of at most 92 days ("from" and "to"), or, with no period, the upcoming ones. Cancelled appointments only on request ("status"). ' +
     'Use it when the person asks which appointments they have, or to find the appointment a request is about. All dates and times are in the calendar\'s time zone.',
   kind: 'read',
@@ -45,13 +45,13 @@ const parts: ReadTool<z.infer<typeof AdminInput>> = {
   definition: listAppointmentsDefinition,
   toHandler: {
     handler,
-    request: ({ from, to, status, username }) => ({
+    request: ({ from, to, status, userId }) => ({
       routeKey: 'GET /calendar/appointments',
       path: '/calendar/appointments',
       query: {
         ...(from !== undefined && to !== undefined ? { from, to } : { upcoming: 'true' }),
         ...(status !== undefined && { status }),
-        ...(username !== undefined && { username }),
+        ...(userId !== undefined && { userId }),
       },
     }),
   },

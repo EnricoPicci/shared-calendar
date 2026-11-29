@@ -3,6 +3,7 @@ import { ulid } from 'ulid';
 import {
   api,
   deleteCalendarItem,
+  factsOf,
   getCalendarItem,
   putCalendarItem,
   queryCalendarPartition,
@@ -10,6 +11,7 @@ import {
   resetCalendarTable,
   setPasswordOf,
   signIn,
+  subOf,
   withFacts,
 } from './setup';
 
@@ -35,6 +37,20 @@ const NEW_VALUES = { cancellationNoticeHours: 48, minBookingNoticeHours: 2, book
 
 let adminToken: string;
 let aliceToken: string;
+
+// Who did something, as an answer and a stored item name them: the identifier of the account, the
+// `sub` of its token, and its role. Never a username.
+const actor = (token: string, role: 'admin' | 'user') => ({ id: subOf(token), role });
+const adminActor = () => actor(adminToken, 'admin');
+// Whose an appointment is, as the Administrator is answered it: the identifier and the first and
+// last name of a throw-away User, which factsOf() makes from the username. A User's own answers
+// have no `user`.
+const person = (token: string, username: string) => {
+  const { givenName, familyName } = factsOf(username);
+  return { userId: subOf(token), givenName, familyName };
+};
+// A well-formed identifier that no account has.
+const NOBODY = '00000000-0000-4000-8000-000000000000';
 
 beforeAll(async () => {
   await resetCalendarTable();
@@ -80,7 +96,7 @@ describe('calendar settings (routes 1 and 2)', () => {
       timeZone: 'Europe/Rome',
       ...NEW_VALUES,
       updatedAt: expect.any(String),
-      updatedBy: { username: 'admin', role: 'admin' },
+      updatedBy: adminActor(),
     });
     const updatedAt = Date.parse(put.body?.updatedAt as string);
     expect(updatedAt).toBeGreaterThanOrEqual(before - 5_000);
@@ -512,7 +528,7 @@ describe('date overrides and one-off windows (routes 11–14)', () => {
       SK: date,
       windows: [studio],
       updatedAt: res.body?.updatedAt,
-      updatedBy: { username: 'admin', role: 'admin' },
+      updatedBy: adminActor(),
     });
 
     const day = await dayOf(adminToken, date);
@@ -552,7 +568,7 @@ describe('date overrides and one-off windows (routes 11–14)', () => {
       SK: `${date}#${windowIds.ac08}`,
       ...body,
       createdAt: res.body?.createdAt,
-      createdBy: { username: 'admin', role: 'admin' },
+      createdBy: adminActor(),
     });
 
     const day = await dayOf(adminToken, date);
@@ -637,7 +653,7 @@ describe('date overrides and one-off windows (routes 11–14)', () => {
     // A one-off window dated yesterday cannot come from the API, which refuses a past date
     // (docs/SHARED_CALENDAR_SPEC.md R-AV-02): written directly.
     const pastId = ulid();
-    await putCalendarItem({ PK: 'CAL#00000000000000000000000000#WINDOW', SK: `${yesterday}#${pastId}`, date: yesterday, ...window, createdAt: new Date().toISOString(), createdBy: { username: 'admin', role: 'admin' } });
+    await putCalendarItem({ PK: 'CAL#00000000000000000000000000#WINDOW', SK: `${yesterday}#${pastId}`, date: yesterday, ...window, createdAt: new Date().toISOString(), createdBy: adminActor() });
     for (const res of [
       await api('PUT', `/calendar/overrides/${yesterday}`, adminToken, { windows: [window] }),
       await api('DELETE', `/calendar/overrides/${yesterday}`, adminToken),
@@ -708,8 +724,6 @@ describe('booking (route 17)', () => {
   const at = (date: string, time: string) => toInstant(date, time, ZONE);
   const plus = (instant: string, minutes: number) => new Date(Date.parse(instant) + minutes * 60_000).toISOString();
   const book = (token: string, body: Record<string, unknown>) => api('POST', '/calendar/appointments', token, body);
-  // The access token's `sub` claim: what the appointment stores as userId.
-  const subOf = (token: string) => (JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { sub: string }).sub;
   const BOOKING_SETTINGS = { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null };
   const setSettings = async (values: Record<string, unknown>) => {
     expect((await api('PUT', '/calendar/settings', adminToken, { ...BOOKING_SETTINGS, ...values })).status).toBe(200);
@@ -758,10 +772,10 @@ describe('booking (route 17)', () => {
     expect(res.status).toBe(201);
     const id = res.body?.appointmentId as string;
     const createdAt = res.body?.createdAt as string;
-    const dave = { username: 'dave', role: 'user' };
+    const dave = actor(daveToken, 'user');
+    // A User's own answer names nobody: no `user`, no username.
     expect(res.body).toEqual({
       appointmentId: expect.stringMatching(ULID),
-      username: 'dave',
       start,
       end: plus(start, 60),
       date: W(),
@@ -785,7 +799,6 @@ describe('booking (route 17)', () => {
     const sk = `${start}#${id}`;
     const stored = {
       userId: subOf(daveToken),
-      username: 'dave',
       start,
       end: plus(start, 60),
       date: W(),
@@ -815,7 +828,7 @@ describe('booking (route 17)', () => {
         type: 'appointment.booked',
         occurredAt: createdAt,
         actor: dave,
-        recipients: { userId: subOf(daveToken), username: 'dave', administrator: true },
+        recipients: { userId: subOf(daveToken), administrator: true },
         appointment: { appointmentId: id, ...stored },
         schemaVersion: 1,
       },
@@ -837,6 +850,7 @@ describe('booking (route 17)', () => {
     expect(res.body?.appointments).toEqual([]);
     const text = JSON.stringify(res.body);
     expect(text).not.toContain('dave');
+    expect(text).not.toContain(subOf(daveToken));
     expect(text).not.toContain(booked.ac10!.appointmentId as string);
     // dave sees his own, with cancellableUntil.
     const own = await api('GET', `/calendar?from=${W()}&to=${W()}`, daveToken);
@@ -850,9 +864,11 @@ describe('booking (route 17)', () => {
   });
 
   it('AC-14: the Administrator books dave W2 09:15–10:00: 201, cancellableUntil null', async () => {
-    const res = await book(adminToken, { username: 'dave', start: at(W2(), '09:15'), end: at(W2(), '10:00') });
+    const res = await book(adminToken, { userId: subOf(daveToken), start: at(W2(), '09:15'), end: at(W2(), '10:00') });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ username: 'dave', createdBy: { username: 'admin', role: 'admin' }, cancellableUntil: null });
+    // The Administrator's answer says whose it is, by identifier and name.
+    expect(res.body).toMatchObject({ user: person(daveToken, 'dave'), createdBy: adminActor(), cancellableUntil: null });
+    expect(res.body).not.toHaveProperty('username');
     booked.ac14 = res.body!;
     expect((await getCalendarItem('CAL#00000000000000000000000000#APPT', `${at(W2(), '09:15')}#${res.body?.appointmentId}`))?.userId).toBe(subOf(daveToken));
   });
@@ -878,7 +894,7 @@ describe('booking (route 17)', () => {
     const res = await book(daveToken, { start });
     expect(res.status).toBe(409);
     expect(res.body).toMatchObject({ error: 'booking_beyond_horizon' });
-    const admin = await book(adminToken, { username: 'dave', start });
+    const admin = await book(adminToken, { userId: subOf(daveToken), start });
     expect(admin.status).toBe(201);
     booked.ac17 = admin.body!;
     await setSettings({});
@@ -900,31 +916,37 @@ describe('booking (route 17)', () => {
     expect(res.body).toMatchObject({ error: 'appointment_limit_reached' });
     // erin holds none, so the limit does not stop her (counted per User).
     expect((await book(erinToken, { start: at(W2(), '08:00') })).status).toBe(201);
-    const admin = await book(adminToken, { username: 'dave', start });
+    const admin = await book(adminToken, { userId: subOf(daveToken), start });
     expect(admin.status).toBe(201);
     await setSettings({});
   });
 
-  it('a User naming someone else is 403; the Administrator booking without a username is 400, for admin 409 target_not_user, for an unknown username 404', async () => {
+  it('a User naming someone else is 403; the Administrator booking without a userId is 400, for an administrator 409 target_not_user, for an identifier no account has 404; a userId that is not an identifier, or a username, is 400', async () => {
     const start = at(W2(), '11:00');
-    const other = await book(daveToken, { username: 'erin', start });
+    const other = await book(daveToken, { userId: subOf(erinToken), start });
     expect(other.status).toBe(403);
     expect(other.body).toMatchObject({ error: 'forbidden' });
     const missing = await book(adminToken, { start });
     expect(missing.status).toBe(400);
-    expect(missing.body).toEqual({ error: 'invalid_request', message: 'Invalid input: username' });
-    const toAdmin = await book(adminToken, { username: 'admin', start });
+    expect(missing.body).toEqual({ error: 'invalid_request', message: 'Invalid input: userId' });
+    const toAdmin = await book(adminToken, { userId: subOf(adminToken), start });
     expect(toAdmin.status).toBe(409);
     expect(toAdmin.body).toMatchObject({ error: 'target_not_user' });
-    const unknown = await book(adminToken, { username: 'nobody-here', start });
+    const unknown = await book(adminToken, { userId: NOBODY, start });
     expect(unknown.status).toBe(404);
-    expect(unknown.body).toMatchObject({ error: 'user_not_found' });
+    expect(unknown.body).toEqual({ error: 'user_not_found', message: 'No user with this identifier' });
+    const notAnId = await book(adminToken, { userId: 'dave', start });
+    expect(notAnId.status).toBe(400);
+    expect(notAnId.body).toEqual({ error: 'invalid_request', message: 'Invalid input: userId' });
+    const byName = await book(adminToken, { username: 'dave', start });
+    expect(byName.status).toBe(400);
+    expect(byName.body).toEqual({ error: 'invalid_request', message: 'Invalid input: username' });
   });
 
   it('AC-25: an empty override on W is 409 availability_conflict listing dave’s appointments; a User gets 403 and no conflicts', async () => {
     const res = await api('PUT', `/calendar/overrides/${W()}`, adminToken, { windows: [] });
     expect(res.status).toBe(409);
-    const conflict = (a: Record<string, unknown>) => ({ appointmentId: a.appointmentId, username: 'dave', start: a.start, end: a.end });
+    const conflict = (a: Record<string, unknown>) => ({ appointmentId: a.appointmentId, userId: subOf(daveToken), start: a.start, end: a.end });
     expect(res.body).toEqual({
       error: 'availability_conflict',
       message: '2 appointments would fall outside the availability',
@@ -958,12 +980,12 @@ describe('booking (route 17)', () => {
 
   it('R-BOOK-10: a deleted-user marker for dave’s sub makes his booking 404 user_not_found and writes nothing', async () => {
     const marker = { PK: `CAL#00000000000000000000000000#DELETEDUSER#${subOf(daveToken)}`, SK: 'DELETEDUSER' };
-    await putCalendarItem({ ...marker, username: 'dave', deletedAt: new Date().toISOString(), deletedBy: { username: 'admin', role: 'admin' } });
+    await putCalendarItem({ ...marker, deletedAt: new Date().toISOString(), deletedBy: adminActor() });
     const before = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length;
     const events = (await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).length;
     try {
       const start = at(W2(), '07:00');
-      for (const res of [await book(daveToken, { start }), await book(adminToken, { username: 'dave', start })]) {
+      for (const res of [await book(daveToken, { start }), await book(adminToken, { userId: subOf(daveToken), start })]) {
         expect(res.status).toBe(404);
         expect(res.body).toEqual({ error: 'user_not_found', message: 'The user has been deleted' });
       }
@@ -1004,10 +1026,11 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
   //   five or four of the earlier `dave` (a deleted account, its own `sub`), two or three of the
   //   earlier `erin` (the concurrent booking of docs/SHARED_CALENDAR_SPEC.md AC-34 goes to
   //   whichever won). Both accounts were removed; their appointments stay as history under the
-  //   names `dave` and `erin`.
-  // These journeys rely on one part only: the earlier `dave` has booked appointments, which the
-  // Administrator's `username=dave` returns and the new `dave`'s own list does not
-  // (docs/SHARED_CALENDAR_SPEC.md section 11.1, the notes on route 16). They save their own
+  //   identifiers of those accounts, which no account has any more.
+  // These journeys rely on one part only: the earlier accounts have booked appointments, which
+  // the Administrator's unfiltered list answers with `user: null`, and which neither the
+  // Administrator's filter on the new `dave`'s identifier nor the new `dave`'s own list returns.
+  // They save their own
   // settings (restoring the leftover ones at the end), create a new `dave` and `erin` (new
   // `sub`s), and book on Thursdays, which no earlier journey touches, at their own type with
   // their own Thursday pattern. T is the next Thursday at least 8 days ahead, and the second
@@ -1027,7 +1050,6 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
   const T2 = () => addDays(T(), 7);
   const at = (date: string, time: string) => toInstant(date, time, ZONE);
   const plus = (instant: string, minutes: number) => new Date(Date.parse(instant) + minutes * 60_000).toISOString();
-  const subOf = (token: string) => (JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { sub: string }).sub;
   const SETTINGS = { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null };
   const setSettings = async (values: Record<string, unknown>) => {
     expect((await api('PUT', '/calendar/settings', adminToken, { ...SETTINGS, ...values })).status).toBe(200);
@@ -1102,7 +1124,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
 
     const res = await cancel(daveToken, ids.t9!);
     expect(res.status).toBe(200);
-    const dave = { username: 'dave', role: 'user' };
+    const dave = actor(daveToken, 'user');
     const cancelledAt = res.body?.cancelledAt as string;
     expect(res.body).toEqual({
       ...appts.t9,
@@ -1118,7 +1140,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
     expect(item).toMatchObject({ status: 'cancelled', cancelledAt, cancelledBy: dave, cancelReason: 'cancelled', updatedAt: cancelledAt, updatedBy: dave, version: 2, userId: subOf(daveToken) });
     const events = await eventsOf(ids.t9!);
     expect(events.map((e) => e.type)).toEqual(['appointment.booked', 'appointment.cancelled']);
-    expect(events[1]).toMatchObject({ occurredAt: cancelledAt, actor: dave, recipients: { userId: subOf(daveToken), username: 'dave', administrator: true } });
+    expect(events[1]).toMatchObject({ occurredAt: cancelledAt, actor: dave, recipients: { userId: subOf(daveToken), administrator: true } });
     const stored = Object.fromEntries(Object.entries(item!).filter(([key]) => key !== 'PK' && key !== 'SK'));
     expect(events[1]!.appointment).toEqual({ appointmentId: ids.t9, ...stored });
 
@@ -1136,7 +1158,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
       expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.t10!))).toMatchObject({ status: 'booked', version: 1 });
       const admin = await cancel(adminToken, ids.t10!);
       expect(admin.status).toBe(200);
-      expect(admin.body).toMatchObject({ status: 'cancelled', cancelledBy: { username: 'admin', role: 'admin' }, cancelReason: 'cancelled', cancellableUntil: null });
+      expect(admin.body).toMatchObject({ user: person(daveToken, 'dave'), status: 'cancelled', cancelledBy: adminActor(), cancelReason: 'cancelled', cancellableUntil: null });
     } finally {
       await setSettings({});
     }
@@ -1160,10 +1182,10 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
     const yesterday = addDays(today(), -1);
     const start = at(yesterday, '09:00');
     const id = ulid();
-    const by = { username: 'dave', role: 'user' };
+    const by = actor(daveToken, 'user');
     const created = new Date(Date.parse(start) - 7 * 24 * HOUR_MS).toISOString();
     await putCalendarItem({
-      PK: 'CAL#00000000000000000000000000#APPT', SK: `${start}#${id}`, userId: subOf(daveToken), username: 'dave', start, end: plus(start, 60), date: yesterday,
+      PK: 'CAL#00000000000000000000000000#APPT', SK: `${start}#${id}`, userId: subOf(daveToken), start, end: plus(start, 60), date: yesterday,
       typeId, typeNameAtBooking: 'Listing room', note: null, status: 'booked', createdAt: created, createdBy: by, updatedAt: created,
       updatedBy: by, cancelledAt: null, cancelledBy: null, cancelReason: null, replaces: null, replacedBy: null, version: 1,
     });
@@ -1180,7 +1202,8 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
   it('the note: dave sets it (200, one appointment.note_updated event), the same note writes nothing, the Administrator clears it with null', async () => {
     const set = await note(daveToken, ids.t2!, '  Bring the music  ');
     expect(set.status).toBe(200);
-    expect(set.body).toMatchObject({ note: 'Bring the music', status: 'booked', updatedBy: { username: 'dave', role: 'user' } });
+    expect(set.body).toMatchObject({ note: 'Bring the music', status: 'booked', updatedBy: actor(daveToken, 'user') });
+    expect(set.body).not.toHaveProperty('user');
     expect(set.body?.cancellableUntil).toBe(new Date(Date.parse(at(T2(), '09:00')) - 24 * HOUR_MS).toISOString());
     expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.t2!))).toMatchObject({ note: 'Bring the music', version: 2 });
     let events = await eventsOf(ids.t2!);
@@ -1194,7 +1217,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
 
     const cleared = await note(adminToken, ids.t2!, null);
     expect(cleared.status).toBe(200);
-    expect(cleared.body).toMatchObject({ note: null, updatedBy: { username: 'admin', role: 'admin' }, cancellableUntil: null });
+    expect(cleared.body).toMatchObject({ user: person(daveToken, 'dave'), note: null, updatedBy: adminActor(), cancellableUntil: null });
     events = await eventsOf(ids.t2!);
     expect(events.map((e) => e.type)).toEqual(['appointment.booked', 'appointment.note_updated', 'appointment.note_updated']);
     expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.t2!))).toMatchObject({ note: null, version: 3 });
@@ -1215,39 +1238,59 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
       ['cancelled', true],
       ['booked', false],
     ]);
-    expect(history.every((a) => a.username === 'dave' && !('userId' in a) && a.typeName === 'Listing room')).toBe(true);
+    // dave's own answers name nobody: no `user`, no username, no identifier.
+    expect(history.every((a) => !('user' in a) && !('username' in a) && !('userId' in a) && a.typeName === 'Listing room')).toBe(true);
     expect((await list(daveToken, range)).map((a) => a.appointmentId)).toEqual([ids.ended, ids.t2]);
     expect((await list(daveToken, `${range}&status=cancelled`)).map((a) => a.appointmentId)).toEqual([ids.t9, ids.t10]);
     expect((await list(daveToken, 'upcoming=true')).map((a) => a.appointmentId)).toEqual([ids.t2]);
     expect((await list(daveToken, 'upcoming=true&status=all')).map((a) => a.appointmentId)).toEqual([ids.t9, ids.t10, ids.t2]);
-    // Naming himself changes nothing; naming erin is 403.
-    expect((await list(daveToken, `${range}&status=all&username=dave`)).map((a) => a.appointmentId)).toEqual(history.map((a) => a.appointmentId));
-    const other = await api('GET', `/calendar/appointments?${range}&username=erin`, daveToken);
+    // Naming themself by identifier changes nothing; naming erin is 403.
+    expect((await list(daveToken, `${range}&status=all&userId=${subOf(daveToken)}`)).map((a) => a.appointmentId)).toEqual(history.map((a) => a.appointmentId));
+    const other = await api('GET', `/calendar/appointments?${range}&userId=${subOf(erinToken)}`, daveToken);
     expect(other.status).toBe(403);
     expect(other.body).toMatchObject({ error: 'forbidden' });
     expect((await list(erinToken, `${range}&status=all`)).map((a) => a.appointmentId)).toEqual([ids.erin]);
   });
 
-  it('the Administrator’s list: everything without username; username=dave includes the earlier dave’s appointments; an unknown name is empty', async () => {
+  it('the Administrator’s list: everything without userId, each with its user, null for the accounts that are gone; userId of dave gives only that account’s; an identifier nobody has is empty; a username is 400', async () => {
     const range = `from=${addDays(today(), -1)}&to=${addDays(today(), 28)}`;
     const inRange = (date: string) => date >= addDays(today(), -1) && date <= addDays(today(), 28);
     const stored = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).filter((a) => inRange(a.date as string));
-    const earlierDave = stored.filter((a) => a.username === 'dave' && a.userId !== subOf(daveToken));
-    expect(earlierDave.length).toBeGreaterThan(0);
+    const idOf = (a: Record<string, unknown>) => (a.SK as string).split('#')[1];
+    // The appointments of the accounts the booking journeys removed: stored under identifiers
+    // that neither the new dave nor the new erin has.
+    const earlier = stored.filter((a) => a.userId !== subOf(daveToken) && a.userId !== subOf(erinToken));
+    expect(earlier.length).toBeGreaterThan(0);
 
     const all = await list(adminToken, `${range}&status=all`);
-    expect(all.map((a) => a.appointmentId)).toEqual(stored.map((a) => (a.SK as string).split('#')[1]));
-    expect(all.every((a) => a.cancellableUntil === null)).toBe(true);
+    expect(all.map((a) => a.appointmentId)).toEqual(stored.map(idOf));
+    expect(all.every((a) => a.cancellableUntil === null && !('username' in a) && !('userId' in a))).toBe(true);
+    // Whose each one is: the person with their name as it is today, or null when no account
+    // has the stored identifier any more.
+    const people = new Map([
+      [subOf(daveToken), person(daveToken, 'dave')],
+      [subOf(erinToken), person(erinToken, 'erin')],
+    ]);
+    expect(all.map((a) => a.user)).toEqual(stored.map((a) => people.get(a.userId as string) ?? null));
+    expect(all.filter((a) => a.user === null).map((a) => a.appointmentId)).toEqual(earlier.map(idOf));
 
-    const named = await list(adminToken, `${range}&status=all&username=dave`);
-    const expected = stored.filter((a) => a.username === 'dave').map((a) => (a.SK as string).split('#')[1]);
-    expect(named.map((a) => a.appointmentId)).toEqual(expected);
-    for (const a of earlierDave) expect(named.map((n) => n.appointmentId)).toContain((a.SK as string).split('#')[1]);
-    // The new dave's own list holds none of the earlier account's.
+    // The filter is on the stored identifier: this account's appointments, and none of an
+    // earlier account that had the same username.
+    const named = await list(adminToken, `${range}&status=all&userId=${subOf(daveToken)}`);
+    expect(named.map((a) => a.appointmentId)).toEqual(stored.filter((a) => a.userId === subOf(daveToken)).map(idOf));
+    expect(named.map((a) => a.appointmentId)).toEqual([ids.ended, ids.t9, ids.t10, ids.t2]);
+    expect(named.every((a) => JSON.stringify(a.user) === JSON.stringify(person(daveToken, 'dave')))).toBe(true);
+    // The new dave's own list is the same four, and holds none of the earlier accounts'.
     const own = (await list(daveToken, `${range}&status=all`)).map((a) => a.appointmentId);
-    for (const a of earlierDave) expect(own).not.toContain((a.SK as string).split('#')[1]);
+    expect(own).toEqual(named.map((a) => a.appointmentId));
+    for (const a of earlier) expect(own).not.toContain(idOf(a));
 
-    expect(await list(adminToken, `${range}&username=nobody-here`)).toEqual([]);
+    expect(await list(adminToken, `${range}&userId=${NOBODY}`)).toEqual([]);
+    for (const query of ['username=dave', 'userId=dave']) {
+      const refused = await api('GET', `/calendar/appointments?${range}&${query}`, adminToken);
+      expect(refused.status).toBe(400);
+      expect(refused.body).toMatchObject({ error: 'invalid_request' });
+    }
     const tooLong = await api('GET', `/calendar/appointments?from=${today()}&to=${addDays(today(), 92)}`, adminToken);
     expect(tooLong.status).toBe(400);
     const neither = await api('GET', '/calendar/appointments', adminToken);
@@ -1290,7 +1333,6 @@ describe('change (route 20)', () => {
   };
   const F = () => nextFriday(addDays(today(), 8));
   const at = (time: string) => toInstant(F(), time, ZONE);
-  const subOf = (token: string) => (JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { sub: string }).sub;
   const SETTINGS = { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null };
   const setSettings = async (values: Record<string, unknown>) => {
     expect((await api('PUT', '/calendar/settings', adminToken, { ...SETTINGS, ...values })).status).toBe(200);
@@ -1308,8 +1350,8 @@ describe('change (route 20)', () => {
     const day = (res.body?.days as { slots: { start: string }[]; busy: { start: string }[] }[])[0]!;
     return { slots: day.slots.map((s) => s.start), busy: day.busy.map((b) => b.start) };
   };
-  const DAVE = { username: 'dave', role: 'user' };
-  const ADMIN = { username: 'admin', role: 'admin' };
+  const DAVE = () => actor(daveToken, 'user');
+  const ADMIN = adminActor;
 
   let daveToken: string;
   let erinToken: string;
@@ -1357,19 +1399,19 @@ describe('change (route 20)', () => {
       ...appts.d1,
       status: 'cancelled',
       cancelledAt: changedAt,
-      cancelledBy: DAVE,
+      cancelledBy: DAVE(),
       cancelReason: 'changed',
       replacedBy: booked!.appointmentId,
       updatedAt: changedAt,
-      updatedBy: DAVE,
+      updatedBy: DAVE(),
       cancellableUntil: null,
     });
     expect(booked).toMatchObject({
-      username: 'dave', start: at('10:00'), end: at('11:00'), typeName: 'Change room', note: 'Warm-up first', status: 'booked',
-      createdBy: DAVE, replaces: appts.d1!.appointmentId, replacedBy: null,
+      start: at('10:00'), end: at('11:00'), typeName: 'Change room', note: 'Warm-up first', status: 'booked',
+      createdBy: DAVE(), replaces: appts.d1!.appointmentId, replacedBy: null,
       cancellableUntil: new Date(Date.parse(at('10:00')) - 24 * 3_600_000).toISOString(),
     });
-    expect(booked).not.toHaveProperty('userId');
+    for (const key of ['user', 'username', 'userId']) expect(booked).not.toHaveProperty(key);
     appts.c1 = booked!;
 
     const oldItem = await stored(appts.d1!);
@@ -1379,7 +1421,7 @@ describe('change (route 20)', () => {
     expect(await getCalendarItem(`CAL#00000000000000000000000000#APPTID#${booked!.appointmentId as string}`, 'APPTID')).toMatchObject({ sk: sk(booked!) });
     const events = await changedEvents(appts.d1!.appointmentId as string);
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ occurredAt: changedAt, actor: DAVE, recipients: { userId: subOf(daveToken), username: 'dave', administrator: true } });
+    expect(events[0]).toMatchObject({ occurredAt: changedAt, actor: DAVE(), recipients: { userId: subOf(daveToken), administrator: true } });
     expect(events[0]!.appointment).toEqual(newItem);
     expect(events[0]!.previous).toEqual(oldItem);
 
@@ -1411,9 +1453,9 @@ describe('change (route 20)', () => {
     const res = await changeOf(adminToken, appts.c2!.appointmentId as string, { start: at('09:00'), end: toInstant(F(), '10:30', ZONE) });
     expect(res.status).toBe(201);
     const { cancelled, booked } = res.body as Record<string, Record<string, unknown>>;
-    expect(cancelled).toMatchObject({ status: 'cancelled', cancelledBy: ADMIN, cancelReason: 'changed', cancellableUntil: null });
-    expect(booked).toMatchObject({ username: 'dave', start: at('09:00'), end: toInstant(F(), '10:30', ZONE), createdBy: ADMIN, cancellableUntil: null });
-    expect(await stored(booked!)).toMatchObject({ userId: subOf(daveToken), createdBy: ADMIN });
+    expect(cancelled).toMatchObject({ user: person(daveToken, 'dave'), status: 'cancelled', cancelledBy: ADMIN(), cancelReason: 'changed', cancellableUntil: null });
+    expect(booked).toMatchObject({ user: person(daveToken, 'dave'), start: at('09:00'), end: toInstant(F(), '10:30', ZONE), createdBy: ADMIN(), cancellableUntil: null });
+    expect(await stored(booked!)).toMatchObject({ userId: subOf(daveToken), createdBy: ADMIN() });
     appts.c3 = booked!;
   });
 
@@ -1428,7 +1470,7 @@ describe('change (route 20)', () => {
     }
     expect((await changeOf(adminToken, ulid(), { start: at('08:00') })).status).toBe(404);
     expect((await changeOf(daveToken, 'not-a-ulid', { start: at('08:00') })).status).toBe(400);
-    expect((await changeOf(daveToken, appts.c3!.appointmentId as string, { start: at('08:00'), username: 'dave' })).status).toBe(400);
+    expect((await changeOf(daveToken, appts.c3!.appointmentId as string, { start: at('08:00'), userId: subOf(daveToken) })).status).toBe(400);
     expect(await stored(appts.c3!)).toMatchObject({ status: 'booked', version: 1 });
   });
 
@@ -1490,7 +1532,7 @@ describe('users (route 21, deletion)', () => {
   // - appointments on Wednesdays, Thursdays and Fridays and one ended yesterday, booked or
   //   cancelled, all under earlier `dave` and `erin` accounts (removed by removeUserIfPresent, which
   //   writes no marker; their own `sub`s).
-  // These journeys rely on one part only: the earlier `dave` accounts have booked appointments not
+  // These journeys rely on one part only: the earlier accounts have booked appointments not
   // yet ended, which the deletion of the new `dave` must leave alone (it selects by `sub`,
   // docs/SHARED_CALENDAR_SPEC.md R-DEL-02).
   // They save their own settings first (restoring the leftover ones at the end), create a new `dave`
@@ -1510,12 +1552,11 @@ describe('users (route 21, deletion)', () => {
   const U = () => nextTuesday(addDays(today(), 8));
   const U2 = () => addDays(U(), 7);
   const at = (date: string, time: string) => toInstant(date, time, ZONE);
-  const subOf = (token: string) => (JSON.parse(Buffer.from(token.split('.')[1]!, 'base64url').toString('utf8')) as { sub: string }).sub;
   const SETTINGS = { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null };
   const book = (token: string, body: Record<string, unknown>) => api('POST', '/calendar/appointments', token, body);
   const sk = (a: Record<string, unknown>) => `${a.start}#${a.appointmentId}`;
-  const ADMIN = { username: 'admin', role: 'admin' };
-  const DAVE = { username: 'dave', role: 'user' };
+  const ADMIN = adminActor;
+  const DAVE = () => actor(daveToken, 'user');
 
   let daveToken: string;
   let erinToken: string;
@@ -1523,17 +1564,17 @@ describe('users (route 21, deletion)', () => {
   let typeId: string;
   let leftover: Record<string, unknown>;
   const appts: Record<string, Record<string, unknown>> = {};
-  // The earlier `dave` accounts' booked appointments not yet ended, as stored before the deletion.
-  let earlierDaves: Awaited<ReturnType<typeof queryCalendarPartition>>;
+  // The earlier accounts' booked appointments not yet ended, as stored before the deletion.
+  let earlierAccounts: Awaited<ReturnType<typeof queryCalendarPartition>>;
 
   // An appointment of the new dave written directly (the API cannot book a past start).
   const writeDirectly = async (start: string, end: string) => {
     const id = ulid();
     const created = new Date(Date.parse(start) - 7 * 24 * HOUR_MS).toISOString();
     const item = {
-      PK: 'CAL#00000000000000000000000000#APPT', SK: `${start}#${id}`, userId: daveSub, username: 'dave', start, end, date: localDateOf(start, ZONE),
-      typeId, typeNameAtBooking: 'Users room', note: null, status: 'booked', createdAt: created, createdBy: DAVE, updatedAt: created,
-      updatedBy: DAVE, cancelledAt: null, cancelledBy: null, cancelReason: null, replaces: null, replacedBy: null, version: 1,
+      PK: 'CAL#00000000000000000000000000#APPT', SK: `${start}#${id}`, userId: daveSub, start, end, date: localDateOf(start, ZONE),
+      typeId, typeNameAtBooking: 'Users room', note: null, status: 'booked', createdAt: created, createdBy: DAVE(), updatedAt: created,
+      updatedBy: DAVE(), cancelledAt: null, cancelledBy: null, cancelReason: null, replaces: null, replacedBy: null, version: 1,
     };
     await putCalendarItem(item);
     await putCalendarItem({ PK: `CAL#00000000000000000000000000#APPTID#${id}`, SK: 'APPTID', sk: item.SK });
@@ -1572,15 +1613,18 @@ describe('users (route 21, deletion)', () => {
   it('AC-32: GET /users lists alice, dave and erin, not admin, sorted by username; a User gets 403', async () => {
     const res = await api('GET', '/users', adminToken);
     expect(res.status).toBe(200);
-    const users = res.body?.users as { username: string; createdAt: string }[];
+    const users = res.body?.users as { userId: string; username: string; createdAt: string }[];
     const names = users.map((u) => u.username);
     // Other files' throw-away users may be left over: assert on these three, not an exact list.
     expect(names).toEqual(expect.arrayContaining(['alice', 'dave', 'erin']));
     expect(names).not.toContain('admin');
     expect(names).toEqual([...names].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)));
     for (const u of users) expect(u.createdAt).toBe(new Date(Date.parse(u.createdAt)).toISOString());
-    // Each user with its state and four facts (docs/EMAIL_ARCHITECTURE.md section 9.1).
-    expect(Object.keys(users[0]!).sort()).toEqual(['address', 'createdAt', 'email', 'familyName', 'givenName', 'status', 'username']);
+    // Each user with its identifier, its state and four facts (docs/EMAIL_ARCHITECTURE.md section
+    // 9.1). The identifier is the `sub` of the User's token, the one a booking names them by.
+    expect(Object.keys(users[0]!).sort()).toEqual(['address', 'createdAt', 'email', 'familyName', 'givenName', 'status', 'userId', 'username']);
+    expect(users.find((u) => u.username === 'dave')?.userId).toBe(daveSub);
+    expect(users.find((u) => u.username === 'erin')?.userId).toBe(subOf(erinToken));
 
     const asUser = await api('GET', '/users', aliceToken);
     expect(asUser.status).toBe(403);
@@ -1602,13 +1646,13 @@ describe('users (route 21, deletion)', () => {
     appts.ended = await writeDirectly(at(yesterday, '09:00'), at(yesterday, '10:00'));
     appts.inProgress = await writeDirectly(new Date(now - 30 * 60_000).toISOString(), new Date(now + 60 * 60_000).toISOString());
 
-    earlierDaves = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).filter(
-      (a) => a.username === 'dave' && a.userId !== daveSub && a.status === 'booked' && (a.end as string) > new Date().toISOString(),
+    earlierAccounts = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).filter(
+      (a) => a.userId !== daveSub && a.userId !== subOf(erinToken) && a.status === 'booked' && (a.end as string) > new Date().toISOString(),
     );
-    expect(earlierDaves.length).toBeGreaterThan(0);
+    expect(earlierAccounts.length).toBeGreaterThan(0);
   });
 
-  it('AC-29: DELETE /users/dave: 204; the future one and the one in progress cancelled/user_deleted by the Administrator with their events; the ended one, erin’s and the earlier daves’ untouched; the marker written', async () => {
+  it('AC-29: DELETE /users/dave: 204; the future one and the one in progress cancelled/user_deleted by the Administrator with their events; the ended one, erin’s and the earlier accounts’ untouched; the marker written', async () => {
     const endedBefore = await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.ended!));
     const erinBefore = await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.e1!));
 
@@ -1618,23 +1662,24 @@ describe('users (route 21, deletion)', () => {
     const events = await queryCalendarPartition('CAL#00000000000000000000000000#EVENT');
     for (const name of ['d1', 'd2', 'inProgress']) {
       const item = await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts[name]!));
-      expect(item).toMatchObject({ status: 'cancelled', cancelReason: 'user_deleted', cancelledBy: ADMIN, updatedBy: ADMIN, version: 2 });
+      expect(item).toMatchObject({ status: 'cancelled', cancelReason: 'user_deleted', cancelledBy: ADMIN(), updatedBy: ADMIN(), version: 2 });
       expect(item!.cancelledAt).toBe(item!.updatedAt);
       const own = events.filter((e) => (e.appointment as { appointmentId: string }).appointmentId === appts[name]!.appointmentId && e.type === 'appointment.cancelled');
       expect(own).toHaveLength(1);
       expect(own[0]).toMatchObject({
-        actor: ADMIN,
+        actor: ADMIN(),
         occurredAt: item!.cancelledAt,
-        recipients: { userId: daveSub, username: 'dave', administrator: true },
+        recipients: { userId: daveSub, administrator: true },
         appointment: { status: 'cancelled', cancelReason: 'user_deleted' },
       });
     }
     expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.ended!))).toEqual(endedBefore);
     expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.e1!))).toEqual(erinBefore);
-    for (const earlier of earlierDaves) expect(await getCalendarItem(earlier.PK as string, earlier.SK as string)).toEqual(earlier);
+    for (const earlier of earlierAccounts) expect(await getCalendarItem(earlier.PK as string, earlier.SK as string)).toEqual(earlier);
 
+    // The marker is named by the identifier alone: when, and by whom, and no username.
     const marker = await getCalendarItem(`CAL#00000000000000000000000000#DELETEDUSER#${daveSub}`, 'DELETEDUSER');
-    expect(marker).toMatchObject({ username: 'dave', deletedBy: ADMIN });
+    expect(marker).toEqual({ PK: `CAL#00000000000000000000000000#DELETEDUSER#${daveSub}`, SK: 'DELETEDUSER', deletedAt: expect.any(String), deletedBy: ADMIN() });
     expect(marker!.deletedAt).toBe((await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.d1!)))!.cancelledAt);
   });
 
@@ -1646,7 +1691,7 @@ describe('users (route 21, deletion)', () => {
     expect((await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length).toBe(before);
   });
 
-  it('the freed slots appear in erin’s view; dave is no longer listed; deleting dave again is 404', async () => {
+  it('the freed slots appear in erin’s view; dave is no longer listed, and the Administrator is answered dave’s appointments with user null; deleting dave again is 404', async () => {
     const day = async (date: string) => {
       const res = await api('GET', `/calendar?from=${date}&to=${date}`, erinToken);
       const d = (res.body?.days as { slots: { start: string }[]; busy: { start: string }[] }[])[0]!;
@@ -1658,6 +1703,15 @@ describe('users (route 21, deletion)', () => {
 
     const listed = await api('GET', '/users', adminToken);
     expect((listed.body?.users as { username: string }[]).map((u) => u.username)).not.toContain('dave');
+    // The appointments stay, under an identifier no account has: the Administrator's list
+    // answers them with nobody, and erin's with erin.
+    const res = await api('GET', `/calendar/appointments?from=${U()}&to=${U2()}&status=all`, adminToken);
+    expect(res.status).toBe(200);
+    const users = new Map((res.body?.appointments as { appointmentId: string; user: unknown }[]).map((a) => [a.appointmentId, a.user]));
+    expect(users.get(appts.d1!.appointmentId as string)).toBeNull();
+    expect(users.get(appts.d2!.appointmentId as string)).toBeNull();
+    expect(users.get(appts.e1!.appointmentId as string)).toEqual(person(erinToken, 'erin'));
+    expect(JSON.stringify(res.body)).not.toContain('dave');
 
     const again = await api('DELETE', '/users/dave', adminToken);
     expect(again.status).toBe(404);
@@ -1706,6 +1760,10 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
   let leftover: Record<string, unknown>;
 
   const book = (token: string, body: Record<string, unknown>) => api('POST', '/calendar/appointments', token, body);
+  // The identifier of one of the four, which is how the Administrator names them in a booking.
+  const idOf = (who: Person) => subOf(tokens[who]);
+  // Which of the four a stored appointment is of: the item holds the identifier, never a name.
+  const whose = (userId: unknown) => PEOPLE.find((who) => idOf(who) === userId);
   const dayOf = async (token: string): Promise<ViewDay> => {
     const res = await api('GET', `/calendar?from=${S()}&to=${S()}`, token);
     expect(res.status).toBe(200);
@@ -1713,7 +1771,7 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
   };
   const slotAt = (day: ViewDay, time: string) => day.slots.find((s) => s.start === at(time));
   const bookedAt = async (time: string) =>
-    (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).filter((a) => a.start === at(time) && a.status === 'booked').map((a) => a.username).sort();
+    (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).filter((a) => a.start === at(time) && a.status === 'booked').map((a) => whose(a.userId)).sort();
 
   beforeAll(async () => {
     for (const username of PEOPLE) {
@@ -1775,10 +1833,10 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
   });
 
   it('AC-39: the Administrator booking cap-dan is 409 slot_taken, then 201 with overbook: true; the Administrator sees the slot with no place left', async () => {
-    const plain = await book(adminToken, { username: 'cap-dan', start: at('14:00') });
+    const plain = await book(adminToken, { userId: idOf('cap-dan'), start: at('14:00') });
     expect(plain.status).toBe(409);
     expect(plain.body).toMatchObject({ error: 'slot_taken' });
-    const forced = await book(adminToken, { username: 'cap-dan', start: at('14:00'), overbook: true });
+    const forced = await book(adminToken, { userId: idOf('cap-dan'), start: at('14:00'), overbook: true });
     expect(forced.status).toBe(201);
     appts['cap-dan 14:00'] = forced.body!;
     expect(await bookedAt('14:00')).toEqual(['cap-alice', 'cap-bob', 'cap-carol', 'cap-dan']);
@@ -1786,7 +1844,8 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
     // Nothing about the force is stored, on the appointment or on its event
     // (docs/SHARED_CALENDAR_SPEC.md decision D31).
     const item = await getCalendarItem('CAL#00000000000000000000000000#APPT', `${forced.body?.start}#${forced.body?.appointmentId}`);
-    expect(item).toMatchObject({ username: 'cap-dan', createdBy: { username: 'admin', role: 'admin' } });
+    expect(item).toMatchObject({ userId: idOf('cap-dan'), createdBy: adminActor() });
+    expect(item).not.toHaveProperty('username');
     expect(item).not.toHaveProperty('overbook');
     const events = (await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).filter((e) => (e.appointment as { appointmentId: string }).appointmentId === forced.body?.appointmentId);
     expect(events.map((e) => e.type)).toEqual(['appointment.booked']);
@@ -1795,7 +1854,7 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
 
   it('AC-40: the Administrator booking cap-alice at 14:00 again is 409 user_busy, forced or not', async () => {
     for (const overbook of [false, true]) {
-      const res = await book(adminToken, { username: 'cap-alice', start: at('14:00'), overbook });
+      const res = await book(adminToken, { userId: idOf('cap-alice'), start: at('14:00'), overbook });
       expect(res.status).toBe(409);
       expect(res.body).toEqual({ error: 'user_busy', message: 'The User already has an appointment at this time' });
     }
@@ -1819,7 +1878,7 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
       ['cap-alice', '09:00', '09:30'],
       ['cap-bob', '09:30', '10:00'],
     ] as const) {
-      const res = await book(adminToken, { username: who, start: at(start), end: at(end) });
+      const res = await book(adminToken, { userId: idOf(who), start: at(start), end: at(end) });
       expect(res.status).toBe(201);
       appts[`${who} ${start}`] = res.body!;
     }
@@ -1841,7 +1900,7 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
     const forced = await api('POST', `/calendar/appointments/${dan}/change`, adminToken, { start: at('09:00'), overbook: true });
     expect(forced.status).toBe(201);
     appts['cap-dan 09:00'] = (forced.body as Record<string, Record<string, unknown>>).booked!;
-    expect(appts['cap-dan 09:00']).toMatchObject({ username: 'cap-dan', typeId: types['Capacity pair'] });
+    expect(appts['cap-dan 09:00']).toMatchObject({ user: person(tokens['cap-dan'], 'cap-dan'), typeId: types['Capacity pair'] });
     expect(await bookedAt('14:00')).toEqual(['cap-alice', 'cap-bob', 'cap-carol']);
 
     const alice = appts['cap-alice 09:00']!.appointmentId as string;
@@ -1944,7 +2003,7 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
   };
   const bookedOnS = async () =>
     (await queryCalendarPartition('CAL#00000000000000000000000000#APPT'))
-      .filter((a) => a.username === USER && a.status === 'booked')
+      .filter((a) => a.userId === subOf(userToken) && a.status === 'booked')
       .map((a) => [a.start, a.end])
       .sort();
 
@@ -2032,9 +2091,9 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
   });
 
   it('AC-46: the Administrator books step-alice 10:10–10:35: 201; the slot 10:05 has no place left, and step-alice is not offered it', async () => {
-    const res = await book(adminToken, { username: USER, start: at('10:10'), end: at('10:35') });
+    const res = await book(adminToken, { userId: subOf(userToken), start: at('10:10'), end: at('10:35') });
     expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ username: USER, start: at('10:10'), end: at('10:35') });
+    expect(res.body).toMatchObject({ user: person(userToken, USER), start: at('10:10'), end: at('10:35') });
     expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', `${at('10:10')}#${res.body?.appointmentId}`)).toMatchObject({ start: at('10:10'), end: at('10:35') });
     // The 25 minutes count one person in the hour that holds them (docs/SHARED_CALENDAR_SPEC.md
     // R-SLOT-05).
@@ -2044,7 +2103,7 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
   });
 
   it('AC-47: five minutes are enough, 11:00–11:05: 201, touching the slot 11:05 without taking it', async () => {
-    const shortest = await book(adminToken, { username: USER, start: at('11:00'), end: at('11:05') });
+    const shortest = await book(adminToken, { userId: subOf(userToken), start: at('11:00'), end: at('11:05') });
     expect(shortest.status).toBe(201);
     expect(shortest.body).toMatchObject({ start: at('11:00'), end: at('11:05') });
     expect((await dayOf(adminToken)).slots.find((s) => s.start === at('11:05'))).toMatchObject({ placesLeft: 1 });
@@ -2053,7 +2112,8 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
   it('AC-51: step-alice books 09:05, a slot: 201, one hour; 09:10 inside the window is 409 outside_availability', async () => {
     const slot = await book(userToken, { start: at('09:05') });
     expect(slot.status).toBe(201);
-    expect(slot.body).toMatchObject({ username: USER, start: at('09:05'), end: at('10:05') });
+    expect(slot.body).toMatchObject({ start: at('09:05'), end: at('10:05') });
+    expect(slot.body).not.toHaveProperty('user');
     const inside = await book(userToken, { start: at('09:10') });
     expect(inside.status).toBe(409);
     expect(inside.body).toEqual({ error: 'outside_availability', message: 'The time is not inside the availability' });
@@ -2065,10 +2125,10 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
   });
 
   it('AC-48: the Administrator at 09:07, or until 09:52, is 400; step-alice at 10:10 is 409 outside_availability, not a slot; nothing is stored', async () => {
-    const offStart = await book(adminToken, { username: USER, start: at('09:07') });
+    const offStart = await book(adminToken, { userId: subOf(userToken), start: at('09:07') });
     expect(offStart.status).toBe(400);
     expect(offStart.body).toEqual({ error: 'invalid_request', message: 'Invalid input: start must be on a 5-minute step' });
-    const offEnd = await book(adminToken, { username: USER, start: at('09:00'), end: at('09:52') });
+    const offEnd = await book(adminToken, { userId: subOf(userToken), start: at('09:00'), end: at('09:52') });
     expect(offEnd.status).toBe(400);
     expect(offEnd.body).toEqual({ error: 'invalid_request', message: 'Invalid input: end must be on a 5-minute step' });
     const user = await book(userToken, { start: at('10:10') });

@@ -168,7 +168,7 @@ const bookingProposal = (day: string, type: string, outcomeOfIt: 'done' | null =
   declineLabel: "Don't",
   actions: [
     {
-      summary: assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type, note: null, secondTime: false, username: null }),
+      summary: assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type, note: null, secondTime: false, person: null }),
       outcome: outcomeOfIt,
       error: null,
     },
@@ -356,10 +356,9 @@ describe('a booking confirmed', () => {
       date: day,
       typeId,
       typeName: TYPE,
-      username: USER,
       status: 'booked',
       note: null,
-      createdBy: { username: USER, role: 'user' },
+      createdBy: { id: expect.any(String), role: 'user' },
     });
 
     const view = await dayOf(user, day);

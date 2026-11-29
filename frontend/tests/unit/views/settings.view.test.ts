@@ -14,7 +14,7 @@ const SCRIPT = '<script>window.hacked = true</script><b>bold</b>';
 const FAILURE = 'The server cannot be reached. Check the connection and try again.';
 const FIELDS: SettingsFields = { cancellationNoticeHours: '24', minBookingNoticeHours: '0', bookingHorizonDays: '56', maxFutureAppointmentsPerUser: '5', noLimit: false };
 const NO_LIMIT: SettingsFields = { ...FIELDS, maxFutureAppointmentsPerUser: '', noLimit: true };
-const INFO = { timeZone: 'Europe/Rome', lastSaved: 'Last saved by carol on Thu 19 Nov, 16:44' };
+const INFO = { timeZone: 'Europe/Rome', lastSaved: 'Last saved on Thu 19 Nov, 16:44' };
 const TOO_FAR = 'Booking horizon must be a whole number from 1 to 365.';
 
 const state = (over: Partial<SettingsState> = {}): SettingsState => ({ loading: false, unread: null, fields: null, info: null, saving: false, refusals: {}, failure: null, saved: false, ...over });
@@ -75,7 +75,7 @@ describe('mountSettings', () => {
       expect([noLimit().checked, limit().disabled]).toEqual([false, false]);
       expect(one('.zone-name').textContent).toBe('Europe/Rome');
       expect(one('.zone-name').parentElement!.textContent).toBe('Time zone: Europe/Rome. It is set when the calendar is installed and cannot be changed here.');
-      expect(one('.last-saved').textContent).toBe('Last saved by carol on Thu 19 Nov, 16:44');
+      expect(one('.last-saved').textContent).toBe('Last saved on Thu 19 Nov, 16:44');
       expect([one('.saved').hidden, one('.failure').textContent, one<HTMLButtonElement>('.submit').disabled]).toEqual([true, '', false]);
     });
 
@@ -228,11 +228,11 @@ describe('mountSettings', () => {
       noLimit().click();
       settings$.next(read({ saving: true }));
       settings$.next(read({ failure: FAILURE }));
-      settings$.next(read({ info: { ...INFO, lastSaved: 'Last saved by dave on Fri 20 Nov, 09:00' } }));
+      settings$.next(read({ info: { ...INFO, lastSaved: 'Last saved on Fri 20 Nov, 09:00' } }));
       expect(field('bookingHorizonDays').value).toBe('30');
       expect([noLimit().checked, limit().disabled]).toEqual([true, true]);
       // What the form says beside the fields follows every notification.
-      expect(one('.last-saved').textContent).toBe('Last saved by dave on Fri 20 Nov, 09:00');
+      expect(one('.last-saved').textContent).toBe('Last saved on Fri 20 Nov, 09:00');
     });
 
     it('another object fills it again: after a save, with what the server answered', () => {

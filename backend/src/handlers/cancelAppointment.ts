@@ -4,6 +4,7 @@ import { ulid } from 'ulid';
 import { getClaims } from '../lib/auth';
 import { calendarConfig, cancelAppointment, ConcurrentUpdateError } from '../lib/calendarDb';
 import { cancellableUntilFor, checkCancel, toResponse } from '../lib/calendarRules';
+import { peopleBySub } from '../lib/cognito';
 import { error, ok, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
@@ -43,7 +44,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
   const role = resolveRole(claims.value.groups);
-  const caller = { username: claims.value.username, role };
+  const caller = { userId: claims.value.sub, role };
 
   // A broken CalendarTimeZone answers 500 to every request, whatever the role
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
@@ -61,8 +62,11 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const who = { role: role as Role, sub: claims.value.sub };
 
   try {
+    // The names of the Administrator's answer are read before the write: a failure of the
+    // directory then refuses the request with nothing stored, never after the change is made.
+    const names = role === 'admin' ? await peopleBySub() : null;
     // The event id is made once, outside the lock loop: a retry writes the same one.
-    const change = { appointmentId, eventId: ulid(), by: { username: caller.username, role: role as Role } };
+    const change = { appointmentId, eventId: ulid(), by: { id: caller.userId, role: role as Role } };
     const { result, attempts } = await cancelAppointment(INTERIM_CALENDAR_ID, change, now, (appointment, settings) => checkCancel(appointment, who, settings, now));
     const fields = { ...caller, appointmentId, lockAttempts: attempts };
     if (!result.ok) {
@@ -70,7 +74,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
       return done(OUTCOME[status], error(status, result.error, result.message!), fields);
     }
     const { appointment, settings } = result.value;
-    return done('cancelled', ok(200, toResponse(appointment, cancellableUntilFor(appointment, role, settings))), fields);
+    return done('cancelled', ok(200, toResponse(appointment, cancellableUntilFor(appointment, role, settings), names)), fields);
   } catch (err) {
     if (err instanceof ConcurrentUpdateError) {
       return done('conflict', error(409, 'concurrent_update', 'The calendar is busy; try again'), { ...caller, appointmentId, lockAttempts: err.attempts });

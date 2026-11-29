@@ -80,7 +80,7 @@ export type CallRoute = (handler: RouteHandler, call: ToolCall) => Promise<Route
 export type ConfirmationRead<Facts> = { ok: true; call: ToolCall; facts: Facts; subjects?: string[]; place?: Place } | { ok: false; error: string; message: string };
 
 // The place a booking or a move takes in a slot: the slot, by its start; the places it had left
-// when the calendar was read; who takes the place (the User's username, or "" for the person
+// when the calendar was read; who takes the place (the User's identifier, or "" for the person
 // asking, a User); and whether the Administrator asked to go over the capacity, which takes no
 // place from the others (docs/SHARED_CALENDAR_SPEC.md R-BOOK-13).
 export type Place = { slot: string; left: number; who: string; overbook: boolean };

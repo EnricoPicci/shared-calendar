@@ -65,7 +65,7 @@ describe('getConversation handler (6)', () => {
       level: 'info',
       requestId: 'req-1',
       route: ROUTE,
-      username: 'alice',
+      userId: 'sub-alice',
       role,
       conversationId: REPLY.conversationId,
       outcome: 'shown',
@@ -85,7 +85,7 @@ describe('getConversation handler (6)', () => {
     expect(response.statusCode).toBe(403);
     expect(body(response).error).toBe('forbidden');
     expect(core.showConversation).not.toHaveBeenCalled();
-    expect(logLine()).toMatchObject({ outcome: 'forbidden', username: 'mallory', role: null });
+    expect(logLine()).toMatchObject({ outcome: 'forbidden', userId: 'sub-mallory', role: null });
   });
 
   it('answers 500 when the conversation cannot be read', async () => {

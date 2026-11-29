@@ -87,7 +87,7 @@ describe('deleteOneOffWindow handler', () => {
     expect(bodyOf(response)).toEqual({
       error: 'availability_conflict',
       message: '1 appointment would fall outside the availability',
-      conflicts: [{ appointmentId: 'A1', username: 'alice', start: held.start, end: held.end }],
+      conflicts: [{ appointmentId: 'A1', userId: 'sub-alice', start: held.start, end: held.end }],
     });
   });
 
@@ -156,7 +156,7 @@ describe('deleteOneOffWindow handler logging (AC-36)', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         windowId: W1,
         lockAttempts: 1,

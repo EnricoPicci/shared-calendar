@@ -109,8 +109,11 @@ the scripts themselves win, and this document is fixed.
 Every calendar function declares `CALENDAR_TABLE`, `CALENDAR_TIME_ZONE` and `DYNAMODB_ENDPOINT`
 in `template.yaml`. `env.local.json` sets `CALENDAR_TABLE` and `DYNAMODB_ENDPOINT` once, in its
 `Parameters` section, which `sam local` applies to every function declaring the variable: a new
-calendar function needs no seed line, unless it also calls Cognito (`BookAppointmentFunction`
-has its own section with `USER_POOL_ID`, `COGNITO_ENDPOINT` and the dummy credentials, like
+calendar function needs no seed line, unless it also calls Cognito (the six functions that answer an appointment,
+`BookAppointmentFunction`, `GetCalendarFunction`, `ListAppointmentsFunction`,
+`UpdateAppointmentNoteFunction`, `CancelAppointmentFunction` and `ChangeAppointmentFunction`,
+read there the names in the Administrator's answer: each has its own section with
+`USER_POOL_ID`, `COGNITO_ENDPOINT` and the dummy credentials, like
 `CreateUserFunction`; `DeleteUserFunction` declares the calendar variables too and keeps its own
 section; `ListUsersFunction` has a section of its own and no calendar variable; the three
 assistant functions that run tools, `SendAssistantMessageFunction`, `ContinueAssistantFunction`

@@ -1,4 +1,4 @@
-import { LocalDate, LocalTime, Note, Username, type Appointment, type BookingSummary, type Role } from '@shared-calendar/shared';
+import { LocalDate, LocalTime, Note, PersonId, type Appointment, type BookingSummary, type Role } from '@shared-calendar/shared';
 import { z } from 'zod';
 import { freeSlotAt, instantOf, OVERBOOK, plainUser, slotKey } from './facts';
 import { appointmentForModel } from './result';
@@ -12,8 +12,8 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 // functions that build a proposal do not carry it.
 //
 // The input differs by role, as the route's body does (docs/SHARED_CALENDAR_SPEC.md R-BOOK-01):
-// the Administrator must name the User the appointment is for, and a User's input has no
-// username at all. The Administrator books a free slot of one hour, like a User: the custom times
+// the Administrator must name the User the appointment is for, by identifier, and a User's input
+// names nobody. The Administrator books a free slot of one hour, like a User: the custom times
 // the route also takes from the Administrator stay in the web pages. The Administrator's input also
 // has `overbook`, to book a time that is full over its capacity (docs/SHARED_CALENDAR_SPEC.md
 // R-BOOK-13); a User's has none, as the route refuses it from a User.
@@ -34,11 +34,11 @@ const fields = {
 };
 const UserInput = z.object(fields).strict();
 const AdminInput = z
-  .object({ username: Username.describe('The username of the User the appointment is for, exactly as list_users gives it. Never a guess.'), ...fields, overbook: OVERBOOK })
+  .object({ userId: PersonId.describe('The "userId" of the User the appointment is for, exactly as list_users gives it. Never a guess, never a name.'), ...fields, overbook: OVERBOOK })
   .strict();
 const INPUTS: Record<Role, z.ZodType> = { user: UserInput, admin: AdminInput };
-// What either schema gives: `username` and `overbook` are there for the Administrator only.
-type Input = z.infer<typeof UserInput> & { username?: string; overbook?: boolean };
+// What either schema gives: `userId` and `overbook` are there for the Administrator only.
+type Input = z.infer<typeof UserInput> & { userId?: string; overbook?: boolean };
 
 export const bookAppointmentDefinition: ToolDefinition = {
   name: 'book_appointment',
@@ -48,7 +48,7 @@ export const bookAppointmentDefinition: ToolDefinition = {
     'and books only when the person presses the confirm button. To book several appointments, call this tool once for each in the same answer: they are shown and confirmed together. Use get_calendar first when you do not know which times are free. ' +
     "All dates and times are in the calendar's time zone.",
   descriptionForAdmin:
-    'As the Administrator you book for a User, never for yourself: give the username of that User in "username", exactly as list_users gives it. ' +
+    'As the Administrator you book for a User, never for yourself: give the "userId" of that User, exactly as list_users gives it. ' +
     'The limits a User books under (the minimum notice, the booking horizon, the highest number of future appointments) do not apply to a booking you make. ' +
     'A time that is full ("fullSlots" in get_calendar) is refused, unless the person asked to book it over the capacity: only then give "overbook": true.',
   kind: 'change',
@@ -62,10 +62,10 @@ const parts: ChangeTool<Input, BookingSummary> = {
   confirmation: {
     // The facts of a booking: that the slot is there and has a place for this person, and the type
     // of the hours it lies in. They are what GET /calendar answers this person for that day. For
-    // the Administrator also the person: that the username names a User, as GET /users lists them,
+    // the Administrator also the person: that the identifier names a User, as GET /users lists them,
     // and holds no appointment at that time; and, over the capacity, how many people the time will
     // hold. `overbook` is sent to the route as asked, also for a time with a place left.
-    read: async ({ date, time, occurrence, note: written, username, overbook }, { timeZone }, route) => {
+    read: async ({ date, time, occurrence, note: written, userId, overbook }, { timeZone }, route) => {
       const when = instantOf(date, time, occurrence, timeZone);
       if (!when.ok) return when;
       const { start } = when;
@@ -76,22 +76,24 @@ const parts: ChangeTool<Input, BookingSummary> = {
         return { ok: false, error: 'invalid_note', message: 'The note is not valid: at most 500 characters, and no control characters except a line break.' };
       }
 
-      if (username !== undefined) {
-        const user = await plainUser(route, username);
+      let person: string | null = null;
+      if (userId !== undefined) {
+        const user = await plainUser(route, userId);
         if (!user.ok) return user;
+        person = user.name;
       }
       const forced = overbook === true;
-      const slot = await freeSlotAt(route, date, time, start, timeZone, { overbook: forced, username: username ?? null, leaveOut: null });
+      const slot = await freeSlotAt(route, date, time, start, timeZone, { overbook: forced, userId: userId ?? null, leaveOut: null });
       if (!slot.ok) return slot;
       return {
         ok: true,
         call: {
           routeKey: 'POST /calendar/appointments',
           path: '/calendar/appointments',
-          body: { start, ...(username !== undefined && { username }), ...(note.data !== null && { note: note.data }), ...(forced && { overbook: true }) },
+          body: { start, ...(userId !== undefined && { userId }), ...(note.data !== null && { note: note.data }), ...(forced && { overbook: true }) },
         },
-        place: { slot: slotKey(start), left: slot.placesLeft, who: username ?? '', overbook: forced },
-        facts: { date, start: time, end: slot.end, type: slot.type, note: note.data, secondTime: when.secondTime, username: username ?? null, over: slot.over },
+        place: { slot: slotKey(start), left: slot.placesLeft, who: userId ?? '', overbook: forced },
+        facts: { date, start: time, end: slot.end, type: slot.type, note: note.data, secondTime: when.secondTime, person, over: slot.over },
       };
     },
     summary: (texts, facts) => texts.changes.bookAppointment(facts),

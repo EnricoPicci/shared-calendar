@@ -461,8 +461,7 @@ headings; the Italian ones are in `shared/src/mail/texts.it.ts`.
 | Date | the appointment's local date |
 | Start, End | local times `HH:mm` |
 | Type | the type's current name, or the name at booking if the type was deleted |
-| Username | as stored on the appointment |
-| First name, Last name | from Cognito; empty for a deleted account |
+| E-mail, First name, Last name | the Administrator's file only: from Cognito, by the appointment's `userId`; empty for a deleted account. A User's own file has none of the three: every row is theirs (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.5) |
 | Status | booked, cancelled |
 | Cancelled because | cancelled, changed, user deleted (cancelled ones only) |
 | Note | the appointment's note |

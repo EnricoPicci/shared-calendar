@@ -59,7 +59,7 @@ describe('createOneOffWindow handler', () => {
     expect(transactions()[0]!.TransactItems![1]).toEqual({
       Put: {
         TableName: 'calendar-test',
-        Item: { PK: 'CAL#00000000000000000000000000#WINDOW', SK: `${MONDAY}#${created.windowId}`, ...AC08, createdAt: NOW, createdBy: { username: 'admin', role: 'admin' } },
+        Item: { PK: 'CAL#00000000000000000000000000#WINDOW', SK: `${MONDAY}#${created.windowId}`, ...AC08, createdAt: NOW, createdBy: { id: 'sub-admin', role: 'admin' } },
       },
     });
   });
@@ -214,7 +214,7 @@ describe('createOneOffWindow handler logging (AC-36)', () => {
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        username: 'admin',
+        userId: 'sub-admin',
         role: 'admin',
         windowId: bodyOf(response).windowId,
         date: MONDAY,

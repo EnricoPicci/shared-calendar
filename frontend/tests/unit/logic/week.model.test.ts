@@ -1,6 +1,6 @@
 import type { CalendarView } from '@shared-calendar/shared';
 import { colourOf, placesOf, weekModel } from '../../../src/logic/week.model';
-import { appointment, POOL, STUDIO, view, winterWeek } from './fixtures';
+import { appointment, person, personId, POOL, STUDIO, view, winterWeek } from './fixtures';
 import { useFarBrowserZone } from './zone';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
@@ -96,9 +96,9 @@ describe('weekModel', () => {
     it('every appointment carries its User\'s name; a missing note is an empty text', () => {
       const week = view('2026-11-16', {
         appointments: [
-          appointment({ start: z('2026-11-16T08:00'), end: z('2026-11-16T09:00'), date: '2026-11-16', username: 'alice', note: 'First lesson' }),
-          appointment({ start: z('2026-11-16T09:15'), end: z('2026-11-16T10:00'), date: '2026-11-16', username: 'bob', typeId: POOL, typeName: 'Swimming Pool' }),
-          appointment({ start: z('2026-11-18T08:00'), end: z('2026-11-18T09:00'), date: '2026-11-18', username: 'carol' }),
+          appointment({ start: z('2026-11-16T08:00'), end: z('2026-11-16T09:00'), date: '2026-11-16', user: person('alice'), note: 'First lesson' }),
+          appointment({ start: z('2026-11-16T09:15'), end: z('2026-11-16T10:00'), date: '2026-11-16', user: person('bob'), typeId: POOL, typeName: 'Swimming Pool' }),
+          appointment({ start: z('2026-11-18T08:00'), end: z('2026-11-18T09:00'), date: '2026-11-18', user: person('carol') }),
         ],
       });
       const model = weekModel(PAGE_TEXTS_EN, week, 'admin');
@@ -112,8 +112,19 @@ describe('weekModel', () => {
       expect(model.legend.map((type) => type.name)).toEqual(['Studio', 'Swimming Pool']);
     });
 
+    it('a person is read as first and last name; one whose account is gone as the former user; one with no name as the user without a name', () => {
+      const at = (hour: string, user: Parameters<typeof appointment>[0]['user']) => appointment({ start: z(`2026-11-16T${hour}:00`), end: z(`2026-11-16T${hour}:45`), date: '2026-11-16', user });
+      const week = view('2026-11-16', {
+        appointments: [at('08', { userId: personId('alice'), givenName: 'Alice', familyName: 'Rossi' }), at('09', null), at('10', { userId: personId('bob'), givenName: '', familyName: '' })],
+      });
+      const model = weekModel(PAGE_TEXTS_EN, week, 'admin');
+      expect(model.days[0]!.appointments.map((a) => a.who)).toEqual(['Alice Rossi', 'Former user', 'User without a name']);
+      // The identifier is never a text of the week.
+      expect(JSON.stringify(model)).not.toContain(personId('bob'));
+    });
+
     it('the same view for a User would say "You": the name comes from the role, not from the data', () => {
-      const week = view('2026-11-16', { appointments: [appointment({ start: z('2026-11-16T08:00'), end: z('2026-11-16T09:00'), date: '2026-11-16', username: 'alice' })] });
+      const week = view('2026-11-16', { appointments: [appointment({ start: z('2026-11-16T08:00'), end: z('2026-11-16T09:00'), date: '2026-11-16', user: person('alice') })] });
       expect(weekModel(PAGE_TEXTS_EN, week, 'user').days[0]!.appointments[0]!.who).toBe('You');
       expect(JSON.stringify(weekModel(PAGE_TEXTS_EN, week, 'user'))).not.toContain('alice');
     });
@@ -256,7 +267,7 @@ describe('weekModel', () => {
         ['02:00 +01:00 – 03:00 +01:00', 1, 2],
       ]);
       // Given in the other order, the earlier one is still on the left.
-      const appointments = [...repeated].reverse().map((r, i) => appointment({ ...r, date: '2027-10-31', username: ['bob', 'alice'][i]! }));
+      const appointments = [...repeated].reverse().map((r, i) => appointment({ ...r, date: '2027-10-31', user: person(['bob', 'alice'][i]!) }));
       const admins = weekModel(PAGE_TEXTS_EN, view('2027-10-25', { appointments }), 'admin').days[6]!;
       expect(admins.appointments.map((a) => [a.who, a.time, a.lane, a.lanes])).toEqual([
         ['bob', '02:00 +01:00 – 03:00 +01:00', 1, 2],
@@ -391,8 +402,8 @@ describe('weekModel', () => {
   describe('a slot that appointments overlap: a tab beside them (16.8)', () => {
     // Monday 2026-11-16 in Rome, UTC+1: the slot 09:00–10:00 local, of capacity 3.
     const slot = (placesLeft: number, from = '08:00', to = '09:00') => ({ start: z(`2026-11-16T${from}`), end: z(`2026-11-16T${to}`), typeId: POOL, capacity: 3, placesLeft });
-    const booked = (username: string, from = '08:00', to = '09:00') =>
-      appointment({ appointmentId: `appt-${username}`, start: z(`2026-11-16T${from}`), end: z(`2026-11-16T${to}`), date: '2026-11-16', username, typeId: POOL, typeName: 'Swimming Pool' });
+    const booked = (name: string, from = '08:00', to = '09:00') =>
+      appointment({ appointmentId: `appt-${name}`, start: z(`2026-11-16T${from}`), end: z(`2026-11-16T${to}`), date: '2026-11-16', user: person(name), typeId: POOL, typeName: 'Swimming Pool' });
     const dayOf = (slots: ReturnType<typeof slot>[], appointments: ReturnType<typeof booked>[]) =>
       weekModel(PAGE_TEXTS_EN, view('2026-11-16', { appointments }, [{ date: '2026-11-16', slots }]), 'admin').days[0]!;
 
@@ -430,8 +441,8 @@ describe('weekModel', () => {
 
   describe('the Administrator\'s appointments that overlap (16.8)', () => {
     // Monday 2026-11-16 in Rome, UTC+1: 10:00 local is 09:00Z. Each appointment a User of its own.
-    const at = (from: string, to: string, username: string, typeName = 'Swimming Pool') =>
-      appointment({ appointmentId: `appt-${username}`, start: z(`2026-11-16T${from}`), end: z(`2026-11-16T${to}`), date: '2026-11-16', username, typeId: POOL, typeName });
+    const at = (from: string, to: string, name: string, typeName = 'Swimming Pool') =>
+      appointment({ appointmentId: `appt-${name}`, start: z(`2026-11-16T${from}`), end: z(`2026-11-16T${to}`), date: '2026-11-16', user: person(name), typeId: POOL, typeName });
     const dayOf = (appointments: ReturnType<typeof at>[], role: 'admin' | 'user' = 'admin') => weekModel(PAGE_TEXTS_EN, view('2026-11-16', { appointments }), role).days[0]!;
     const columns = (day: ReturnType<typeof dayOf>) => day.appointments.map((a) => [a.who, a.lane, a.lanes]);
     const shown = 600; // 08:00 to 18:00
@@ -534,8 +545,8 @@ describe('weekModel', () => {
       const minutes = Number(time.slice(0, 2)) * 60 + Number(time.slice(3)) - 60;
       return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
     };
-    const at = (from: string, to: string, username: string) =>
-      appointment({ appointmentId: `appt-${username}`, start: z(`2026-11-16T${local(from)}`), end: to === '24:00' ? z('2026-11-16T23:00') : z(`2026-11-16T${local(to)}`), date: '2026-11-16', username, typeId: POOL, typeName: 'Swimming Pool' });
+    const at = (from: string, to: string, name: string) =>
+      appointment({ appointmentId: `appt-${name}`, start: z(`2026-11-16T${local(from)}`), end: to === '24:00' ? z('2026-11-16T23:00') : z(`2026-11-16T${local(to)}`), date: '2026-11-16', user: person(name), typeId: POOL, typeName: 'Swimming Pool' });
     const dayOf = (appointments: ReturnType<typeof at>[], role: 'admin' | 'user' = 'admin', over: Partial<CalendarView> = {}) => weekModel(PAGE_TEXTS_EN, view('2026-11-16', { appointments, ...over }), role).days[0]!;
     const drawn = (day: ReturnType<typeof dayOf>) => day.appointments.map((a) => [a.who, a.time, a.top, a.height, a.lane, a.lanes]);
     const shown = 600; // 08:00 to 18:00

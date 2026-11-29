@@ -11,7 +11,7 @@ import { validate } from '../lib/validation';
 // makes a temporary one and e-mails it as the invitation, so the answer is the username and the
 // state `invited`. Unless MAIL_STAGE is `on`, no invitation could go through our own sender, so
 // the route answers 503 mail_unavailable before anything is made (docs/EMAIL_ARCHITECTURE.md
-// section 13.2). One log line per request (docs/ARCHITECTURE.md section 11): "username" is the
+// section 13.2). One log line per request (docs/ARCHITECTURE.md section 11): "userId" is the
 // caller, "target" the account being created; never a fact.
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
@@ -25,7 +25,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { username: claims.value.username, role: resolveRole(claims.value.groups) };
+  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
 
   const forbidden = requireGroup(claims.value, 'admin');
   if (forbidden) return done('forbidden', forbidden, caller);

@@ -24,7 +24,7 @@ function eventWith(lambdaContext: Record<string, string> | undefined, body?: str
 }
 const asCaller = (username: string, groups: string[], body: unknown = RANGE) =>
   eventWith({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) }, typeof body === 'string' ? body : JSON.stringify(body));
-const withAddress = (email: string | null) => ({ UserCreateDate: new Date(), UserAttributes: email === null ? [] : [{ Name: 'email', Value: email }] });
+const withAddress = (email: string | null) => ({ UserCreateDate: new Date(), UserAttributes: [{ Name: 'sub', Value: 'sub-of-the-caller' }, ...(email === null ? [] : [{ Name: 'email', Value: email }])] });
 const bodyOf = (response: Awaited<ReturnType<typeof handler>>) => JSON.parse(response.body ?? '') as Record<string, unknown>;
 const startedWith = () => JSON.parse(new TextDecoder().decode(lambda.commandCalls(InvokeCommand)[0]!.args[0].input.Payload as Uint8Array)) as Record<string, unknown>;
 
@@ -66,7 +66,7 @@ describe('sendCalendarMail handler', () => {
     expect(bodyOf(response)).toEqual({ status: 'queued' });
     expect(ddb.commandCalls(UpdateCommand)[0]!.args[0].input.Key).toEqual({ PK: 'QUOTA#sub-alice', SK: '2026-11-26' });
     expect(startedWith()).toEqual({ kind: 'mine', sub: 'sub-alice', username: 'alice', role: 'user', ...RANGE, requestId: 'req-1' });
-    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', route: 'POST /mail/calendar', username: 'alice', role: 'user', kind: 'mine', ...RANGE, outcome: 'queued', status: 202 })]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', route: 'POST /mail/calendar', userId: 'sub-alice', role: 'user', kind: 'mine', ...RANGE, outcome: 'queued', status: 202 })]);
     expect(output.join('')).not.toContain('anna@example.com');
   });
 

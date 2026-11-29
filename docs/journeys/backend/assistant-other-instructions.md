@@ -171,7 +171,7 @@ item of daily use with `messages` 3. Nothing is left in the `calendar` table.
 
 Claude's stored answers are accepted back by Anthropic only after the text they were given
 under. So a conversation is valid only under the instructions, the block about the person
-(username, role, time zone) and the tools it started with, and the server stores a mark of the
+(role, time zone) and the tools it started with, and the server stores a mark of the
 three on the `META` item, as `promptVersion` (`docs/CONVERSATIONAL_ARCHITECTURE.md` section
 4.3). The mark is worked out, not written by hand: a deployment that changes the instructions
 or a tool changes it, and every conversation in progress ends.

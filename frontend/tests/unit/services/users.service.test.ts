@@ -243,8 +243,8 @@ describe('UsersService.deleteUser, the calendar lock', () => {
 });
 
 const USERS = [
-  { username: 'alice', createdAt: '2026-11-01T09:00:00.000Z', status: 'active', ...FACTS, givenName: 'Alice' },
-  { username: 'fe-calendar', createdAt: '2026-11-15T09:00:00.000Z', status: 'invited', ...FACTS },
+  { userId: '00000000-0000-4000-8000-00000000000a', username: 'alice', createdAt: '2026-11-01T09:00:00.000Z', status: 'active', ...FACTS, givenName: 'Alice' },
+  { userId: '00000000-0000-4000-8000-00000000000f', username: 'fe-calendar', createdAt: '2026-11-15T09:00:00.000Z', status: 'invited', ...FACTS },
 ];
 const listUsers: MethodSpec<UsersService> = {
   name: 'listUsers',
@@ -258,6 +258,7 @@ const listUsers: MethodSpec<UsersService> = {
   wrong: [
     ['200 without users', () => json(200, {})],
     ['an element without username', () => json(200, { users: [{ ...USERS[0], username: undefined }] })],
+    ['an element without its identifier', () => json(200, { users: [{ ...USERS[0], userId: undefined }] })],
     ['an element without its e-mail', () => json(200, { users: [{ ...USERS[0], email: undefined }] })],
     ['an element with a name that is no text', () => json(200, { users: [{ ...USERS[0], familyName: 7 }] })],
     ['201', () => json(201, { users: USERS })],
@@ -282,6 +283,7 @@ const updateUser: MethodSpec<UsersService> = {
   success: { status: 'success', user: UPDATED },
   wrong: [
     ['200 without the e-mail', () => json(200, { ...UPDATED, email: undefined })],
+    ['200 without the identifier', () => json(200, { ...UPDATED, userId: undefined })],
     ['200 empty', () => new Response(null, { status: 200 })],
     ['201', () => json(201, UPDATED)],
   ],

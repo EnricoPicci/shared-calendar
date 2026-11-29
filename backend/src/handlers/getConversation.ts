@@ -22,7 +22,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
   const role = resolveRole(claims.value.groups);
-  const caller = { username: claims.value.username, role };
+  const caller = { userId: claims.value.sub, role };
   if (!role) return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
 
   try {

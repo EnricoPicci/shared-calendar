@@ -63,7 +63,13 @@ const MARK = `mail journey ${Date.now()}`;
 const FROM = '"Shared calendar" <noreply@example.com>';
 const REPLY_TO = ['local@example.invalid'];
 
-type Booked = { appointmentId: string; start: string; end: string; username: string; status: string; note: string | null; typeName: string };
+// An appointment as its own User is answered it: such an answer names nobody.
+type Booked = { appointmentId: string; start: string; end: string; status: string; note: string | null; typeName: string };
+// The three columns of the Administrator's file that say whose an appointment is.
+type Whose = { 'E-mail': string | null; 'First name': string | null; 'Last name': string | null };
+const ALICE: Whose = { 'E-mail': 'alice@example.com', 'First name': 'Alice', 'Last name': 'Liddell' };
+// The same three columns for an appointment whose account is gone: all empty.
+const NOBODY: Whose = { 'E-mail': null, 'First name': null, 'Last name': null };
 
 let adminToken: string;
 let aliceToken: string;
@@ -75,6 +81,17 @@ let leftover: Record<string, unknown> | undefined;
 let typeId: string;
 // The journey's three appointments: alice's booked one, the throw-away User's, alice's cancelled one.
 let booked: Booked[];
+// The identifier of the throw-away User who booked the second one: the `sub` of the account as it
+// was then. The route's journeys make that User again, under another identifier.
+let bookerOfSecond: string;
+
+// The three columns of the second appointment in a file made at this moment: the person who has
+// the identifier it was booked under, as GET /users lists them, or nobody once that account is gone.
+async function whoseSecond(): Promise<Whose> {
+  const users = (await api('GET', '/users', adminToken)).body?.users as { userId: string; email: string; givenName: string; familyName: string }[];
+  const user = users.find((u) => u.userId === bookerOfSecond);
+  return user ? { 'E-mail': user.email, 'First name': user.givenName, 'Last name': user.familyName } : NOBODY;
+}
 
 // Removes what the journey made in the calendar, when it is there: the appointments of its type
 // still booked are cancelled, then its extra windows and its type deleted. It looks from today to
@@ -133,19 +150,19 @@ function journeyRows(rows: (string | null)[][]): Record<string, string | null>[]
   return rest.map((row) => Object.fromEntries(headings!.map((h, i) => [h as string, row[i] ?? null]))).filter((r) => r.Note === MARK);
 }
 
-// One appointment as a row of the file expects it.
-function rowOf(a: Booked, more: Record<string, string | null> = {}): Record<string, string | null> {
+// One appointment as a row of the file expects it: of a User's own file, which has no column
+// about the person, or, with `whose`, of the Administrator's.
+function rowOf(a: Booked, whose: Partial<Whose> = {}): Record<string, string | null> {
   return {
     Date: day,
     Start: localTimeOf(a.start, zone),
     End: localTimeOf(a.end, zone),
     Type: TYPE,
-    Username: a.username,
     Status: a.status,
     'Cancelled because': a.status === 'cancelled' ? 'cancelled' : null,
     Note: MARK,
     'Booked at': expect.stringMatching(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/) as unknown as string,
-    ...more,
+    ...whose,
   };
 }
 
@@ -167,6 +184,7 @@ beforeAll(async () => {
   expect(window.status).toBe(201);
 
   const bobToken = await newUser('mail-bob');
+  bookerOfSecond = subOf(bobToken);
   const aliceBooked = await bookSlot(aliceToken, 0);
   const bobBooked = await bookSlot(bobToken, 0);
   const aliceCancelled = await bookSlot(aliceToken, 0);
@@ -213,12 +231,13 @@ describe('the mailer run by hand (6.1, 6.3)', () => {
     expect(mail.attachments[0]!.fileName).toBe(`calendar-${day}-to-${day}.xlsx`);
 
     const rows = await rowsOf(mail);
-    expect(rows[0]).toEqual(['Date', 'Start', 'End', 'Type', 'Username', 'First name', 'Last name', 'Status', 'Cancelled because', 'Note', 'Booked at']);
+    // No username: a person is told by e-mail address, first and last name.
+    expect(rows[0]).toEqual(['Date', 'Start', 'End', 'Type', 'E-mail', 'First name', 'Last name', 'Status', 'Cancelled because', 'Note', 'Booked at']);
     const bob = factsOf('mail-bob');
     expect(journeyRows(rows)).toEqual([
-      rowOf(booked[0]!, { 'First name': 'Alice', 'Last name': 'Liddell' }),
-      rowOf(booked[1]!, { 'First name': bob.givenName, 'Last name': bob.familyName }),
-      rowOf(booked[2]!, { 'First name': 'Alice', 'Last name': 'Liddell' }),
+      rowOf(booked[0]!, ALICE),
+      rowOf(booked[1]!, { 'E-mail': bob.email, 'First name': bob.givenName, 'Last name': bob.familyName }),
+      rowOf(booked[2]!, ALICE),
     ].sort((a, b) => (a.Start! < b.Start! ? -1 : 1)));
     expect(await waitForMails('alice@example.com', 0)).toEqual([]);
   });
@@ -238,8 +257,10 @@ describe('the mailer run by hand (6.1, 6.3)', () => {
     }
 
     const rows = await rowsOf(mail!);
-    expect(rows[0]).toEqual(['Date', 'Start', 'End', 'Type', 'Username', 'Status', 'Cancelled because', 'Note', 'Booked at']);
-    expect(rows.slice(1).every((row) => row[4] === 'alice')).toBe(true);
+    // No column says whose a row is, and no cell holds a username, an address or a name.
+    expect(rows[0]).toEqual(['Date', 'Start', 'End', 'Type', 'Status', 'Cancelled because', 'Note', 'Booked at']);
+    const cells = JSON.stringify(rows);
+    for (const word of ['alice', 'Liddell', 'mail-bob', factsOf('mail-bob').familyName]) expect(cells).not.toContain(word);
     expect(journeyRows(rows)).toEqual([rowOf(booked[0]!), rowOf(booked[2]!)].sort((a, b) => (a.Start! < b.Start! ? -1 : 1)));
     expect(await waitForMails('admin@example.com', 0)).toEqual([]);
   });
@@ -260,8 +281,8 @@ describe('the mailer run by hand (6.1, 6.3)', () => {
     expect(mail!.text).toContain("Questa è un'e-mail automatica.");
     expect(mail!.attachments[0]!.fileName).toBe(`miei-appuntamenti-dal-${day}-al-${day}.xlsx`);
     const rows = await rowsOf(mail!);
-    expect(rows[0]).toEqual(['Data', 'Inizio', 'Fine', 'Tipo', 'Nome utente', 'Stato', "Motivo dell'annullamento", 'Nota', 'Prenotato il']);
-    expect(rows.slice(1).filter((row) => row[7] === MARK).map((row) => [row[0], row[4], row[5]])).toEqual([[day, 'mail-bob', 'prenotato']]);
+    expect(rows[0]).toEqual(['Data', 'Inizio', 'Fine', 'Tipo', 'Stato', "Motivo dell'annullamento", 'Nota', 'Prenotato il']);
+    expect(rows.slice(1).filter((row) => row[6] === MARK).map((row) => [row[0], row[1], row[4]])).toEqual([[day, localTimeOf(booked[1]!.start, zone), 'prenotato']]);
     await forgetMailsTo(bob.email);
   });
 
@@ -366,12 +387,21 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
     for (const date of dates()) await deleteMailItem('CAL#00000000000000000000000000#DAILY', date);
   };
   const putSettings = (body: unknown) => api('PUT', '/mail/settings', adminToken, body);
-  // A file of a mail, read back as this run's rows: the date, the start, the username, the status.
+  // A file of a mail, read back as this run's rows: the date, the start, the person's e-mail
+  // address and first name, the status.
   const fileRows = async (mail: FakeMail, file: number) => {
     const sheets = await readXlsxFile(Buffer.from(mail.attachments[file]!.content, 'base64'));
-    return journeyRows(sheets[0]!.data as (string | null)[][]).map((r) => [r.Date, r.Start, r.Username, r.Status]);
+    return journeyRows(sheets[0]!.data as (string | null)[][]).map((r) => [r.Date, r.Start, r['E-mail'], r['First name'], r.Status]);
   };
-  const asRow = (a: Booked) => [day, localTimeOf(a.start, zone), a.username, a.status];
+  // The three appointments as rows. The second is of the throw-away User who booked it: when the
+  // route's journeys ran before, that account is gone and its row names nobody.
+  const expectedRows = async () => {
+    const second = await whoseSecond();
+    return booked.map((a, i) => {
+      const whose = i === 1 ? second : ALICE;
+      return [day, localTimeOf(a.start, zone), whose['E-mail'], whose['First name'], a.status];
+    });
+  };
   const byStart = (rows: unknown[][]) => [...rows].sort((a, b) => ((a[1] as string) < (b[1] as string) ? -1 : 1));
 
   beforeAll(async () => {
@@ -411,8 +441,9 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
     expect(mail!.to).toEqual([ADMIN]);
     expect(mail!.subject).toMatch(/^Calendar: next 7 days and backup, /);
     expect(mail!.attachments.map((a) => a.fileName)).toEqual([`calendar-next-7-days-${date}.xlsx`, expect.stringMatching(/^calendar-backup-from-\d{4}-\d{2}-01\.xlsx$/)]);
-    expect(await fileRows(mail!, 0)).toEqual(byStart([asRow(booked[0]!), asRow(booked[1]!)]));
-    expect(await fileRows(mail!, 1)).toEqual(byStart(booked.map(asRow)));
+    const expected = await expectedRows();
+    expect(await fileRows(mail!, 0)).toEqual(byStart([expected[0]!, expected[1]!]));
+    expect(await fileRows(mail!, 1)).toEqual(byStart(expected));
     expect(await getMailItem('CAL#00000000000000000000000000#DAILY', date)).toMatchObject({ state: 'sent', startedAt: at(date, HOUR) });
   });
 
@@ -421,7 +452,7 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
     expect(await runDaily(date, HOUR)).toMatchObject({ outcome: 'sent' });
     const [mail] = await waitForMails(ADMIN, 1);
     expect(await fileRows(mail!, 0)).toEqual([]);
-    expect(await fileRows(mail!, 1)).toEqual(byStart(booked.map(asRow)));
+    expect(await fileRows(mail!, 1)).toEqual(byStart(await expectedRows()));
   });
 
   it('the same hour twice sends once', async () => {

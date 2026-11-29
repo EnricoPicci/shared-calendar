@@ -8,6 +8,7 @@
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT` (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys: [the settings](../concepts.md#the-settings),
+[a person is named by their identifier](../concepts.md#a-person-is-named-by-their-identifier),
 [availability types](../concepts.md#availability-types),
 [where a window comes from](../concepts.md#where-a-window-comes-from),
 [windows and slots](../concepts.md#windows-and-slots),
@@ -119,8 +120,9 @@ the slots see them joined.
 ## Test 5 (AC-46): a custom appointment from 10:10 to 10:35
 
 The Administrator books `step-alice` from 10:10 to 10:35 (`POST /calendar/appointments` with
-`username`, `start` and `end`). The test checks `201` and that the answer names `step-alice` with
-those two instants. In the table, the test checks that the `APPT` item holds them too.
+`userId`, the `sub` of `step-alice`'s token, `start` and `end`). The test checks `201` and that the
+answer has `user` `{ userId: step-alice's sub, givenName: 'Throw', familyName: 'Away step-alice' }`
+with those two instants. In the table, the test checks that the `APPT` item holds them too.
 
 Then the two views of the day:
 
@@ -139,8 +141,9 @@ where the slot starts, and two intervals that touch do not overlap.
 
 ## Test 7 (AC-51): `step-alice` books a slot, and is refused a time that is not one
 
-1. `step-alice` books 09:05, with no `end`. The test checks `201`, the username and the times
-   09:05–10:05: a User's appointment lasts one hour.
+1. `step-alice` books 09:05, with no `end`. The test checks `201`, the times
+   09:05–10:05 (a User's appointment lasts one hour) and that the answer has no `user`: a User's
+   own answer names nobody.
 2. `step-alice` books 09:10. The test checks `409` with exactly `{ error: 'outside_availability',
    message: 'The time is not inside the availability' }`. 09:10 is on the step, so the check of
    the body lets it through (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-02); under the lock the server
@@ -209,5 +212,5 @@ Saturdays of their own and need them empty of windows; this block leaves its Sat
 | A window's times | `LocalTime` and `LocalEndTime` in `shared/src/calendar/schemas.ts`, and the whole hours of `WindowBody`, `PatternBody` and `OneOffWindowBody` there, through `lastsWholeHours()` of `shared/src/calendar/rules.ts`; the bodies of `POST /calendar/patterns`, `POST /calendar/windows` and `PUT /calendar/overrides/{date}` are checked with them; `validate()` in `backend/src/lib/validation.ts` names the refused field |
 | A booking's times | `POST /calendar/appointments`: `backend/src/handlers/bookAppointment.ts`; `checkBookingTimes()` (the step, before the lock) and `checkBooking()` (a User's start among the window's slots, under it) in `backend/src/lib/calendarRules.ts`, with `isOnTimeStep()` of `shared/src/calendar/rules.ts` |
 | The slots | `effectiveWindows()` and `slotsOf()` in `shared/src/calendar/rules.ts`; `GET /calendar`: `calendarView()` in `backend/src/lib/calendarRules.ts` |
-| Test helpers | in the block: `S()`, `at()`, `book()`, `dayOf()`, `bookedOnS()`; in `backend/tests/integration/setup.ts`: `api()`, `withFacts()`, `setPasswordOf()`, `signIn()`, `removeUserIfPresent()`, `getCalendarItem()`, `queryCalendarPartition()` |
+| Test helpers | in the block: `S()`, `at()`, `book()`, `dayOf()`, `bookedOnS()`; at the top of the file: `person()`; in `backend/tests/integration/setup.ts`: `subOf()`, `api()`, `withFacts()`, `setPasswordOf()`, `signIn()`, `removeUserIfPresent()`, `getCalendarItem()`, `queryCalendarPartition()` |
 | Constants | `ZONE` (`Europe/Rome`), `SETTINGS`, `USER`; the state `userToken`, `typeId`, `patternId`, `windowId`, `joinedId`, `leftover` |

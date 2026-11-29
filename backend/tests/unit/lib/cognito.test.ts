@@ -24,11 +24,11 @@ import {
   getProfile,
   getUserSub,
   globalSignOut,
-  isPlainUser,
   listGroups,
   listPlainUsers,
-  namesBySub,
   NotInvitedError,
+  peopleBySub,
+  plainUserBySub,
   resendInvitation,
   updateProfile,
   UserExistsError,
@@ -110,22 +110,24 @@ describe('updateProfile', () => {
 
 describe('getProfile', () => {
   const created = new Date(Date.UTC(2026, 10, 25, 9));
+  const SUB = { Name: 'sub', Value: 's-1' };
 
-  it('sends AdminGetUser and answers the facts, the state and the creation date', async () => {
+  it('sends AdminGetUser and answers the identifier, the facts, the state and the creation date', async () => {
     cognito
       .on(AdminGetUserCommand, { UserPoolId: POOL, Username: 'bob' })
       .resolves({ Username: 'bob', UserCreateDate: created, UserStatus: 'CONFIRMED', UserAttributes: [{ Name: 'sub', Value: 's-1' }, ...factAttributes()] });
-    expect(await getProfile('bob')).toEqual({ username: 'bob', createdAt: '2026-11-25T09:00:00.000Z', status: 'active', language: null, ...FACTS });
+    expect(await getProfile('bob')).toEqual({ userId: 's-1', username: 'bob', createdAt: '2026-11-25T09:00:00.000Z', status: 'active', language: null, ...FACTS });
   });
 
   it('answers invited for an account that must change its first password', async () => {
-    cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: created, UserStatus: 'FORCE_CHANGE_PASSWORD', UserAttributes: factAttributes() });
+    cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: created, UserStatus: 'FORCE_CHANGE_PASSWORD', UserAttributes: [SUB, ...factAttributes()] });
     expect((await getProfile('bob')).status).toBe('invited');
   });
 
   it('answers null for a fact the account does not hold, or holds empty', async () => {
-    cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: created, UserAttributes: [{ Name: 'email', Value: '' }, { Name: 'given_name', Value: 'Anna' }] });
+    cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: created, UserAttributes: [SUB, { Name: 'email', Value: '' }, { Name: 'given_name', Value: 'Anna' }] });
     expect(await getProfile('admin')).toEqual({
+      userId: 's-1',
       username: 'admin',
       createdAt: '2026-11-25T09:00:00.000Z',
       status: 'active',
@@ -137,9 +139,18 @@ describe('getProfile', () => {
     });
   });
 
-  it('answers null for every fact when the answer has no attributes', async () => {
+  it('answers null for every fact when the answer has the identifier alone', async () => {
+    cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: created, UserAttributes: [SUB] });
+    expect(await getProfile('admin')).toMatchObject({ userId: 's-1', givenName: null, familyName: null, email: null, address: null });
+  });
+
+  it('fails as an ordinary error when the answer has no sub, or no attributes at all', async () => {
+    cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: created, UserAttributes: factAttributes() });
+    const err = await getProfile('bob').catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(UserNotFoundError);
+    expect((err as Error).message).toBe('User bob has no sub attribute');
     cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: created });
-    expect(await getProfile('admin')).toMatchObject({ givenName: null, familyName: null, email: null, address: null });
+    await expect(getProfile('bob')).rejects.toThrow('User bob has no sub attribute');
   });
 
   // The language for the mailer (docs/MULTILANGUAGE_ARCHITECTURE.md section 4.1).
@@ -148,7 +159,7 @@ describe('getProfile', () => {
     ['a word that is not one', 'fr', null],
     ['an empty value', '', null],
   ])('answers the language of `locale`: %s', async (_case, value, language) => {
-    cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: created, UserAttributes: [...factAttributes(), { Name: 'locale', Value: value }] });
+    cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: created, UserAttributes: [SUB, ...factAttributes(), { Name: 'locale', Value: value }] });
     expect((await getProfile('bob')).language).toBe(language);
   });
 
@@ -164,10 +175,10 @@ describe('getProfile', () => {
 });
 
 describe('asUserSummary and asMe', () => {
-  const summary = { username: 'bob', createdAt: '2026-11-25T09:00:00.000Z', status: 'active' as const, ...FACTS };
+  const summary = { userId: 's-1', username: 'bob', createdAt: '2026-11-25T09:00:00.000Z', status: 'active' as const, ...FACTS };
   const account = { ...summary, language: 'it' as const };
 
-  it('makes a User of GET /users from a stored account, without its language', () => {
+  it('makes a User of GET /users from a stored account, with its identifier and without its language', () => {
     expect(asUserSummary(account)).toEqual(summary);
   });
 
@@ -288,42 +299,12 @@ describe('getUserSub', () => {
   });
 });
 
-describe('isPlainUser', () => {
-  const groups = (...names: string[]) => cognito.on(AdminListGroupsForUserCommand).resolves({ Groups: names.map((GroupName) => ({ GroupName })) });
-
-  it('is true for an account in group user only', async () => {
-    groups('user');
-    await expect(isPlainUser('bob')).resolves.toBe(true);
-    expect(cognito.commandCalls(AdminListGroupsForUserCommand)[0]!.args[0].input).toEqual({ UserPoolId: POOL, Username: 'bob' });
-  });
-
-  it('is false for an account in group admin only', async () => {
-    groups('admin');
-    await expect(isPlainUser('admin')).resolves.toBe(false);
-  });
-
-  it('is false for an account in both groups: admin wins', async () => {
-    groups('user', 'admin');
-    await expect(isPlainUser('both')).resolves.toBe(false);
-  });
-
-  it('is false for an account in neither group', async () => {
-    groups();
-    await expect(isPlainUser('orphan')).resolves.toBe(false);
-  });
-
-  it('maps UserNotFoundException to UserNotFoundError', async () => {
-    cognito.on(AdminListGroupsForUserCommand).rejects(notFound());
-    await expect(isPlainUser('ghost')).rejects.toBeInstanceOf(UserNotFoundError);
-  });
-});
-
 describe('listPlainUsers', () => {
   const member = (Username: string, day: number, UserStatus: UserStatusType = 'CONFIRMED') => ({
     Username,
     UserCreateDate: new Date(Date.UTC(2026, 10, day, 8)),
     UserStatus,
-    Attributes: factAttributes({ ...FACTS, givenName: Username }),
+    Attributes: [{ Name: 'sub', Value: `sub-${Username}` }, ...factAttributes({ ...FACTS, givenName: Username })],
   });
   const pageOf = (group: string, token: string | undefined, users: ReturnType<typeof member>[], next?: string) =>
     cognito
@@ -339,7 +320,7 @@ describe('listPlainUsers', () => {
 
     const users = await listPlainUsers();
 
-    const user = (username: string, createdAt: string, status = 'active') => ({ username, createdAt, status, ...FACTS, givenName: username });
+    const user = (username: string, createdAt: string, status = 'active') => ({ userId: `sub-${username}`, username, createdAt, status, ...FACTS, givenName: username });
     expect(users).toEqual([
       user('alice', '2026-11-04T08:00:00.000Z'),
       user('carol-a', '2026-11-06T08:00:00.000Z', 'invited'),
@@ -365,14 +346,22 @@ describe('listPlainUsers', () => {
   });
 
   it('fails as an ordinary error for a member without one of the facts', async () => {
-    pageOf('user', undefined, [{ ...member('dave', 2), Attributes: factAttributes().slice(0, 2) }]);
+    pageOf('user', undefined, [{ ...member('dave', 2), Attributes: member('dave', 2).Attributes.slice(0, 3) }]);
     pageOf('admin', undefined, []);
     await expect(listPlainUsers()).rejects.toThrow('User dave lacks email, address');
   });
 
-  it('fails as an ordinary error for a member without attributes', async () => {
-    pageOf('user', undefined, [{ ...member('dave', 2), Attributes: undefined } as unknown as ReturnType<typeof member>]);
+  it('fails as an ordinary error for a member with the identifier and no fact', async () => {
+    pageOf('user', undefined, [{ ...member('dave', 2), Attributes: [{ Name: 'sub', Value: 'sub-dave' }] }]);
     pageOf('admin', undefined, []);
+    await expect(listPlainUsers()).rejects.toThrow('User dave lacks givenName, familyName, email, address');
+  });
+
+  it('fails as an ordinary error for a member without a sub, or without attributes', async () => {
+    pageOf('user', undefined, [{ ...member('dave', 2), Attributes: factAttributes() }]);
+    pageOf('admin', undefined, []);
+    await expect(listPlainUsers()).rejects.toThrow('User dave has no sub attribute');
+    pageOf('user', undefined, [{ ...member('dave', 2), Attributes: undefined } as unknown as ReturnType<typeof member>]);
     await expect(listPlainUsers()).rejects.toThrow('User dave lacks givenName, familyName, email, address');
   });
 
@@ -468,27 +457,84 @@ describe('client endpoint', () => {
   });
 });
 
-describe('namesBySub', () => {
-  const member = (sub: string | null, givenName: string | null, familyName: string | null) => ({
+describe('peopleBySub', () => {
+  const member = (sub: string | null, givenName: string | null, familyName: string | null, email: string | null = null) => ({
     Username: `u-${String(sub)}`,
     Attributes: [
       ...(sub === null ? [] : [{ Name: 'sub', Value: sub }]),
       ...(givenName === null ? [] : [{ Name: 'given_name', Value: givenName }]),
       ...(familyName === null ? [] : [{ Name: 'family_name', Value: familyName }]),
+      ...(email === null ? [] : [{ Name: 'email', Value: email }]),
+      { Name: 'address', Value: 'Via Roma 1' },
     ],
   });
 
-  it("maps every member of group user to their names by sub, following NextToken; a gap is empty, a member without a sub left out", async () => {
-    cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'user', NextToken: undefined }).resolves({ Users: [member('s1', 'Anna', 'Rossi')], NextToken: 'n2' });
-    cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'user', NextToken: 'n2' }).resolves({ Users: [member('s2', null, 'Verdi'), member(null, 'Nobody', 'Here')] });
+  it("maps every member of group user to their names and address by sub, following NextToken; a gap is empty, a member without a sub left out", async () => {
+    cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'user', NextToken: undefined }).resolves({ Users: [member('s1', 'Anna', 'Rossi', 'anna@example.com')], NextToken: 'n2' });
+    cognito
+      .on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'user', NextToken: 'n2' })
+      .resolves({ Users: [member('s2', null, 'Verdi'), member(null, 'Nobody', 'Here', 'nobody@example.com'), { Username: 'bare' }] });
 
-    const names = await namesBySub();
+    const people = await peopleBySub();
 
-    expect([...names]).toEqual([
-      ['s1', { givenName: 'Anna', familyName: 'Rossi' }],
-      ['s2', { givenName: '', familyName: 'Verdi' }],
+    // The three facts an answer or a file names a person by, never the postal address.
+    expect([...people]).toEqual([
+      ['s1', { givenName: 'Anna', familyName: 'Rossi', email: 'anna@example.com' }],
+      ['s2', { givenName: '', familyName: 'Verdi', email: '' }],
     ]);
+    // One listing of group `user` alone, page by page: no read per person, and no administrator.
     expect(cognito.commandCalls(ListUsersInGroupCommand).map((c) => c.args[0].input.GroupName)).toEqual(['user', 'user']);
+    expect(cognito.calls()).toHaveLength(2);
+  });
+
+  it('answers an empty map for an empty group, and rethrows a Cognito failure unchanged', async () => {
+    cognito.on(ListUsersInGroupCommand).resolves({});
+    expect((await peopleBySub()).size).toBe(0);
+    cognito.on(ListUsersInGroupCommand).rejects(new Error('boom'));
+    await expect(peopleBySub()).rejects.toThrow('boom');
+  });
+});
+
+describe('plainUserBySub', () => {
+  const member = (sub: string | null) => ({ Username: `u-${String(sub)}`, ...(sub !== null && { Attributes: [{ Name: 'email', Value: 'x@example.com' }, { Name: 'sub', Value: sub }] }) });
+  const groups = (users: (string | null)[], admins: (string | null)[]) => {
+    cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'user' }).resolves({ Users: users.map(member) });
+    cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'admin' }).resolves({ Users: admins.map(member) });
+  };
+
+  it('is `user` for a member of group user that is not in admin', async () => {
+    groups(['s-dave', 's-both', null], ['s-admin', 's-both']);
+    await expect(plainUserBySub('s-dave')).resolves.toBe('user');
+    expect(cognito.commandCalls(ListUsersInGroupCommand).map((c) => c.args[0].input.GroupName).sort()).toEqual(['admin', 'user']);
+  });
+
+  it('is `not_user` for an administrator, and for an account in both groups: admin wins', async () => {
+    groups(['s-dave', 's-both'], ['s-admin', 's-both']);
+    await expect(plainUserBySub('s-admin')).resolves.toBe('not_user');
+    await expect(plainUserBySub('s-both')).resolves.toBe('not_user');
+  });
+
+  it('is null when no account of either group has the identifier: an unknown one, a part of one, a member without attributes', async () => {
+    groups(['s-dave', null], ['s-admin']);
+    await expect(plainUserBySub('s-ghost')).resolves.toBeNull();
+    await expect(plainUserBySub('s-dav')).resolves.toBeNull();
+    await expect(plainUserBySub('x@example.com')).resolves.toBeNull();
+    cognito.on(ListUsersInGroupCommand).resolves({});
+    await expect(plainUserBySub('s-dave')).resolves.toBeNull();
+  });
+
+  it('follows NextToken in both groups', async () => {
+    cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'user', NextToken: undefined }).resolves({ Users: [member('s-1')], NextToken: 'u2' });
+    cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'user', NextToken: 'u2' }).resolves({ Users: [member('s-dave')] });
+    cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'admin', NextToken: undefined }).resolves({ Users: [], NextToken: 'a2' });
+    cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'admin', NextToken: 'a2' }).resolves({ Users: [member('s-late-admin')] });
+    await expect(plainUserBySub('s-dave')).resolves.toBe('user');
+    await expect(plainUserBySub('s-late-admin')).resolves.toBe('not_user');
+  });
+
+  it('rethrows a Cognito failure unchanged', async () => {
+    cognito.on(ListUsersInGroupCommand).rejects(new Error('boom'));
+    await expect(plainUserBySub('s-dave')).rejects.toThrow('boom');
   });
 });
 
@@ -502,14 +548,14 @@ describe('adminRecipients', () => {
     ],
   });
 
-  it('answers every member of group admin by username, following NextToken, with the e-mail or null and the language or null', async () => {
+  it('answers every member of group admin by username, following NextToken, with the identifier, the e-mail or null and the language or null', async () => {
     cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'admin', NextToken: undefined }).resolves({ Users: [admin('zeta', 'z@example.com', 'it')], NextToken: 'n2' });
     cognito.on(ListUsersInGroupCommand, { UserPoolId: POOL, GroupName: 'admin', NextToken: 'n2' }).resolves({ Users: [admin('admin', null), admin('boss', 'b@example.com', 'de')] });
 
     await expect(adminRecipients()).resolves.toEqual([
-      { username: 'admin', email: null, language: null },
-      { username: 'boss', email: 'b@example.com', language: null },
-      { username: 'zeta', email: 'z@example.com', language: 'it' },
+      { userId: 'sub-admin', username: 'admin', email: null, language: null },
+      { userId: 'sub-boss', username: 'boss', email: 'b@example.com', language: null },
+      { userId: 'sub-zeta', username: 'zeta', email: 'z@example.com', language: 'it' },
     ]);
   });
 
@@ -518,5 +564,7 @@ describe('adminRecipients', () => {
     await expect(adminRecipients()).resolves.toEqual([]);
     cognito.on(ListUsersInGroupCommand).resolves({ Users: [admin(undefined, 'x@example.com'), admin('admin', null)] });
     await expect(adminRecipients()).rejects.toThrow('A member of group admin has no username');
+    cognito.on(ListUsersInGroupCommand).resolves({ Users: [{ Username: 'admin', Attributes: [{ Name: 'email', Value: 'x@example.com' }] }] });
+    await expect(adminRecipients()).rejects.toThrow('User admin has no sub attribute');
   });
 });

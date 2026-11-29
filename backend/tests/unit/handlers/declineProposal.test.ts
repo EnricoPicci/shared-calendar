@@ -75,7 +75,7 @@ describe('declineProposal handler (5.5, 6)', () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers).toEqual({ 'content-type': 'application/json' });
     expect(body(response)).toEqual(REPLY);
-    expect(logLine()).toEqual({ timestamp: NOW, level: 'info', requestId: 'req-1', route: ROUTE, username: 'alice', role, ...CORE_LOG, status: 200, durationMs: 0 });
+    expect(logLine()).toEqual({ timestamp: NOW, level: 'info', requestId: 'req-1', route: ROUTE, userId: 'sub-alice', role, ...CORE_LOG, status: 200, durationMs: 0 });
   });
 
   it.each([undefined, '', '{ not json', JSON.stringify({ confirm: true, note: NOTE })])('takes no body: whatever is sent (%j) is not read', async (sent) => {
@@ -89,7 +89,7 @@ describe('declineProposal handler (5.5, 6)', () => {
     expect(response.statusCode).toBe(400);
     expect(body(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: proposalId' });
     expect(core.declineProposal).not.toHaveBeenCalled();
-    expect(logLine()).toMatchObject({ outcome: 'invalid_request', username: 'alice', role: 'user', status: 400 });
+    expect(logLine()).toMatchObject({ outcome: 'invalid_request', userId: 'sub-alice', role: 'user', status: 400 });
   });
 
   it.each([
@@ -101,7 +101,7 @@ describe('declineProposal handler (5.5, 6)', () => {
 
     expect(response.statusCode).toBe(status);
     expect(body(response)).toEqual({ error: refusal, message: expect.any(String) });
-    expect(logLine()).toMatchObject({ level, username: 'alice', role: 'user', conversationId: null, outcome, proposalId: PROPOSAL, status });
+    expect(logLine()).toMatchObject({ level, userId: 'sub-alice', role: 'user', conversationId: null, outcome, proposalId: PROPOSAL, status });
   });
 
   it('answers 401 without the identity of the authorizer', async () => {
@@ -116,7 +116,7 @@ describe('declineProposal handler (5.5, 6)', () => {
     expect(response.statusCode).toBe(403);
     expect(body(response)).toEqual({ error: 'forbidden', message: expect.any(String) });
     expect(core.declineProposal).not.toHaveBeenCalled();
-    expect(logLine()).toMatchObject({ outcome: 'forbidden', username: 'mallory', role: null, status: 403 });
+    expect(logLine()).toMatchObject({ outcome: 'forbidden', userId: 'sub-mallory', role: null, status: 403 });
   });
 
   it('answers 500 when the core throws, with the reason in the log and not in the answer', async () => {

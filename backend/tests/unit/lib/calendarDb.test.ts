@@ -14,7 +14,7 @@ let db: CalendarDb;
 const ddb = mockClient(DynamoDBDocumentClient);
 const TABLE = 'calendar-test';
 const NOW = '2026-11-12T09:30:00.000Z';
-const ADMIN = { username: 'admin', role: 'admin' } as const;
+const ADMIN = { id: 'sub-admin', role: 'admin' } as const;
 const VALUES = { cancellationNoticeHours: 48, minBookingNoticeHours: 2, bookingHorizonDays: 30, maxFutureAppointmentsPerUser: 3 };
 
 // What DynamoDB answers when a transaction is cancelled: one reason per item, in item order
@@ -658,7 +658,6 @@ describe('the state read inside a locked attempt', () => {
           PK: 'CAL#00000000000000000000000000#APPT',
           SK: '2026-11-18T08:00:00.000Z#A1',
           userId: 'sub-alice',
-          username: 'alice',
           start: '2026-11-18T08:00:00.000Z',
           end: '2026-11-18T09:00:00.000Z',
           date: '2026-11-18',
@@ -686,7 +685,6 @@ describe('the state read inside a locked attempt', () => {
         {
           appointmentId: 'A1',
           userId: 'sub-alice',
-          username: 'alice',
           start: '2026-11-18T08:00:00.000Z',
           end: '2026-11-18T09:00:00.000Z',
           date: '2026-11-18',
@@ -833,7 +831,7 @@ describe('createPattern', () => {
   });
 
   it('writes nothing and passes the check’s message and conflicts on when it refuses', async () => {
-    const conflicts = [{ appointmentId: 'A1', username: 'alice', start: NOW, end: NOW }];
+    const conflicts = [{ appointmentId: 'A1', userId: 'sub-alice', start: NOW, end: NOW }];
     const refusal = { error: 'availability_conflict' as const, message: '1 appointment would fall outside the availability', conflicts };
     const locked = await db.createPattern(CAL, { patternId: P1, ...fields }, TODAY, NOW, () => refusal);
     expect(locked).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
@@ -977,7 +975,7 @@ describe('setOverride', () => {
   });
 
   it('writes nothing and passes the check’s refusal on', async () => {
-    const conflicts = [{ appointmentId: 'A1', username: 'alice', start: NOW, end: NOW }];
+    const conflicts = [{ appointmentId: 'A1', userId: 'sub-alice', start: NOW, end: NOW }];
     const refusal = { error: 'availability_conflict' as const, message: '1 appointment would fall outside the availability', conflicts };
     expect(await db.setOverride(CAL, DATE, [], ADMIN, TODAY, NOW, () => refusal)).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
     expect(transactions()).toHaveLength(0);
@@ -1163,13 +1161,12 @@ describe('readCalendarRange', () => {
     ConsistentRead: true,
     ExclusiveStartKey: undefined,
   });
-  const ALICE = { username: 'alice', role: 'user' } as const;
+  const ALICE = { id: 'sub-alice', role: 'user' } as const;
   /** Every attribute of the appointment item (docs/ARCHITECTURE.md section 5.3), as a booking writes it. */
   const apptItem = (more: Record<string, unknown> = {}) => ({
     PK: 'CAL#00000000000000000000000000#APPT',
     SK: '2026-11-16T08:00:00.000Z#01M70NR5E0Q7R2C9T5XH3KD8MV',
     userId: 'sub-alice',
-    username: 'alice',
     start: '2026-11-16T08:00:00.000Z',
     end: '2026-11-16T09:00:00.000Z',
     date: '2026-11-16',
@@ -1244,7 +1241,7 @@ describe('readCalendarRange', () => {
     });
   });
 
-  it('maps every field of the appointment (8.1): the type’s current name, the owner’s sub apart, nothing internal', async () => {
+  it('maps every field of the appointment (8.1): the type’s current name, the owner’s identifier, nothing internal', async () => {
     onTypes(typeItem(STUDIO, 'Studio'));
     onAppts(apptItem());
     const { appointments } = await db.readCalendarRange(CAL, '2026-11-16', '2026-11-16');
@@ -1253,7 +1250,7 @@ describe('readCalendarRange', () => {
         userId: 'sub-alice',
         appointment: {
           appointmentId: '01M70NR5E0Q7R2C9T5XH3KD8MV',
-          username: 'alice',
+          userId: 'sub-alice',
           start: '2026-11-16T08:00:00.000Z',
           end: '2026-11-16T09:00:00.000Z',
           date: '2026-11-16',
@@ -1273,12 +1270,12 @@ describe('readCalendarRange', () => {
         },
       },
     ]);
-    // No userId, snapshot, version, PK or SK in what becomes the response.
-    for (const key of ['userId', 'typeNameAtBooking', 'version', 'PK', 'SK']) expect(appointments[0]!.appointment).not.toHaveProperty(key);
+    // No username, snapshot, version, PK or SK in what becomes the response.
+    for (const key of ['username', 'typeNameAtBooking', 'version', 'PK', 'SK']) expect(appointments[0]!.appointment).not.toHaveProperty(key);
   });
 
   it('takes the snapshot name once the type is gone, and maps a cancelled appointment’s fields', async () => {
-    const cancelledBy = { username: 'admin', role: 'admin', extra: 'dropped' };
+    const cancelledBy = { id: 'sub-admin', role: 'admin', extra: 'dropped' };
     onAppts(
       apptItem({
         status: 'cancelled',
@@ -1345,14 +1342,13 @@ describe('bookAppointment', () => {
   const STUDIO = '01JC0000000000000000000001';
   const APPT_ID = '01M70NR5E0Q7R2C9T5XH3KD8MV';
   const EVENT_ID = '01M70NR5E0Q7R2C9T5XH3KD8EV';
-  const ALICE = { username: 'alice', role: 'user' } as const;
+  const ALICE = { id: 'sub-alice', role: 'user' } as const;
   const START = '2026-11-16T08:00:00.000Z';
   const END = '2026-11-16T09:00:00.000Z';
   const booking = {
     appointmentId: APPT_ID,
     eventId: EVENT_ID,
     userId: 'sub-alice',
-    username: 'alice',
     start: START,
     end: END,
     note: 'First lesson',
@@ -1362,7 +1358,6 @@ describe('bookAppointment', () => {
   const queries = () => ddb.commandCalls(QueryCommand).map((call) => call.args[0].input);
   const stored = {
     userId: 'sub-alice',
-    username: 'alice',
     start: START,
     end: END,
     date: '2026-11-16',
@@ -1406,7 +1401,7 @@ describe('bookAppointment', () => {
           type: 'appointment.booked',
           occurredAt: BOOK_NOW,
           actor: ALICE,
-          recipients: { userId: 'sub-alice', username: 'alice', administrator: true },
+          recipients: { userId: 'sub-alice', administrator: true },
           appointment: { appointmentId: APPT_ID, ...stored },
           schemaVersion: 1,
         },
@@ -1417,7 +1412,7 @@ describe('bookAppointment', () => {
     });
   });
 
-  it('answers the stored appointment as response fields (no userId, no version) and the settings it read', async () => {
+  it('answers the stored appointment as response fields with the owner’s identifier (no username, no version) and the settings it read', async () => {
     ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves({ Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', ...VALUES, updatedAt: NOW, updatedBy: ADMIN } });
     const { result, attempts } = await db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
     expect(attempts).toBe(1);
@@ -1426,7 +1421,7 @@ describe('bookAppointment', () => {
       value: {
         appointment: {
           appointmentId: APPT_ID,
-          username: 'alice',
+          userId: 'sub-alice',
           start: START,
           end: END,
           date: '2026-11-16',
@@ -1456,7 +1451,7 @@ describe('bookAppointment', () => {
   });
 
   it('copies the actor field by field and stores a null note as null', async () => {
-    const by = { username: 'admin', role: 'admin', extra: 'x' } as unknown as typeof ALICE;
+    const by = { id: 'sub-admin', role: 'admin', extra: 'x' } as unknown as typeof ALICE;
     await db.bookAppointment(CAL, { ...booking, note: null, by }, BOOK_TODAY, BOOK_NOW, () => studioWindow);
     const item = transactions()[0]!.TransactItems![1]!.Put!.Item!;
     expect(item.note).toBeNull();
@@ -1466,7 +1461,7 @@ describe('bookAppointment', () => {
 
   it('reads the settings and the state inside the attempt, consistently, appointments from now − 24 h', async () => {
     ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } }).resolves({
-      Items: [{ PK: 'CAL#00000000000000000000000000#APPT', SK: `${START}#A9`, userId: 'sub-bob', username: 'bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked', note: 'private' }],
+      Items: [{ PK: 'CAL#00000000000000000000000000#APPT', SK: `${START}#A9`, userId: 'sub-bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked', note: 'private' }],
     });
     const check = vi.fn(() => studioWindow);
     await db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, check);
@@ -1486,7 +1481,7 @@ describe('bookAppointment', () => {
     // The check gets the state with the owner's userId, never the note, and the default settings.
     expect(check).toHaveBeenCalledWith(
       expect.objectContaining({
-        appointments: [{ appointmentId: 'A9', userId: 'sub-bob', username: 'bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked' }],
+        appointments: [{ appointmentId: 'A9', userId: 'sub-bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked' }],
       }),
       { timeZone: 'Europe/Rome', cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: null, updatedBy: null },
     );
@@ -1503,7 +1498,7 @@ describe('bookAppointment', () => {
     ddb
       .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } })
       .resolvesOnce({ Items: [] })
-      .resolves({ Items: [{ PK: 'CAL#00000000000000000000000000#APPT', SK: `${START}#B1`, userId: 'sub-bob', username: 'bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked' }] });
+      .resolves({ Items: [{ PK: 'CAL#00000000000000000000000000#APPT', SK: `${START}#B1`, userId: 'sub-bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked' }] });
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy());
     const check = vi.fn((state: { appointments: readonly unknown[] }) =>
       state.appointments.length === 0 ? studioWindow : { error: 'slot_taken' as const, message: 'The time is already booked' },
