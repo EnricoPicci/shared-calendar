@@ -1,15 +1,16 @@
-import type { MeResponse } from '@shared-calendar/shared';
+import type { PersonResponse } from '@shared-calendar/shared';
 import { ReplaySubject } from 'rxjs';
 import { MailScreen, type MailCalls, type MailMeCalls, type MailState } from '../../../src/logic/mail.screen';
 import type { SendCalendarResult } from '../../../src/services/mail.types';
 import type { MeResult } from '../../../src/services/me.types';
+import { personOf } from '../services/fixtures';
 import { useFarBrowserZone } from './zone';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
 // A fake MailService and a fake MeService: result streams that replay their last value, as the
 // real ones do, and spies. No network, no DOM.
 
-const ALICE: MeResponse = { username: 'alice', role: 'user', givenName: 'Alice', familyName: 'Liddell', email: 'alice@example.com', address: 'Piazza 7' };
+const ALICE = personOf('alice', { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' });
 const USER_WHAT = 'Your appointments between the two dates, as an Excel file, to your own e-mail address.';
 const ADMIN_WHAT = 'The whole calendar between the two dates, as an Excel file, to your own e-mail address.';
 const NOTHING: MailState = { what: USER_WHAT, sending: false, sent: null, failure: null };
@@ -24,7 +25,7 @@ function screenOf(role: 'admin' | 'user' = 'user') {
   screen.mail$.subscribe((s) => states.push(s));
   const queued = () => sendCalendarResult$.next({ status: 'success' });
   const refused = (reason: 'mail_limit_reached' | 'invalid_request' | 'network') => sendCalendarResult$.next({ status: 'failure', reason, message: 'for a developer' });
-  const read = (me: MeResponse) => meResult$.next({ status: 'success', me });
+  const read = (me: PersonResponse) => meResult$.next({ status: 'success', me });
   return { screen, sendCalendarResult$, meResult$, sendCalendar, getMe, states, queued, refused, read, last: () => states.at(-1)! };
 }
 
@@ -52,15 +53,11 @@ describe('MailScreen', () => {
   });
 
   it('an address that cannot be read, or none: the mail is said to be on its way all the same, in general words', () => {
-    const { screen, queued, meResult$, read, last } = screenOf();
+    const { screen, queued, meResult$, last } = screenOf();
     screen.start();
     screen.send('2026-11-16', '2026-11-22');
     queued();
     meResult$.next({ status: 'failure', reason: 'network', message: 'for a developer' });
-    expect(last().sent).toBe('On its way to your e-mail address');
-    screen.send('2026-11-16', '2026-11-22');
-    queued();
-    read({ ...ALICE, email: null });
     expect(last().sent).toBe('On its way to your e-mail address');
   });
 

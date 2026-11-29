@@ -4,11 +4,11 @@
 |---|---|
 | Test file | `backend/tests/integration/assistant.test.ts` |
 | `describe` | `a mail asked for through the assistant (3, 5.4, 5.5)` |
-| Tests | 1. "a request for a mail: Claude asks for the tool, nothing is sent, and the proposal shows the two dates and the masked address"<br>2. "confirm: Claude is told the mail is on its way, and one mail comes to the User's own address"<br>3. "Don't: nothing is sent"<br>4. "an account without an address is told no_email_address at the proposal: nothing is proposed" |
+| Tests | 1. "a request for a mail: Claude asks for the tool, nothing is sent, and the proposal shows the two dates and the masked address"<br>2. "confirm: Claude is told the mail is on its way, and one mail comes to the User's own address"<br>3. "Don't: nothing is sent" |
 | Runs against | the local stack: the API on port 3000 (`sam local start-api`), the functions' invoke on port 3001 (`npm run local:lambda`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake Claude on port 9230, the fake mail on port 8025 (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
-[the four facts of a person](../concepts.md#the-four-facts-of-a-person),
+[the people of the local stack](../concepts.md#the-people-of-the-local-stack),
 [mail in the journeys](../concepts.md#mail-in-the-journeys),
 [the assistant in the journeys](../concepts.md#the-assistant-in-the-journeys),
 [the fake Claude](../concepts.md#the-fake-claude),
@@ -24,17 +24,15 @@ Ideas used here, explained once for all journeys:
   5.5).
 - Confirm runs the code of `POST /mail/calendar` with the person's identity, and the mail goes to
   the account's own address; Don't sends nothing.
-- An account without an address is told `no_email_address` at the proposal, before any button
-  (`docs/EMAIL_ARCHITECTURE.md` section 7).
+- The address is the one the account signs in with, which the server reads through the code of
+  `GET /me`: every account has one, so the proposal never lacks it.
 
 ## Who takes part
 
-- **`chat-mail`**, a throw-away User made again for the block (`newUser()`), with the four facts
-  of `factsOf('chat-mail')`: address `chat-mail@example.com` (`ADDRESS`), masked
-  `c•••@example.com`. The new account has a new `sub`: no conversation, all of today's messages
-  and all of today's five mails.
-- **`chat-mail-nobody`** (`NOBODY`), a second administrator made in test 4 straight in
-  cognito-local (`createSecondAdmin()`), with no fact, so with no address.
+- **`chat-mail`**, a throw-away User of the first calendar made again for the block
+  (`newUser()`). It signs in with the address `chat-mail@example.com` (`ADDRESS`,
+  `addressOf('chat-mail')`), masked `c•••@example.com`. The new account has a new `sub`: no
+  conversation, all of today's messages and all of today's five mails.
 - **The fake Claude**: to the sentence `fake: e-mail me my appointments of the mail journey`
   (`ASK`) it first asks for `send_calendar_mail` with `from` `{{date+7}}` and `to` `{{date+13}}`
   (the answer `tool-send-mail-week`), then answers with the last result of a tool, word for word
@@ -46,8 +44,8 @@ Ideas used here, explained once for all journeys:
 The file's `beforeAll` signed `admin` in and removed what an interrupted run of the calendar
 blocks left; this block uses no calendar data. The block's `beforeAll` works out the two dates
 the fake asks for, `from` (today + 7) and `to` (today + 13) in the calendar's zone
-(`dayOfJourney()`), makes `chat-mail` again and signs it in, removes `chat-mail-nobody` if an
-earlier run left it, and makes the fake mail forget the mails of `ADDRESS`.
+(`dayOfJourney()`), makes `chat-mail` again and signs it in, and makes the fake mail forget the
+mails of `ADDRESS`.
 
 ## Test 1: the proposal, and nothing sent
 
@@ -118,34 +116,22 @@ proposal. It declines it, and checks the answer is `idle`, with no proposal and 
 was changed.". Three seconds later the fake mail holds no mail for `ADDRESS`: the decline asks
 neither the route nor Claude.
 
-## Test 4: no address
-
-1. The test makes `chat-mail-nobody` (`createSecondAdmin()`, no fact) and signs it in.
-2. It sends `ASK` and does the steps that only read (`sayAndRead()`): the fake asks for the tool,
-   the server reads the account's details, finds no address, proposes nothing and gives Claude an
-   error result; the answer is `working`, so the test calls `continue`, and the fake answers with
-   that result.
-
-The test checks the last answer is `idle` with no proposal, and that the result Claude was given
-is exactly `{ error: "no_email_address", message }`, the message saying the account has no e-mail
-address. The route was never reached: nothing was counted, and no mailer started.
-
 ## What the block leaves
 
-- **Cognito**: the `afterAll` removes `chat-mail` and `chat-mail-nobody`.
+- **The account**: the `afterAll` removes `chat-mail`, its link to the calendar and its account in cognito-local (`removePersonIfPresent()`).
 - **The fake mail**: the `afterAll` forgets the mails of `ADDRESS`.
 - **The table `mail`**: the count of the day of `chat-mail`'s `sub`, 1, under a `sub` no account
   has any more; it expires after two days.
-- **The table `assistant`**: the conversations of the two `sub`s, which nothing reads again; they
-  run out by themselves.
-- **The calendar**: unchanged.
+- **The table `assistant`**: the conversation of its `sub`, which nothing reads again; it
+  runs out by itself.
+- **The calendar**: unchanged; the link of `chat-mail` is removed with it.
 
 ## If the block fails halfway
 
 A failed check skips the rest of its test; the later tests still run. Test 2 confirms the proposal
 test 1 left: if test 1 failed before the proposal was made, test 2 fails too. Test 3 starts its own
-proposal; test 4 its own account. The `afterAll` runs whatever happens, and the next run makes
-both accounts again, with new `sub`s.
+proposal. The `afterAll` runs whatever happens, and the next run makes the account again, with a
+new `sub`.
 
 ## Where in the code
 
@@ -154,5 +140,5 @@ both accounts again, with new `sub`s.
 | The tool | `backend/src/assistant/tools/sendCalendarMail.ts`: its schema is `MailCalendarBody` of `shared/src/mail/schemas.ts`; its `confirmation.read` checks `MAIL_STAGE`, reads `GET /me` (`backend/src/handlers/getMe.ts`), and proposes the call `POST /mail/calendar`; its sentence is `sendCalendarMail` of `shared/src/assistant/texts.en.ts` and `texts.it.ts`, with `maskAddress()` of `shared/src/mail/mask.ts` |
 | The confirmation | `backend/src/assistant/confirm.ts`, which reaches the route's handler `backend/src/handlers/sendCalendarMail.ts` through `backend/src/assistant/tools/changeHandlers.ts` |
 | The fake's answers | `backend/tests/integration/fake-claude/answers.json`: the sentence `ASK`, the answers `tool-send-mail-week` and `text-last-tool-result` |
-| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `confirm()`, `decline()`, `sayAndRead()`, `proposalOf()`, `storedToolRequests()`, `dayOfJourney()`; in `backend/tests/integration/setup.ts`: `factsOf()`, `createSecondAdmin()`, `signIn()`, `removeUserIfPresent()`, `mailsTo()`, `waitForMails()`, `forgetMailsTo()` |
-| Constants | `ASK`, `USERNAME`, `NOBODY`, `NOBODY_PASSWORD`, `ADDRESS` |
+| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `confirm()`, `decline()`, `proposalOf()`, `storedToolRequests()`, `dayOfJourney()`; in `backend/tests/integration/setup.ts`: `addressOf()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `mailsTo()`, `waitForMails()`, `forgetMailsTo()` |
+| Constants | `ASK`, `USERNAME`, `ADDRESS` |

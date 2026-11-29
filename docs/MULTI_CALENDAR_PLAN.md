@@ -1,6 +1,7 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v6 (2026-11-29): step cal5 done, calendars, links and the gate in the library.
+**Version:** v7 (2026-11-29): step cal6 done, the accounts in the pool of people and the roles
+from the links. v6 (2026-11-29): step cal5 done, calendars, links and the gate in the library.
 v5 (2026-11-29): step cal4 done, a person is named by their identifier on today's
 pool. v4 (2026-11-29): step cal3 done, every key of the tables `calendar` and `mail`
 carries its calendar. v3 (2026-11-29): step cal2 done, the contract of several calendars in `shared/`.
@@ -533,7 +534,71 @@ groups `admin` and `user`, so the roles must come from the links in the same ste
   5.2, 6.1 and 8; the root `CLAUDE.md` (the two hard rules of the design's section 8.2, the
   local accounts); `docs/COMMANDS.md`; `backend/CLAUDE.md`.
 
-**As done (step cal6).**
+**As done (step cal6).** Done on 2026-11-29. **The template:** `PeoplePool`, `PeoplePoolClient`
+and `SuperuserGroup` beside the old pool's five resources, which nothing uses any more; every
+function's pool, the authorizer's client, every role's ARN, the invitation function's permission
+and the two outputs turned to the new pool; the five functions of the routes under `/users`
+gone with their roles and log groups; `ListCalendarUsersFunction` added. A function that asks
+the gate reads the calendar table (`CalendarReadPolicy`), and one that names people reads one
+account at a time (`AdminGetUser`): no role holds `ListUsersInGroup` any more. **Locally:**
+the pool `local_people`, six people at `example.com` (a super-user, the Administrators `admin`
+and `bruno`, the Users `alice` of both calendars, `carla` and `dario` of one each) and the
+calendars "Studio Ada" and "Studio Bruno", the first with the interim identifier.
+**The scripts:** `bootstrap-superuser`, `test-user <local|cloud> <email> <calendarId>`,
+`mail:send` by address. **The code:** the authorizer passes `sub` and the groups;
+`enterCalendar` of `backend/src/lib/access.ts` is the gate as a handler calls it, and the 18
+calendar handlers, the three of the mail and five of the assistant's six call it for the interim
+calendar; `cognito.ts` is `getPerson` and `peopleByIds`; `calendarPeople.ts` names a
+calendar's Users; `POST /hello` and `GET /me` as the design's sections 11.4 and 9.2.
+**Differed from the plan**, or decided in the work:
+- **`GET /calendars/{calendarId}/users` is built here, not in cal7**: with `GET /users` gone,
+  the assistant's `list_users` and the booking for a User need a list. It goes through the gate
+  by its path, and the lint rule is on for it (`GATED_HANDLERS` holds its handler).
+- **`Role` did not gain `superuser`** (the design's section 3 says it does). The calendar's
+  rules keep the two roles they are written for; what a caller is, is `AccessRole`, and
+  `calendarRole()` of `shared/` counts a super-user as the Administrator. A stored actor is
+  `{ id, role }` with the three-valued role. The design's sentence wants this wording.
+- **A booking's target** is a person with an accepted link of the role `user`, read in the
+  table: otherwise `404 user_not_found`. `409 target_not_user` is answered by no route.
+- **`DELETE /assistant/conversation` asks no gate**: it reads nothing of a calendar, and a
+  person whose link is gone can still end their conversation. The design's section 8.1 names
+  only `/me` and `POST /hello` as open; step cal8 puts the route under its calendar and
+  behind the gate with the others.
+- **`GET /me` and `POST /hello` answer `404 user_not_found`** for an account deleted while
+  its token lives, which the design's sections 9.2 and 11.4 do not list.
+- **An account always has an address**, so `409 no_email_address` and the mailer's outcome of
+  that name are gone, and the assistant's refusal with them.
+- **The daily mail** goes to the interim calendar's Administrator while their link is accepted;
+  new outcomes `no_calendar` and `no_recipient`.
+- **The removal of a User is not in this step**: `markUserDeleted` and the marker's check stay
+  in the library, called by no handler, and the journey block of the deletion is gone until
+  step cal9 brings it back as the removal from a calendar.
+- **The page** reads its role from `GET /me` at the sign-in (`roleOf` of
+  `frontend/src/services/person.role.ts`: the Administrator's for a super-user, else the role
+  in the person's first calendar), about 200 lines of source. Its Users screen still calls the
+  routes that are gone, and "My details" cannot be edited, until steps cal13 to cal15.
+- **Left as they are, and not working until their step:** `smoke.sh` (the routes under
+  `/users`, the account `admin`), the front end's journeys and `seed:local`, the paid
+  evaluation's requests, which name Users in words written for usernames (its seed compiles and
+  makes its people straight in the local stack). `README.md`, `docs/RUNBOOK.md` and the two
+  front-end documents still describe usernames where the release's steps rewrite them.
+- **Kept in `shared/`** though nothing uses them now: `resolveRole`, `MeResponse`, the six
+  error codes of the routes that went (D5).
+- **Cognito's invitation** in the new pool has the old pool's words but for "Sign in with";
+  the design's section 5.5 text is step cal7's.
+**The first request of the local API** (F10), 35 functions, three fresh starts, authorizer and
+function both cold: 1.14 s, 0.80 s, 0.86 s (base 0.98, 0.65, 0.61). No stall.
+**Checks:** typecheck, lint, unit tests (shared 716, back end 2197, front end 3327, 100 % lines);
+`sam validate --lint`; the four journey files, one at a time: `calendar` 97 (a new block on
+the gate, page `docs/journeys/backend/calendar-gate.md`), `assistant` 115, `mail` 19,
+`journeys` 18 (a new block on a calendar's Users, page
+`docs/journeys/backend/users-of-a-calendar.md`). In every journey a person of the second
+calendar alone is answered `404 calendar_not_found` by the first. Merged:
+`docs/ARCHITECTURE.md` (sections 2.1, 3, 4, 5.1 to 5.3, 6.1 to 6.5, 7, 8, 9, 11),
+`docs/SHARED_CALENDAR_SPEC.md`, `docs/EMAIL_ARCHITECTURE.md`,
+`docs/CONVERSATIONAL_ARCHITECTURE.md`, `docs/COMMANDS.md`, `docs/FOLDER_STRUCTURE.md`, the
+root `CLAUDE.md`, `backend/CLAUDE.md`, `shared/CLAUDE.md`,
+`docs/journeys/`.
 
 ### Step cal7 — The people of a calendar: invitations, details
 
@@ -867,6 +932,9 @@ Each line: the text's key, the English, the Italian written, the doubt.
 | `appointment.bookedByAdmin` (the page) | Booked by the Administrator on {when} | Prenotato dall’Amministratore il {when} | It no longer names which Administrator; with several Administrators (step cal13) the sentence may want the name |
 | `settings.lastSaved` (the page) | Last saved on {when} | Salvate l’ultima volta il {when} | "Salvate" agrees with "le impostazioni"; or "Ultimo salvataggio il {when}" |
 | `MailTexts`, the Excel column of the address | E-mail | E-mail | The same heading in both languages; or "Indirizzo e-mail" in Italian |
+| `html.login.email` (the page) | E-mail address | Indirizzo e-mail | The sign-in's first field; or only "E-mail" |
+| `failures.invalid_credentials` (the page) | The e-mail address or the password is not correct. | L’indirizzo e-mail o la password non sono corretti. | The verb in the plural after "o"; the singular "non è corretto" is also heard |
+| `failures.no_role` (the page) | Your account is in no calendar yet, so there is nothing to show. Please ask the Administrator of a calendar. | Il suo account non è ancora in nessun calendario, quindi non c’è nulla da mostrare. Si rivolga all’Amministratore di un calendario. | "account" is kept in English, as elsewhere in the page; the sentence is rewritten in step cal13, when a person with no calendar sees their invitations |
 
 ---
 

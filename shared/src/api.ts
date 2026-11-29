@@ -1,4 +1,3 @@
-import type { Role } from './roles';
 import type { UserProfile, UserStatus } from './user';
 
 // The error codes the handlers answer with (docs/ARCHITECTURE.md section 4); API Gateway's own
@@ -69,8 +68,9 @@ export type AppointmentConflict = { appointmentId: string; userId: string; start
 // `conflicts` is set only with `availability_conflict`.
 export type ApiErrorBody = { error: ApiErrorCode; message: string; conflicts?: AppointmentConflict[] };
 
-// 201 of POST /hello.
-export type HelloResponse = { messageId: string; role: Role; message: string; createdAt: string };
+// 201 of POST /hello (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.4). The route names no
+// calendar, so its `role` says only whether the caller is a super-user or any other person.
+export type HelloResponse = { messageId: string; role: 'superuser' | 'person'; message: string; createdAt: string };
 // 201 of POST /users, and 202 of POST /users/{username}/invitation: the account is waiting for its
 // first sign-in. No password: Cognito makes the temporary one and e-mails it to the User
 // (docs/EMAIL_ARCHITECTURE.md section 5.1), so the API never sees it.

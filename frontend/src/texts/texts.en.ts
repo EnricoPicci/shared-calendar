@@ -24,7 +24,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
       retry: 'Try again',
     },
     frame: { title: 'Shared calendar', signOut: 'Sign out', screens: 'Screens' },
-    login: { username: 'Username', password: 'Password', signIn: 'Sign in', language: 'Language' },
+    login: { email: 'E-mail address', username: 'Username', password: 'Password', signIn: 'Sign in', language: 'Language' },
     choose: {
       heading: 'Choose your password',
       aboutBefore: 'You signed in as',
@@ -227,13 +227,13 @@ export const PAGE_TEXTS_EN: PageTexts = {
       assistant_busy: 'The assistant was still at work on this conversation. The conversation has been read again: please look at it before going on.',
       proposal_not_found: 'This proposal was no longer waiting for an answer. The conversation has been read again.',
       nothing_to_continue: 'The assistant had nothing left to do. The conversation has been read again.',
-      // The login (docs/FRONTEND_SERVICES.md section 4.3). A wrong password and an unknown user are
-      // one reason, so that the sentence does not say which usernames exist.
-      invalid_credentials: 'The username or the password is not correct.',
+      // The login (docs/FRONTEND_SERVICES.md section 4.3). A wrong password and an unknown address
+      // are one reason, so that the sentence does not say which accounts exist.
+      invalid_credentials: 'The e-mail address or the password is not correct.',
       too_many_attempts: 'Too many attempts. Please wait a few minutes and try again.',
       password_reset_required: 'Your password must be reset before you can sign in. Please ask the Administrator.',
       challenge: 'This account needs a sign-in step that this page does not offer. Please ask the Administrator.',
-      no_role: 'Your account has no role yet, so it cannot use the calendar. Please ask the Administrator.',
+      no_role: 'Your account is in no calendar yet, so there is nothing to show. Please ask the Administrator of a calendar.',
       // The first sign-in with a temporary password (docs/FRONTEND_SERVICES.md section 4.9):
       // Cognito's 3 minutes for the new password are over, or Cognito did not take the new password.
       session_expired: 'This took too long. Please sign in again.',

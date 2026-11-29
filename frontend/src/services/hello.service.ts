@@ -51,7 +51,7 @@ function toHelloResult(answer: ApiOk): HelloResult {
     typeof body.messageId === 'string' &&
     typeof body.message === 'string' &&
     typeof body.createdAt === 'string' &&
-    (body.role === 'admin' || body.role === 'user')
+    (body.role === 'superuser' || body.role === 'person')
   ) {
     return { status: 'success', hello: body as HelloResponse };
   }

@@ -62,7 +62,7 @@ const parts: ChangeTool<Input, BookingSummary> = {
   confirmation: {
     // The facts of a booking: that the slot is there and has a place for this person, and the type
     // of the hours it lies in. They are what GET /calendar answers this person for that day. For
-    // the Administrator also the person: that the identifier names a User, as GET /users lists them,
+    // the Administrator also the person: that the identifier names a User of the calendar,
     // and holds no appointment at that time; and, over the capacity, how many people the time will
     // hold. `overbook` is sent to the route as asked, also for a time with a place left.
     read: async ({ date, time, occurrence, note: written, userId, overbook }, { timeZone }, route) => {

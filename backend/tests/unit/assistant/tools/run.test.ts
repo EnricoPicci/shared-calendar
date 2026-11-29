@@ -6,8 +6,8 @@ import type { Tool } from '../../../../src/assistant/tools/tool';
 import recorded from './recorded/routes.json';
 
 const NOW = '2026-11-21T14:05:00.000Z';
-const ALICE: ToolCaller = { sub: 'sub-alice', username: 'alice', role: 'user', requestId: 'req-7' };
-const ADMIN: ToolCaller = { sub: 'sub-admin', username: 'admin', role: 'admin', requestId: 'req-8' };
+const ALICE: ToolCaller = { sub: 'sub-alice', role: 'user', superuser: false, requestId: 'req-7' };
+const ADMIN: ToolCaller = { sub: 'sub-admin', role: 'admin', superuser: false, requestId: 'req-8' };
 const USER_CONTEXT = { timeZone: 'Europe/Rome', role: 'user' as const };
 
 // Stand-ins for tools: the handler is a mock, so no route runs.
@@ -49,7 +49,7 @@ describe('runRead (7.4, 8.1)', () => {
 
     expect(handler).toHaveBeenCalledTimes(1);
     const event = handler.mock.calls[0]?.[0];
-    expect(getClaims(event)).toEqual({ ok: true, value: { sub: 'sub-alice', username: 'alice', groups: ['user'] } });
+    expect(getClaims(event)).toEqual({ ok: true, value: { sub: 'sub-alice', groups: [] } });
     expect(event).toMatchObject({ routeKey: 'GET /calendar', queryStringParameters: { from: '2026-11-23' }, requestContext: { requestId: 'req-7' } });
     expect(outcome).toEqual({
       result: { type: 'tool_result', tool_use_id: 'toolu_1', content: '{"got":{"days":7}}' },
@@ -157,7 +157,7 @@ describe('runRead (7.4, 8.1)', () => {
     expect(handler).toHaveBeenCalledTimes(1);
     expect(second).toHaveBeenCalledTimes(1);
     const event = second.mock.calls[0]?.[0];
-    expect(getClaims(event)).toEqual({ ok: true, value: { sub: 'sub-admin', username: 'admin', groups: ['admin'] } });
+    expect(getClaims(event)).toEqual({ ok: true, value: { sub: 'sub-admin', groups: [] } });
     expect(event).toMatchObject({ routeKey: 'GET /names', requestContext: { requestId: 'req-8' } });
     expect(outcome.result.content).toBe('{"got":{"days":7},"names":{"names":2}}');
     expect(outcome.log).toEqual({ name: 'look_with_names', status: 200, ms: 0 });

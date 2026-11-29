@@ -1,6 +1,6 @@
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
-import { aliceItem, claimsOf, eventWith, lockBusy, NOW, patternItem, P1, typeItems } from './patternFixtures';
+import { accessReads, aliceItem, CALENDAR_ID, CALENDAR_KEY, callsPastTheGate, claimsOf, eventWith, failAccess, lockBusy, NO_CALENDAR, NOW, P1, patternItem, stubAccess, typeItems } from './patternFixtures';
 
 // calendarDb reads its configuration once per container: each test loads a fresh handler.
 type Handler = typeof import('../../../src/handlers/deletePattern').handler;
@@ -18,7 +18,7 @@ async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
 }
 
 // `null`: no path parameter at all.
-const asAdmin = (patternId: string | null = P1) => eventWith(ROUTE, claimsOf('admin', ['admin']), patternId ?? undefined);
+const asAdmin = (patternId: string | null = P1) => eventWith(ROUTE, claimsOf('admin'), patternId ?? undefined);
 const onPartition = (pk: string, items: object[]) =>
   ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': pk } }).resolves({ Items: items });
 
@@ -32,6 +32,7 @@ beforeEach(async () => {
   onPartition('CAL#00000000000000000000000000#TYPE', typeItems);
   onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
   ddb.on(TransactWriteCommand).resolves({});
+  stubAccess(ddb);
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output.push(String(chunk));
@@ -87,13 +88,38 @@ describe('deletePattern handler', () => {
     const response = await handler(asAdmin(patternId));
     expect(response.statusCode).toBe(400);
     expect(body(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: patternId' });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
-  it.each([[['user']], [[]]])('answers 403 and touches nothing for groups %j', async (groups) => {
-    const response = await handler(eventWith(ROUTE, claimsOf('alice', groups), P1));
+  it('answers 403 and touches nothing for a User of the calendar', async () => {
+    const response = await handler(eventWith(ROUTE, claimsOf('alice'), P1));
     expect(response.statusCode).toBe(403);
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it.each(['nobody', 'pending'])('answers 404 calendar_not_found and touches nothing for %s, who has no accepted link', async (who) => {
+    const response = await handler(eventWith(ROUTE, claimsOf(who), P1));
+    expect(response.statusCode).toBe(404);
+    expect(body(response)).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: `sub-${who}`, calendarId: CALENDAR_ID, outcome: 'not_found', status: 404 })]);
+    expect(logLines()[0]).not.toHaveProperty('role');
+  });
+
+  it('lets a super-user in as the Administrator, without reading a link', async () => {
+    const response = await handler(eventWith(ROUTE, claimsOf('root'), P1));
+    expect(response.statusCode).toBe(204);
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', calendarId: CALENDAR_ID, role: 'superuser', status: 204 })]);
+  });
+
+  it('answers 500 and touches nothing when the gate cannot read the calendar', async () => {
+    failAccess(ddb, new Error('gate down'));
+    const response = await handler(eventWith(ROUTE, claimsOf('admin'), P1));
+    expect(response.statusCode).toBe(500);
+    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', userId: 'sub-admin', outcome: 'error', status: 500, reason: { name: 'Error', message: 'gate down' } })]);
   });
 
   it('answers 401 without an authorizer context', async () => {
@@ -114,9 +140,9 @@ describe('deletePattern handler', () => {
     expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not delete the pattern' });
   });
 
-  it.each([[['admin']], [['user']]])('answers 500 to every caller (groups %j) when the time zone is invalid', async (groups) => {
+  it.each(['admin', 'alice', 'nobody'])('answers 500 to every caller (%s) when the time zone is invalid', async (who) => {
     handler = await load('Not/AZone');
-    const response = await handler(eventWith(ROUTE, claimsOf('alice', groups), P1));
+    const response = await handler(eventWith(ROUTE, claimsOf(who), P1));
     expect(response.statusCode).toBe(500);
     expect(ddb.calls()).toHaveLength(0);
   });
@@ -132,6 +158,7 @@ describe('deletePattern handler logging', () => {
         requestId: 'req-1',
         route: ROUTE,
         userId: 'sub-admin',
+        calendarId: '00000000000000000000000000',
         role: 'admin',
         patternId: P1,
         lockAttempts: 1,

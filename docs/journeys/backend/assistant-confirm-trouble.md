@@ -36,7 +36,7 @@ Ideas used here, explained once for all journeys:
 
 - **`chat-trouble`**: a throw-away User, the person who talks to the assistant.
 - **`chat-rival`**: a second throw-away User, who books through the calendar's own route.
-- **The Administrator** (`admin`): creates the two Users, and prepares and removes the piece of
+- **The Administrator** (`admin@example.com`, `admin` on this page): prepares and removes the piece of
   calendar the block books in.
 - **The fake Claude**: for each of the block's three sentences it first asks for the tool
   `book_appointment`, at 04:00, 05:00 and 06:00 of the day. Then it answers with the last result
@@ -152,8 +152,8 @@ asked of Claude at all (`docs/ARCHITECTURE.md` section 8).
 
 ## What the block leaves
 
-The `afterAll` cancels the three appointments as `admin`, deletes the window and the type
-(`removeFromCalendar()`), then removes the two Users from cognito-local.
+The `afterAll` cancels the three appointments as the Administrator, deletes the window and the type
+(`removeFromCalendar()`), then removes the two Users from the local stack, each one's link to the calendar and its account.
 
 | In the `calendar` table | State |
 |---|---|
@@ -187,7 +187,7 @@ never talked to the assistant and has no item there.
   it, the next run removes the appointments, the window and the type first, in the file's
   `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from tomorrow
   to 28 days ahead, so a run started on a later date finds them too.
-- The two Users are removed with `removeUserIfPresent()`, straight in cognito-local: no
+- The two Users are removed with `removePersonIfPresent()`, straight in the local stack, each one's link in the `calendar` table and its account in cognito-local: no
   deleted-user marker is written and nothing is cancelled by it.
 
 ## Where in the code
@@ -200,5 +200,5 @@ never talked to the assistant and has no item there.
 | The refusal | `checkBooking` in `backend/src/lib/calendarRules.ts`, run by `backend/src/handlers/bookAppointment.ts` under the calendar lock |
 | The 503 | `REFUSALS` in `backend/src/assistant/conversation.ts`; `runStep()` in `backend/src/assistant/exchange.ts` |
 | The fake's answers | the three sentences, `tool-book-day28-0400`, `tool-book-day28-0500`, `tool-book-day28-0600`, `error-own-spend-limit` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the step that fails once in `backend/docker/fake-claude.mjs` |
-| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `goOn()`, `confirm()`, `appointmentsOf()`, `bookingProposal()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`, the block's `propose()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()` |
+| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `goOn()`, `confirm()`, `appointmentsOf()`, `bookingProposal()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`, the block's `propose()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()` |
 | Constants | the block's `TYPE`; `JOURNEY_TYPES` |

@@ -15,7 +15,8 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
 ## Folder map
 
 - `src/api.ts`: response and error body types, `ApiErrorCode`.
-- `src/roles.ts`: `Role`, `resolveRole`.
+- `src/roles.ts`: `Role`, the two roles inside a calendar (`admin`, `user`); `resolveRole`,
+  which reads a token's groups and which no handler calls.
 - `src/user.ts`: the username pattern and schemas; the four facts of a person (`UserProfile`,
   `PROFILE_LIMITS`), `CreateUserBody`, `UpdateUserBody`, `UserSummary`, `MeResponse`.
 - `src/person.ts`: a person of several calendars: `PersonId`, `UpdateMeBody` (the three details
@@ -24,7 +25,8 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
   `passwordProblems`, `Password`); a unit test of the back end holds it to
   `backend/template.yaml`, so a change of the pool's policy is a change of both.
 - `src/calendar/`: the shared calendar. `calendars.ts`, calendars and links: the roles
-  (`LINK_ROLES`, `ACCESS_ROLES`), the states of a link and of a calendar, `CalendarId`, the rule
+  (`LINK_ROLES`, `ACCESS_ROLES`, and `calendarRole`, the role the calendar's rules check a
+  caller by), the states of a link and of a calendar, `CalendarId`, the rule
   of a calendar's name and `calendarNameKey`, `CALENDARS_LIMITS`, the bodies and answers of the
   calendars' routes and of a calendar's Users; `time.ts`, the time-zone helpers; `schemas.ts`,
   the zod schemas: primitives, request bodies, path and query parameters; `types.ts`, the response and

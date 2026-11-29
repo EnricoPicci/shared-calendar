@@ -1,3 +1,4 @@
+import type { PersonResponse } from '@shared-calendar/shared';
 import type { Session } from '../../../src/services/login.types';
 
 // Shared by the unit tests (not a test file: the unit project selects *.test.ts only).
@@ -29,12 +30,28 @@ export function cognitoError(type: string, message: string): Response {
 // A session expiring `minutes` from the (possibly fake) clock.
 export function session(over: Partial<Session> = {}, minutes = 15): Session {
   return {
-    username: 'alice',
+    email: 'alice@example.com',
     role: 'user',
     accessToken: 'access-token-alice',
     idToken: 'id-token-alice',
     refreshToken: 'refresh-token-alice',
     expiresAt: new Date(Date.now() + minutes * 60_000),
+    ...over,
+  };
+}
+
+// A person as GET /me answers one (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2), named after
+// `name`: no detail typed yet and a User of one calendar, unless `over` says otherwise.
+export function personOf(name: string, over: Partial<PersonResponse> = {}): PersonResponse {
+  return {
+    id: `id-${name}`,
+    email: `${name}@example.com`,
+    givenName: null,
+    familyName: null,
+    address: null,
+    superuser: false,
+    calendars: [{ calendarId: 'calendar-1', name: 'Studio', role: 'user' }],
+    invitations: [],
     ...over,
   };
 }

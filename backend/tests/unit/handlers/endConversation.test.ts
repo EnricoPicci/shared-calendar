@@ -12,7 +12,7 @@ const ID = '01JD0000000000000000000001';
 function eventWith(lambda?: Record<string, string>): APIGatewayProxyEventV2 {
   return { routeKey: ROUTE, requestContext: { requestId: 'req-1', ...(lambda && { authorizer: { lambda } }) } } as unknown as APIGatewayProxyEventV2;
 }
-const caller = (username: string, groups: string[]) => eventWith({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) });
+const caller = (name: string, groups: string[] = []) => eventWith({ sub: `sub-${name}`, groups: JSON.stringify(groups) });
 
 let output: string[];
 beforeEach(() => {
@@ -39,13 +39,15 @@ const logLine = () => {
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('endConversation handler (6)', () => {
+  // Every valid token: the route asks nothing of a calendar, so no table is read for what the
+  // caller is, and a person with no link to any calendar can end the conversation they had.
   it.each([
-    { groups: ['user'], role: 'user' },
-    { groups: ['admin'], role: 'admin' },
-  ])("ends the caller's own conversation for $role and answers 204 with no body", async ({ groups, role }) => {
+    { who: 'a person', groups: [] },
+    { who: 'a super-user', groups: ['superuser'] },
+  ])("ends the caller's own conversation for $who and answers 204 with no body", async ({ groups }) => {
     const response = await handler(caller('alice', groups));
 
-    expect(core.closeConversation).toHaveBeenCalledWith({ sub: 'sub-alice', username: 'alice', role }, NOW);
+    expect(core.closeConversation).toHaveBeenCalledWith({ sub: 'sub-alice' }, NOW);
     expect(response).toEqual({ statusCode: 204 });
     expect(logLine()).toEqual({
       timestamp: NOW,
@@ -53,7 +55,6 @@ describe('endConversation handler (6)', () => {
       requestId: 'req-1',
       route: ROUTE,
       userId: 'sub-alice',
-      role,
       conversationId: ID,
       outcome: 'ended',
       status: 204,
@@ -63,7 +64,7 @@ describe('endConversation handler (6)', () => {
 
   it('answers the same 204 when there was none to end', async () => {
     core.closeConversation.mockResolvedValue({ conversationId: null, outcome: 'nothing_to_end' });
-    expect(await handler(caller('alice', ['user']))).toEqual({ statusCode: 204 });
+    expect(await handler(caller('alice'))).toEqual({ statusCode: 204 });
     expect(logLine()).toMatchObject({ outcome: 'nothing_to_end', conversationId: null, status: 204 });
   });
 
@@ -73,16 +74,9 @@ describe('endConversation handler (6)', () => {
     expect(logLine()).toMatchObject({ outcome: 'unauthorized' });
   });
 
-  it('answers 403 to a token in neither group', async () => {
-    const response = await handler(caller('mallory', ['guests']));
-    expect(response.statusCode).toBe(403);
-    expect(core.closeConversation).not.toHaveBeenCalled();
-    expect(logLine()).toMatchObject({ outcome: 'forbidden', userId: 'sub-mallory', role: null });
-  });
-
   it('answers 500 when the conversation cannot be ended', async () => {
     core.closeConversation.mockRejectedValue(new Error('DynamoDB is down'));
-    const response = await handler(caller('alice', ['user']));
+    const response = await handler(caller('alice'));
     expect(response.statusCode).toBe(500);
     expect(JSON.parse(response.body ?? '')).toEqual({ error: 'internal_error', message: 'Could not end the conversation' });
     expect(logLine()).toMatchObject({ level: 'error', outcome: 'error', status: 500 });

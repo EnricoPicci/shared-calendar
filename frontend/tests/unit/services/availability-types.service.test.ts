@@ -117,7 +117,7 @@ describe('AvailabilityTypesService', () => {
       fetchMock = vi.fn();
       vi.stubGlobal('fetch', fetchMock);
       store = new SessionStore();
-      store.set(session({ username: 'admin', role: 'admin' }));
+      store.set(session({ email: 'admin@example.com', role: 'admin' }));
       service = make(store);
     });
     afterEach(() => {

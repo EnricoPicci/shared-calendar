@@ -32,7 +32,7 @@ Ideas used here, explained once for all journeys:
 ## Who takes part
 
 - **`chat-lingua`**: a throw-away User, the person of this block.
-- **The Administrator** (`admin`): only creates `chat-lingua`.
+- **The Administrator** (`admin@example.com`, `admin` on this page): takes no part in this block. The file's `beforeAll` signs it in, and the block never uses its token.
 - **The fake Claude**: answers the language question and the messages from its script. For
   the German sentence of tests 4 to 6 its script answers the language question with `none`, as
   the real model is told to for a language the calendar does not have.
@@ -40,9 +40,9 @@ Ideas used here, explained once for all journeys:
 ## Before the block starts
 
 The file's `beforeAll` signs in `admin`; what else it does concerns the blocks that use the
-calendar, not this one. The block's `beforeAll` creates `chat-lingua` again and
-signs it in (`newUser()`: `removeUserIfPresent()`, `POST /users` checked `201`, `setPasswordOf()`,
-`signIn()`), then
+calendar, not this one. The block's `beforeAll` makes `chat-lingua` again and
+signs it in (`newUser()`: `removePersonIfPresent()`, `createPerson()`, which makes the account
+and its accepted link to the first calendar straight in the local stack, `signIn()`), then
 calls `DELETE /assistant/conversation` and checks `204`. A new account has no conversation, so the
 block does not depend on the block before it.
 
@@ -111,7 +111,7 @@ asked, started or counted.
 
 ## What the block leaves
 
-`chat-lingua` is removed from cognito-local by the `afterAll`. In the `assistant` table its items
+`chat-lingua` is removed by the `afterAll`, its link to the calendar and its account. In the `assistant` table its items
 stay, under a `sub` no account has any more: a `META` naming no conversation, `idle` (test 6 left
 it so); the six messages of the Italian conversation and the three of each of the other three;
 one item of daily use with `messages` 5 (the refused message of test 6 is not counted).
@@ -122,8 +122,8 @@ one item of daily use with `messages` 5 (the refused message of test 6 is not co
   1: if test 1 did not start one, test 2 fails on the language. Tests 3 to 6 each end whatever
   conversation there is and stand on their own.
 - The `afterAll` removes `chat-lingua` whatever happened, and the next run removes it again
-  before creating it, straight in cognito-local (`removeUserIfPresent()`: no deleted-user marker,
-  nothing of the calendar touched). The new account has a new `sub`, so nothing of a failed run
+  before making it, straight in the local stack (`removePersonIfPresent()`: its link and its account, no deleted-user marker,
+  nothing else of the calendar touched). The new account has a new `sub`, so nothing of a failed run
   is seen again.
 
 ## Where in the code
@@ -135,5 +135,5 @@ one item of daily use with `messages` 5 (the refused message of test 6 is not co
 | The page's language | the optional field `language` of `AssistantMessageBody` in `shared/src/assistant/schemas.ts` |
 | The line of the application | `timeLine()` in `backend/src/assistant/prompt.ts`; the notes of each language in `shared/src/assistant/texts.en.ts` and `texts.it.ts` |
 | The fake's part | `withApplicationLine()` in `backend/docker/fake-claude.mjs`; the texts and the languages in `backend/tests/integration/fake-claude/answers.json` |
-| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`; in `backend/tests/integration/setup.ts`: `api()`, `setPasswordOf()`, `signIn()`, `removeUserIfPresent()` |
+| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()` |
 | Constants | `HELLO`, `HELLO_ANSWER` |

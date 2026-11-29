@@ -26,13 +26,13 @@ Ideas used here, explained once for all journeys:
 ## Who takes part
 
 - **`chat-limit`**: a throw-away User, who uses up a whole day of messages.
-- **The Administrator** (`admin`): only creates `chat-limit`.
+- **The Administrator** (`admin@example.com`, `admin` on this page): takes no part in this block. The file's `beforeAll` signs it in, and the block never uses its token.
 - **The fake Claude**: answers every message with its sentence for a text nobody scripted.
 
 ## Before the block starts
 
 The file's `beforeAll` signs in `admin`; what else it does concerns the blocks that use the
-calendar, not this one. The block's `beforeAll` creates `chat-limit` again and
+calendar, not this one. The block's `beforeAll` makes `chat-limit` again and
 signs it in (`newUser()`), then calls `DELETE /assistant/conversation` and checks `204`.
 
 `LIMIT` is what `local:up` wrote into `backend/env.local.json`, read by
@@ -69,7 +69,7 @@ empty reply with `remainingToday` 0: the refused message started no conversation
 
 ## What the block leaves
 
-`chat-limit` is removed from cognito-local by the `afterAll`. In the `assistant` table its items
+`chat-limit` is removed by the `afterAll`, its link to the calendar and its account. In the `assistant` table its items
 stay, under a `sub` no account has any more: a `META` with no conversation (`conversationId`
 `null`), the `3 × LIMIT` messages of the ended conversation (each message of the person, its line
 of the application and its answer), and one item of daily use with `messages` equal to `LIMIT`.
@@ -80,8 +80,8 @@ of the application and its answer), and one item of daily use with `messages` eq
   fails on `remainingToday` and stops before it sends `One too many`. Test 3 expects the day to be
   used up, and fails as well.
 - The `afterAll` removes `chat-limit` whatever happened, and the next run removes it again before
-  creating it, straight in cognito-local (`removeUserIfPresent()`: no deleted-user marker,
-  nothing of the calendar touched). **This is what lets the block run many times a day**: the day's
+  making it, straight in the local stack (`removePersonIfPresent()`: its link and its account, no deleted-user marker,
+  nothing else of the calendar touched). **This is what lets the block run many times a day**: the day's
   count is stored under the `sub`, and the new account has a new one.
 
 ## Where in the code
@@ -92,5 +92,5 @@ of the application and its answer), and one item of daily use with `messages` eq
 | The check | `sendMessage()` in `backend/src/assistant/exchange.ts`: the day's use against the limit, after the check that the conversation is waiting for the person and before the check of room in the conversation |
 | The limit | `coreConfig()` in `backend/src/assistant/config.ts`, from `ASSISTANT_DAILY_MESSAGE_LIMIT`; `remaining()` in `backend/src/assistant/conversation.ts` |
 | The count | `readDailyUse()` in `backend/src/lib/assistantDb.ts` |
-| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `none()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `localDailyMessageLimit()` |
+| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `none()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `localDailyMessageLimit()` |
 | Constants | `LIMIT`, `HELLO` |

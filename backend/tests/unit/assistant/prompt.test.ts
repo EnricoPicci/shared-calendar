@@ -1,5 +1,6 @@
 import { assistantTexts, SUPPORTED_LANGUAGES } from '@shared-calendar/shared';
 import { contextBlock, INSTRUCTIONS, promptVersion, timeLine } from '../../../src/assistant/prompt';
+import type { Identity } from '../../../src/assistant/conversation';
 
 const ZONE = 'Europe/Rome';
 
@@ -55,7 +56,7 @@ describe('the fixed instructions (7.3)', () => {
     expect(INSTRUCTIONS.split('\n\n').at(-1)).toMatch(/^What is done in the web pages only\./);
   });
 
-  it('hold nothing that changes from one request to the next: no date and no username', () => {
+  it('hold nothing that changes from one request to the next: no date and no name of anybody', () => {
     expect(INSTRUCTIONS).not.toMatch(/\b20\d\d\b/);
     expect(INSTRUCTIONS).not.toMatch(/alice|Europe\//);
   });
@@ -68,9 +69,11 @@ describe('contextBlock (7.2)', () => {
     expect(contextBlock({ role: 'admin' }, ZONE)).toBe("The person writing to you is the Administrator. The calendar's time zone is Europe/Rome.");
   });
 
-  it('holds nothing of the identity it is given beyond the role: no username, no identifier', () => {
-    const block = contextBlock({ sub: 'sub-alice', username: 'alice', role: 'user' } as { role: 'user' }, ZONE);
-    expect(block).not.toMatch(/alice|username|sub-/);
+  it('holds nothing of the identity it is given beyond the role: no identifier, and a super-user reads as the Administrator', () => {
+    const root: Identity = { sub: 'sub-alice', role: 'admin', superuser: true };
+    const block = contextBlock(root, ZONE);
+    expect(block).not.toMatch(/alice|sub-|super/);
+    expect(block).toBe(contextBlock({ role: 'admin' }, ZONE));
   });
 });
 

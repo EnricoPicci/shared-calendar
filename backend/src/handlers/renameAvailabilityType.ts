@@ -1,6 +1,7 @@
-import { resolveRole, TypeBody, TypeIdParam } from '@shared-calendar/shared';
+import { TypeBody, TypeIdParam } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import { getClaims, requireGroup } from '../lib/auth';
+import { enterCalendar } from '../lib/access';
+import { getClaims } from '../lib/auth';
 import { calendarConfig, ConcurrentUpdateError, renameType } from '../lib/calendarDb';
 import { checkTypeName, typeNameKey } from '../lib/calendarRules';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
@@ -16,7 +17,7 @@ const REFUSALS = {
 } as const;
 
 // PUT /calendar/types/{typeId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 5): the
-// Administrator only. Edits a type under the calendar lock (docs/SHARED_CALENDAR_SPEC.md
+// calendar's Administrator or a super-user only. Edits a type under the calendar lock (docs/SHARED_CALENDAR_SPEC.md
 // R-TYPE-02): the name, and the capacity when the body has one, else the stored one is kept
 // (docs/SHARED_CALENDAR_SPEC.md R-TYPE-05). A capacity lowered below the people already booked
 // cancels nothing (docs/SHARED_CALENDAR_SPEC.md decision D28). One log line with the typeId and the lock attempts, never the body or the name
@@ -35,18 +36,22 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
+  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
 
-  // A broken CalendarTimeZone answers 500 to every request, whatever the role
+  // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
   try {
     calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...caller, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
   }
 
-  const forbidden = requireGroup(claims.value, 'admin');
-  if (forbidden) return done('forbidden', forbidden, caller);
+  // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
+  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
+  const caller = { ...asker, role: entered.access.role };
+
+  if (entered.role !== 'admin') return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
 
   const param = validate(TypeIdParam, { typeId: event.pathParameters?.typeId });
   if (!param.ok) return done('invalid_request', param.response, caller);

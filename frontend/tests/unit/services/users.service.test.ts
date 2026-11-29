@@ -37,7 +37,7 @@ beforeEach(() => {
   service.deleteUserResult$.subscribe((r) => deleted.push(r));
   service.deleteUserState$.subscribe((s) => deleteStates.push(s));
   store.session$.subscribe((s) => sessions.push(s));
-  admin = session({ username: 'admin', role: 'admin', accessToken: 'access-token-admin' });
+  admin = session({ email: 'admin@example.com', role: 'admin', accessToken: 'access-token-admin' });
   store.set(admin);
 });
 afterEach(() => {

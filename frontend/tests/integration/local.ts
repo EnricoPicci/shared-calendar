@@ -71,7 +71,7 @@ export function newUser(username: string): NewUser {
 // A real LoginService fills the given store; subscribe first, then call, then wait for the one
 // outcome. Checks that the state machine ends on the same object as the result stream.
 export async function signIn(username: string, password: string, store = new SessionStore()): Promise<{ result: LoginResult; store: SessionStore }> {
-  const service = new LoginService(cognito(), store);
+  const service = new LoginService({ ...cognito(), ...API }, store);
   const outcome = firstValueFrom(service.loginResult$);
   const state = firstValueFrom(service.loginState$.pipe(skip(1), filter((s) => s.status !== 'pending')));
   service.login(username, password);

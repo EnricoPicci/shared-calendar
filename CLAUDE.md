@@ -72,13 +72,14 @@ one that is fixed:
   keeps the account in its sandbox (`docs/EMAIL_PLAN.md` step m10). One role per function, with
   only what its route needs, on its user pool and/or table. The calendar's DynamoDB permissions
   are shared managed policies on the `calendar` table, attached per role (`docs/ARCHITECTURE.md` section 7.1).
-- A User's first password is temporary: Cognito makes it, e-mails it and forces its change at
-  the first sign-in; the API never sees or answers it. The Administrator's is set once as
-  permanent by `bootstrap-admin`. One exception: `test-user`, the operator's command, gives its
-  User a temporary one the operator types. Mail goes only through SES: Cognito's and the mailer's.
-- The API can never create an administrator, delete one, or set its password.
-- A password is changed only by its owner, at Cognito; the API has no route that changes one.
-- Role resolution: `admin` wins over `user`; a token in neither group gets 403.
+- A person's first password is temporary: Cognito makes it, e-mails it and forces its change at
+  the first sign-in; the API never sees or answers it. Two exceptions, both the operator's
+  commands: `bootstrap-superuser` sets a super-user's as permanent, `test-user` gives its User a
+  temporary one the operator types. Mail goes only through SES: Cognito's and the mailer's.
+- The API can never create a super-user or delete one. A calendar's Administrator is invited by a
+  super-user and accepts. No route sets a password: only its owner changes it, at Cognito.
+- Role resolution, per calendar: the group `superuser` wins, then the person's accepted link
+  (`admin` or `user`); with neither, the calendar answers 404.
 - A text a person reads lives in the texts of its part, in every language, and nowhere else:
   `frontend/src/texts/`, `shared/src/mail/texts.*.ts`, `shared/src/assistant/texts.*.ts`.
 
@@ -128,7 +129,7 @@ test names, is `.claude/rules/comments.md`, which loads when a file of code is r
 
 From the repository root, after `nvm use` (Node 22 is pinned in `.nvmrc`; the machine default
 may be newer). Each command's notes, and the ones not listed here (`build`, `audit`,
-`bootstrap-admin`, `smoke`, `budget`, `deploy`): `docs/COMMANDS.md`.
+`bootstrap-superuser`, `smoke`, `budget`, `deploy`): `docs/COMMANDS.md`.
 
 ```
 npm ci                                              # at the root only, never inside a package
@@ -156,7 +157,7 @@ npm run seed:local -w frontend                      # a week to look at, in the 
   `local:api` and `local:lambda` running and never start them. Without `RUN_INTEGRATION=1` the
   integration tests run nothing and exit 0.
 - `DYNAMODB_PORT=8002` on this machine (port 8000 is taken): the same value for every command.
-- The local accounts: `admin` / `Admin-Local-Pass-1!` and `alice` / `Alice-Local-Pass-1!`.
+- Local accounts: `admin@example.com` / `Admin-Local-Pass-1!`, `alice@…` / `Alice-…`; the others: `docs/COMMANDS.md` section 3.
 
 What goes wrong most often:
 

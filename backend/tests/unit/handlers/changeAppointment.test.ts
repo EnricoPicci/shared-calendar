@@ -2,24 +2,34 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import {
   AC21_NOW,
+  accessReads,
   admin,
   APPT_ID,
   bodyOf,
   BOOKED_AT,
+  CALENDAR_KEY,
+  callsPastTheGate,
   claimsOf,
   cleanUp,
   END,
   eventAt,
+  failAccess,
   harness,
+  linkListings,
+  linksWithout,
   lockBusy,
+  NO_CALENDAR,
   NOTE,
   NOW,
   P1,
   patternItem,
+  PENDING,
   START,
-  STUDIO,
   storeAppointment,
   storedItem,
+  stubAccess,
+  STUDIO,
+  SUPERUSER,
   ULID,
 } from './appointmentFixtures';
 import { typeItems } from './patternFixtures';
@@ -37,8 +47,8 @@ let handler: Handler;
 const ROUTE = 'POST /calendar/appointments/{appointmentId}/change';
 const { ddb, reset, onPartition, logLines, transactions, output } = harness();
 const people = directory();
-const alice = claimsOf('alice', ['user']);
-const bob = claimsOf('bob', ['user']);
+const alice = claimsOf('alice');
+const bob = claimsOf('bob');
 const H1000 = '2026-11-16T09:00:00.000Z';
 const H1030 = '2026-11-16T09:30:00.000Z';
 const H1100 = '2026-11-16T10:00:00.000Z';
@@ -141,6 +151,7 @@ describe('changeAppointment handler', () => {
         requestId: 'req-1',
         route: ROUTE,
         userId: 'sub-alice',
+        calendarId: '00000000000000000000000000',
         role: 'user',
         appointmentId: APPT_ID,
         lockAttempts: 1,
@@ -175,8 +186,28 @@ describe('changeAppointment handler', () => {
     const { cancelled, booked } = bodyOf(response) as Record<string, Record<string, unknown>>;
     expect(booked).toMatchObject({ user: ALICE_USER, start: START, end: H1030, createdBy: ADMIN_ACTOR, cancellableUntil: null });
     expect(cancelled).toMatchObject({ user: ALICE_USER, cancelledBy: ADMIN_ACTOR, cancelReason: 'changed', cancellableUntil: null });
-    expect(people.listings()).toBe(1);
-    expect(people.cognito.calls()).toHaveLength(1);
+    expect(linkListings(ddb)).toBe(1);
+    expect(people.reads().sort()).toEqual(['sub-alice', 'sub-bob']);
+  });
+
+  it('a super-user changes it as the Administrator does, off the hourly grid, and is stored as superuser, with no link read', async () => {
+    const response = await post({ start: START, end: H1030 }, SUPERUSER);
+    expect(response.statusCode).toBe(201);
+    const ROOT_ACTOR = { id: 'sub-root', role: 'superuser' };
+    const { cancelled, booked } = bodyOf(response) as Record<string, Record<string, unknown>>;
+    expect(booked).toMatchObject({ user: ALICE_USER, start: START, end: H1030, createdBy: ROOT_ACTOR, updatedBy: ROOT_ACTOR, cancellableUntil: null });
+    expect(cancelled).toMatchObject({ user: ALICE_USER, cancelledBy: ROOT_ACTOR, cancelReason: 'changed', cancellableUntil: null });
+    expect(transactions()[0]!.TransactItems![4]!.Put!.Item).toMatchObject({ type: 'appointment.changed', actor: ROOT_ACTOR });
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', role: 'superuser', outcome: 'changed' })]);
+  });
+
+  it('the Administrator changes the appointment of somebody no longer a User of the calendar: `user: null` on both', async () => {
+    stubAccess(ddb, linksWithout('sub-alice'));
+    const { cancelled, booked } = bodyOf(await post({ start: H1000 }, admin)) as Record<string, Record<string, unknown>>;
+    expect(cancelled).toHaveProperty('user', null);
+    expect(booked).toHaveProperty('user', null);
+    expect(people.reads()).toEqual(['sub-bob']);
   });
 
   it('the Administrator changes the appointment of an account no longer in the directory: `user: null` on both', async () => {
@@ -284,7 +315,7 @@ describe('changeAppointment handler', () => {
         expect(response.statusCode).toBe(400);
         expect(bodyOf(response)).toMatchObject({ error: 'invalid_request' });
       }
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
     });
 
     it('400 invalid_json for a body that is not JSON', async () => {
@@ -310,7 +341,7 @@ describe('changeAppointment handler', () => {
         expect(response.statusCode).toBe(400);
         expect(bodyOf(response)).toMatchObject({ error: 'invalid_request' });
       }
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
       expect(output.join('')).not.toContain('xxxx');
     });
 
@@ -325,24 +356,49 @@ describe('changeAppointment handler', () => {
         expect(response.statusCode).toBe(400);
         expect(bodyOf(response)).toMatchObject({ error: 'invalid_request' });
       }
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
     });
 
     it('R-BOOK-02 comes before the lookup: an invalid time for someone else’s id is 400, not 404', async () => {
       expect((await post({ start: '2026-11-16T09:07:00.000Z' }, bob)).statusCode).toBe(400);
     });
 
-    it('403 forbidden for a token in neither group; 401 without claims; nothing touched', async () => {
-      const neither = await post({ start: H1000 }, claimsOf('carol', []));
-      expect(neither.statusCode).toBe(403);
-      expect(bodyOf(neither)).toEqual({ error: 'forbidden', message: 'Not allowed for this account' });
+    it('404 calendar_not_found for somebody with no link, or with a link not accepted; 401 without claims; nothing touched', async () => {
+      for (const claims of [claimsOf('carol'), PENDING]) {
+        const refused = await post({ start: H1000 }, claims);
+        expect(refused.statusCode).toBe(404);
+        expect(bodyOf(refused)).toEqual(NO_CALENDAR);
+      }
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
+      expect(people.cognito.calls()).toHaveLength(0);
+      expect(logLines()[0]).toMatchObject({ userId: 'sub-carol', calendarId: '00000000000000000000000000', outcome: 'not_found', status: 404 });
+      expect(logLines()[0]).not.toHaveProperty('role');
+      ddb.resetHistory();
       expect((await handler(eventAt(ROUTE, undefined, { appointmentId: APPT_ID }, JSON.stringify({ start: H1000 })))).statusCode).toBe(401);
       expect(ddb.calls()).toHaveLength(0);
     });
 
-    it('500 for every role when the time zone is broken, before the role, the path and the body', async () => {
+    it('somebody whose link is gone no longer reaches their own appointment: 404 calendar_not_found', async () => {
+      stubAccess(ddb, linksWithout('sub-alice'));
+      const refused = await post({ start: H1000 }, alice);
+      expect(refused.statusCode).toBe(404);
+      expect(bodyOf(refused)).toEqual(NO_CALENDAR);
+      expect(transactions()).toHaveLength(0);
+    });
+
+    it('500 internal_error, with nothing touched, when the gate cannot read the calendar', async () => {
+      failAccess(ddb, new Error('gate down'));
+      const response = await post({ start: H1000 }, admin);
+      expect(response.statusCode).toBe(500);
+      expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
+      expect(people.cognito.calls()).toHaveLength(0);
+      expect(logLines()[0]).toMatchObject({ level: 'error', userId: 'sub-admin', outcome: 'error', reason: { name: 'Error', message: 'gate down' } });
+    });
+
+    it('500 for every caller when the time zone is broken, before the gate, the path and the body', async () => {
       handler = await load('Not/AZone');
-      for (const claims of [alice, admin, claimsOf('carol', [])]) {
+      for (const claims of [alice, admin, claimsOf('carol')]) {
         const response = await post('{bad', claims, 'bad');
         expect(response.statusCode).toBe(500);
         expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'The calendar is not configured' });
@@ -410,7 +466,7 @@ describe('changeAppointment handler: the capacity (R-CHG-01, R-BOOK-07, R-BOOK-1
     const response = await post({ start: H1030, overbook: true });
     expect(response.statusCode).toBe(403);
     expect(bodyOf(response)).toEqual({ error: 'forbidden', message: 'Only the Administrator can book over the capacity' });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
     expect(logLines()).toEqual([expect.objectContaining({ outcome: 'forbidden', status: 403, appointmentId: APPT_ID })]);
   });
 

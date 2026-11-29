@@ -37,7 +37,7 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **The Administrator** (`admin`): the person of this block, and the one who reads and writes
+- **The Administrator** (`admin@example.com`, `admin` on this page): the person of this block, and the one who reads and writes
   the settings through the calendar's own routes. It is the seeded account, the same at every
   run. No throw-away User takes part.
 - **The fake Claude**: for the block's sentence it first asks for the tool `update_settings`,
@@ -48,7 +48,7 @@ Ideas used here, explained once for all journeys:
 
 The file's `beforeAll` signs in `admin`. The block's `beforeAll`:
 
-1. reads the settings as `admin` and keeps the four values that can be written (`before`,
+1. reads the settings as the Administrator and keeps the four values that can be written (`before`,
    through `readSettings()` and `writable()`);
 2. if the booking horizon is already 57 days, writes 56 with `PUT /calendar/settings`, checks
    `200`, and takes 56 as the value before. A run stopped before its end left 57: asked again
@@ -77,7 +77,7 @@ horizon write the settings they need themselves.
 2. The server asks Claude for the step. The fake answers with a request for the tool
    `update_settings`: `{ bookingHorizonDays: 57 }`, one setting of the four.
 3. The server saves no setting. It reads the settings as they are: it calls the code of
-   `GET /calendar/settings`, as `admin` (`presentSettings()`). It compares each setting Claude
+   `GET /calendar/settings`, as the Administrator (`presentSettings()`). It compares each setting Claude
    named with its present value and keeps those that differ: here one. It prepares what the
    route will be sent at the confirmation: all four values, the horizon as asked, the other
    three as read. It saves the message, the line of the application, Claude's request and the

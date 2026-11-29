@@ -78,7 +78,7 @@ export type ShellConfig = ApiConfig & Pick<CognitoConfig, 'cognitoUrl'> & { skip
 
 // Who is signed in, as the header and the views see it: never the Session, which holds the
 // tokens (docs/FRONTEND_ARCHITECTURE.md section 3, rule 11).
-export type Person = { username: string; role: Role };
+export type Person = { email: string; role: Role };
 
 // What the shell uses of the LogoutService: its one method. No view reads how telling Cognito
 // went (docs/FRONTEND_SERVICES.md section 8, decision 50).
@@ -381,7 +381,7 @@ export function mountShell(
   // returned (docs/FRONTEND_ARCHITECTURE.md section 6, points 4 to 6).
   const enter = (person: Person, account: AccountLanguage): Subscription => {
     const { texts } = language.state;
-    username.textContent = person.username;
+    username.textContent = person.email;
     role.textContent = texts.frame.roles[person.role];
     const objects = sessionObjects(config, store, person, texts, account);
     // A language saved in "My details" becomes the page's, and this browser's memory: the frame
@@ -526,11 +526,11 @@ export function mountShell(
 
   const subscription = store.session$
     .pipe(
-      // The tokens stop here: only the name and the role go further.
-      map((session): Person | null => session && { username: session.username, role: session.role }),
+      // The tokens stop here: only the address and the role go further.
+      map((session): Person | null => session && { email: session.email, role: session.role }),
       // A refreshed session is the same person: the screen stays as it is
       // (docs/FRONTEND_ARCHITECTURE.md section 6, point 3).
-      distinctUntilChanged((a, b) => a?.username === b?.username && a?.role === b?.role),
+      distinctUntilChanged((a, b) => a?.email === b?.email && a?.role === b?.role),
     )
     .subscribe((person) => {
       current?.unsubscribe(); // leaves the login view or the previous person's frame

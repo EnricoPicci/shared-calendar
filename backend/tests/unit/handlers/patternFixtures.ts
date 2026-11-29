@@ -4,6 +4,8 @@ import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 // Shared by the pattern write handlers' tests (createPattern, updatePattern, deletePattern).
 // The scenario of docs/SHARED_CALENDAR_SPEC.md AC-04: now 2026-11-10T09:00Z (Tuesday), Europe/Rome.
 
+export * from './accessFixtures';
+
 export const NOW = '2026-11-10T09:00:00.000Z';
 export const EARLIER = '2026-11-01T08:00:00.000Z';
 export const STUDIO = '01JC0000000000000000000001';
@@ -60,8 +62,6 @@ export function eventWith(
     isBase64Encoded: false,
   } as unknown as APIGatewayProxyEventV2;
 }
-export const claimsOf = (username: string, groups: string[]) => ({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) });
-
 export const lockBusy = () =>
   new TransactionCanceledException({
     message: 'Transaction cancelled [ConditionalCheckFailed, None]',

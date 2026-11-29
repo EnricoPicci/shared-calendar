@@ -17,12 +17,14 @@ Paths in this file are relative to `backend/`.
 - `tests/unit/`: vitest unit tests, mirroring `src/` (e.g. `tests/unit/lib/http.test.ts`).
 - `tests/integration/`: end-to-end tests against the local Docker stack; they refuse to start
   when `env.local.json` does not wire the fake Claude (`claudeWiringProblem()`): `setup.ts` (helpers,
-  including `resetCalendarTable()`, `putCalendarItem()`, `getCalendarItem()`,
-  `deleteCalendarItem()`, `queryCalendarPartition()`), `journeys.test.ts` (the journeys of
-  `docs/IMPLEMENTATION_PLAN.md` step 9), `calendar.test.ts` (the calendar's journeys),
+  including the seeded people and calendars, `signIn()` by address, `createPerson()` and
+  `removePersonIfPresent()` for a throw-away person, `putLink()`, `resetCalendarTable()`,
+  `putCalendarItem()`, `getCalendarItem()`, `deleteCalendarItem()`,
+  `queryCalendarPartition()`), `journeys.test.ts` (the sign-in, hello, `GET /me`, the Users of a calendar),
+  `calendar.test.ts` (the calendar's journeys), `assistant.test.ts` (the assistant's),
   `mail.test.ts` (the mail's, which also need `local:lambda` and the fake mail).
 - `scripts/`: shell scripts behind the npm scripts (`local-seed.sh`, `local-api.sh`,
-  `local-lambda.sh`, `mail-send.sh`, `mail-daily.sh`, `verify.sh`, `deploy.sh`, `bootstrap-admin.sh`, `test-user.sh`, `smoke.sh`,
+  `local-lambda.sh`, `mail-send.sh`, `mail-daily.sh`, `verify.sh`, `deploy.sh`, `bootstrap-superuser.sh`, `test-user.sh`, `smoke.sh`,
   `assistant-key.sh`, `assistant-eval.sh`, `budget.sh`, `check-sam.sh`; `target.sh`,
   `cognito.mjs` and `parameters.mjs` are helpers of those).
 - `docker/`: files for the local stack (`cognito-local-config.json`; `fake-claude.mjs`, the
@@ -39,13 +41,19 @@ Paths in this file are relative to `backend/`.
   calendar's identifier (`CAL#<calendarId>#<kind>`), for `calendarDb.ts`, `calendarEvents.ts`
   and `mailDb.ts`: none of them writes a partition key of a calendar itself. Also
   `personPartition` (`PERSON#<personId>#<kind>`) and the keys of the calendars' list and names.
-- `access.ts`: the gate (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 8.1).
-  `resolveAccess(calendarId, caller)` answers `{ role, calendar }` (`superuser`, `admin`,
-  `user`) or `null`, which a handler answers `404 calendar_not_found`; `isSuperuser`. **A
-  handler of a route that names a calendar calls it before any function of `calendarDb.ts` or
-  `mailDb.ts`**: the lint rule `local/calendar-gate` (`scripts/eslint-calendar-gate.mjs`, its
-  test `tests/unit/lint/calendarGate.test.ts`) refuses the others once the handler is in
+- `access.ts`: the gate (`docs/ARCHITECTURE.md` section 3). A handler calls
+  `enterCalendar(calendarId, claims)`: `{ ok: true, access, role, actor }` or the answer to give
+  at once (`404 calendar_not_found`, or `500`), with its outcome and log fields. `role` is the
+  role the calendar's rules check (`admin` or `user`; a super-user is `admin`), `actor` what a
+  write stores (`{ id, role }`, a super-user as `superuser`), `access.role` the three-valued
+  role of the log line. `resolveAccess` is the question under it; `isSuperuser` the one of a
+  route that names no calendar. **A handler of a calendar's route calls the gate before any
+  function of `calendarDb.ts`, `mailDb.ts` or `calendarPeople.ts`**: the lint rule
+  `local/calendar-gate` (`scripts/eslint-calendar-gate.mjs`, its test
+  `tests/unit/lint/calendarGate.test.ts`) refuses the others once the handler is in
   `GATED_HANDLERS` of `eslint.config.js`.
+- `auth.ts`: `getClaims(event)` gives `Claims`, `{ sub, groups }`, as the authorizer attached
+  them. The token carries no role, no name and no address.
 - `interimCalendar.ts`: `INTERIM_CALENDAR_ID`, the one calendar a handler passes while its
   route does not name a calendar (`docs/MULTI_CALENDAR_PLAN.md` decision D2).
   - Its locked writes take the rule check as a callback (`check`), run on the data read inside
@@ -116,28 +124,30 @@ Paths in this file are relative to `backend/`.
     `toResponse`, an appointment as a response: with `user` (the name from the `names` passed
     in, `null` for an account that is gone) for the Administrator, without it when `names` is
     `null`, a User's own answer.
-- `cognito.ts` also has `getUserSub`, `listPlainUsers` (both groups, every page, sorted by
-  code units, each with its identifier, state and four facts), `peopleBySub` (the Users' names
-  and addresses by `sub`: one listing per answer, never one read per appointment),
-  `plainUserBySub` (a booking's target) and the facts: `createUser` takes
-  them and no password (Cognito mails the invitation), `resendInvitation` sends it again,
-  `updateProfile` (`email_verified` true), `getProfile`, `asUserSummary`, `asMe`.
+- `cognito.ts` reads people and does nothing else, always by identifier (the `sub`):
+  `getPerson(id)` gives a `Person` (`id`, `email`, the three details and the language, each
+  `null` when the account holds none) or throws `PersonNotFoundError`; `peopleByIds(ids)` reads
+  several at the same time and leaves out an identifier no account has.
+- `calendarPeople.ts`: `usersOfCalendar(calendarId)`, the accepted Users of a calendar by
+  identifier, each with first name, last name and address: the calendar's links, then one read
+  of each User's account, once per answer, never one per appointment.
 - E-mail (`docs/ARCHITECTURE.md` sections 4 and 5.5): `mailDb.ts`, the only module that knows
   the `mail` table (the day's count, the mail settings, the daily mark, each write one
   conditional write but the settings'; "now" passed in); `excel.ts`, the only file that imports
   `write-excel-file` (`npm run lint`); `ses.ts`, one mail through SESv2; `lambdaInvoke.ts`, the
-  mailer started with an `Event` invoke; `mailerEvent.ts`, the mailer's event (never an address)
-  and the role's kind. Their handlers: `sendCalendarMail.ts` (`POST /mail/calendar`),
+  mailer started with an `Event` invoke; `mailerEvent.ts`, the mailer's event (the `sub` and the
+  role, never an address or a name) and the role's kind. Their handlers: `sendCalendarMail.ts` (`POST /mail/calendar`),
   `getMailSettings.ts` and `updateMailSettings.ts` (`/mail/settings`, admin), and `mailer.ts` (no
-  route; kinds `calendar`, `mine` and `daily`, the hourly timer's; the error's name only in its
-  log, an SES message can quote an address).
+  route; kinds `calendar`, `mine` and `daily`, the hourly timer's, which goes to the calendar's
+  one Administrator; the error's name only in its log, an SES message can quote an address).
 - `http.ts`: `parseJsonBody` for bodies, `parseQuery` for query strings (the object a
   `.strict()` query schema checks).
 
 ## `src/assistant/`
 
 The assistant's core (`docs/ARCHITECTURE.md` section 4, "The assistant's routes"). It takes an
-identity (`sub`, username, role), never an event or a token, and returns a reply or a refusal
+identity (`Identity`: `sub`, `role` as the route's gate found it, a super-user as `admin`, and
+`superuser`), never an event or a token, and returns a reply or a refusal
 with the fields of the log line; the six assistant handlers turn that into a response and write
 the line.
 
@@ -150,6 +160,10 @@ the line.
   one write. `proposal.ts`, `confirm.ts`, `decline.ts`: a proposal stored and settled.
 - `tools/`: `tool.ts` (what a tool is), one file per tool, `list.ts` (`DEFINITIONS` without
   the handlers, `TOOLS` with them), `event.ts`, `result.ts`, `run.ts`, `changeHandlers.ts`.
+  `event.ts` builds the event a handler is called with: the `sub`, and the group `superuser`
+  for a super-user; the role is not passed on, the handler asks its own gate.
+  `calendarPath.ts` (`calendarCall`) is the one file of the assistant that puts a calendar into
+  a path, and the only one that imports `lib/interimCalendar.ts`.
 - **A change tool** is a file with its definition (`kind: 'change'`), its `confirmation` (`read`
   gets the facts through a read handler and answers them with the request to run; `summary`
   words them with a function of `shared/src/assistant/`, both languages) and `toModel`; then one
@@ -167,28 +181,31 @@ the line.
 ## `src/handlers/`, the calendar
 
 `getCalendarSettings.ts` and `updateCalendarSettings.ts` are the pattern the other calendar
-handlers copy: claims → configuration check → role → path → body → `calendarDb` with the
-`calendarRules` check → one log line. Section numbers below are those of
+handlers copy: claims → configuration check → `enterCalendar` (its refusal answered at once) →
+role (`entered.role`; `403 forbidden` for a User on an Administrator's route) → path → body →
+`calendarDb` with the `calendarRules` check, storing `entered.actor` → one log line with
+`userId`, `calendarId` and, once the gate has answered, `role` (`entered.access.role`). Section numbers below are those of
 `docs/SHARED_CALENDAR_SPEC.md`.
 
 - Admin only, `date_in_past` from the path or body before the lock (not the window delete):
   the handlers of the types, weekly patterns, date overrides and one-off windows.
 - The view: `getCalendar.ts` (`GET /calendar`, both roles).
 - Booking: `bookAppointment.ts` (`POST /calendar/appointments`, both roles; the checks in the
-  order of its section 8.2, the Administrator's target, a `userId`, through Cognito before the lock).
+  order of its section 8.2; the Administrator's target, a `userId`, must hold an accepted link
+  with the role `user`, read with `readLink` before the lock: `404 user_not_found` otherwise).
 - Every handler that answers an appointment reads the names for the Administrator's answer
-  with `peopleBySub()`, once, and passes `null` for a User.
+  with `usersOfCalendar()`, once, and passes `null` for a User.
 - Appointments: `listAppointments.ts` (`GET /calendar/appointments`, both roles, read-only), `updateAppointmentNote.ts` (`PATCH …/{appointmentId}`) and `cancelAppointment.ts`
   (`POST …/{appointmentId}/cancel`), admin or owner (someone else's is 404).
 - Change: `changeAppointment.ts` (`POST …/{appointmentId}/change`, admin or owner:
   the User is the old appointment's; `checkBookingTimes` before the lock; the order of its
   section 8.4; logs `appointmentId` and `newAppointmentId`).
-- Users: `listUsers.ts` (`GET /users`, admin, Cognito only, no calendar configuration check;
-  logs `userCount`).
-- `deleteUser.ts` (Hello World's route) has a calendar part: after the admin and group checks,
-  `calendarConfig()`, the `sub`, then `calendarDb.markUserDeleted` before the sign-out and
-  delete; a failure there answers before any Cognito change (`409 concurrent_update` or `500`);
-  logs `cancelledCount` and `lockAttempts`.
+- Users: `listCalendarUsers.ts` (`GET /calendars/{calendarId}/users`, admin; the one handler
+  that takes its calendar from the path; the links with the role `user` and each person's
+  account; logs `userCount`).
+- No calendar and no gate, a valid token only: `hello.ts`, `getMe.ts` (the caller's own account
+  and links) and `endConversation.ts`.
+- `calendarDb.markUserDeleted` and the marker's check in a booking are called by no handler.
 - A new calendar function: its variables, and when it needs a line in `scripts/local-seed.sh`
   (never `CALENDAR_TIME_ZONE`): `docs/COMMANDS.md` section 3.2.
 
@@ -213,9 +230,16 @@ handlers copy: claims → configuration check → role → path → body → `ca
   `RUN_INTEGRATION=1`; otherwise it runs nothing and exits 0.
 - Unit tests mock AWS with `aws-sdk-client-mock`, never real endpoints. `test:unit` fails below
   100 % line coverage on `src/lib` and `src/assistant`.
+- A handler's test puts what the gate reads in the mocked table with
+  `tests/unit/handlers/accessFixtures.ts` (`stubAccess`, the calendar and the links of `LINKS`;
+  call it again after a stub for every `GetCommand` or `QueryCommand`), and the accounts in the
+  mocked Cognito with `peopleFixtures.ts` (the names in an appointment's answer) or
+  `personFixtures.ts` (a person's own routes, the Users' list, the mail). The assistant's
+  handlers use `tests/unit/assistant/gate.ts` (`gateFake`, `tokenOf`). A new handler's test
+  plays the refusals by link: none, pending, `user`, `admin`, a super-user.
 - The assistant's journeys (`assistant.test.ts`) run against the fake Claude: a sentence gets
   the answers `fake-claude/answers.json` scripts for its exact text, one per step. Each block
-  plays its own throw-away User, or `admin`. **They never empty the `calendar` table**, nor do
+  plays its own throw-away User, or the seeded Administrator. **They never empty the `calendar` table**, nor do
   the mail's: each creates what it needs through the API on a day of its own, and removes it.
 - Tests of the contract itself (what a schema accepts, `resolveRole`) live in `shared/`; the
   back end tests what it does with it (the 400 answer, the handlers).

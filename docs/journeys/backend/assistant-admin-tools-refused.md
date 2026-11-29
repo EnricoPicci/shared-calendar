@@ -33,7 +33,7 @@ Ideas used here, explained once for all journeys:
 ## Who takes part
 
 - **`chat-notadmin`**: a throw-away User, the person of this block.
-- **The Administrator** (`admin`): creates `chat-notadmin` and reads the settings, before and
+- **The Administrator** (`admin@example.com`, `admin` on this page): reads the settings, before and
   after. It does not talk to the assistant here.
 - **The fake Claude**: for the block's sentence it first asks for the tool `update_settings`,
   with a booking horizon of 57 days, then answers with the last result of a tool it was given,
@@ -46,8 +46,8 @@ Ideas used here, explained once for all journeys:
 
 The file's `beforeAll` signs in `admin`. The block's `beforeAll`:
 
-1. creates `chat-notadmin` again and signs it in (`newUser()`);
-2. reads the settings as `admin`, with `GET /calendar/settings`, and keeps the whole answer
+1. makes `chat-notadmin` again and signs it in (`newUser()`);
+2. reads the settings as the Administrator, with `GET /calendar/settings`, and keeps the whole answer
    (`before`): the four values, the time zone, and who saved them last and when.
 
 `chat-notadmin` is a new account: it has no conversation and all of the day's messages. The
@@ -109,7 +109,7 @@ reads the log.
 
 The test checks:
 
-- `GET /calendar/settings`, as `admin`, answers exactly what it answered in the `beforeAll`:
+- `GET /calendar/settings`, as the Administrator, answers exactly what it answered in the `beforeAll`:
   the same four values, and the same `updatedAt` and `updatedBy`, so nobody saved the settings
   in between;
 - the conversation of `chat-notadmin`, read back, has `status` `idle` and `proposal` `null`;
@@ -120,8 +120,8 @@ The test checks:
 
 ## What the block leaves
 
-Nothing in the `calendar` table: the block wrote nothing there. The `afterAll` removes
-`chat-notadmin` from cognito-local.
+Nothing in the `calendar` table: the block wrote nothing there but the link of `chat-notadmin`. The `afterAll` removes
+`chat-notadmin` from the local stack, its link to the calendar and its account.
 
 In the `assistant` table the items of `chat-notadmin` stay, under a `sub` no account has any
 more: a `META` with the conversation still open, `idle`, `proposal` `null`; its five entries
@@ -138,9 +138,9 @@ text); and one item of daily use with `messages` 1.
   It compares the whole answer, `updatedAt` included, so a save of the very same values would
   fail it. The integration files run one at a time (`fileParallelism: false` in
   `backend/vitest.config.ts`), so no other journey writes the settings meanwhile.
-- `chat-notadmin` is removed with `removeUserIfPresent()`, straight in cognito-local: no
+- `chat-notadmin` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: no
   deleted-user marker is written, and there is no appointment to cancel. If the run is stopped
-  before the `afterAll`, the next run's `newUser()` removes the account first and creates it
+  before the `afterAll`, the next run's `newUser()` removes the account first and makes it
   again, with a new `sub`.
 
 ## Where in the code
@@ -153,7 +153,7 @@ text); and one item of daily use with `messages` 1.
 | The line of progress | `activityLine()` in `backend/src/assistant/conversation.ts`; `working` in `shared/src/assistant/texts.en.ts` |
 | The code | `proposal_not_found` in `REFUSALS`, `backend/src/assistant/conversation.ts` |
 | The fake's answers | the sentence, `tool-update-settings-horizon-57` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json` |
-| Creating the User | `POST /users`, as `admin` (`newUser()`) |
-| The settings | `GET /calendar/settings`, as `admin`: `backend/src/handlers/getCalendarSettings.ts` |
-| Test helpers | in the file: `newUser()`, `say()`, `goOn()`, `conversation()`, `confirm()`, `storedToolResults()`, `storedEntries()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `assistantTexts()` |
+| Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
+| The settings | `GET /calendar/settings`, as the Administrator: `backend/src/handlers/getCalendarSettings.ts` |
+| Test helpers | in the file: `newUser()`, `say()`, `goOn()`, `conversation()`, `confirm()`, `storedToolResults()`, `storedEntries()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `assistantTexts()` |
 | Constants | the block's `ASK` and `FOR_A_USER`; `NO_PROPOSAL`, `LIMIT` |

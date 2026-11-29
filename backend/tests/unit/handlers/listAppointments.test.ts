@@ -1,6 +1,26 @@
 import { QueryCommand } from '@aws-sdk/lib-dynamodb';
-import { AC20_NOW, bodyOf, claimsOf, cleanUp, harness, NOTE, queryEvent, storedItem } from './appointmentFixtures';
-import { directory, member } from './peopleFixtures';
+import {
+  AC20_NOW,
+  accessReads,
+  bodyOf,
+  CALENDAR_KEY,
+  callsPastTheGate,
+  claimsOf,
+  cleanUp,
+  failAccess,
+  harness,
+  linkListings,
+  linksWithout,
+  NO_CALENDAR,
+  NOTE,
+  PENDING,
+  queryEvent,
+  storedItem,
+  stubAccess,
+  SUPERUSER,
+  type TestLink,
+} from './appointmentFixtures';
+import { account, directory } from './peopleFixtures';
 
 type Handler = typeof import('../../../src/handlers/listAppointments').handler;
 let handler: Handler;
@@ -16,10 +36,13 @@ const people = directory();
 const ALICE_ID = '11111111-1111-4111-8111-111111111111';
 const BOB_ID = '22222222-2222-4222-8222-222222222222';
 const NOBODY_ID = '99999999-9999-4999-8999-999999999999';
-const alice = { ...claimsOf('alice', ['user']), sub: ALICE_ID };
-const admin = claimsOf('admin', ['admin']);
+const alice = { ...claimsOf('alice'), sub: ALICE_ID };
+const admin = claimsOf('admin');
 const ALICE_USER = { userId: ALICE_ID, givenName: 'Alice', familyName: 'Rossi' };
 const BOB_USER = { userId: BOB_ID, givenName: 'Bob', familyName: 'Bianchi' };
+// The people of the calendar: alice and bob its Users, the Administrator, and somebody invited
+// who has not accepted.
+const LINKS: Record<string, TestLink> = { [ALICE_ID]: { role: 'user' }, [BOB_ID]: { role: 'user' }, 'sub-admin': { role: 'admin' }, 'sub-pending': { role: 'user', state: 'pending' } };
 
 async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
   vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
@@ -47,7 +70,8 @@ const idsOf = (response: { body?: string }) => (bodyOf(response).appointments as
 
 beforeEach(async () => {
   reset();
-  people.reset([member('alice', 'Alice', 'Rossi', ALICE_ID), member('bob', 'Bob', 'Bianchi', BOB_ID)]);
+  stubAccess(ddb, LINKS);
+  people.reset([account(ALICE_ID, 'Alice', 'Rossi', 'alice@example.com'), account(BOB_ID, 'Bob', 'Bianchi', 'bob@example.com')]);
   vi.setSystemTime(new Date(AC20_NOW));
   onPartition('CAL#00000000000000000000000000#APPT', items);
   handler = await load();
@@ -83,7 +107,7 @@ describe('listAppointments handler', () => {
       const response = await list({ ...RANGE, userId: BOB_ID });
       expect(response.statusCode).toBe(403);
       expect(bodyOf(response)).toEqual({ error: 'forbidden', message: 'A User can list only their own appointments' });
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
     });
 
     it('the response: cancellableUntil start − notice on booked ones (in the past once passed), null on a cancelled one; typeName; no userId, no user, and Cognito never read', async () => {
@@ -117,8 +141,24 @@ describe('listAppointments handler', () => {
       }
       expect(response.body).not.toContain('@example.com');
       expect(response.body).not.toContain('sub-old-alice');
-      expect(people.listings()).toBe(1);
-      expect(people.cognito.calls()).toHaveLength(1);
+      expect(linkListings(ddb)).toBe(1);
+      expect(people.reads().sort()).toEqual([ALICE_ID, BOB_ID]);
+    });
+
+    it('`user: null` for the appointments of somebody no longer a User of the calendar', async () => {
+      stubAccess(ddb, linksWithout(BOB_ID, LINKS));
+      const body = bodyOf(await list({ ...RANGE, userId: BOB_ID }, admin)).appointments as Record<string, unknown>[];
+      expect(body.map((a) => a.user)).toEqual([null]);
+      expect(people.reads()).toEqual([ALICE_ID]);
+    });
+
+    it('a super-user lists as the Administrator does: every appointment, each with its User, and no link read', async () => {
+      const response = await list({ ...RANGE, status: 'all' }, SUPERUSER);
+      expect(idsOf(response)).toEqual(['A0ENDED', 'A1BOOKED', 'B1', 'A2CANCELLED', 'OLDALICE']);
+      expect((bodyOf(response).appointments as { user: unknown }[]).map((a) => a.user)).toEqual([ALICE_USER, ALICE_USER, BOB_USER, ALICE_USER, null]);
+      expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+      expect(idsOf(await list({ ...RANGE, userId: BOB_ID }, SUPERUSER))).toEqual(['B1']);
+      expect(logLines()[1]).toMatchObject({ userId: 'sub-root', role: 'superuser', target: BOB_ID, count: 1 });
     });
 
     it('userId filters on the identifier: one person’s appointments, never those of another identifier', async () => {
@@ -158,26 +198,43 @@ describe('listAppointments handler', () => {
         expect(response.statusCode).toBe(400);
         expect(bodyOf(response)).toMatchObject({ error: 'invalid_request' });
       }
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
     });
   });
 
   describe('roles, configuration, errors', () => {
-    it('403 forbidden for a token in neither group; 401 without claims', async () => {
-      const response = await list(RANGE, claimsOf('carol', []));
-      expect(response.statusCode).toBe(403);
-      expect(bodyOf(response)).toEqual({ error: 'forbidden', message: 'Not allowed for this account' });
+    it('404 calendar_not_found for somebody with no link, or with a link not accepted, with nothing read; 401 without claims', async () => {
+      for (const claims of [claimsOf('carol'), PENDING]) {
+        const response = await list(RANGE, claims);
+        expect(response.statusCode).toBe(404);
+        expect(bodyOf(response)).toEqual(NO_CALENDAR);
+      }
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
+      expect(logLines()[0]).toMatchObject({ userId: 'sub-carol', calendarId: '00000000000000000000000000', outcome: 'not_found', status: 404 });
+      expect(logLines()[0]).not.toHaveProperty('role');
+      ddb.resetHistory();
       expect((await handler(queryEvent(ROUTE, undefined, RANGE))).statusCode).toBe(401);
       expect(ddb.calls()).toHaveLength(0);
     });
 
-    it('500 for every role when the time zone is broken, before the role and the query', async () => {
+    it('500 internal_error, with nothing more read, when the gate cannot read the calendar', async () => {
+      failAccess(ddb, new Error('gate down'));
+      const response = await list(RANGE, admin);
+      expect(response.statusCode).toBe(500);
+      expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
+      expect(people.cognito.calls()).toHaveLength(0);
+      expect(logLines()[0]).toMatchObject({ level: 'error', userId: 'sub-admin', outcome: 'error', reason: { name: 'Error', message: 'gate down' } });
+    });
+
+    it('500 for every caller when the time zone is broken, before the gate and the query', async () => {
       handler = await load('Not/AZone');
-      for (const claims of [alice, admin, claimsOf('carol', [])]) {
+      for (const claims of [alice, admin, claimsOf('carol')]) {
         const response = await list({ bad: 'x' }, claims);
         expect(response.statusCode).toBe(500);
         expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'The calendar is not configured' });
       }
+      expect(ddb.calls()).toHaveLength(0);
     });
 
     it('500 internal_error when DynamoDB fails', async () => {
@@ -205,6 +262,7 @@ describe('listAppointments handler', () => {
           requestId: 'req-1',
           route: ROUTE,
           userId: ALICE_ID,
+          calendarId: '00000000000000000000000000',
           role: 'user',
           from: RANGE.from,
           to: RANGE.to,

@@ -1,9 +1,11 @@
-import { resolveRole, Ulid } from '@shared-calendar/shared';
+import { Ulid } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import { confirmProposal } from '../assistant/confirm';
 import { REFUSALS } from '../assistant/conversation';
+import { enterCalendar, isSuperuser } from '../lib/access';
 import { getClaims } from '../lib/auth';
 import { error, ok, type HttpResponse } from '../lib/http';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
 import { z } from 'zod';
@@ -11,7 +13,7 @@ import { z } from 'zod';
 const ProposalIdParam = z.object({ proposalId: Ulid }).strict();
 
 // POST /assistant/proposals/{proposalId}/confirm (docs/ARCHITECTURE.md section 4): the
-// Administrator and the Users. The person pressed the button to confirm the proposal the
+// calendar's Administrator and Users, and a super-user. The person pressed the button to confirm the proposal the
 // assistant showed: its changes are run, each by the handler of its calendar route with the
 // identity of this request, their outcomes are saved, and Claude is asked for the closing words.
 // It takes no body and whatever is sent is not read. This is the only function of the assistant
@@ -34,15 +36,20 @@ export const handler = async (event: APIGatewayProxyEventV2, context?: Context):
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const role = resolveRole(claims.value.groups);
-  const caller = { userId: claims.value.sub, role };
-  if (!role) return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
+  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+
+  // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on the calendar.
+  // Somebody with no accepted link to it is answered as for a calendar that does not exist.
+  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
+  const caller = { ...asker, role: entered.access.role };
+  // Who the core works for: a super-user converses as the Administrator.
+  const identity = { sub: claims.value.sub, role: entered.role, superuser: isSuperuser(claims.value) };
 
   const param = validate(ProposalIdParam, { proposalId: event.pathParameters?.proposalId });
   if (!param.ok) return done('invalid_request', param.response, caller);
 
   try {
-    const identity = { sub: claims.value.sub, username: claims.value.username, role };
     // How long the function may still run: with too little left, the closing words are left to
     // POST /assistant/continue.
     const remainingMs = context ? () => context.getRemainingTimeInMillis() : null;

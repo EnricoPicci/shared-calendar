@@ -43,6 +43,10 @@ tester.run('calendar-gate', rule as never, {
       options: OPEN,
     },
     {
+      name: 'enterCalendar is the gate too, and the people of a calendar are read after it',
+      code: `import { enterCalendar } from '../lib/access';\nimport { usersOfCalendar } from '../lib/calendarPeople';\nexport const handler = async (e) => { const entered = await enterCalendar(e.id, e.caller); return entered.ok && usersOfCalendar(e.id); };`,
+    },
+    {
       name: 'the mail table of a calendar, after the gate',
       code: `import { resolveAccess as gate } from '../lib/access.js';\nimport { getMailSettings } from '../lib/mailDb.js';\nexport const handler = async (e) => { const a = await gate(e.id, e.caller); return a && getMailSettings(a.calendar.calendarId); };`,
     },
@@ -52,6 +56,11 @@ tester.run('calendar-gate', rule as never, {
       name: 'the calendar read with no gate at all',
       code: `import { getSettings } from '../lib/calendarDb';\nexport const handler = async (event) => getSettings(event.pathParameters.calendarId);`,
       errors: [{ messageId: 'noGate', data: { name: 'getSettings' } }],
+    },
+    {
+      name: 'the people of a calendar read with no gate',
+      code: `import { usersOfCalendar } from '../lib/calendarPeople';\nexport const handler = async (e) => usersOfCalendar(e.id);`,
+      errors: [{ messageId: 'noGate', data: { name: 'usersOfCalendar' } }],
     },
     {
       name: 'the gate imported and never called',

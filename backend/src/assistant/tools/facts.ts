@@ -20,7 +20,6 @@ import {
   type ListAppointmentsResponse,
   type ListPatternsResponse,
   type ListTypesResponse,
-  type ListUsersResponse,
   type OverCapacity,
   type PatternSummary,
   type WeeklyPattern,
@@ -32,8 +31,9 @@ import { handler as getSettings } from '../../handlers/getCalendarSettings';
 import { handler as listAppointments } from '../../handlers/listAppointments';
 import { handler as listTypes } from '../../handlers/listAvailabilityTypes';
 import { handler as listPatterns } from '../../handlers/listPatterns';
-import { handler as listUsers } from '../../handlers/listUsers';
-import { hoursAfter, localEndTime, personForModel, personName } from './result';
+import { handler as listCalendarUsers } from '../../handlers/listCalendarUsers';
+import { calendarCall } from './calendarPath';
+import { acceptedUsers, hoursAfter, localEndTime, personForModel, personName } from './result';
 import { refusalOf, succeeded } from './run';
 import type { CallRoute, ToolContext } from './tool';
 
@@ -200,17 +200,17 @@ export function summaryOf(appointment: Appointment, { timeZone, role }: ToolCont
 }
 
 /**
- * Whether an identifier names a User the Administrator can book for, as GET /users answers: the
- * accounts that are Users and not administrators; and that User's first and last name, for the
- * proposal's sentence. An identifier that is not in that list is not found, whatever the reason:
- * no such account, an administrator's account, or an account in no group. The list cannot tell
- * the three apart and the answer does not either, so an administrator's account is never
- * confirmed. Only the Administrator can ask: the route refuses a User.
+ * Whether an identifier names a User the Administrator can book for, as GET
+ * /calendars/{calendarId}/users answers: the people whose link to the calendar is accepted with
+ * the role of a User; and that User's first and last name, for the proposal's sentence. An
+ * identifier that is not among them is not found, whatever the reason: no such person, the
+ * calendar's Administrator, a person of another calendar, or one invited who has not accepted.
+ * The answer does not tell them apart. Only the Administrator can ask: the route refuses a User.
  */
 export async function plainUser(route: CallRoute, userId: string): Promise<{ ok: true; name: string } | NotPossible> {
-  const answer = await route(listUsers, { routeKey: 'GET /users', path: '/users' });
+  const answer = await route(listCalendarUsers, calendarCall('GET', '/users'));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The users could not be read.') };
-  const user = (answer.body as ListUsersResponse).users.find((candidate) => candidate.userId === userId);
+  const user = acceptedUsers(answer.body).find((candidate) => candidate.userId === userId);
   if (!user) {
     return { ok: false, error: 'user_not_found', message: 'There is no User with this "userId". Use list_users to see the Users an appointment can be booked for, and ask the person which one they mean.' };
   }

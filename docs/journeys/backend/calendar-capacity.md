@@ -38,21 +38,22 @@ The scenarios of `docs/SHARED_CALENDAR_SPEC.md` section 18.3 speak of `alice`, `
 `dan`. The seeded `alice` must never be deleted, so four throw-away Users play them:
 **`cap-alice`**, **`cap-bob`**, **`cap-carol`** and **`cap-dan`**.
 
-- **The Administrator** (`admin`): saves the settings, makes the two types and their patterns,
+- **The Administrator** (the seeded `admin@example.com`): saves the settings, makes the two types and their patterns,
   books for the Users (custom times, and over the capacity), changes and cancels, edits the types.
 - **The four Users**: book whole hours, look at the day, and try what a User may not do.
 
 ## Before the block starts
 
-**The file's `beforeAll`** empties the local `calendar` table and signs in `admin` and `alice`.
+**The file's `beforeAll`** empties the local `calendar` table, writes the seeded calendars and
+links again, and signs in `admin@example.com` and `alice@example.com`.
 The blocks above leave settings, types, patterns on the working days and appointments on
 Wednesdays, Thursdays, Fridays and Tuesdays. This block relies on none of it: it saves its own
 settings, makes its own types and books on a **Saturday**, where no block above books.
 
 **The block's `beforeAll`** removes the four `cap-…` Users if an earlier run left them
-(`removeUserIfPresent()`, straight in cognito-local), creates each again through `POST /users`
-(`201`), sets each one's password straight in cognito-local (`setPasswordOf()`: the answer carries
-none) and signs each in with it.
+(`removePersonIfPresent()`: their links, then the account), makes each again with
+`createPerson()`, straight in cognito-local and in the table, as an accepted User of the first
+calendar, and signs each in (the file's helper `freshUser()`). No route is called.
 
 **The date.** `S` is the first Saturday on or after today + 8 days in `Europe/Rome`, counted with
 the shared date helpers. Both patterns are valid on `S` alone, so nothing else in the calendar
@@ -226,7 +227,7 @@ The day after test 8, as the Administrator lists it:
 `S` has no window and no booked appointment. In the table stay, as history, the cancelled
 appointments of `S` (the forced 14:00 of `cap-dan`, cancelled by the change, and the seven of
 test 11) and their events. The settings are what the blocks above left. The `afterAll` removes
-the four Users straight from cognito-local. The assistant's journeys use Saturdays of their own
+the four Users, with their links, straight in the table and in cognito-local. The assistant's journeys use Saturdays of their own
 and need them empty of windows; this block leaves its Saturday so.
 
 ## If the block fails halfway
@@ -250,7 +251,7 @@ and need them empty of windows; this block leaves its Saturday so.
 | Change | `POST /calendar/appointments/{appointmentId}/change`: `backend/src/handlers/changeAppointment.ts`; `checkChange()` |
 | The view | `GET /calendar`: `calendarView()` in `backend/src/lib/calendarRules.ts` (`capacity`, `placesLeft`, the full slots for the Administrator, `busy`) |
 | People at their peak | `peopleIn()` in `shared/src/calendar/rules.ts` |
-| Test helpers | in the block: `S()`, `at()`, `book()`, `idOf()`, `whose()`, `dayOf()`, `slotAt()`, `bookedAt()`; at the top of the file: `adminActor()`, `person()`; in `backend/tests/integration/setup.ts`: `subOf()`, `api()`, `setPasswordOf()`, `signIn()`, `removeUserIfPresent()`, `getCalendarItem()`, `queryCalendarPartition()` |
+| Test helpers | in the block: `S()`, `at()`, `book()`, `idOf()`, `whose()`, `dayOf()`, `slotAt()`, `bookedAt()`; at the top of the file: `adminActor()`, `person()`, `freshUser()`; in `backend/tests/integration/setup.ts`: `subOf()`, `api()`, `createPerson()`, `signIn()`, `removePersonIfPresent()`, `getCalendarItem()`, `queryCalendarPartition()` |
 | Constants | `ZONE` (`Europe/Rome`), `SETTINGS`, `PEOPLE`; the state `tokens`, `types`, `patterns`, `appts`, `leftover` |
 
 ## Background: which test proves which rule

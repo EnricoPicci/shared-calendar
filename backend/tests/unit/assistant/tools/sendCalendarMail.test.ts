@@ -1,4 +1,4 @@
-import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, MAIL_LIMITS, addDays, type MailSummary } from '@shared-calendar/shared';
+import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, MAIL_LIMITS, addDays, type MailSummary, type PersonResponse } from '@shared-calendar/shared';
 import { CHANGE_HANDLERS } from '../../../../src/assistant/tools/changeHandlers';
 import { sendCalendarMail, sendCalendarMailDefinition } from '../../../../src/assistant/tools/sendCalendarMail';
 import { forClaude, isChange, type ChangeTool, type RouteAnswer, type ToolCall, type ToolContext } from '../../../../src/assistant/tools/tool';
@@ -13,7 +13,17 @@ const ADMIN: ToolContext = { timeZone: 'Europe/Rome', role: 'admin' };
 const route = vi.fn<(handler: unknown, call: ToolCall) => Promise<RouteAnswer>>();
 const mail = sendCalendarMail as ChangeTool<{ from: string; to: string }, MailSummary>;
 
-const ME = { username: 'alice', role: 'user', givenName: 'Alice', familyName: 'Rossi', email: 'alice.rossi@example.com', address: 'Via Roma 1' };
+// The person as GET /me answers them: the address they sign in with is always there.
+const ME: PersonResponse = {
+  id: '11111111-1111-4111-8111-111111111111',
+  email: 'alice.rossi@example.com',
+  givenName: 'Alice',
+  familyName: 'Rossi',
+  address: 'Via Roma 1',
+  superuser: false,
+  calendars: [{ calendarId: '00000000000000000000000000', name: 'Calendar 1', role: 'user' }],
+  invitations: [],
+};
 const WEEK = { from: '2026-11-30', to: '2026-12-06' };
 
 beforeEach(() => {
@@ -81,7 +91,7 @@ describe('send_calendar_mail: the proposal (5.4, 5.5)', () => {
   });
 
   it('the Administrator: the same, and the mail holds the calendar', async () => {
-    route.mockResolvedValue({ status: 200, body: { ...ME, username: 'admin', role: 'admin', email: 'boss@example.org' } });
+    route.mockResolvedValue({ status: 200, body: { ...ME, email: 'boss@example.org', calendars: [{ ...ME.calendars[0]!, role: 'admin' }] } });
     const read = await mail.confirmation.read(WEEK, ADMIN, route);
     expect(read).toMatchObject({ ok: true, facts: { ...WEEK, kind: 'calendar', address: 'b•••@example.org' } });
   });
@@ -102,14 +112,14 @@ describe('send_calendar_mail: the proposal (5.4, 5.5)', () => {
     expect(route).not.toHaveBeenCalled();
   });
 
-  it('an account without an address: no_email_address, and nothing proposed', async () => {
-    route.mockResolvedValue({ status: 200, body: { ...ME, email: null } });
-    expect(await mail.confirmation.read(WEEK, USER, route)).toEqual({ ok: false, error: 'no_email_address', message: expect.stringContaining('no e-mail address') });
+  it('a super-user, who converses as the Administrator and whose own details hold no calendar: the same proposal as the Administrator', async () => {
+    route.mockResolvedValue({ status: 200, body: { ...ME, email: 'root@example.org', superuser: true, calendars: [] } });
+    expect(await mail.confirmation.read(WEEK, ADMIN, route)).toMatchObject({ ok: true, facts: { ...WEEK, kind: 'calendar', address: 'r•••@example.org' } });
   });
 
   it("an account gone: the route's own user_not_found; a route that failed: internal_error", async () => {
-    route.mockResolvedValue({ status: 404, body: { error: 'user_not_found', message: 'No user with this username' } });
-    expect(await mail.confirmation.read(WEEK, USER, route)).toEqual({ ok: false, error: 'user_not_found', message: 'No user with this username' });
+    route.mockResolvedValue({ status: 404, body: { error: 'user_not_found', message: 'No account with this identifier' } });
+    expect(await mail.confirmation.read(WEEK, USER, route)).toEqual({ ok: false, error: 'user_not_found', message: 'No account with this identifier' });
     route.mockResolvedValue({ status: 500, body: null });
     expect(await mail.confirmation.read(WEEK, USER, route)).toEqual({ ok: false, error: 'internal_error', message: "The person's details could not be read." });
   });

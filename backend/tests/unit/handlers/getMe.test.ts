@@ -1,40 +1,33 @@
-import { AdminGetUserCommand, CognitoIdentityProviderClient, UserNotFoundException } from '@aws-sdk/client-cognito-identity-provider';
-import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import { mockClient } from 'aws-sdk-client-mock';
+import { AdminGetUserCommand } from '@aws-sdk/client-cognito-identity-provider';
+import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { handler } from '../../../src/handlers/getMe';
+import { tableFake } from '../lib/tableFake';
+import { ADA, BOB, calendarItem, directory, eventOf, linkItems, LINK_TIMES, logCapture, ROOT, USER_POOL } from './personFixtures';
 
-// GET /me (docs/EMAIL_ARCHITECTURE.md sections 4.2 and 9.1).
-const cognito = mockClient(CognitoIdentityProviderClient);
-const POOL = 'eu-west-1_TEST';
+// GET /me (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
+const table = tableFake();
+const people = directory();
+const log = logCapture();
 
-const FACTS = { givenName: 'Alice', familyName: 'Verdi', email: 'alice@example.com', address: 'Piazza Duomo 1\n20100 Milano' };
-const attributes = [
-  { Name: 'sub', Value: 'sub-alice' },
-  { Name: 'given_name', Value: FACTS.givenName },
-  { Name: 'family_name', Value: FACTS.familyName },
-  { Name: 'email', Value: FACTS.email },
-  { Name: 'email_verified', Value: 'true' },
-  { Name: 'address', Value: FACTS.address },
-];
+const ROUTE = 'GET /me';
+const STUDIO = '01M6DMBE008N3QKX5R2D7W9VT4';
+const ATELIER = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
+const BOTTEGA = '01M70NR5E0Q7R2C9T5XH3KD8MV';
+const CLOSING = '01M70P0000Q7R2C9T5XH3KD8MV';
+const GONE = '01M70Q0000Q7R2C9T5XH3KD8MV';
+const DETAILS = { givenName: 'Ada', familyName: 'Verdi', address: 'Piazza Duomo 1\n20100 Milano' };
+const ada = eventOf(ROUTE, { sub: ADA });
 
-function eventWith(lambda: Record<string, string> | undefined) {
-  return {
-    routeKey: 'GET /me',
-    requestContext: { requestId: 'req-1', ...(lambda && { authorizer: { lambda } }) },
-  } as unknown as APIGatewayProxyEventV2;
-}
-const asCaller = (username: string, groups: string[]) => eventWith({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) });
+const seed = (...items: Record<string, unknown>[]) => items.forEach((item) => table.put(item));
+const body = (response: Awaited<ReturnType<typeof handler>>) => JSON.parse(response.body ?? '') as Record<string, unknown>;
 
-let output: string[];
 beforeEach(() => {
-  cognito.reset();
-  cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: new Date('2026-11-10T09:00:00.000Z'), UserStatus: 'CONFIRMED', UserAttributes: attributes });
-  vi.stubEnv('USER_POOL_ID', POOL);
-  output = [];
-  vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-    output.push(String(chunk));
-    return true;
-  });
+  table.reset();
+  people.reset();
+  people.add(ADA, 'ada@example.com', DETAILS);
+  vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
+  vi.stubEnv('CALENDAR_TIME_ZONE', 'Europe/Rome');
+  log.start();
 });
 
 afterEach(() => {
@@ -42,65 +35,97 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const body = (response: Awaited<ReturnType<typeof handler>>) => JSON.parse(response.body ?? '') as Record<string, unknown>;
-
 describe('getMe handler', () => {
-  it("answers a User's own facts, read by the token's username", async () => {
-    const response = await handler(asCaller('alice', ['user']));
+  it('answers a person with no link: the address, the three details, no calendar and no invitation', async () => {
+    const response = await handler(ada);
     expect(response.statusCode).toBe(200);
-    expect(body(response)).toEqual({ username: 'alice', role: 'user', ...FACTS });
-    expect(cognito.commandCalls(AdminGetUserCommand)[0]!.args[0].input).toEqual({ UserPoolId: POOL, Username: 'alice' });
+    expect(body(response)).toEqual({ id: ADA, email: 'ada@example.com', ...DETAILS, superuser: false, calendars: [], invitations: [] });
+    expect(people.cognito.commandCalls(AdminGetUserCommand)[0]!.args[0].input).toEqual({ UserPoolId: USER_POOL, Username: ADA });
   });
 
-  it('answers the Administrator, admin winning over user', async () => {
-    expect(body(await handler(asCaller('admin', ['user', 'admin'])))).toMatchObject({ username: 'admin', role: 'admin' });
+  it('answers null for each detail not typed yet, and no language, username or role', async () => {
+    people.add(ADA, 'ada@example.com', { locale: 'it' });
+    const me = body(await handler(ada));
+    expect(me).toEqual({ id: ADA, email: 'ada@example.com', givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [] });
   });
 
-  it('answers null for each fact the account does not hold yet', async () => {
-    cognito.on(AdminGetUserCommand).resolves({ UserCreateDate: new Date(), UserAttributes: [{ Name: 'sub', Value: 'sub-admin' }] });
-    expect(body(await handler(asCaller('admin', ['admin'])))).toEqual({ username: 'admin', role: 'admin', givenName: null, familyName: null, email: null, address: null });
+  it('the accepted links are calendars, the pending ones invitations, each sorted by name without case; a declined link is in neither', async () => {
+    seed(
+      calendarItem(STUDIO, 'studio', BOB),
+      calendarItem(ATELIER, 'Atelier', ADA),
+      calendarItem(BOTTEGA, 'Bottega', BOB),
+      calendarItem(CLOSING, 'Zeta', BOB),
+      calendarItem(GONE, 'Declined', BOB),
+      ...linkItems(STUDIO, ADA, 'user', 'accepted'),
+      ...linkItems(ATELIER, ADA, 'admin', 'accepted'),
+      ...linkItems(BOTTEGA, ADA, 'user', 'pending'),
+      ...linkItems(CLOSING, ADA, 'user', 'pending'),
+      ...linkItems(GONE, ADA, 'user', 'declined'),
+      // Another person's link is never read.
+      ...linkItems(BOTTEGA, BOB, 'admin', 'accepted'),
+    );
+    const me = body(await handler(ada));
+    expect(me.calendars).toEqual([
+      { calendarId: ATELIER, name: 'Atelier', role: 'admin' },
+      { calendarId: STUDIO, name: 'studio', role: 'user' },
+    ]);
+    expect(me.invitations).toEqual([
+      { calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt },
+      { calendarId: CLOSING, name: 'Zeta', role: 'user', invitedAt: LINK_TIMES.invitedAt },
+    ]);
+    expect(table.ddb.commandCalls(QueryCommand).map((call) => call.args[0].input.ExpressionAttributeValues![':pk'])).toEqual([`PERSON#${ADA}#LINK`]);
   });
 
-  it('answers 403 forbidden and calls nothing for a token in neither group', async () => {
-    const response = await handler(asCaller('eve', []));
-    expect(response.statusCode).toBe(403);
-    expect(body(response).error).toBe('forbidden');
-    expect(cognito.calls()).toHaveLength(0);
+  it('a link whose calendar is missing or being deleted is left out', async () => {
+    seed(
+      calendarItem(STUDIO, 'Studio', BOB),
+      calendarItem(CLOSING, 'Closing', BOB, 'deleting'),
+      ...linkItems(STUDIO, ADA, 'user', 'accepted'),
+      ...linkItems(CLOSING, ADA, 'user', 'accepted'),
+      ...linkItems(GONE, ADA, 'user', 'pending'),
+    );
+    const me = body(await handler(ada));
+    expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user' }]);
+    expect(me.invitations).toEqual([]);
+  });
+
+  it('a super-user: superuser true, both lists empty, no link read', async () => {
+    people.add(ROOT, 'root@example.com');
+    seed(calendarItem(STUDIO, 'Studio', BOB), ...linkItems(STUDIO, ROOT, 'user', 'accepted'));
+    const me = body(await handler(eventOf(ROUTE, { sub: ROOT, groups: ['superuser'] })));
+    expect(me).toMatchObject({ id: ROOT, email: 'root@example.com', superuser: true, calendars: [], invitations: [] });
+    expect(table.ddb.calls()).toHaveLength(0);
   });
 
   it('answers 401 without an authorizer context', async () => {
-    expect((await handler(eventWith(undefined))).statusCode).toBe(401);
+    expect((await handler(eventOf(ROUTE))).statusCode).toBe(401);
   });
 
-  it('answers 404 user_not_found for an account deleted while its token lives', async () => {
-    cognito.on(AdminGetUserCommand).rejects(new UserNotFoundException({ message: 'User does not exist.', $metadata: {} }));
-    const response = await handler(asCaller('gone', ['user']));
+  it('answers 404 user_not_found for an account that is gone while its token lives', async () => {
+    people.reset();
+    const response = await handler(ada);
     expect(response.statusCode).toBe(404);
-    expect(body(response)).toEqual({ error: 'user_not_found', message: 'No user with this username' });
+    expect(body(response)).toEqual({ error: 'user_not_found', message: 'No account with this identifier' });
   });
 
-  it('answers 500 on any other failure, and logs it at error level', async () => {
-    cognito.on(AdminGetUserCommand).rejects(new Error('boom'));
-    const response = await handler(asCaller('alice', ['user']));
+  it('answers 500 on any other failure, of Cognito or of the table, and logs it at error level', async () => {
+    people.cognito.on(AdminGetUserCommand).rejects(new Error('boom'));
+    const response = await handler(ada);
     expect(response.statusCode).toBe(500);
     expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the details' });
-    expect(JSON.parse(output[0]!)).toMatchObject({ level: 'error', outcome: 'error', reason: { message: 'boom' } });
+    expect(log.lines()[0]).toMatchObject({ level: 'error', outcome: 'error', reason: { message: 'boom' } });
+
+    people.add(ADA, 'ada@example.com');
+    table.ddb.on(QueryCommand).rejects(new Error('down'));
+    expect((await handler(ada)).statusCode).toBe(500);
   });
 
-  it('writes one log line with the caller, never a fact', async () => {
-    await handler(asCaller('alice', ['user']));
-    expect(output).toHaveLength(1);
-    expect(JSON.parse(output[0]!)).toEqual({
-      timestamp: expect.any(String),
-      level: 'info',
-      requestId: 'req-1',
-      route: 'GET /me',
-      userId: 'sub-alice',
-      role: 'user',
-      outcome: 'ok',
-      status: 200,
-      durationMs: expect.any(Number),
-    });
-    for (const value of ['Verdi', 'example.com', 'Duomo']) expect(output.join('')).not.toContain(value);
+  it('writes one log line with the identifier and the counts, never a detail', async () => {
+    seed(calendarItem(STUDIO, 'Studio', BOB), ...linkItems(STUDIO, ADA, 'user', 'accepted'));
+    await handler(ada);
+    expect(log.lines()).toEqual([
+      { timestamp: expect.any(String), level: 'info', requestId: 'req-1', route: ROUTE, userId: ADA, superuser: false, calendarCount: 1, invitationCount: 0, outcome: 'ok', status: 200, durationMs: expect.any(Number) },
+    ]);
+    for (const value of ['Verdi', 'example.com', 'Duomo', 'Studio']) expect(log.text()).not.toContain(value);
   });
 });

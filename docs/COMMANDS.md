@@ -48,10 +48,10 @@ the scripts themselves win, and this document is fixed.
 
 - `npm run local:up -w backend`: starts DynamoDB Local, dynamodb-admin (http://localhost:8001),
   cognito-local, the fake Claude and the fake mail (http://localhost:8025, section 3.5), then
-  seeds them (tables `hello-messages`, `calendar`, `assistant` and `mail`, the last three empty;
-  pool, client, groups, users `admin` / `Admin-Local-Pass-1!` and `alice` /
-  `Alice-Local-Pass-1!`) and writes `env.local.json`. Idempotent; rerun it after a change to
-  `local-seed.sh`. Its last line but one says which Claude it wired: the fake, or the real one
+  seeds them (tables `hello-messages`, `calendar`, `assistant` and `mail`, the first and the last
+  two empty; the pool of people, its app client, the group `superuser`; the six people and the
+  two calendars of "The local accounts" below, with their links in `calendar`) and writes
+  `env.local.json`. Idempotent; rerun it after a change to `local-seed.sh`. Its last line but one says which Claude it wired: the fake, or the real one
   when `ANTHROPIC_API_KEY` is set in the shell (section 3.4). The line before it says the daily
   limit, the model and the effort.
 - `npm run local:api -w backend`: builds and serves the API on http://127.0.0.1:3000
@@ -66,8 +66,8 @@ the scripts themselves win, and this document is fixed.
   runs there (section 3.5). Restart it after every build, as `local:api`.
 - `npm run local:down -w backend`: stops the stack. The table is in memory and is lost; Cognito
   data survives in `backend/.cognito/`.
-  So does an account made by hand before the four facts of a person existed: it has none, and
-  `GET /users` answers `500` until it is deleted (`docs/ARCHITECTURE.md` section 4).
+  So does an account made by hand; the seed sets the six seeded people's passwords and details
+  again at every `local:up`.
   Stop `local:api` and `local:lambda` first; the fake mail's mails are lost. When it answers "Network shared-calendar-local … Resource is still in
   use", the emulators are stopped all the same and Lambda containers of `sam local` are still
   on the network: remove them with
@@ -81,22 +81,49 @@ the scripts themselves win, and this document is fixed.
 - After `npm run build -w backend`, restart `npm run local:api -w backend`: it is not certain
   that the warm containers pick up the rebuilt code on their own.
 
+**The local accounts** (`backend/scripts/local-seed.sh`). A person signs in with their e-mail
+address; every address is invented, at `example.com`, and every link is accepted. The first
+calendar, "Studio Ada", has the identifier `00000000000000000000000000`: it is the one calendar
+every route works on until the calendar is in every path (`docs/MULTI_CALENDAR_PLAN.md` decision
+D2). The second, "Studio Bruno", is `00000000000000000000000001`.
+
+| Address | Password | What they are |
+|---|---|---|
+| `superuser@example.com` | `Super-Local-Pass-1!` | The super-user (Grace Hopper): every power on both calendars, no link |
+| `admin@example.com` | `Admin-Local-Pass-1!` | The Administrator of Studio Ada (Ada Lovelace) |
+| `bruno@example.com` | `Bruno-Local-Pass-1!` | The Administrator of Studio Bruno (Bruno Munari) |
+| `alice@example.com` | `Alice-Local-Pass-1!` | A User of both calendars (Alice Liddell) |
+| `carla@example.com` | `Carla-Local-Pass-1!` | A User of Studio Ada (Carla Fracci) |
+| `dario@example.com` | `Dario-Local-Pass-1!` | A User of Studio Bruno (Dario Fo) |
+
+While every route works on Studio Ada, `bruno@example.com` and `dario@example.com` sign in and
+are answered `404 calendar_not_found` by the routes of a calendar; `GET /me` and `POST /hello`
+answer them. An access token by hand, the password on stdin (the ids are in
+`backend/env.local.json`, under `AuthorizerFunction`):
+
+```
+printf '%s' 'Alice-Local-Pass-1!' | COGNITO_URL=http://localhost:9229 \
+  node backend/scripts/cognito.mjs sign-in "$CLIENT_ID" alice@example.com
+```
+
 ### 3.1 What differs from the cloud
 
 - The local functions run on the machine's CPU type: `local-api.sh` passes
   `FunctionArchitecture=x86_64` on x86 machines (the cloud stays `arm64`, the template default).
 - Under `sam local`, every event carries the same fake `requestContext.requestId`, so identical
   request ids in local logs are expected. In the cloud they are unique.
-- cognito-local does not implement `AdminUserGlobalSignOut`. `env.local.json` sets
-  `SKIP_GLOBAL_SIGN_OUT=true` for `DeleteUserFunction` so local deletes work; the cloud never
-  sets it (`docs/ARCHITECTURE.md` section 8, note on Cognito emulation).
+- cognito-local compares an e-mail address letter by letter, where the cloud's pool does not
+  mind the case: sign in with small letters, as the seed and the scripts write every address
+  (`docs/ARCHITECTURE.md` section 8, note on Cognito emulation).
+- cognito-local does not implement `AdminUserGlobalSignOut`; no function calls it.
 - cognito-local gives an account with a temporary password the challenge `NEW_PASSWORD_REQUIRED`
   and takes the answer, but checks neither the challenge's session (a made-up one gets tokens,
   so its 3 minutes never end) nor the pool's rule for the new password
   (`docs/EMAIL_ARCHITECTURE.md` section 14.1). A temporary password it sets itself is 6
   characters, not by the pool's rule. It mails no invitation: it prints the temporary password in
   its log instead, in a box "Confirmation Code Delivery", on the line "Code"; and it does not
-  support sending an invitation again, which the API answers with 500.
+  support sending an invitation again. No route invites: the seed, `test-user` and the journeys
+  make their accounts without an invitation.
 - The tables are plain `calendar`, `hello-messages`, `assistant` and `mail`; in the cloud they carry the
   stack's name (`shared-calendar-api-calendar`, `shared-calendar-api-hello-messages`; the
   assistant's table is in the template and not deployed yet).
@@ -131,7 +158,7 @@ settings only the local stack makes (`docs/ARCHITECTURE.md` section 8):
   that a journey can reach the limit. For a long session by hand:
   `ASSISTANT_DAILY_MESSAGE_LIMIT=30 DYNAMODB_PORT=8002 npm run local:up -w backend`, then restart
   `local:api`. `local:up` says the value on its last line but two, with the model and the effort. The count is per person and
-  per day and is never reset: when `alice` has used hers, wait for tomorrow or raise the limit.
+  per day and is never reset: when `alice@example.com` has used hers, wait for tomorrow or raise the limit.
 - `ASSISTANT_BUDGET_MEMORY_SECONDS`: 0, so that a spending limit answered by the fake Claude is
   not remembered for ten minutes by the function.
 
@@ -170,8 +197,8 @@ mailer as `local:lambda` names it); and sections of their own for `MailerFunctio
   (120 s at most); when that brings a new base it removes `…:22-rapid-<arch>` (SAM's image: base
   + Lambda emulator), which SAM then rebuilds. Registry unreachable: a warning, the local copy
   is used. A raw `sam local start-api --config-env local` skips the lookup altogether.
-- **After `bootstrap-admin local`**, rerun `local:up` to restore `Admin-Local-Pass-1!`, or the
-  integration tests fail.
+- **`bootstrap-superuser local`** makes one more super-user in cognito-local and changes none of
+  the seeded people; like all Cognito data it survives `local:down`.
 
 ### 3.4 Claude: the fake and the real one
 
@@ -218,7 +245,7 @@ mailer as `local:lambda` names it); and sections of their own for `MailerFunctio
 - `SendAssistantMessageFunction` declares the two variables, empty, in `template.yaml`: that is
   what lets the file fill them. In the cloud they stay empty and the key comes from Parameter
   Store.
-- **Talking to the assistant by hand**, with a token (`TOKEN=…`, an access token of `alice`):
+- **Talking to the assistant by hand**, with a token (`TOKEN=…`, an access token of `alice@example.com`, section 3):
 
   ```
   curl -s -X POST http://127.0.0.1:3000/assistant/messages -H "authorization: Bearer $TOKEN" \
@@ -288,7 +315,7 @@ mailer as `local:lambda` names it); and sections of their own for `MailerFunctio
   "appointmentCount": N}` or why not) and the fake mail's page. It counts nothing: the five
   a day are the route's.
 - **The five a day.** `POST /mail/calendar` counts per account (`sub`) and local day in the
-  table `mail`. `admin` and `alice` keep their `sub` across `local:up`, so after five requests
+  table `mail`. The seeded people keep their identifier across `local:up`, so after five requests
   of a day by hand, wait for tomorrow or run `local:down` and `local:up` (the table is in
   memory).
 - **The language of a mail.** The mailer writes each mail, its file and the file's name in the
@@ -349,13 +376,13 @@ mailer as `local:lambda` names it); and sections of their own for `MailerFunctio
   calendar journeys empty the local `calendar` table first** (helper `resetCalendarTable()`,
   which refuses any endpoint but `localhost`/`127.0.0.1`): calendar data made by hand is lost
   when they run.
-- **The creation answers no password**, so every journey that creates a User through
-  `POST /users` sets it one right after, with cognito-local's `AdminSetUserPassword`
-  (`Permanent: true`): `setPasswordOf` in `backend/tests/integration/setup.ts`,
-  `setPermanentPassword` in `frontend/tests/integration/local.ts` (both the project's test value
-  `THROWAWAY_PASSWORD` unless given one); `setTemporaryPassword` of `local.ts` gives a temporary
-  one instead, to walk the first sign-in. The invitation cognito-local prints in its log is not
-  read.
+- **A journey's people.** The back end's journeys sign in by address as the seeded people, and
+  make each throw-away person straight in cognito-local and in the table `calendar`, with no
+  invitation: `createPerson` in `backend/tests/integration/setup.ts` (the address
+  `<name>@example.com`, the password `THROWAWAY_PASSWORD` unless given one, permanent, the three
+  details, and a link with the role and the state the journey asks for, or none);
+  `removePersonIfPresent` takes the links and the account away, first and last. The calendar
+  journeys write the two seeded calendars and their links again after emptying the table.
 - `RUN_INTEGRATION=1 npm run test:integration -w frontend`: runs `frontend/tests/integration`
   (`login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
   `change-password.test.ts`, `profiles.test.ts`, `mail.test.ts` and `assistant.test.ts`: the services against cognito-local on 9229
@@ -541,26 +568,36 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   - It refuses any argument naming `hello-world-api`, and takes and prints no token and no
     password. A fifth file of the page is a change to the bucket's policy in the template and
     to the script's list.
-- `npm run bootstrap-admin -w backend -- <stack|local>`: sets the admin password (hidden prompt,
-  twice, pool policy checked first), then asks the Administrator's four facts (first name, last
-  name, e-mail, the postal address a line at a time, an empty line ending it) and sets them
-  before the password; an empty first name keeps the facts as they are. A fact refused changes
-  nothing. Reads stdin, so `printf '%s\n%s\n\n' "$pw" "$pw" | npm run bootstrap-admin -w backend
-  -- local` (an empty first name) works in tests.
-- `npm run test-user -w backend -- <local|cloud> <username>` (`backend/scripts/test-user.sh`):
-  makes one User straight in Cognito (`local`: cognito-local; `cloud`: the stack of
-  `backend/samconfig.toml`, your AWS login; **it changes the cloud**), in group `user`, with a
-  **temporary** password, so that its first sign-in shows "Choose your password"
-  (`docs/EMAIL_ARCHITECTURE.md` section 5.4, `docs/FRONTEND_WALK.md` section 16). It is the one
-  User whose first password the operator chooses, the exception the root `CLAUDE.md`'s password
-  rule names. The name and the address are made up from the username ("Test User <username>",
-  an address in Rome); the e-mail is `<username>@example.com` locally and, for `cloud`, your own,
-  asked for, never written to a file. The temporary password is asked for, hidden, twice, checked
-  against the pool policy, and set through
-  `backend/scripts/cognito.mjs` (`set-temporary-password`). It refuses an account that exists, the
-  name `admin` and a name the username rule refuses, and changes nothing then; a step that fails
-  after the creation deletes the account again. The User stays until it is deleted in the Users
-  page. Any other target is refused. cognito-local checks
+- `npm run bootstrap-superuser -w backend -- <stack|local>`
+  (`backend/scripts/bootstrap-superuser.sh`): makes one super-user, the only way to make one
+  (`docs/ARCHITECTURE.md` section 6.1; `<stack>`: your AWS login, **it changes the cloud**). It
+  asks for the e-mail address to sign in with, made small letters, then for the password, hidden,
+  twice, checked against the pool policy first. It creates the account without Cognito's
+  invitation, puts it in the group `superuser` and sets the password as permanent, through
+  `backend/scripts/cognito.mjs` (`set-password`). An address that has an account already is
+  refused and nothing is changed, so the script does not set a password again; a step that fails
+  after the creation deletes the account again. Run once per super-user. It asks no details: a
+  super-user's `GET /me` answers them `null`. A super-user is removed by the operator in the
+  Cognito console. Reads stdin: three lines, the address and the password twice.
+- `npm run test-user -w backend -- <local|cloud> <email> <calendarId>`
+  (`backend/scripts/test-user.sh`): makes one User of one calendar straight in Cognito and in
+  the table `calendar` (`local`: the emulators; `cloud`: the stack of `backend/samconfig.toml`,
+  your AWS login; **it changes the cloud**): an account for the address, with a **temporary**
+  password, so that its first sign-in shows "Choose your password", and an accepted link with
+  the role `user` to the calendar (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5.6,
+  `docs/FRONTEND_WALK.md` section 16). It is the one path that links a person to a calendar
+  without their own Accept, and one of the two exceptions the root `CLAUDE.md`'s password rule
+  names. Locally use an address at `example.com`
+  (`npm run test-user -w backend -- local guest@example.com 00000000000000000000000000`); in the
+  cloud an address of your own, so that the calendar's mails to this User reach you. The address
+  is made small letters; it is an argument, never written to a file. The details are
+  placeholders ("Test User", an address in Rome). The temporary password is asked for, hidden,
+  twice, checked against the pool policy, and set through
+  `backend/scripts/cognito.mjs` (`set-temporary-password`). It refuses an address that has an
+  account, an identifier that is not a calendar's, and a calendar that does not exist or is being
+  deleted, and changes nothing then; a step that fails after the creation deletes the account
+  again. No route removes the User: the operator does, at Cognito and in the table. Any other
+  target is refused. cognito-local checks
   neither the challenge's session nor the rule for the new password: the page does the latter
   itself, and the end of Cognito's 3 minutes is seen only in the cloud.
 - `DYNAMODB_PORT=8002 npm run smoke -w backend -- <stack|local>`: follows the stack's
@@ -609,7 +646,7 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   password and token on stdin: `sign-in`, `tokens` (access and refresh token, one per line),
   `refresh`, `change-password` (three lines: access token, current, new), `sign-out`
   (`GlobalSignOut`), `set-password`, `set-temporary-password` (the next sign-in must choose
-  another), `set-profile` (the four facts, one per line); errors print `<name> <message>` with any secret blanked.
+  another); `<username>` is the e-mail address or the account's identifier; errors print `<name> <message>` with any secret blanked.
 - `npm run assistant-key -w backend -- <stack>` (`backend/scripts/assistant-key.sh`): stores the
   Anthropic API key as the SecureString `/<stack>/anthropic-api-key`, encrypted with the
   account's default key for Parameter Store, or replaces it (a rotation); the procedure is

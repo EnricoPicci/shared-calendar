@@ -1,7 +1,7 @@
 import { DailyEvent, isDailyEvent, kindFor, MailerEvent } from '../../../src/lib/mailerEvent';
 
 // The mailer's event (docs/EMAIL_ARCHITECTURE.md section 6.1).
-const MINE = { kind: 'mine', sub: 'sub-alice', username: 'alice', role: 'user', from: '2026-12-01', to: '2026-12-07', requestId: 'req-1' };
+const MINE = { kind: 'mine', sub: 'sub-alice', role: 'user', from: '2026-12-01', to: '2026-12-07', requestId: 'req-1' };
 const issues = (value: unknown) => {
   const parsed = MailerEvent.safeParse(value);
   return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
@@ -10,7 +10,7 @@ const issues = (value: unknown) => {
 describe('MailerEvent', () => {
   it('accepts a User asking for their own and the Administrator for the calendar', () => {
     expect(issues(MINE)).toEqual([]);
-    expect(issues({ ...MINE, kind: 'calendar', role: 'admin', username: 'admin' })).toEqual([]);
+    expect(issues({ ...MINE, kind: 'calendar', role: 'admin' })).toEqual([]);
   });
 
   it('refuses a kind that does not follow the role', () => {
@@ -25,12 +25,14 @@ describe('MailerEvent', () => {
     expect(issues({ ...MINE, from: 'today' })).toEqual(['to']);
   });
 
-  it('refuses an address, or any field it does not know, and a missing request id', () => {
+  it('refuses an address, a username, or any field it does not know, a missing request id, and a role that is not the calendar\'s', () => {
     expect(issues({ ...MINE, email: 'someone@example.com' })).toEqual(['']);
+    expect(issues({ ...MINE, username: 'alice' })).toEqual(['']);
     const withoutId: Partial<typeof MINE> = { ...MINE };
     delete withoutId.requestId;
     expect(issues(withoutId)).toEqual(['requestId']);
-    expect(issues({ ...MINE, username: 'Not A Username' })).toEqual(['username']);
+    expect(issues({ ...MINE, sub: '' })).toEqual(['sub']);
+    expect(issues({ ...MINE, kind: 'calendar', role: 'superuser' })).toContain('role');
   });
 });
 

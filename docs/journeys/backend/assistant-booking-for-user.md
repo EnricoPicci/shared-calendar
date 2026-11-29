@@ -45,11 +45,12 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **The Administrator** (`admin`): the person of this block, the one who talks to the
-  assistant and confirms. It also creates `chat-booked`, and prepares and removes the piece of
+- **The Administrator** (`admin@example.com`, `admin` on this page): the person of this block, the one who talks to the
+  assistant and confirms. It also prepares and removes the piece of
   calendar the block books in. It is the seeded account, the same at every run.
-- **`chat-booked`**: a throw-away User, the one the appointment is for. `newUser()` creates the
-  account with the first name `Throw` and the last name `Away chat-booked` (`factsOf()`), so
+- **`chat-booked`**: a throw-away User of the first calendar, the one the appointment is for.
+  `newUser()` makes the account, straight in the local stack, with the first name `Throw` and
+  the last name `Away chat-booked` (`detailsOf()` of `backend/tests/integration/setup.ts`), so
   the assistant calls them "Throw Away chat-booked" (the block's `NAME`). They never talk to
   the assistant: they only read their own appointments, through the calendar's own route.
 - **The fake Claude**: for the block's sentence it first asks for the tool `list_users`, then
@@ -57,8 +58,10 @@ Ideas used here, explained once for all journeys:
   with the last result of a tool it was given, word for word. The `userId` is the `sub` of the
   account, which the server makes and no script can hold: the script holds the mark
   `{{id:users:Throw Away chat-booked}}`, and the fake puts in its place the `userId` of the
-  User with that name in the list it was just given. The name is written in its script: the
-  block must call its User `chat-booked`.
+  User with that name in the list it was just given. That list holds every accepted User of the
+  calendar, the seeded Alice Liddell and Carla Fracci among them; no other User has this name,
+  so the mark finds one. The name is written in its script: the block must call its User
+  `chat-booked`.
 
 ## Before the block starts
 
@@ -67,11 +70,11 @@ uses the calendar left on a day still to come (`removeFromCalendar()` for each n
 `JOURNEY_TYPES`). The block's `beforeAll`:
 
 1. works out **the day** (`dayOfJourney(21)`): 21 days after today's date in the calendar's
-   time zone, which it reads from the settings as `admin`. It is the day the fake asks to book
+   time zone, which it reads from the settings as the Administrator. It is the day the fake asks to book
    on: its script names it `{{date+21}}`, counted from the date the server tells Claude at the
    message of test 1. The two agree unless local midnight falls between the `beforeAll` and
    test 1;
-2. creates `chat-booked` again and signs it in (`newUser()`);
+2. makes `chat-booked` again and signs it in (`newUser()`);
 3. removes again what its own earlier run may have left (`removeFromCalendar()`), on every day
    from tomorrow to 28 days ahead: it cancels the booked appointments whose type is named
    `assistant booking for a user journey`, deletes the one-off windows of that type, then the
@@ -99,15 +102,16 @@ that only read, with `POST /assistant/continue`, until the conversation waits fo
 
 1. There is no conversation, so the server asks the language: English.
 2. The server asks Claude for the step. The fake answers with a request for the tool
-   `list_users`, with an empty input. It is a read: the server runs the code of `GET /users`
-   as `admin` and gives Claude each User as `{ userId, name }`, the name being the first and
+   `list_users`, with an empty input. It is a read: the server runs the code of `GET /calendars/{calendarId}/users`, for the first calendar,
+   as the Administrator and gives Claude each accepted User of that calendar as `{ userId, name }`, the name being the first and
    last name. The reply is `working`.
 3. `sayAndRead()` calls `POST /assistant/continue`. The fake finds in that list the User named
    "Throw Away chat-booked" and answers with a request for the tool `book_appointment`:
    `{ userId: <the sub of chat-booked>, date: <the day>, time: "05:00" }`.
-4. The server books nothing. It reads two facts, both as `admin`:
-   - **the person** (`plainUser()`): it calls the code of `GET /users`, the route that lists
-     the Users an Administrator can book for, and looks for the `userId` in the answer.
+4. The server books nothing. It reads two facts, both as the Administrator:
+   - **the person** (`plainUser()`): it calls the code of `GET /calendars/{calendarId}/users`,
+     the route that lists the Users of the calendar, and looks for the `userId` among those whose
+     link is accepted.
      `chat-booked` is there, and the server takes their first and last name for the sentence;
    - **the slot** (`freeSlotAt()`): it calls the code of `GET /calendar` for the day, finds the
      free slot that starts at 05:00, and takes its end and the name of its type.
@@ -136,7 +140,7 @@ The test keeps the `proposalId`.
 
 1. The server takes the proposal, so no other request can run it.
 2. It calls the code of `POST /calendar/appointments` with the stored request, the body
-   `{ start, userId: <the sub of chat-booked> }`, as `admin`. The route checks everything again, the
+   `{ start, userId: <the sub of chat-booked> }`, as the Administrator. The route checks everything again, the
    account of `chat-booked` among it, and books on that account.
 3. It saves the outcome and the result Claude will read, then asks Claude for the closing
    words. The fake answers with that result as its text.
@@ -178,9 +182,9 @@ type, which the proposal showed, came from the server's own reads.
 
 ## What the block leaves
 
-The `afterAll` ends the Administrator's conversation, cancels the appointment as `admin`,
+The `afterAll` ends the Administrator's conversation, cancels the appointment as the Administrator,
 deletes the window and the type (`removeFromCalendar()`), then removes `chat-booked` from
-cognito-local.
+the local stack, its link to the calendar and its account.
 
 | In the `calendar` table | State |
 |---|---|
@@ -217,7 +221,7 @@ no item there: they never talked to the assistant.
   to 28 days ahead, so a run started on a later date finds them too. What was left on a day
   that has since become today or passed is not looked at. The next run also ends the
   Administrator's conversation before it starts.
-- `chat-booked` is removed with `removeUserIfPresent()`, straight in cognito-local: no
+- `chat-booked` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: no
   deleted-user marker is written and nothing is cancelled by it. The cancellation is the
   Administrator's, in `removeFromCalendar()`, which runs first.
 
@@ -228,13 +232,13 @@ no item there: they never talked to the assistant.
 | The routes | `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts`; `POST /assistant/continue`: `backend/src/handlers/continueAssistant.ts`; `POST /assistant/proposals/{proposalId}/confirm`: `backend/src/handlers/confirmProposal.ts`; `DELETE /assistant/conversation`: `backend/src/handlers/endConversation.ts` |
 | The proposal made | `runStep()` in `backend/src/assistant/exchange.ts`, with `asksForChange()` and `proposeChange()` of `backend/src/assistant/tools/run.ts` |
 | The tools | `backend/src/assistant/tools/listUsers.ts`: what Claude gets of each User; `backend/src/assistant/tools/bookAppointment.ts`: its input for each role (`AdminInput`, `UserInput`), the facts it reads, the request to run, and what Claude gets of the route's answer |
-| The facts | `plainUser()`, `freeSlotAt()` and `instantOf()` in `backend/src/assistant/tools/facts.ts`; `personName()` in `backend/src/assistant/tools/result.ts` |
+| The facts | `plainUser()`, `freeSlotAt()` and `instantOf()` in `backend/src/assistant/tools/facts.ts`; `acceptedUsers()` and `personName()` in `backend/src/assistant/tools/result.ts` |
 | The summary | `changes.bookAppointment` in `shared/src/assistant/texts.en.ts` |
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`; the handler of the change, `book_appointment` in `CHANGE_HANDLERS`, `backend/src/assistant/tools/changeHandlers.ts` |
 | What Claude is told | `DONE` in `backend/src/assistant/proposal.ts`; `appointmentForModel()` in `backend/src/assistant/tools/result.ts` |
-| The calendar's routes | `backend/src/handlers/listUsers.ts`, `backend/src/handlers/getCalendar.ts` and `backend/src/handlers/bookAppointment.ts`, called inside the assistant's functions; `GET /calendar/appointments`: `backend/src/handlers/listAppointments.ts` |
+| The calendar's routes | `backend/src/handlers/listCalendarUsers.ts`, `backend/src/handlers/getCalendar.ts` and `backend/src/handlers/bookAppointment.ts`, called inside the assistant's functions; `GET /calendar/appointments`: `backend/src/handlers/listAppointments.ts` |
 | The fake's answers | the sentence, `tool-list-users`, `tool-book-for-user-day21-0500` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks `{{date+N}}` and `{{id:LIST:NAME}}` in `backend/docker/fake-claude.mjs` |
-| Creating the User | `POST /users`, as `admin` (`newUser()`) |
-| Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as `admin` |
-| Test helpers | in the file: `newUser()`, `sayAndRead()`, `say()`, `goOn()`, `confirm()`, `startAgain()`, `appointmentsOf()`, `proposalOf()`, `storedToolRequests()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `withFacts()`, `factsOf()`, `setPasswordOf()`, `forgetDailyUse()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
+| Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
+| Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as the Administrator |
+| Test helpers | in the file: `newUser()`, `sayAndRead()`, `say()`, `goOn()`, `confirm()`, `startAgain()`, `appointmentsOf()`, `proposalOf()`, `storedToolRequests()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `withFacts()`, `factsOf()`, `forgetDailyUse()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
 | Constants | the block's `TYPE`, `ASK`, `USER` and `NAME`; `JOURNEY_TYPES`, `LIMIT` |

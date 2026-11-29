@@ -49,7 +49,7 @@ Ideas used here, explained once for all journeys:
 
 - **`chat-move`**: a throw-away User, the person of this block. They book an appointment through
   the calendar's own route, then ask the assistant to move it.
-- **The Administrator** (`admin`): creates `chat-move`, and prepares and removes the piece of
+- **The Administrator** (`admin@example.com`, `admin` on this page): prepares and removes the piece of
   calendar the block uses.
 - **The fake Claude**: for the block's sentence it answers in three steps. First a request for
   the tool `list_appointments`, for the one day of the block. Then a request for the tool
@@ -63,10 +63,10 @@ uses the calendar left on a day still to come (`removeFromCalendar()` for each n
 `JOURNEY_TYPES`). The block's `beforeAll`:
 
 1. works out **the day** (`dayOfJourney(23)`): 23 days after today's date in the calendar's time
-   zone, which it reads from the settings as `admin`. It is the day the fake asks about: its
+   zone, which it reads from the settings as the Administrator. It is the day the fake asks about: its
    script names it `{{date+23}}`, counted from the date the server tells Claude at the message of
    test 1. The two agree unless local midnight falls between the `beforeAll` and test 1;
-2. creates `chat-move` again and signs it in (`newUser()`);
+2. makes `chat-move` again and signs it in (`newUser()`);
 3. removes again what its own earlier run may have left (`removeFromCalendar()`), on every day
    from tomorrow to 28 days ahead: it cancels the booked appointments whose type is named
    `assistant moving journey`, deletes the one-off windows of that type, then the types of that
@@ -225,9 +225,9 @@ After test 2 the conversation holds seven such entries. The test looks at the fi
 
 ## What the block leaves
 
-The `afterAll` runs `removeFromCalendar()`: as `admin` it cancels the booked appointment of the
+The `afterAll` runs `removeFromCalendar()`: as the Administrator it cancels the booked appointment of the
 type, which is the new one, deletes the window and the type, then removes `chat-move` from
-cognito-local.
+the local stack, its link to the calendar and its account.
 
 | In the `calendar` table | State |
 |---|---|
@@ -266,7 +266,7 @@ message came after the confirmation; its seven entries; and one item of daily us
   `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from tomorrow
   to 28 days ahead, so a run started on a later date finds them too. What was left on a day that
   has since become today or passed is not looked at.
-- `chat-move` is removed with `removeUserIfPresent()`, straight in cognito-local: no
+- `chat-move` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: no
   deleted-user marker is written and nothing is cancelled by it. The cancellation of the new
   appointment is the Administrator's, in `removeFromCalendar()`.
 
@@ -283,7 +283,7 @@ message came after the confirmation; its seven entries; and one item of daily us
 | What Claude is told | `DONE` in `backend/src/assistant/proposal.ts`; `appointmentForModel()` in `backend/src/assistant/tools/result.ts` |
 | The calendar's routes | `backend/src/handlers/listAppointments.ts`, `backend/src/handlers/getCalendar.ts` and `backend/src/handlers/changeAppointment.ts`, called inside the assistant's functions; the write of a change: `changeAppointment()` in `backend/src/lib/calendarDb.ts` |
 | The fake's answers | the sentence, `tool-list-appointments-day23`, `tool-change-first-day23-0600` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the mark `{{appointment-id-1}}`: `appointmentId()` in `backend/docker/fake-claude.mjs` |
-| Creating the User | `POST /users`, as `admin` (`newUser()`) |
-| Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as `admin`; `GET /calendar` and `POST /calendar/appointments`, as `chat-move` (`bookSlots()`) |
-| Test helpers | in the file: `newUser()`, `say()`, `goOn()`, `askForChange()`, `confirm()`, `appointmentsOf()`, `proposalOf()`, `storedEntries()`, `bookSlots()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
+| Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
+| Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as the Administrator; `GET /calendar` and `POST /calendar/appointments`, as `chat-move` (`bookSlots()`) |
+| Test helpers | in the file: `newUser()`, `say()`, `goOn()`, `askForChange()`, `confirm()`, `appointmentsOf()`, `proposalOf()`, `storedEntries()`, `bookSlots()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
 | Constants | the block's `TYPE` and `ASK`; `JOURNEY_TYPES`, `LIMIT` |

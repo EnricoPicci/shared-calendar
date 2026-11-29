@@ -1,6 +1,7 @@
-import { DateParam, localDateOf, OverrideBody, resolveRole } from '@shared-calendar/shared';
+import { DateParam, localDateOf, OverrideBody } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import { getClaims, requireGroup } from '../lib/auth';
+import { enterCalendar } from '../lib/access';
+import { getClaims } from '../lib/auth';
 import { calendarConfig, ConcurrentUpdateError, setOverride, type CalendarConfig } from '../lib/calendarDb';
 import { checkAvailabilityWrite } from '../lib/calendarRules';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
@@ -20,7 +21,7 @@ const REFUSALS = {
 } as const;
 
 // PUT /calendar/overrides/{date} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 11): the
-// Administrator only. Sets or replaces the override of a date under the calendar lock
+// calendar's Administrator or a super-user only. Sets or replaces the override of a date under the calendar lock
 // (docs/SHARED_CALENDAR_SPEC.md R-OVR-01, R-OVR-02), checked against the rest of the calendar
 // (docs/SHARED_CALENDAR_SPEC.md R-AV-01..05). One log line with the date and the lock attempts,
 // never the windows or the conflicts (docs/SHARED_CALENDAR_SPEC.md section 14.5).
@@ -39,21 +40,25 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
+  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
 
-  // A broken CalendarTimeZone answers 500 to every request, whatever the role
+  // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
   let config: CalendarConfig;
   try {
     config = calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...caller, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
   }
   const { timeZone } = config;
   const today = localDateOf(now, timeZone);
 
-  const forbidden = requireGroup(claims.value, 'admin');
-  if (forbidden) return done('forbidden', forbidden, caller);
+  // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
+  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
+  const caller = { ...asker, role: entered.access.role };
+
+  if (entered.role !== 'admin') return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
 
   const param = validate(DateParam, { date: event.pathParameters?.date });
   if (!param.ok) return done('invalid_request', param.response, caller);
@@ -71,7 +76,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   }
 
   const { windows } = body.value;
-  const by = { id: caller.userId, role: 'admin' as const };
+  const by = entered.actor;
   try {
     const { result, attempts } = await setOverride(INTERIM_CALENDAR_ID, date, windows, by, today, now, (state) =>
       checkAvailabilityWrite({ kind: 'override', date, windows }, state, today, now, timeZone),

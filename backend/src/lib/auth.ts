@@ -1,11 +1,11 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import type { Role } from '@shared-calendar/shared';
 import { z } from 'zod';
 import { error, type HttpResponse, type Outcome } from './http';
 
+// Who asks: the person's identifier, the `sub` of the verified token, and the token's groups, of
+// which only `superuser` means something (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1).
 export type Claims = {
   sub: string;
-  username: string;
   groups: string[];
 };
 
@@ -13,7 +13,6 @@ export type Claims = {
 // API Gateway only carries strings, so the groups arrive as a JSON array string.
 const AuthorizerContext = z.object({
   sub: z.string().min(1),
-  username: z.string().min(1),
   groups: z.string(),
 });
 const Groups = z.array(z.string());
@@ -40,12 +39,5 @@ export function getClaims(event: EventWithAuthorizer): Outcome<Claims> {
   if (!parsedGroups.success) {
     return { ok: false, response: unauthorized() };
   }
-  return { ok: true, value: { sub: context.data.sub, username: context.data.username, groups: parsedGroups.data } };
-}
-
-// Role and resolveRole (docs/ARCHITECTURE.md section 3) live in @shared-calendar/shared.
-
-// Returns the 403 response to send, or undefined when the caller is in the group.
-export function requireGroup(claims: Claims, group: Role): HttpResponse | undefined {
-  return claims.groups.includes(group) ? undefined : error(403, 'forbidden', 'Not allowed for this account');
+  return { ok: true, value: { sub: context.data.sub, groups: parsedGroups.data } };
 }

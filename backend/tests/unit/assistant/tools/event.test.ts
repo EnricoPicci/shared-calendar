@@ -1,3 +1,4 @@
+import { isSuperuser } from '../../../../src/lib/access';
 import { getClaims } from '../../../../src/lib/auth';
 import { toolEvent, type ToolCaller } from '../../../../src/assistant/tools/event';
 import recorded from './recorded/sam-local-events.json';
@@ -5,10 +6,10 @@ import recorded from './recorded/sam-local-events.json';
 // The events in `recorded/sam-local-events.json` are what `sam local start-api` gave a function
 // behind an HTTP API with a Lambda authorizer (simple responses, payload format 2.0), for
 // GET /calendar?from=…&to=… and for GET /calendar/settings, with the authorizer answering alice,
-// a User. The event the assistant builds is compared with them where a handler reads it.
+// a person in no group. The event the assistant builds is compared with them where a handler reads it.
 
 const NOW = '2026-11-21T14:05:00.000Z';
-const ALICE: ToolCaller = { sub: 'sub-alice', username: 'alice', role: 'user', requestId: recorded.withQuery.requestContext.requestId };
+const ALICE: ToolCaller = { sub: 'sub-alice', role: 'user', superuser: false, requestId: recorded.withQuery.requestContext.requestId };
 const QUERY = { from: '2026-11-23', to: '2026-11-29' };
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
@@ -56,13 +57,23 @@ describe('toolEvent (8.1)', () => {
     const built = toolEvent({ routeKey: 'GET /calendar', path: '/calendar', query: QUERY }, ALICE, NOW);
     const fromBuilt = getClaims(built);
     expect(fromBuilt).toEqual(getClaims(recorded.withQuery as never));
-    expect(fromBuilt).toEqual({ ok: true, value: { sub: 'sub-alice', username: 'alice', groups: ['user'] } });
+    expect(fromBuilt).toEqual({ ok: true, value: { sub: 'sub-alice', groups: [] } });
   });
 
-  it('names the role resolved for the request, the Administrator too, and carries no header', () => {
-    const built = toolEvent({ routeKey: 'GET /calendar/types', path: '/calendar/types' }, { ...ALICE, username: 'admin', sub: 'sub-admin', role: 'admin' }, NOW);
-    expect(getClaims(built)).toEqual({ ok: true, value: { sub: 'sub-admin', username: 'admin', groups: ['admin'] } });
+  // The role is never passed on (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): the handler
+  // called reads the person's link in the table, so the Administrator's event carries no group.
+  it('passes no role on: the Administrator is a person in no group, as a User is, and no header is carried', () => {
+    const built = toolEvent({ routeKey: 'GET /calendar/types', path: '/calendar/types' }, { ...ALICE, sub: 'sub-admin', role: 'admin' }, NOW);
+    expect(getClaims(built)).toEqual({ ok: true, value: { sub: 'sub-admin', groups: [] } });
+    expect(Object.keys((built.requestContext as unknown as { authorizer: { lambda: object } }).authorizer.lambda).sort()).toEqual(['groups', 'sub']);
     expect(built.headers).toEqual({});
+  });
+
+  it("a super-user's event carries the super-user's group and no other, so the handler's gate lets it into every calendar", () => {
+    const root = { ...ALICE, sub: 'sub-root', role: 'admin' as const, superuser: true };
+    const claims = getClaims(toolEvent({ routeKey: 'GET /calendar/types', path: '/calendar/types' }, root, NOW));
+    expect(claims).toEqual({ ok: true, value: { sub: 'sub-root', groups: ['superuser'] } });
+    expect(claims.ok && isSuperuser(claims.value)).toBe(true);
   });
 
   it('carries the path parameters and a body as JSON text, for the routes that have them', () => {

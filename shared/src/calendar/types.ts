@@ -1,4 +1,4 @@
-import type { Role } from '../roles';
+import type { AccessRole } from './calendars';
 import type { OneOffWindowBody, PatternBody, WindowBody } from './schemas';
 
 // The calendar's response types (docs/SHARED_CALENDAR_SPEC.md sections 11.5 and 11.6) and its event
@@ -6,8 +6,11 @@ import type { OneOffWindowBody, PatternBody, WindowBody } from './schemas';
 // from the schemas in schemas.ts. Dates are local `YYYY-MM-DD`; every other time is an instant in
 // the toISOString form.
 
-/** Who did something: the caller's identifier, the `sub` of their token, and role at that moment. */
-export type Actor = { id: string; role: Role };
+/**
+ * Who did something: the caller's identifier, the `sub` of their token, and what they were on the
+ * calendar at that moment. A super-user who acts in a calendar is stored as `superuser`.
+ */
+export type Actor = { id: string; role: AccessRole };
 
 /**
  * Whose an appointment is, as the Administrator is answered it

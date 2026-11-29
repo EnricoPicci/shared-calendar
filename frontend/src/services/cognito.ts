@@ -1,13 +1,12 @@
-import { resolveRole } from '@shared-calendar/shared';
 import { Observable } from 'rxjs';
 import { fromFetch } from 'rxjs/fetch';
 import { decodeClaims } from './jwt';
-import type { Session } from './login.types';
+import type { Tokens } from './login.types';
 
 // What the services that talk to Cognito share (docs/FRONTEND_SERVICES.md section 10.1): one
 // request for any target of Cognito's user-pool API and the reading of its answer; for
 // LoginService and RefreshService the InitiateAuth request, the mapping of its answer
-// (docs/FRONTEND_SERVICES.md section 4.5) and toSession; for LoginService also the challenge
+// (docs/FRONTEND_SERVICES.md section 4.5) and toTokens; for LoginService also the challenge
 // NEW_PASSWORD_REQUIRED and its answer, RespondToAuthChallenge (docs/FRONTEND_SERVICES.md
 // section 4.9); for LogoutService the RevokeToken request and the reading of its answer
 // (docs/FRONTEND_SERVICES.md section 20.5).
@@ -25,14 +24,14 @@ export type AuthFailureReason =
   | 'too_many_attempts' // TooManyRequestsException, LimitExceededException
   | 'password_reset_required' // PasswordResetRequiredException
   | 'challenge' // 200 without AuthenticationResult, for any challenge but NEW_PASSWORD_REQUIRED
-  | 'no_role' // the access token is in neither group
   | 'server' // 5xx, or a body that is not JSON
   | 'unexpected'; // any other __type; an access token whose claims cannot be read
 
-// Internal to the two Cognito services: the session in a success goes straight to the store,
-// and only a token-free outcome reaches a subject (docs/FRONTEND_SERVICES.md section 2, rule 9).
+// Internal to the two Cognito services: the tokens of a success go into a session and straight to
+// the store, and only a token-free outcome reaches a subject (docs/FRONTEND_SERVICES.md section 2,
+// rule 9).
 export type AuthOutcome =
-  | { status: 'success'; session: Session }
+  | { status: 'success'; tokens: Tokens }
   | { status: 'failure'; reason: AuthFailureReason; message: string };
 
 // The targets of Cognito's user-pool API the front end calls: the sign-in and the refresh, the
@@ -83,7 +82,8 @@ export function initiateAuth(
   return cognitoRequest(config, 'InitiateAuth', { AuthFlow: flow, ClientId: config.clientId, AuthParameters: parameters });
 }
 
-// The answer to the challenge NEW_PASSWORD_REQUIRED: the person's username, the new password and
+// The answer to the challenge NEW_PASSWORD_REQUIRED: the person's e-mail address, which is the
+// name they sign in with, the new password and
 // the challenge's session, which Cognito gave with the challenge (docs/FRONTEND_SERVICES.md
 // section 4.9). The body holds a password and a session: it goes into the request and nowhere else.
 export function respondToNewPassword(
@@ -155,7 +155,7 @@ export function toAuthOutcome(status: number, text: string, refreshToken?: strin
   if (status === 200) {
     const auth = (body as InitiateAuthResponse).AuthenticationResult;
     if (!auth?.AccessToken) return failure('challenge', 'Cognito asked for a challenge');
-    return toSession(auth as AuthenticationResult & { AccessToken: string }, refreshToken);
+    return toTokens(auth as AuthenticationResult & { AccessToken: string }, refreshToken);
   }
   const { type, message } = readCognitoError(body);
   const reason = REASON_BY_TYPE[type] ?? (status >= 500 ? 'server' : 'unexpected');
@@ -214,19 +214,19 @@ export function toChallengeOutcome(status: number, text: string): ChallengeOutco
   return known === 'expired' ? { status: 'expired', message } : { status: 'refused', reason: known, message };
 }
 
-// Reads username, cognito:groups and exp from the access token. A token whose claims cannot be
-// read is an `unexpected` failure (not a thrown error, which catchError would call `network`).
-function toSession(auth: AuthenticationResult & { AccessToken: string }, keptRefreshToken?: string): AuthOutcome {
+// Reads exp from the access token, which says nothing else the page needs: who the person is and
+// what they may do come from GET /me. A token whose claims cannot be read is an `unexpected`
+// failure (not a thrown error, which catchError would call `network`).
+function toTokens(auth: AuthenticationResult & { AccessToken: string }, keptRefreshToken?: string): AuthOutcome {
   let claims: Record<string, unknown>;
   try {
     claims = decodeClaims(auth.AccessToken);
   } catch {
     return failure('unexpected', 'Cognito answered with an access token that cannot be read');
   }
-  const { username, exp } = claims;
-  const groups = claims['cognito:groups'];
-  if (typeof username !== 'string' || typeof exp !== 'number') {
-    return failure('unexpected', 'The access token has no username or expiry');
+  const { exp } = claims;
+  if (typeof exp !== 'number') {
+    return failure('unexpected', 'The access token has no expiry');
   }
   // A rotated refresh token wins over the kept one (docs/FRONTEND_SERVICES.md section 8, decision 21).
   const refreshToken = auth.RefreshToken ?? keptRefreshToken;
@@ -234,15 +234,9 @@ function toSession(auth: AuthenticationResult & { AccessToken: string }, keptRef
   if (!auth.IdToken || !refreshToken) {
     return failure('unexpected', 'Cognito answered without an id token or a refresh token');
   }
-  const role = resolveRole(Array.isArray(groups) ? groups.filter((g): g is string => typeof g === 'string') : []);
-  if (role === null) {
-    return failure('no_role', 'This account is in no group: it cannot use the application');
-  }
   return {
     status: 'success',
-    session: {
-      username,
-      role,
+    tokens: {
       accessToken: auth.AccessToken,
       idToken: auth.IdToken,
       refreshToken,

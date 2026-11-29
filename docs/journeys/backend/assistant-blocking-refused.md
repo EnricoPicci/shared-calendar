@@ -46,8 +46,8 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **The Administrator** (`admin`): the person of this block, the one who talks to the
-  assistant and confirms. It also creates `chat-in-the-way`, prepares and removes the piece
+- **The Administrator** (`admin@example.com`, `admin` on this page): the person of this block, the one who talks to the
+  assistant and confirms. It also prepares and removes the piece
   of calendar the block works on, and reads the day through the calendar's own route. It is
   the seeded account, the same at every run.
 - **`chat-in-the-way`**: a throw-away User. They never talk to the assistant: they book the
@@ -71,7 +71,7 @@ of `JOURNEY_TYPES`). The block's `beforeAll`:
    journey. It is the day the fake asks about: its script names it `{{saturday+19}}`, counted
    from the date the server tells Claude at the message of test 1. The two agree unless local
    midnight falls between the `beforeAll` and test 1;
-2. creates `chat-in-the-way` again and signs it in (`newUser()`);
+2. makes `chat-in-the-way` again and signs it in (`newUser()`);
 3. removes again what its own earlier run may have left (`removeFromCalendar()`), on every day
    from today to 28 days ahead: under the type name `assistant blocked journey` it cancels
    the booked appointments, deletes the hours of its own of each day that hold the type, the
@@ -105,13 +105,13 @@ not emptied. Why the day is a Saturday and its hours come from a pattern is told
 `POST /assistant/continue` for as long as the reply is `working` (`sayAndRead()`).
 
 1. **`POST /assistant/messages`.** There is no conversation, so the server asks the language:
-   English. The fake asks for `get_calendar` on the day; the server runs the read, as `admin`.
+   English. The fake asks for `get_calendar` on the day; the server runs the read, as the Administrator.
    The reply is `working`.
 2. **`POST /assistant/continue`.** The fake asks for `list_types`; the server runs it. The
    reply is `working` again.
 3. **`POST /assistant/continue`.** The fake asks for `set_date_override`: the day, with
    04:00–05:00 and 06:00–07:00 under the id of the block's type. The server reads the day and
-   the types, as `admin`, and words the proposal from them. It does not look for appointments
+   the types, as the Administrator, and words the proposal from them. It does not look for appointments
    the new hours would leave outside them: that is the route's to find, under the calendar
    lock, when the person confirms.
 
@@ -156,7 +156,7 @@ sequenceDiagram
 ```
 
 1. The server takes the proposal, so no other request can run it.
-2. It calls the code of `PUT /calendar/overrides/{date}` with the stored body, as `admin`. The
+2. It calls the code of `PUT /calendar/overrides/{date}` with the stored body, as the Administrator. The
    route works out the day as it would be with the new hours: the appointment 05:00–06:00
    would lie in no window. It answers `409 availability_conflict` with the appointment in
    `conflicts`, and writes nothing.
@@ -191,10 +191,10 @@ one, with the id kept in the `beforeAll` and `status` `booked`. Nothing was chan
 
 ## What the block leaves
 
-The `afterAll` ends the Administrator's conversation, cancels the appointment as `admin`,
+The `afterAll` ends the Administrator's conversation, cancels the appointment as the Administrator,
 deletes the pattern and the type (`removeFromCalendar()`), checks that no weekly pattern of
 the block's type is left and that the day has `hasOverride` `false`
-(`expectHoursAsBefore()`), then removes `chat-in-the-way` from cognito-local.
+(`expectHoursAsBefore()`), then removes `chat-in-the-way` from the local stack, its link to the calendar and its account.
 
 | In the `calendar` table | State |
 |---|---|
@@ -230,7 +230,7 @@ use with `messages` 1, which stays until a block next calls `forgetDailyUse()`.
   ahead, and finds the pattern and the type by the type's name. An appointment left on a day
   that has since passed is not looked at. The next run also ends the
   Administrator's conversation before it starts.
-- `chat-in-the-way` is removed with `removeUserIfPresent()`, straight in cognito-local: no
+- `chat-in-the-way` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: no
   deleted-user marker is written and nothing is cancelled by it. The cancellation is the
   Administrator's, in `removeFromCalendar()`, which runs first.
 
@@ -248,7 +248,7 @@ use with `messages` 1, which stays until a block next calls `forgetDailyUse()`.
 | The calendar's rule | `backend/src/handlers/setOverride.ts`, with `checkAvailabilityWrite()` in `backend/src/lib/calendarRules.ts` and `setOverride()` in `backend/src/lib/calendarDb.ts` |
 | The calendar's routes | `backend/src/handlers/getCalendar.ts`, `backend/src/handlers/listAvailabilityTypes.ts` and `backend/src/handlers/setOverride.ts`, called inside the assistant's functions; `GET /calendar` and `GET /calendar/appointments` (`backend/src/handlers/listAppointments.ts`) by the test |
 | The fake's answers | the sentence, `tool-get-calendar-saturday19`, `tool-list-types`, `tool-override-saturday19-block-0500` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks `{{saturday+N}}` and `{{id:LIST:NAME}}` in `backend/docker/fake-claude.mjs` |
-| Creating the User | `POST /users`, as `admin` (`newUser()`) |
-| Preparing the calendar | as `admin`: `POST /calendar/types`, `POST /calendar/patterns`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/patterns/{patternId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/patterns`, `GET /calendar/appointments`, `GET /calendar/settings`; as `chat-in-the-way`: `GET /calendar`, `POST /calendar/appointments` (`bookSlots()`) |
-| Test helpers | in the file: `newUser()`, `sayAndRead()`, `say()`, `goOn()`, `confirm()`, `startAgain()`, `appointmentsOf()`, `proposalOf()`, `bookSlots()`, `saturdayOfJourney()`, `dayOfJourney()`, `openPattern()`, `hoursOfDay()`, `dayOfCalendar()`, `expectHoursAsBefore()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `forgetDailyUse()`, `subOf()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `localTimeOf()`, `weekdayOf()`, `assistantTexts()` |
+| Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
+| Preparing the calendar | as the Administrator: `POST /calendar/types`, `POST /calendar/patterns`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/patterns/{patternId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/patterns`, `GET /calendar/appointments`, `GET /calendar/settings`; as `chat-in-the-way`: `GET /calendar`, `POST /calendar/appointments` (`bookSlots()`) |
+| Test helpers | in the file: `newUser()`, `sayAndRead()`, `say()`, `goOn()`, `confirm()`, `startAgain()`, `appointmentsOf()`, `proposalOf()`, `bookSlots()`, `saturdayOfJourney()`, `dayOfJourney()`, `openPattern()`, `hoursOfDay()`, `dayOfCalendar()`, `expectHoursAsBefore()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `forgetDailyUse()`, `subOf()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `localTimeOf()`, `weekdayOf()`, `assistantTexts()` |
 | Constants | the block's `TYPE`, `ASK` and `USER`; `JOURNEY_TYPES`, `LIMIT` |

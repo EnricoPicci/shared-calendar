@@ -15,7 +15,7 @@ const MINUTE = 60_000;
 // (docs/FRONTEND_SERVICES.md section 11.1).
 function refreshed(minutes = 15, claims: Record<string, unknown> = {}, extra: Record<string, unknown> = {}): Response {
   const exp = Math.floor((Date.now() + minutes * MINUTE) / 1000);
-  const access = jwt({ username: 'alice', 'cognito:groups': ['user'], exp, ...claims });
+  const access = jwt({ sub: 'id-alice', username: 'id-alice', exp, ...claims });
   return cognitoTokens({ AccessToken: access, IdToken: 'id-token-2', ...extra });
 }
 
@@ -63,12 +63,13 @@ async function refreshOnce(answer: Response | (() => Promise<Response>)) {
 describe('RefreshService.refresh', () => {
   beforeEach(() => setUp());
 
-  it('success: username and the new expiry, no token; the store holds the new session, written first', async () => {
+  it('success: the address and the new expiry, no token; the store holds the same person with the new tokens, written first', async () => {
     let inStoreAtEmit: Session | null | undefined;
     service.refreshResult$.subscribe(() => (inStoreAtEmit = sessions.at(-1)));
     const result = await refreshOnce(refreshed(15));
     const current = sessions.at(-1) as Session;
-    expect(result).toEqual({ status: 'success', username: 'alice', expiresAt: current.expiresAt });
+    expect(result).toEqual({ status: 'success', email: 'alice@example.com', expiresAt: current.expiresAt });
+    expect([current.email, current.role]).toEqual([alice.email, alice.role]);
     expect(current.accessToken).not.toBe(alice.accessToken);
     expect(current.idToken).toBe('id-token-2');
     expect(current.refreshToken).toBe(alice.refreshToken);
@@ -105,12 +106,6 @@ describe('RefreshService.refresh', () => {
   it('rejected (NotAuthorizedException): failure session_rejected, the store is cleared', async () => {
     const result = await refreshOnce(cognitoError('NotAuthorizedException', 'User not authorized'));
     expect(result).toEqual({ status: 'failure', reason: 'session_rejected', message: 'User not authorized' });
-    expect(sessions.at(-1)).toBeNull();
-  });
-
-  it('no role: failure no_role, the store is cleared', async () => {
-    const result = await refreshOnce(refreshed(15, { 'cognito:groups': [] }));
-    expect(result).toMatchObject({ status: 'failure', reason: 'no_role' });
     expect(sessions.at(-1)).toBeNull();
   });
 
@@ -163,7 +158,7 @@ describe('RefreshService.refresh', () => {
     let answer: (r: Response) => void = () => {};
     fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answer = resolve)));
     service.refresh();
-    const carol = session({ username: 'carol', accessToken: 'token-c' });
+    const carol = session({ email: 'carol@example.com', accessToken: 'token-c' });
     store.set(carol);
     answer(stub());
     await vi.waitFor(() => expect(results).toHaveLength(1));

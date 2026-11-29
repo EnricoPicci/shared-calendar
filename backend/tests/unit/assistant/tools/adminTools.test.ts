@@ -1,4 +1,4 @@
-import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, type SettingsSummary, type TypeEditSummary, type TypeSummary, type UserSummary } from '@shared-calendar/shared';
+import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, type SettingsSummary, type TypeEditSummary, type CalendarUser, type TypeSummary } from '@shared-calendar/shared';
 import { createType, createTypeDefinition } from '../../../../src/assistant/tools/createType';
 import { deleteType, deleteTypeDefinition } from '../../../../src/assistant/tools/deleteType';
 import { editType, editTypeDefinition } from '../../../../src/assistant/tools/editType';
@@ -10,7 +10,8 @@ import { handler as getSettingsHandler } from '../../../../src/handlers/getCalen
 import { handler as listAppointmentsHandler } from '../../../../src/handlers/listAppointments';
 import { handler as listTypesHandler } from '../../../../src/handlers/listAvailabilityTypes';
 import { handler as listPatternsHandler } from '../../../../src/handlers/listPatterns';
-import { handler as listUsersHandler } from '../../../../src/handlers/listUsers';
+import { handler as listUsersHandler } from '../../../../src/handlers/listCalendarUsers';
+import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 
 // The Administrator's tools. The routes they read through are replaced by `route`, the function a
 // confirmation is given to call a route with: no handler runs and nothing is read.
@@ -25,7 +26,7 @@ const type = (typeId: string, name: string, capacity = 1) => ({ typeId, name, ca
 const TYPES = { status: 200, body: { types: [type(CHECKUP, 'Checkup'), type(VISIT, 'Visit'), type(POOL, 'Swimming Pool', 3)] } };
 const SETTINGS = {
   status: 200,
-  body: { timeZone: 'Europe/Rome', cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: '2026-11-01T10:00:00.000Z', updatedBy: { username: 'admin', role: 'admin' } },
+  body: { timeZone: 'Europe/Rome', cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: '2026-11-01T10:00:00.000Z', updatedBy: { id: 'sub-admin', role: 'admin' } },
 };
 const FAILED = { status: 500, body: null };
 const FORBIDDEN = { status: 403, body: { error: 'forbidden', message: 'Admins only' } };
@@ -39,17 +40,20 @@ beforeEach(() => {
   vi.resetAllMocks();
 });
 
-// A User as GET /users answers it: the identifier, the four facts and the state with the username.
-const user = (username: string, givenName: string, familyName: string): UserSummary => ({
-  userId: `sub-${username}`,
-  username,
-  createdAt: '2026-11-01T10:00:00.000Z',
-  status: username === 'bob' ? 'invited' : 'active',
+// A User as GET /calendars/{calendarId}/users answers one who accepted: the identifier, the
+// address invited at, the two dates and the three details the person typed.
+const user = (name: string, givenName: string, familyName: string): CalendarUser => ({
+  userId: `sub-${name}`,
+  email: `${name}@example.com`,
+  invitedAt: '2026-11-01T10:00:00.000Z',
+  status: 'accepted',
   givenName,
   familyName,
-  email: `${username}@example.com`,
   address: 'Via Roma 1\n20100 Milano',
+  acceptedAt: '2026-11-02T10:00:00.000Z',
 });
+// One who has not accepted, or has declined: the address typed by the Administrator and the state.
+const invited = (name: string, status: 'pending' | 'declined'): CalendarUser => ({ userId: `sub-${name}`, email: `${name}@example.com`, invitedAt: '2026-11-03T10:00:00.000Z', status });
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe("the Administrator's two reads (3, 8.3)", () => {
@@ -57,7 +61,7 @@ describe("the Administrator's two reads (3, 8.3)", () => {
     expect(listUsersDefinition).toMatchObject({ name: 'list_users', kind: 'read', roles: ['admin'], reads: 'users' });
     expect(forClaude(listUsersDefinition, 'admin').input_schema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
     expect(listUsers.toHandler.handler).toBe(listUsersHandler);
-    expect(listUsers.toHandler.request({}, ADMIN)).toEqual({ routeKey: 'GET /users', path: '/users' });
+    expect(listUsers.toHandler.request({}, ADMIN)).toEqual({ routeKey: 'GET /calendars/{calendarId}/users', path: `/calendars/${CALENDAR}/users`, pathParameters: { calendarId: CALENDAR } });
     const result = listUsers.toModel({ users: [user('alice', 'Alice', 'Liddell'), user('bob', 'Roberto', 'Bianchi')] }, ADMIN);
     expect(result).toEqual({
       fields: {},
@@ -73,14 +77,20 @@ describe("the Administrator's two reads (3, 8.3)", () => {
     expect(listUsersDefinition.description).not.toContain('username');
   });
 
-  // Of what GET /users answers, Claude gets the identifier and the name
+  // Of what the route answers, Claude gets the identifier and the name
   // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1): the e-mail and the postal address are never
-  // sent to Anthropic, nor the username.
-  it("list_users: no e-mail, postal address or username reaches the model, nor an account's state or creation date", () => {
+  // sent to Anthropic.
+  it("list_users: no e-mail or postal address reaches the model, nor a link's state or its dates", () => {
     const sent = JSON.stringify(listUsers.toModel({ users: [user('alice', 'Alice', 'Liddell'), user('bob', 'Roberto', 'Bianchi')] }, ADMIN));
-    for (const fact of ['@example.com', 'Via ', 'Milano', 'invited', 'active', '2026-11-0', 'username', '"alice"', '"bob"']) {
+    for (const fact of ['@example.com', 'Via ', 'Milano', 'accepted', 'invitedAt', '2026-11-0', '"alice"', '"bob"']) {
       expect(sent).not.toContain(fact);
     }
+  });
+
+  it('list_users: only the Users who accepted are people an appointment can be booked for; one invited or who declined is not given at all', () => {
+    const result = listUsers.toModel({ users: [invited('carl', 'pending'), user('alice', 'Alice', 'Liddell'), invited('dora', 'declined')] }, ADMIN);
+    expect(result.list!.items).toEqual([{ userId: 'sub-alice', name: 'Alice Liddell' }]);
+    expect(JSON.stringify(result)).not.toMatch(/carl|dora|pending|declined/);
   });
 
   it('list_users: a User with a first name alone, or none at all, is named without a stray space', () => {
@@ -284,7 +294,7 @@ describe('create_type (3, 5.5 rule 2, R-TYPE-05)', () => {
 describe('edit_type (3, 5.5 rule 2, R-TYPE-02, R-TYPE-05)', () => {
   const { change, read } = reading<TypeEditSummary>(editType);
   // An upcoming appointment of a type, as GET /calendar/appointments lists it to the Administrator.
-  const booked = (id: string, typeId: string, start: string, end: string, status = 'booked') => ({ appointmentId: id, username: 'alice', typeId, start, end, status });
+  const booked = (id: string, typeId: string, start: string, end: string, status = 'booked') => ({ appointmentId: id, typeId, start, end, status });
   const LIST_CALL = { routeKey: 'GET /calendar/appointments', path: '/calendar/appointments', query: { upcoming: 'true', status: 'all' } };
   // The types for GET /calendar/types, these appointments for GET /calendar/appointments.
   const routes = (appointments: unknown[] | RouteAnswer = []) =>

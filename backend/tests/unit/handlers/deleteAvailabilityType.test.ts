@@ -2,6 +2,7 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
+import { accessReads, CALENDAR_ID, CALENDAR_KEY, callsPastTheGate, claimsOf, failAccess, NO_CALENDAR, stubAccess } from './accessFixtures';
 
 // calendarDb reads its configuration once per container: each test loads a fresh handler.
 type Handler = typeof import('../../../src/handlers/deleteAvailabilityType').handler;
@@ -28,11 +29,11 @@ function eventWith(lambda: Record<string, string> | undefined, typeId: string | 
     pathParameters: typeId === undefined ? undefined : { typeId },
   } as unknown as APIGatewayProxyEventV2;
 }
-const asCaller = (username: string, groups: string[], typeId: string | undefined = STUDIO) =>
-  eventWith({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) }, typeId);
+const asCaller = (who: string, typeId: string | undefined = STUDIO) =>
+  eventWith(claimsOf(who), typeId);
 // `null`: no path parameter at all.
 const asAdmin = (typeId: string | null = STUDIO) =>
-  eventWith({ sub: 'sub-admin', username: 'admin', groups: '["admin"]' }, typeId ?? undefined);
+  eventWith(claimsOf('admin'), typeId ?? undefined);
 
 const onPartition = (pk: string, items: object[]) =>
   ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': pk } }).resolves({ Items: items });
@@ -52,6 +53,7 @@ beforeEach(async () => {
   ddb.on(QueryCommand).resolves({ Items: [] });
   onPartition('CAL#00000000000000000000000000#TYPE', [{ PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio', createdAt: NOW, updatedAt: NOW }]);
   ddb.on(TransactWriteCommand).resolves({});
+  stubAccess(ddb);
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output.push(String(chunk));
@@ -155,14 +157,39 @@ describe('deleteAvailabilityType handler', () => {
     const response = await handler(asAdmin(typeId));
     expect(response.statusCode).toBe(400);
     expect(body(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: typeId' });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
-  it.each([[['user']], [[]]])('answers 403 and touches nothing for groups %j', async (groups) => {
-    const response = await handler(asCaller('alice', groups));
+  it('answers 403 and touches nothing for a User of the calendar', async () => {
+    const response = await handler(asCaller('alice'));
     expect(response.statusCode).toBe(403);
     expect(body(response).error).toBe('forbidden');
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it.each(['nobody', 'pending'])('answers 404 calendar_not_found and touches nothing for %s, who has no accepted link', async (who) => {
+    const response = await handler(asCaller(who));
+    expect(response.statusCode).toBe(404);
+    expect(body(response)).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: `sub-${who}`, calendarId: CALENDAR_ID, outcome: 'not_found', status: 404 })]);
+    expect(logLines()[0]).not.toHaveProperty('role');
+  });
+
+  it('lets a super-user in as the Administrator, without reading a link', async () => {
+    const response = await handler(asCaller('root'));
+    expect(response.statusCode).toBe(204);
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', calendarId: CALENDAR_ID, role: 'superuser', status: 204 })]);
+  });
+
+  it('answers 500 and touches nothing when the gate cannot read the calendar', async () => {
+    failAccess(ddb, new Error('gate down'));
+    const response = await handler(asCaller('admin'));
+    expect(response.statusCode).toBe(500);
+    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', userId: 'sub-admin', outcome: 'error', status: 500, reason: { name: 'Error', message: 'gate down' } })]);
   });
 
   it('answers 401 without an authorizer context', async () => {
@@ -186,9 +213,9 @@ describe('deleteAvailabilityType handler', () => {
     expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not delete the type' });
   });
 
-  it.each([[['admin']], [['user']]])('answers 500 to every caller (groups %j) when the time zone is invalid', async (groups) => {
+  it.each(['admin', 'alice', 'nobody'])('answers 500 to every caller (%s) when the time zone is invalid', async (who) => {
     handler = await load('Not/AZone');
-    const response = await handler(asCaller('alice', groups));
+    const response = await handler(asCaller(who));
     expect(response.statusCode).toBe(500);
     expect(body(response).message).toBe('The calendar is not configured');
     expect(ddb.calls()).toHaveLength(0);
@@ -205,6 +232,7 @@ describe('deleteAvailabilityType handler logging', () => {
         requestId: 'req-1',
         route: ROUTE,
         userId: 'sub-admin',
+        calendarId: '00000000000000000000000000',
         role: 'admin',
         typeId: STUDIO,
         lockAttempts: 1,

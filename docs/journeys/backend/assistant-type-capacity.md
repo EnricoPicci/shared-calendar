@@ -27,7 +27,7 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **The Administrator** (`admin`): talks to the assistant and confirms, in one conversation.
+- **The Administrator** (`admin@example.com`, `admin` on this page): talks to the assistant and confirms, in one conversation.
 - **The fake Claude**: for the first sentence it asks for `create_type` with the name
   `assistant type capacity journey` and a capacity of 4; for the second it asks for `list_types`,
   then for `edit_type` with the id of that type, found by its name in the list, and a capacity

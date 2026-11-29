@@ -79,7 +79,8 @@ stays at the root.
 │   │   │   │                    # (the two answers to one)
 │   │   │   └── tools/           # tool.ts (what a tool is), one file per tool, list.ts (the tools
 │   │   │                        # in the order Claude gets them), event.ts (the event a handler is
-│   │   │                        # called with), result.ts (a result made small), run.ts (one read,
+│   │   │                        # called with), calendarPath.ts (the calendar in a tool's path),
+│   │   │                        # result.ts (a result made small), run.ts (one read,
 │   │   │                        # one proposed change), facts.ts (the reads the confirmations
 │   │   │                        # share), changeHandlers.ts (the handler of each change tool,
 │   │   │                        # imported by confirm.ts alone)
@@ -87,7 +88,9 @@ stays at the root.
 │   │                            # the calendar table's item layout and locks, the calendars and
 │   │                            # the links between people and calendars; calendarKeys.ts:
 │   │                            # a calendar's and a person's partition keys; access.ts: the
-│   │                            # gate, what a caller is on a calendar; calendarRules.ts:
+│   │                            # gate, what a caller is on a calendar; cognito.ts: a person
+│   │                            # read by identifier; calendarPeople.ts: the Users of a
+│   │                            # calendar with their names; calendarRules.ts:
 │   │                            # the calendar's checks, pure, no AWS; assistantDb.ts: the
 │   │                            # assistant table's item layout, its reads and conditional writes;
 │   │                            # anthropic.ts: the one door to Claude, the only file that imports
@@ -180,7 +183,7 @@ stays at the root.
     ├── src/
     │   ├── index.ts             # the public surface: re-exports the files below
     │   ├── api.ts               # response bodies, error body, error codes (architecture section 4)
-    │   ├── roles.ts             # Role, resolveRole (architecture section 3, "admin wins")
+    │   ├── roles.ts             # Role, the two roles inside a calendar; resolveRole
     │   ├── user.ts              # the username rule and its schemas; the four facts of a person
     │   │                        # (UserProfile), CreateUserBody, UpdateUserBody, UserSummary,
     │   │                        # MeResponse (docs/EMAIL_ARCHITECTURE.md 4)
@@ -352,7 +355,7 @@ npm run local:up -w backend
 npm run local:api -w backend
 DYNAMODB_PORT=8002 npm run verify -w backend
 npm run deploy -w backend -- --parameter-overrides AlertEmail=<address>   # first deploy only
-npm run bootstrap-admin -w backend -- shared-calendar-api
+npm run bootstrap-superuser -w backend -- shared-calendar-api
 npm run smoke -w backend -- shared-calendar-api
 npm run budget -w backend -- shared-calendar-api
 ```

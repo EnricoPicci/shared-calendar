@@ -5,7 +5,7 @@ import type { MailerEvent } from '../../../src/lib/mailerEvent';
 
 // The mailer's start in the background (docs/EMAIL_ARCHITECTURE.md section 6.1).
 const lambda = mockClient(LambdaClient);
-const EVENT: MailerEvent = { kind: 'mine', sub: 'sub-alice', username: 'alice', role: 'user', from: '2026-12-01', to: '2026-12-07', requestId: 'req-1' };
+const EVENT: MailerEvent = { kind: 'mine', sub: 'sub-alice', role: 'user', from: '2026-12-01', to: '2026-12-07', requestId: 'req-1' };
 
 beforeEach(() => {
   lambda.reset();

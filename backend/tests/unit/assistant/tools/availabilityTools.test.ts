@@ -122,7 +122,7 @@ describe('the seven tools of the opening hours and the roles (3, 7.4)', () => {
   });
 
   it.each(SEVEN)('a User who names %s is answered as for a tool that does not exist: nothing is read and no handler is called', async (name) => {
-    const user = { sub: 'sub-alice', username: 'alice', role: 'user' as const, requestId: 'req-1' };
+    const user = { sub: 'sub-alice', role: 'user' as const, superuser: false, requestId: 'req-1' };
     const tool = TOOLS.find((candidate) => candidate.definition.name === name) as ChangeTool;
     const read = vi.spyOn(tool.confirmation, 'read');
     const request = { id: 'toolu_1', name, input: { date: DAY, windows: [] } };
@@ -614,7 +614,7 @@ describe('delete_one_off_window (3, 5.5 rule 2)', () => {
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md, D33 is a decision of
 // docs/SHARED_CALENDAR_SPEC.md.
 describe('the four tools that open hours take only whole hours (8.2, D33)', () => {
-  const ADMIN_CALLER = { sub: 'sub-admin', username: 'admin', role: 'admin' as const, requestId: 'req-1' };
+  const ADMIN_CALLER = { sub: 'sub-admin', role: 'admin' as const, superuser: false, requestId: 'req-1' };
   // Each tool's input with the hours given, as Claude would ask for them.
   const FOUR: [string, (hours: { start: string; end: string }) => Record<string, unknown>][] = [
     ['create_pattern', (hours) => ({ weekday: 'Tuesday', ...hours, typeId: VISIT, validFrom: '2026-12-01' })],

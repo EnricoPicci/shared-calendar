@@ -1,37 +1,28 @@
-import { DynamoDBDocumentClient, PutCommand } from '@aws-sdk/lib-dynamodb';
-import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import { mockClient } from 'aws-sdk-client-mock';
+import { GetCommand, PutCommand } from '@aws-sdk/lib-dynamodb';
 import { handler } from '../../../src/handlers/updateMailSettings';
+import { tableFake } from '../lib/tableFake';
+import { ADA, BOB, calendarItem, CARL, eventOf, INTERIM, linkItems, logCapture, ROOT } from './personFixtures';
 
-// PUT /mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1).
-const ddb = mockClient(DynamoDBDocumentClient);
+// PUT /mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1), behind the gate
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): ada is the calendar's Administrator, bob a
+// User of it, carl nothing on it.
+const table = tableFake();
+const log = logCapture();
 const ROUTE = 'PUT /mail/settings';
 
-function eventWith(lambda: Record<string, string> | undefined, rawBody?: string): APIGatewayProxyEventV2 {
-  return {
-    routeKey: ROUTE,
-    requestContext: { requestId: 'req-1', ...(lambda && { authorizer: { lambda } }) },
-    ...(rawBody !== undefined && { body: rawBody }),
-  } as unknown as APIGatewayProxyEventV2;
-}
-const caller = (username: string, groups: string[], value: unknown = { dailyEnabled: false, dailyHour: 18 }) =>
-  eventWith({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) }, JSON.stringify(value));
-
-let output: string[];
-const logLines = () => output.map((line) => JSON.parse(line) as Record<string, unknown>);
+const as = (sub: string, value: unknown = { dailyEnabled: false, dailyHour: 18 }, groups: string[] = []) => eventOf(ROUTE, { sub, groups }, { body: value });
 const body = (response: Awaited<ReturnType<typeof handler>>) => JSON.parse(response.body ?? '') as Record<string, unknown>;
+const writes = () => table.ddb.commandCalls(PutCommand);
 
 beforeEach(() => {
-  ddb.reset();
-  ddb.on(PutCommand).resolves({});
+  table.reset();
+  table.ddb.on(PutCommand).resolves({});
+  [calendarItem(INTERIM, 'Studio', ADA), ...linkItems(INTERIM, ADA, 'admin', 'accepted'), ...linkItems(INTERIM, BOB, 'user', 'accepted')].forEach((item) => table.put(item));
   vi.stubEnv('MAIL_STAGE', 'on');
   vi.stubEnv('MAIL_TABLE', 'mail');
+  vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
   vi.stubEnv('CALENDAR_TIME_ZONE', 'Europe/Rome');
-  output = [];
-  vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
-    output.push(String(chunk));
-    return true;
-  });
+  log.start();
 });
 
 afterEach(() => {
@@ -41,13 +32,19 @@ afterEach(() => {
 
 describe('updateMailSettings handler', () => {
   it('saves both values with the caller’s identifier and answers 200 with them, and one log line', async () => {
-    const response = await handler(caller('admin', ['admin']));
+    const response = await handler(as(ADA));
     expect(response.statusCode).toBe(200);
     expect(body(response)).toEqual({ dailyEnabled: false, dailyHour: 18 });
-    expect(ddb.commandCalls(PutCommand)[0]!.args[0].input.Item).toMatchObject({ PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', dailyEnabled: false, dailyHour: 18, updatedBy: 'sub-admin' });
-    expect(logLines()).toEqual([
-      expect.objectContaining({ level: 'info', route: ROUTE, userId: 'sub-admin', role: 'admin', outcome: 'updated', status: 200, dailyEnabled: false, dailyHour: 18 }),
+    expect(writes()[0]!.args[0].input).toMatchObject({ TableName: 'mail', Item: { PK: `CAL#${INTERIM}#SETTINGS`, SK: 'SETTINGS', dailyEnabled: false, dailyHour: 18, updatedBy: ADA } });
+    expect(log.lines()).toEqual([
+      expect.objectContaining({ level: 'info', route: ROUTE, userId: ADA, calendarId: INTERIM, role: 'admin', outcome: 'updated', status: 200, dailyEnabled: false, dailyHour: 18 }),
     ]);
+  });
+
+  it('a super-user saves as the Administrator does', async () => {
+    expect((await handler(as(ROOT, undefined, ['superuser']))).statusCode).toBe(200);
+    expect(writes()[0]!.args[0].input.Item).toMatchObject({ updatedBy: ROOT });
+    expect(log.lines()[0]).toMatchObject({ role: 'superuser' });
   });
 
   it.each([
@@ -56,41 +53,51 @@ describe('updateMailSettings handler', () => {
     [{ dailyEnabled: 'yes', dailyHour: 6 }, 'dailyEnabled'],
     [{ dailyEnabled: true, dailyHour: 6, to: 'x@example.com' }, 'to'],
   ])('answers 400 for %j, writing nothing', async (value, field) => {
-    const response = await handler(caller('admin', ['admin'], value));
+    const response = await handler(as(ADA, value));
     expect(response.statusCode).toBe(400);
     expect(body(response)).toEqual({ error: 'invalid_request', message: `Invalid input: ${field}` });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(writes()).toHaveLength(0);
   });
 
   it('answers 400 invalid_json for a body that is not JSON', async () => {
-    const response = await handler(eventWith({ sub: 's', username: 'admin', groups: '["admin"]' }, '{'));
+    const response = await handler(as(ADA, '{'));
     expect(response.statusCode).toBe(400);
+    expect(body(response).error).toBe('invalid_json');
   });
 
-  it('answers 403 to a User before the stage and the body, writing nothing', async () => {
+  it('answers 403 to a User of the calendar before the stage and the body, writing nothing', async () => {
     vi.stubEnv('MAIL_STAGE', 'off');
-    const response = await handler(caller('alice', ['user'], 'not even a body'));
+    const response = await handler(as(BOB, 'not even a body'));
     expect(response.statusCode).toBe(403);
-    expect(ddb.calls()).toHaveLength(0);
+    expect(writes()).toHaveLength(0);
+  });
+
+  it('answers 404 calendar_not_found to a person who is nothing on the calendar, whatever groups the token holds', async () => {
+    const response = await handler(as(CARL, undefined, ['admin']));
+    expect(response.statusCode).toBe(404);
+    expect(body(response).error).toBe('calendar_not_found');
+    expect(writes()).toHaveLength(0);
   });
 
   it('answers 401 without an authorizer context', async () => {
-    expect((await handler(eventWith(undefined, '{}'))).statusCode).toBe(401);
+    expect((await handler(eventOf(ROUTE, undefined, { body: {} }))).statusCode).toBe(401);
   });
 
   it('answers 503 mail_unavailable at a stage other than on, before the body', async () => {
     vi.stubEnv('MAIL_STAGE', 'domain');
-    const response = await handler(caller('admin', ['admin'], { dailyHour: 99 }));
+    const response = await handler(as(ADA, { dailyHour: 99 }));
     expect(response.statusCode).toBe(503);
     expect(body(response)).toEqual({ error: 'mail_unavailable', message: 'E-mail is not available yet' });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(writes()).toHaveLength(0);
   });
 
-  it('answers 500 without its table, or when DynamoDB fails', async () => {
+  it('answers 500 without its table, or when DynamoDB fails, at the gate too', async () => {
     vi.stubEnv('MAIL_TABLE', '');
-    expect(body(await handler(caller('admin', ['admin'])))).toEqual({ error: 'internal_error', message: 'E-mail is not configured' });
+    expect(body(await handler(as(ADA)))).toEqual({ error: 'internal_error', message: 'E-mail is not configured' });
     vi.stubEnv('MAIL_TABLE', 'mail');
-    ddb.on(PutCommand).rejects(new Error('down'));
-    expect(body(await handler(caller('admin', ['admin'])))).toEqual({ error: 'internal_error', message: 'Could not save the mail settings' });
+    table.ddb.on(PutCommand).rejects(new Error('down'));
+    expect(body(await handler(as(ADA)))).toEqual({ error: 'internal_error', message: 'Could not save the mail settings' });
+    table.ddb.on(GetCommand).rejects(new Error('gate down'));
+    expect(body(await handler(as(ADA)))).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
   });
 });

@@ -1,44 +1,45 @@
-import { CognitoIdentityProviderClient, ListUsersInGroupCommand } from '@aws-sdk/client-cognito-identity-provider';
+import { AdminGetUserCommand, CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { mockClient } from 'aws-sdk-client-mock';
 
 // Shared by the tests of the handlers that name a person in an answer: the Administrator's
-// answers read the Users' first and last names in Cognito, by identifier, once per answer
-// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5).
+// answers read the first and last names of the calendar's Users in Cognito, by identifier, once
+// per answer (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5). Who the Users are comes from the
+// links of ./accessFixtures.
 
 export const USER_POOL = 'eu-west-1_TEST';
 
-/** A member of a group as ListUsersInGroup answers it: the `sub` is `sub-<username>` unless given. */
-export const member = (username: string, givenName: string, familyName: string, sub = `sub-${username}`) => ({
-  Username: username,
-  UserCreateDate: new Date('2026-11-01T08:00:00.000Z'),
+/** An account as AdminGetUser answers it: its name in the pool is the person's identifier. */
+export const account = (id: string, givenName: string, familyName: string, email = `${id.replace(/^sub-/, '')}@example.com`) => ({
+  Username: id,
   UserStatus: 'CONFIRMED' as const,
-  Attributes: [
-    { Name: 'sub', Value: sub },
+  UserAttributes: [
+    { Name: 'sub', Value: id },
     { Name: 'given_name', Value: givenName },
     { Name: 'family_name', Value: familyName },
-    { Name: 'email', Value: `${username}@example.com` },
+    { Name: 'email', Value: email },
     { Name: 'address', Value: 'Via Roma 1' },
   ],
 });
 
 export const ALICE_USER = { userId: 'sub-alice', givenName: 'Alice', familyName: 'Rossi' };
 export const BOB_USER = { userId: 'sub-bob', givenName: 'Bob', familyName: 'Bianchi' };
-const USERS = [member('alice', 'Alice', 'Rossi'), member('bob', 'Bob', 'Bianchi')];
-const ADMINS = [member('admin', 'Ada', 'Admin')];
+const ACCOUNTS = [account('sub-alice', 'Alice', 'Rossi'), account('sub-bob', 'Bob', 'Bianchi'), account('sub-admin', 'Ada', 'Admin')];
+
+const noAccount = () => Object.assign(new Error('User does not exist.'), { name: 'UserNotFoundException' });
 
 /**
- * The mocked Cognito with alice and bob in group `user` and admin in group `admin`. `reset` puts
- * that directory back and sets the pool's variable; `listings` counts the reads of group `user`,
- * one per answer that names people.
+ * The mocked Cognito with the accounts of alice, bob and admin; any other identifier has no
+ * account. `reset` puts that directory back and sets the pool's variable; `reads` lists the
+ * identifiers read, one read per User of the calendar in an answer that names people.
  */
 export function directory() {
   const cognito = mockClient(CognitoIdentityProviderClient);
-  const reset = (users: object[] = USERS, admins: object[] = ADMINS) => {
+  const reset = (accounts: ReturnType<typeof account>[] = ACCOUNTS) => {
     cognito.reset();
-    cognito.on(ListUsersInGroupCommand, { GroupName: 'user' }).resolves({ Users: users });
-    cognito.on(ListUsersInGroupCommand, { GroupName: 'admin' }).resolves({ Users: admins });
+    cognito.on(AdminGetUserCommand).rejects(noAccount());
+    for (const one of accounts) cognito.on(AdminGetUserCommand, { Username: one.Username }).resolves(one);
     vi.stubEnv('USER_POOL_ID', USER_POOL);
   };
-  const listings = (group: 'user' | 'admin' = 'user') => cognito.commandCalls(ListUsersInGroupCommand).filter((call) => call.args[0].input.GroupName === group).length;
-  return { cognito, reset, listings };
+  const reads = () => cognito.commandCalls(AdminGetUserCommand).map((call) => call.args[0].input.Username);
+  return { cognito, reset, reads };
 }

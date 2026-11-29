@@ -33,7 +33,7 @@ Ideas used here, explained once for all journeys:
 ## Who takes part
 
 - **`chat-decline`**: a throw-away User, the person of this block.
-- **The Administrator** (`admin`): creates `chat-decline`, and prepares and removes the piece of
+- **The Administrator** (`admin@example.com`, `admin` on this page): prepares and removes the piece of
   calendar the proposals are about.
 - **The fake Claude**: for the block's sentence, and for `yes`, it asks for the tool
   `book_appointment`. For `Hello, can you hear me?` it answers its greeting.
@@ -134,7 +134,7 @@ In the table, the test checks that the stored results now have the outcomes `dec
 ## What the block leaves
 
 The `afterAll` deletes the window and the type (`removeFromCalendar()`, which finds no
-appointment to cancel), then removes `chat-decline` from cognito-local. The `calendar` table holds
+appointment to cancel), then removes `chat-decline` from the local stack, its link to the calendar and its account. The `calendar` table holds
 nothing of the block but the calendar lock, which its writes moved on.
 
 In the `assistant` table the items of `chat-decline` stay, under a `sub` no account has any more:
@@ -158,7 +158,7 @@ its one notice, and one item of daily use with `messages` 4.
   next run removes the window and the type first, in the file's `beforeAll` and again in the
   block's: `removeFromCalendar()` looks at every day from tomorrow to 28 days ahead, so a run
   started on a later date finds them too. `chat-decline` is removed
-  with `removeUserIfPresent()`, straight in cognito-local: no deleted-user marker, nothing
+  with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: no deleted-user marker, nothing
   cancelled.
 
 ## Where in the code
@@ -172,5 +172,5 @@ its one notice, and one item of daily use with `messages` 4.
 | The notice | `nothingChanged` in `shared/src/assistant/texts.en.ts` |
 | The body of a message | `AssistantMessageBody` in `shared/src/assistant/` |
 | The fake's answers | the sentence, `yes`, `tool-book-day27-0500` and `text-hello` in `backend/tests/integration/fake-claude/answers.json` |
-| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `confirm()`, `decline()`, `appointmentsOf()`, `bookingProposal()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`, the block's `proposalIdOf()` and `storedResults()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()` |
+| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `confirm()`, `decline()`, `appointmentsOf()`, `bookingProposal()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`, the block's `proposalIdOf()` and `storedResults()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()` |
 | Constants | the block's `TYPE` and `ASK`; `JOURNEY_TYPES`, `HELLO`, `HELLO_ANSWER`, `LIMIT` |

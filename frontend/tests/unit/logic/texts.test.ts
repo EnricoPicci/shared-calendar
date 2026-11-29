@@ -251,7 +251,7 @@ describe('texts', () => {
     });
 
     it('says the same for a wrong password and an unknown user: both are invalid_credentials', () => {
-      expect(failureText(PAGE_TEXTS_EN.failures, 'invalid_credentials')).toBe('The username or the password is not correct.');
+      expect(failureText(PAGE_TEXTS_EN.failures, 'invalid_credentials')).toBe('The e-mail address or the password is not correct.');
     });
   });
   describe('failureText, after what was attempted', () => {

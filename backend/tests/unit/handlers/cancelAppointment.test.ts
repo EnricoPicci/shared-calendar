@@ -2,21 +2,31 @@ import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import {
   AC20_NOW,
   AC21_NOW,
+  accessReads,
   admin,
   APPT_ID,
   bodyOf,
   BOOKED_AT,
+  CALENDAR_KEY,
+  callsPastTheGate,
   claimsOf,
   cleanUp,
   END,
   eventAt,
+  failAccess,
   harness,
+  linkListings,
+  linksWithout,
   lockBusy,
+  NO_CALENDAR,
   NOTE,
+  PENDING,
   START,
-  STUDIO,
   storeAppointment,
   storedItem,
+  stubAccess,
+  STUDIO,
+  SUPERUSER,
 } from './appointmentFixtures';
 import { ALICE_USER, directory } from './peopleFixtures';
 
@@ -29,8 +39,8 @@ let handler: Handler;
 const ROUTE = 'POST /calendar/appointments/{appointmentId}/cancel';
 const { ddb, reset, logLines, transactions, output } = harness();
 const people = directory();
-const alice = claimsOf('alice', ['user']);
-const bob = claimsOf('bob', ['user']);
+const alice = claimsOf('alice');
+const bob = claimsOf('bob');
 
 async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
   vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
@@ -96,6 +106,7 @@ describe('cancelAppointment handler', () => {
         requestId: 'req-1',
         route: ROUTE,
         userId: 'sub-alice',
+        calendarId: '00000000000000000000000000',
         role: 'user',
         appointmentId: APPT_ID,
         lockAttempts: 1,
@@ -125,8 +136,26 @@ describe('cancelAppointment handler', () => {
     expect(byAdmin.statusCode).toBe(200);
     expect(bodyOf(byAdmin)).toMatchObject({ status: 'cancelled', cancelledBy: { id: 'sub-admin', role: 'admin' }, cancellableUntil: null, user: ALICE_USER });
     expect(Object.keys(bodyOf(byAdmin)).slice(0, 2)).toEqual(['appointmentId', 'user']);
-    expect(people.listings()).toBe(1);
-    expect(people.cognito.calls()).toHaveLength(1);
+    expect(linkListings(ddb)).toBe(1);
+    expect(people.reads().sort()).toEqual(['sub-alice', 'sub-bob']);
+  });
+
+  it('a super-user cancels as the Administrator does, also past the notice, and is stored as superuser, with no link read', async () => {
+    at(AC21_NOW);
+    const response = await cancel(SUPERUSER);
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toMatchObject({ status: 'cancelled', cancelledBy: { id: 'sub-root', role: 'superuser' }, updatedBy: { id: 'sub-root', role: 'superuser' }, cancellableUntil: null, user: ALICE_USER });
+    expect(transactions()[0]!.TransactItems![2]!.Put!.Item).toMatchObject({ type: 'appointment.cancelled', actor: { id: 'sub-root', role: 'superuser' } });
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', role: 'superuser', outcome: 'cancelled' })]);
+  });
+
+  it('the Administrator cancels the appointment of somebody no longer a User of the calendar: 200 with `user: null`', async () => {
+    stubAccess(ddb, linksWithout('sub-alice'));
+    const response = await cancel(admin);
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toMatchObject({ status: 'cancelled', user: null });
+    expect(people.reads()).toEqual(['sub-bob']);
   });
 
   it('the Administrator cancels the appointment of an account that is gone: 200 with `user: null`', async () => {
@@ -175,7 +204,7 @@ describe('cancelAppointment handler', () => {
     expect(bodyOf(response)).toEqual({ error: 'appointment_not_active', message: 'The appointment is cancelled or has ended' });
     expect(logLines()[0]).toMatchObject({ outcome: 'conflict', status: 409 });
     // The Administrator's names are read before the write, so a refusal has read them once.
-    expect(people.cognito.calls()).toHaveLength(1);
+    expect(linkListings(ddb)).toBe(1);
   });
 
   it('a cancelled appointment is 409 appointment_not_active', async () => {
@@ -195,20 +224,45 @@ describe('cancelAppointment handler', () => {
       expect(response.statusCode).toBe(400);
       expect(bodyOf(response)).toMatchObject({ error: 'invalid_request' });
     }
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
-  it('403 forbidden for a token in neither group; 401 without claims; nothing touched', async () => {
-    const neither = await cancel(claimsOf('carol', []));
-    expect(neither.statusCode).toBe(403);
-    expect(bodyOf(neither)).toEqual({ error: 'forbidden', message: 'Not allowed for this account' });
+  it('404 calendar_not_found for somebody with no link, or with a link not accepted; 401 without claims; nothing touched', async () => {
+    for (const claims of [claimsOf('carol'), PENDING]) {
+      const refused = await cancel(claims);
+      expect(refused.statusCode).toBe(404);
+      expect(bodyOf(refused)).toEqual(NO_CALENDAR);
+    }
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(logLines()[0]).toMatchObject({ userId: 'sub-carol', calendarId: '00000000000000000000000000', outcome: 'not_found', status: 404 });
+    expect(logLines()[0]).not.toHaveProperty('role');
+    ddb.resetHistory();
     expect((await handler(eventAt(ROUTE, undefined, { appointmentId: APPT_ID }))).statusCode).toBe(401);
     expect(ddb.calls()).toHaveLength(0);
   });
 
-  it('500 for every role when the time zone is broken, before the role and the path', async () => {
+  it('somebody whose link is gone no longer reaches their own appointment: 404 calendar_not_found', async () => {
+    stubAccess(ddb, linksWithout('sub-alice'));
+    const refused = await cancel(alice);
+    expect(refused.statusCode).toBe(404);
+    expect(bodyOf(refused)).toEqual(NO_CALENDAR);
+    expect(transactions()).toHaveLength(0);
+  });
+
+  it('500 internal_error, with nothing touched, when the gate cannot read the calendar', async () => {
+    failAccess(ddb, new Error('gate down'));
+    const response = await cancel(admin);
+    expect(response.statusCode).toBe(500);
+    expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(logLines()[0]).toMatchObject({ level: 'error', userId: 'sub-admin', outcome: 'error', reason: { name: 'Error', message: 'gate down' } });
+  });
+
+  it('500 for every caller when the time zone is broken, before the gate and the path', async () => {
     handler = await load('Not/AZone');
-    for (const claims of [alice, admin, claimsOf('carol', [])]) {
+    for (const claims of [alice, admin, claimsOf('carol')]) {
       const response = await cancel(claims, 'bad');
       expect(response.statusCode).toBe(500);
       expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'The calendar is not configured' });

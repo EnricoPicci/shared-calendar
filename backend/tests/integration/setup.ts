@@ -1,7 +1,7 @@
 import {
-  AdminAddUserToGroupCommand,
   AdminCreateUserCommand,
   AdminDeleteUserCommand,
+  AdminGetUserCommand,
   AdminSetUserPasswordCommand,
   AdminUpdateUserAttributesCommand,
   CognitoIdentityProviderClient,
@@ -145,8 +145,37 @@ export async function setup(): Promise<void> {
   }
 }
 
+// ── The seeded people and calendars (scripts/local-seed.sh) ─────────────────────────────────────
+// A person signs in with their e-mail address. Every address is at example.com, a domain kept for
+// examples, so no mail could ever reach a real person.
+
+/** The super-user. */
+export const SUPERUSER = 'superuser@example.com';
+export const SUPERUSER_PASSWORD = 'Super-Local-Pass-1!';
+/** The Administrator of the first calendar. */
+export const ADMIN = 'admin@example.com';
+export const ADMIN_PASSWORD = 'Admin-Local-Pass-1!';
+/** The Administrator of the second calendar. */
+export const BRUNO = 'bruno@example.com';
+export const BRUNO_PASSWORD = 'Bruno-Local-Pass-1!';
+/** A User of both calendars. */
+export const ALICE = 'alice@example.com';
+export const ALICE_PASSWORD = 'Alice-Local-Pass-1!';
+/** A User of the first calendar only. */
+export const CARLA = 'carla@example.com';
+export const CARLA_PASSWORD = 'Carla-Local-Pass-1!';
+/** A User of the second calendar only. */
+export const DARIO = 'dario@example.com';
+export const DARIO_PASSWORD = 'Dario-Local-Pass-1!';
+
+/** The first calendar, the one every route without a calendar in its path works on. */
+export const FIRST_CALENDAR = { id: '00000000000000000000000000', name: 'Studio Ada' };
+/** The second calendar. */
+export const SECOND_CALENDAR = { id: '00000000000000000000000001', name: 'Studio Bruno' };
+const SEEDED_AT = '2026-01-01T00:00:00.000Z';
+
 // Returns the access token. Throws if Cognito answers with a challenge instead of tokens.
-// The error never contains the password or a token.
+// The error never contains the password or a token. `username` is the person's e-mail address.
 export async function signIn(username: string, password: string): Promise<string> {
   const result = await cognito.send(
     new InitiateAuthCommand({
@@ -193,18 +222,19 @@ export async function scanMessages(): Promise<Record<string, unknown>[]> {
   return items;
 }
 
-// Removes a leftover throw-away user from an earlier, interrupted run. Goes straight to
-// cognito-local, not through the API. Never call it for admin or alice.
-export async function removeUserIfPresent(username: string): Promise<void> {
+/** The identifier of the account of an address, the `sub` of its tokens; undefined when there is none. */
+export async function idOf(email: string): Promise<string | undefined> {
   try {
-    await cognito.send(new AdminDeleteUserCommand({ UserPoolId: localPool().userPoolId, Username: username }));
+    return (await cognito.send(new AdminGetUserCommand({ UserPoolId: localPool().userPoolId, Username: email }))).Username;
   } catch (err) {
-    if ((err as { name?: unknown }).name !== 'UserNotFoundException') throw err;
+    if ((err as { name?: unknown }).name === 'UserNotFoundException') return undefined;
+    throw err;
   }
 }
 
 // ── The calendar table (docs/SHARED_CALENDAR_SPEC.md 18.2) ────────────────────────────────────
-// The calendar is global, so the calendar journeys own the local table: they empty it first.
+// The calendar journeys own the local table: they empty it first, then write the seeded calendars
+// and links again, so that the seeded people are what they were.
 
 export type CalendarItem = { PK: string; SK: string } & Record<string, unknown>;
 
@@ -218,7 +248,8 @@ async function localCalendar(): Promise<DynamoDBDocumentClient> {
   return dynamo;
 }
 
-// Deletes every item of the local calendar table, including what an earlier failed run left.
+// Deletes every item of the local calendar table, including what an earlier failed run left, the
+// links of throw-away people among them, then writes the seeded calendars and links again.
 export async function resetCalendarTable(): Promise<void> {
   const client = await localCalendar();
   let startKey: Record<string, unknown> | undefined;
@@ -236,6 +267,65 @@ export async function resetCalendarTable(): Promise<void> {
     }
     startKey = page.LastEvaluatedKey;
   } while (startKey);
+  await seedCalendars();
+}
+
+/** A link's state as a journey writes it. */
+export type LinkInput = { role?: 'admin' | 'user'; state?: 'pending' | 'accepted' | 'declined' };
+
+// Writes a person's link to a calendar straight into the table, as backend/src/lib/calendarDb.ts
+// stores it: twice, by calendar and by person. Accepted and of the role `user` unless said
+// otherwise. For states a journey needs at once, without an invitation and its answer.
+export async function putLink(calendarId: string, personId: string, { role = 'user', state = 'accepted' }: LinkInput = {}): Promise<void> {
+  const link = {
+    calendarId,
+    personId,
+    role,
+    state,
+    invitedAt: SEEDED_AT,
+    invitedBy: { id: (await idOf(SUPERUSER)) ?? 'nobody', role: 'superuser' },
+    acceptedAt: state === 'accepted' ? SEEDED_AT : null,
+    declinedAt: state === 'declined' ? SEEDED_AT : null,
+  };
+  await putCalendarItem({ PK: `CAL#${calendarId}#LINK`, SK: personId, ...link });
+  await putCalendarItem({ PK: `PERSON#${personId}#LINK`, SK: calendarId, ...link });
+}
+
+/** Deletes a person's link to a calendar, both items, straight in the table. */
+export async function removeLink(calendarId: string, personId: string): Promise<void> {
+  await deleteCalendarItem(`CAL#${calendarId}#LINK`, personId);
+  await deleteCalendarItem(`PERSON#${personId}#LINK`, calendarId);
+}
+
+// The two seeded calendars with their Administrators and Users, as scripts/local-seed.sh writes
+// them. A seeded person missing from cognito-local means the stack was not seeded: an error.
+async function seedCalendars(): Promise<void> {
+  const id = async (email: string): Promise<string> => {
+    const found = await idOf(email);
+    if (!found) throw new Error(`The seeded person ${email} is missing: run npm run local:up`);
+    return found;
+  };
+  const superuser = await id(SUPERUSER);
+  const calendars = [
+    { ...FIRST_CALENDAR, administrator: await id(ADMIN), users: [await id(ALICE), await id(CARLA)] },
+    { ...SECOND_CALENDAR, administrator: await id(BRUNO), users: [await id(ALICE), await id(DARIO)] },
+  ];
+  for (const calendar of calendars) {
+    const nameKey = calendar.name.toLowerCase();
+    await putCalendarItem({ PK: `CALNAME#${nameKey}`, SK: 'CALNAME', calendarId: calendar.id });
+    await putCalendarItem({
+      PK: 'CALENDARS',
+      SK: calendar.id,
+      name: calendar.name,
+      nameKey,
+      state: 'active',
+      administratorId: calendar.administrator,
+      createdAt: SEEDED_AT,
+      createdBy: { id: superuser, role: 'superuser' },
+    });
+    await putLink(calendar.id, calendar.administrator, { role: 'admin' });
+    for (const user of calendar.users) await putLink(calendar.id, user);
+  }
 }
 
 // Writes an item directly, for states the API cannot produce (e.g. an appointment in the past).
@@ -470,65 +560,79 @@ export function reportAssistantCosts(costs: AssistantStepCost[]): void {
   if (file) appendFileSync(file, costs.map((cost) => `${JSON.stringify(cost)}\n`).join(''));
 }
 
-// The four facts a journey sends with a throw-away User it creates (docs/EMAIL_ARCHITECTURE.md
-// section 4.1), made from its username. The e-mail is at example.com, a domain kept for examples,
-// so no mail could ever reach a real person; a username that is not one still gives a good e-mail.
-export function factsOf(username: string): { givenName: string; familyName: string; email: string; address: string } {
-  const local = username.toLowerCase().replace(/[^a-z0-9.-]/g, '-');
-  return { givenName: 'Throw', familyName: `Away ${username}`, email: `${local}@example.com`, address: 'Via di Prova 1\n00100 Roma' };
+// ── Throw-away people ───────────────────────────────────────────────────────────────────────────
+
+/** The three details of a throw-away person, made from a short name. */
+export type Details = { givenName: string; familyName: string; address: string };
+export function detailsOf(name: string): Details {
+  return { givenName: 'Throw', familyName: `Away ${name}`, address: 'Via di Prova 1\n00100 Roma' };
 }
 
-// The body of POST /users for a throw-away User: the username and its four facts.
-export function withFacts(username: string): { username: string } & ReturnType<typeof factsOf> {
-  return { username, ...factsOf(username) };
+/** The address of a throw-away person: the short name, at example.com. */
+export function addressOf(name: string): string {
+  return `${name.toLowerCase().replace(/[^a-z0-9.-]/g, '-')}@example.com`;
 }
 
-// The password the journeys give a User created through POST /users, a test value of the project.
-// The route answers no password: Cognito makes a temporary one and e-mails it (cognito-local prints
-// it in its log), so a journey that signs in as the new User sets one itself, right after the
-// creation (docs/EMAIL_PLAN.md finding F1).
+// The password of a throw-away person, a test value of the project.
 export const THROWAWAY_PASSWORD = 'Throwaway-Local-Pass-1!';
 
-// Sets the permanent password of an account just created through POST /users, straight in
-// cognito-local, as the User's own first sign-in would end: the account becomes active. Returns the
-// password, for signIn.
-export async function setPasswordOf(username: string, password: string = THROWAWAY_PASSWORD): Promise<string> {
-  await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId: localPool().userPoolId, Username: username, Password: password, Permanent: true }));
-  return password;
-}
+/** A throw-away person as made: the identifier, and what they sign in with. */
+export type MadePerson = { id: string; email: string; password: string };
 
-// Creates a second administrator, straight in cognito-local: the API can never create one
-// (docs/ARCHITECTURE.md section 6.1). The account is in the group `admin` only, its password set as
-// permanent, and holds no fact. Remove it with removeUserIfPresent.
-export async function createSecondAdmin(username: string, password: string): Promise<void> {
+/**
+ * What a throw-away person is made with. `calendarId`: the calendar they are linked to, the first
+ * one unless said, or `null` for a person with no link at all. `link`: the link's role and state,
+ * an accepted User unless said. `details`: `false` for an account that holds only its address, as
+ * one that never typed its details.
+ */
+export type PersonInput = { calendarId?: string | null; link?: LinkInput; details?: boolean; password?: string };
+
+// Makes a throw-away person straight in cognito-local and in the table, with no invitation: the
+// account for the address made from the short name, its password permanent, its three details,
+// and its link. Remove it with removePersonIfPresent, before and after the journey that makes it.
+export async function createPerson(name: string, input: PersonInput = {}): Promise<MadePerson> {
+  const { calendarId = FIRST_CALENDAR.id, link, details = true, password = THROWAWAY_PASSWORD } = input;
   const UserPoolId = localPool().userPoolId;
-  await cognito.send(new AdminCreateUserCommand({ UserPoolId, Username: username, MessageAction: 'SUPPRESS' }));
-  await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId, Username: username, Password: password, Permanent: true }));
-  await cognito.send(new AdminAddUserToGroupCommand({ UserPoolId, Username: username, GroupName: 'admin' }));
+  const email = addressOf(name);
+  const made = await cognito.send(
+    new AdminCreateUserCommand({
+      UserPoolId,
+      Username: email,
+      MessageAction: 'SUPPRESS',
+      UserAttributes: [
+        { Name: 'email', Value: email },
+        { Name: 'email_verified', Value: 'true' },
+      ],
+    }),
+  );
+  const id = made.User?.Username;
+  if (!id) throw new Error(`cognito-local made no account for the throw-away person ${name}`);
+  await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId, Username: id, Password: password, Permanent: true }));
+  if (details) await setDetailsOf(id, detailsOf(name));
+  if (calendarId !== null) await putLink(calendarId, id, link);
+  return { id, email, password };
 }
 
-// Creates an account that is in neither group, straight in cognito-local: a state the API cannot
-// produce, since POST /users always puts the new user in the group `user`. The password is set as
-// permanent, as setPasswordOf does. Remove the account with removeUserIfPresent.
-export async function createUserInNoGroup(username: string, password: string): Promise<void> {
-  const UserPoolId = localPool().userPoolId;
-  await cognito.send(new AdminCreateUserCommand({ UserPoolId, Username: username, MessageAction: 'SUPPRESS' }));
-  await cognito.send(new AdminSetUserPasswordCommand({ UserPoolId, Username: username, Password: password, Permanent: true }));
+// Removes a throw-away person, what an earlier, interrupted run left included: every link of
+// theirs, then the account. Straight in the table and in cognito-local, not through the API.
+// Never call it for a seeded person.
+export async function removePersonIfPresent(name: string): Promise<void> {
+  const id = await idOf(addressOf(name));
+  if (!id) return;
+  for (const link of await queryCalendarPartition(`PERSON#${id}#LINK`)) await removeLink(link.SK, id);
+  await cognito.send(new AdminDeleteUserCommand({ UserPoolId: localPool().userPoolId, Username: id }));
 }
 
-// Sets the four facts of an account straight in cognito-local, as the seed does: for an account the
-// API cannot give facts to, such as a second administrator made by createSecondAdmin.
-export async function setFactsOf(username: string, facts: ReturnType<typeof factsOf>): Promise<void> {
+/** Sets the three details of an account straight in cognito-local; `who` is its address or its identifier. */
+export async function setDetailsOf(who: string, details: Details): Promise<void> {
   await cognito.send(
     new AdminUpdateUserAttributesCommand({
       UserPoolId: localPool().userPoolId,
-      Username: username,
+      Username: who,
       UserAttributes: [
-        { Name: 'given_name', Value: facts.givenName },
-        { Name: 'family_name', Value: facts.familyName },
-        { Name: 'email', Value: facts.email },
-        { Name: 'email_verified', Value: 'true' },
-        { Name: 'address', Value: facts.address },
+        { Name: 'given_name', Value: details.givenName },
+        { Name: 'family_name', Value: details.familyName },
+        { Name: 'address', Value: details.address },
       ],
     }),
   );
@@ -579,7 +683,7 @@ export async function waitForMails(address: string, count: number, timeoutMs = 4
 }
 
 /** The mailer's event (backend/src/lib/mailerEvent.ts): never an address. */
-export type MailerEventInput = { kind: 'calendar' | 'mine'; sub: string; username: string; role: 'admin' | 'user'; from: string; to: string; requestId: string };
+export type MailerEventInput = { kind: 'calendar' | 'mine'; sub: string; role: 'admin' | 'user'; from: string; to: string; requestId: string };
 
 // Runs the mailer once through `npm run local:lambda`, synchronously, as `npm run mail:send` does,
 // and gives its result: the mail is in the fake when this returns.

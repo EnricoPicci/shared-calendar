@@ -106,7 +106,7 @@ None of the three is a secret; they come from `sam list stack-outputs --stack-na
 The address is the one AWS gave the distribution, and a new distribution would get a new one.
 
 **Signing in at the page.** Open the address and give a username and its password. `admin` is
-the Administrator; its password is the one set with `bootstrap-admin` ("The administrator's
+the Administrator; its password is the one set by the operator ("The administrator's
 password" below). Every other person is a User the Administrator creates, on the page's "Users"
 screen or with `POST /users`: the generated password is shown once and handed over out of band.
 The screens are those of the table under "The page, locally". A reload of the page signs out;
@@ -153,10 +153,10 @@ in `backend/` (from inside `backend/`, drop `-w backend` and the `--` before arg
 | `npm run local:down -w backend` | Stops the Docker stack. The table is in memory and is lost; Cognito data survives in `backend/.cognito/` |
 
 `npm run typecheck`, `npm run lint` and `npm run test:unit` at the root cover every package.
-Everything else (`bootstrap-admin`, `budget`, and the notes that go with each command) is
+Everything else (`bootstrap-superuser`, `budget`, and the notes that go with each command) is
 listed in `docs/COMMANDS.md`. The first deployment of a new stack is different
 (`npm run deploy -w backend -- --parameter-overrides AlertEmail=<address>`, then
-`bootstrap-admin`, `smoke`, `budget`): `docs/RUNBOOK.md` section 3.
+`bootstrap-superuser`, `smoke`, `budget`): `docs/RUNBOOK.md` section 3.
 
 ### The page, locally
 
@@ -306,13 +306,12 @@ of a conversation with the assistant.
 
 ## The administrator's password
 
-`npm run bootstrap-admin -w backend -- shared-calendar-api` sets or rotates the admin password of the deployed
-stack (typed twice, hidden; checked against the pool policy: 12+ characters with upper, lower,
-digit and symbol). It is the way back from a lost admin password; the Administrator can also
-change a known one on the page's "Password" screen. The API never touches admin accounts.
-`npm run bootstrap-admin -w backend -- local` does the same against the emulator; after that,
-run `DYNAMODB_PORT=8002 npm run local:up -w backend` again to restore `Admin-Local-Pass-1!`, or the
-integration tests fail.
+`npm run bootstrap-superuser -w backend -- shared-calendar-api` makes a super-user in the deployed
+stack: its e-mail address, and its password (typed twice, hidden; checked against the pool
+policy: 12+ characters with upper, lower, digit and symbol). It refuses an address that has an
+account, so it does not set a password again (`docs/COMMANDS.md` section 6); a person changes a
+known password on the page's "Password" screen. The API never makes a super-user.
+`npm run bootstrap-superuser -w backend -- local` does the same against the emulator.
 
 ## Security in one paragraph
 

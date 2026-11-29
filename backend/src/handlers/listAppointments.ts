@@ -1,16 +1,17 @@
-import { AppointmentsQuery, resolveRole, type ListAppointmentsResponse } from '@shared-calendar/shared';
+import { AppointmentsQuery, type ListAppointmentsResponse } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
+import { enterCalendar } from '../lib/access';
 import { getClaims } from '../lib/auth';
 import { calendarConfig, listAppointments, type AppointmentFilter, type AppointmentSelection } from '../lib/calendarDb';
+import { usersOfCalendar } from '../lib/calendarPeople';
 import { cancellableUntilFor, toResponse } from '../lib/calendarRules';
-import { peopleBySub } from '../lib/cognito';
 import { error, ok, parseQuery, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
 import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // GET /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16, and section
-// 8.6): the Administrator and Users. Exactly one selection, `from` and `to` (at most 92 days, by
+// 8.6): the calendar's Administrator and Users, and a super-user. Exactly one selection, `from` and `to` (at most 92 days, by
 // the local date of the start) or `upcoming=true` (`end > now`), then `status` (default `booked`)
 // filters it. A User gets their own appointments only, by the `sub` of their token; a `userId`
 // other than their own is 403, their own changes nothing. The Administrator's `userId` filters on
@@ -32,18 +33,22 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const role = resolveRole(claims.value.groups);
-  const caller = { userId: claims.value.sub, role };
+  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
 
-  // A broken CalendarTimeZone answers 500 to every request, whatever the role
+  // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
   try {
     calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...caller, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
   }
 
-  if (!role) return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
+  // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
+  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
+  // The role the calendar's rules check the caller by: a super-user as the Administrator.
+  const { role } = entered;
+  const caller = { ...asker, role: entered.access.role };
 
   const query = validate(AppointmentsQuery, parseQuery(event));
   if (!query.ok) return done('invalid_request', query.response, caller);
@@ -64,7 +69,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   try {
     const [{ appointments, settings }, names] = await Promise.all([
       listAppointments(INTERIM_CALENDAR_ID, selection, filter, now),
-      role === 'admin' ? peopleBySub() : null,
+      role === 'admin' ? usersOfCalendar(INTERIM_CALENDAR_ID) : null,
     ]);
     body = { appointments: appointments.map((a) => toResponse(a.appointment, cancellableUntilFor(a.appointment, role, settings), names)) };
   } catch (err) {

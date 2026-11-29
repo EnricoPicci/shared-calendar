@@ -1,11 +1,12 @@
 # shellcheck shell=bash disable=SC2034 # sourced: the variables set here are used by the caller
-# Sourced by bootstrap-admin.sh, test-user.sh and smoke.sh. Resolves the target named on their command line:
+# Sourced by bootstrap-superuser.sh, test-user.sh and smoke.sh. Resolves the target named on their command line:
 #
 #   local         the emulators of npm run local:up: ids from env.local.json, dummy credentials
 #   <stack name>  a deployed stack: ids from its CloudFormation outputs, your AWS credentials
 #
-# load_target sets POOL_ID, CLIENT_ID, ADMIN_USERNAME, API_URL, TABLE_NAME, COGNITO_URL and
-# DYNAMODB_URL (the last two empty for a stack: the AWS tools then use the real endpoints), and
+# load_target sets POOL_ID and CLIENT_ID (the pool of people and its app client), ADMIN_USERNAME,
+# API_URL, TABLE_NAME, CALENDAR_TABLE, COGNITO_URL and DYNAMODB_URL (the last two empty for a
+# stack: the AWS tools then use the real endpoints), and
 # MAIL_STAGE, the stage of e-mail (off, domain or on; docs/EMAIL_ARCHITECTURE.md section 13.2): the
 # stack's parameter MailStage, or the local stack's MAIL_STAGE. A stack made before e-mail has no
 # such parameter, and MAIL_STAGE is then None; only the smoke test needs it, and checks it.
@@ -33,8 +34,8 @@ load_target() {
     unset AWS_PROFILE AWS_SESSION_TOKEN
     values=$(node -p 'const e = require("./env.local.json");
       [e.AuthorizerFunction.USER_POOL_ID, e.AuthorizerFunction.CLIENT_ID, e.HelloFunction.MESSAGES_TABLE,
-        e.Parameters.MAIL_STAGE].join(" ")')
-    read -r POOL_ID CLIENT_ID TABLE_NAME MAIL_STAGE <<< "$values"
+        e.Parameters.MAIL_STAGE, e.Parameters.CALENDAR_TABLE].join(" ")')
+    read -r POOL_ID CLIENT_ID TABLE_NAME MAIL_STAGE CALENDAR_TABLE <<< "$values"
     ADMIN_USERNAME="admin"
     API_URL=http://127.0.0.1:3000
     COGNITO_URL=http://localhost:9229
@@ -53,9 +54,10 @@ load_target() {
         Outputs[?OutputKey==`MessagesTableName`].OutputValue | [0],
         Outputs[?OutputKey==`ApiUrl`].OutputValue | [0],
         Parameters[?ParameterKey==`AdminUsername`].ParameterValue | [0],
-        Parameters[?ParameterKey==`MailStage`].ParameterValue | [0]]') ||
+        Parameters[?ParameterKey==`MailStage`].ParameterValue | [0],
+        Outputs[?OutputKey==`CalendarTableName`].OutputValue | [0]]') ||
       die "cannot read stack $target in $AWS_REGION (stack name, region, AWS login?)."
-    read -r POOL_ID CLIENT_ID TABLE_NAME API_URL ADMIN_USERNAME MAIL_STAGE <<< "$values"
+    read -r POOL_ID CLIENT_ID TABLE_NAME API_URL ADMIN_USERNAME MAIL_STAGE CALENDAR_TABLE <<< "$values"
     COGNITO_URL=""
     DYNAMODB_URL=""
   fi
@@ -85,6 +87,12 @@ password_problems() {
   [[ ! "$password" =~ [[:cntrl:]] ]] || problems+=" no control characters;"
   [[ "$password" != " "* && "$password" != *" " ]] || problems+=" no space at the start or end;"
   printf '%s' "${problems%;}"
+}
+
+# is_address <text>: whether the text is a plain e-mail address and nothing else, so that it can
+# go into a JSON text or a CLI argument as it is: no quote, no space, no backslash.
+is_address() {
+  [[ "$1" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]]
 }
 
 # json_field <name>: the string field <name> of the JSON object on stdin, or nothing (also for

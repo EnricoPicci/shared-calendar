@@ -36,7 +36,7 @@ function mounted(first: LoginState = { status: 'idle' }) {
     choice: find('#login label.language'),
     languages: find<HTMLSelectElement>('#login [name="language"]'),
     form: find<HTMLFormElement>('#login form.sign-in'),
-    username: find<HTMLInputElement>('#login [name="username"]'),
+    username: find<HTMLInputElement>('#login [name="email"]'),
     password: find<HTMLInputElement>('#login [name="password"]'),
     button: find<HTMLButtonElement>('#login button'),
     error: find('#login .error'),
@@ -70,7 +70,7 @@ describe('mountLogin', () => {
     state$.next({ status: 'failure', reason: 'invalid_credentials', message: 'Incorrect username or password.' });
     expect(button.disabled).toBe(false);
     // The sentence of the logic layer for the reason, not the service's message.
-    expect(error.textContent).toBe('The username or the password is not correct.');
+    expect(error.textContent).toBe('The e-mail address or the password is not correct.');
     expect(error.getAttribute('role')).toBe('alert'); // announced to a screen reader
     expect(username.value).toBe('alice'); // the name is kept for the second try
 
@@ -89,7 +89,7 @@ describe('mountLogin', () => {
   it('success: no error, the button enabled; the screen is changed by the shell, not by the view', () => {
     const { state$, root, button, error } = mounted();
     state$.next({ status: 'pending', username: 'alice' });
-    state$.next({ status: 'success', username: 'alice', role: 'user', expiresAt: new Date(Date.now() + 900_000) });
+    state$.next({ status: 'success', email: 'alice@example.com', role: 'user', expiresAt: new Date(Date.now() + 900_000) });
     expect(button.disabled).toBe(false);
     expect(error.textContent).toBe('');
     expect(root.hidden).toBe(true); // as index.html has it: the view never shows or hides itself
@@ -107,10 +107,10 @@ describe('mountLogin', () => {
 
   it('a click on "Sign in" submits the form', () => {
     const { login, username, password, button } = mounted();
-    username.value = 'admin';
+    username.value = 'admin@example.com';
     password.value = PASSWORD;
     button.click();
-    expect(login.login).toHaveBeenCalledWith('admin', PASSWORD);
+    expect(login.login).toHaveBeenCalledWith('admin@example.com', PASSWORD);
   });
 
   it('the handler changes nothing on screen: the button is disabled only when the stream says pending', () => {
@@ -262,9 +262,9 @@ describe('mountLogin', () => {
       username.value = 'anna';
       password.value = PASSWORD;
       state$.next({ status: 'failure', reason: 'invalid_credentials', message: 'Incorrect username or password.' });
-      expect(error.textContent).toBe('The username or the password is not correct.');
+      expect(error.textContent).toBe('The e-mail address or the password is not correct.');
       choose(languages, 'it');
-      expect(error.textContent).toBe('Il nome utente o la password non sono corretti.');
+      expect(error.textContent).toBe('L’indirizzo e-mail o la password non sono corretti.');
       expect(find('#login button').textContent).toBe('Accedi');
       expect(document.documentElement.lang).toBe('it');
       expect([username.value, password.value, languages.value]).toEqual(['anna', PASSWORD, 'it']);

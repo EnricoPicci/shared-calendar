@@ -2,6 +2,7 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
+import { accessReads, CALENDAR_ID, CALENDAR_KEY, callsPastTheGate, claimsOf, failAccess, NO_CALENDAR, stubAccess } from './accessFixtures';
 
 // calendarDb reads its configuration once per container: each test loads a fresh handler.
 type Handler = typeof import('../../../src/handlers/updateCalendarSettings').handler;
@@ -29,9 +30,9 @@ function eventWith(lambda: Record<string, string> | undefined, body?: string, is
   } as unknown as APIGatewayProxyEventV2;
 }
 
-const asCaller = (username: string, groups: string[], body?: string) =>
-  eventWith({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) }, body);
-const asAdmin = (body = JSON.stringify(VALUES)) => asCaller('admin', ['admin'], body);
+const asCaller = (who: string, body?: string) =>
+  eventWith(claimsOf(who), body);
+const asAdmin = (body = JSON.stringify(VALUES)) => asCaller('admin', body);
 
 const lockBusy = () =>
   new TransactionCanceledException({
@@ -47,6 +48,7 @@ beforeEach(async () => {
   ddb.reset();
   ddb.on(GetCommand).resolves({});
   ddb.on(TransactWriteCommand).resolves({});
+  stubAccess(ddb);
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output.push(String(chunk));
@@ -80,25 +82,58 @@ describe('updateCalendarSettings handler', () => {
     });
   });
 
-  it('records an admin who is also in user as the Administrator', async () => {
-    const response = await handler(asCaller('admin', ['user', 'admin'], JSON.stringify(VALUES)));
-    expect(body(response).updatedBy).toEqual({ id: 'sub-admin', role: 'admin' });
+  it('records a super-user, who saves as the Administrator does, as superuser', async () => {
+    const response = await handler(asCaller('root', JSON.stringify(VALUES)));
+    expect(response.statusCode).toBe(200);
+    expect(body(response).updatedBy).toEqual({ id: 'sub-root', role: 'superuser' });
+    expect(transactions()[0]!.args[0].input.TransactItems![1]!.Put!.Item).toMatchObject({ updatedBy: { id: 'sub-root', role: 'superuser' } });
+  });
+
+  it('gives the group admin of a token no meaning: a User by link is refused', async () => {
+    const response = await handler(eventWith(claimsOf('alice', ['admin']), JSON.stringify(VALUES)));
+    expect(response.statusCode).toBe(403);
+    expect(transactions()).toHaveLength(0);
   });
 
   it('accepts null as an unlimited appointment count, and a base64-encoded body', async () => {
     const raw = Buffer.from(JSON.stringify({ ...VALUES, maxFutureAppointmentsPerUser: null })).toString('base64');
     const response = await handler(
-      eventWith({ sub: 'sub-admin', username: 'admin', groups: '["admin"]' }, raw, true),
+      eventWith(claimsOf('admin'), raw, true),
     );
     expect(response.statusCode).toBe(200);
     expect(body(response).maxFutureAppointmentsPerUser).toBeNull();
   });
 
-  it.each([[['user']], [[]], [['other']]])('answers 403 and writes nothing for groups %j (AC-02)', async (groups) => {
-    const response = await handler(asCaller('alice', groups, JSON.stringify(VALUES)));
+  it('answers 403 and writes nothing for a User of the calendar (AC-02)', async () => {
+    const response = await handler(asCaller('alice', JSON.stringify(VALUES)));
     expect(response.statusCode).toBe(403);
     expect(body(response)).toEqual({ error: 'forbidden', message: 'Not allowed for this account' });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it.each(['nobody', 'pending'])('answers 404 calendar_not_found and touches nothing for %s, who has no accepted link', async (who) => {
+    const response = await handler(asCaller(who, JSON.stringify(VALUES)));
+    expect(response.statusCode).toBe(404);
+    expect(body(response)).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: `sub-${who}`, calendarId: CALENDAR_ID, outcome: 'not_found', status: 404 })]);
+    expect(logLines()[0]).not.toHaveProperty('role');
+  });
+
+  it('lets a super-user in as the Administrator, without reading a link', async () => {
+    const response = await handler(asCaller('root', JSON.stringify(VALUES)));
+    expect(response.statusCode).toBe(200);
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', calendarId: CALENDAR_ID, role: 'superuser', status: 200 })]);
+  });
+
+  it('answers 500 and touches nothing when the gate cannot read the calendar', async () => {
+    failAccess(ddb, new Error('gate down'));
+    const response = await handler(asCaller('admin', JSON.stringify(VALUES)));
+    expect(response.statusCode).toBe(500);
+    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', userId: 'sub-admin', outcome: 'error', status: 500, reason: { name: 'Error', message: 'gate down' } })]);
   });
 
   it('answers 401 and writes nothing without an authorizer context', async () => {
@@ -150,11 +185,11 @@ describe('updateCalendarSettings handler', () => {
     },
   ])('answers 400 $code and writes nothing for $name', async ({ raw, code, fields }) => {
     // asCaller rather than asAdmin, whose default body would replace an undefined one.
-    const response = await handler(asCaller('admin', ['admin'], raw));
+    const response = await handler(asCaller('admin', raw));
     expect(response.statusCode).toBe(400);
     expect(body(response).error).toBe(code);
     if (fields) expect(body(response).message).toBe(`Invalid input: ${fields}`);
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
   it('answers 409 concurrent_update when the lock stays busy', async () => {
@@ -174,11 +209,11 @@ describe('updateCalendarSettings handler', () => {
     expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not save the settings' });
   });
 
-  it.each([[['admin']], [['user']]])(
-    'answers 500 to every caller (groups %j) when the time zone is invalid (R-TIME-01)',
-    async (groups) => {
+  it.each(['admin', 'alice', 'nobody'])(
+    'answers 500 to every caller (%s) when the time zone is invalid (R-TIME-01)',
+    async (who) => {
       handler = await load('Not/AZone');
-      const response = await handler(asCaller('alice', groups, JSON.stringify(VALUES)));
+      const response = await handler(asCaller(who, JSON.stringify(VALUES)));
       expect(response.statusCode).toBe(500);
       expect(body(response)).toEqual({ error: 'internal_error', message: 'The calendar is not configured' });
       expect(ddb.calls()).toHaveLength(0);
@@ -196,6 +231,7 @@ describe('updateCalendarSettings handler logging', () => {
         requestId: 'req-1',
         route: ROUTE,
         userId: 'sub-admin',
+        calendarId: '00000000000000000000000000',
         role: 'admin',
         outcome: 'updated',
         status: 200,
@@ -224,7 +260,7 @@ describe('updateCalendarSettings handler logging', () => {
   });
 
   it('logs a forbidden call with the caller', async () => {
-    await handler(asCaller('alice', ['user'], JSON.stringify(VALUES)));
+    await handler(asCaller('alice', JSON.stringify(VALUES)));
     expect(logLines()).toEqual([
       expect.objectContaining({ level: 'info', userId: 'sub-alice', role: 'user', outcome: 'forbidden', status: 403 }),
     ]);

@@ -361,8 +361,8 @@ Plan step 11 has the full list; in short:
    Without the flag the deploy stops before creating anything: `AlertEmail` must have a value.
    Avoid `--guided`; if you use it, answer N to "Save arguments to configuration file", or SAM
    writes the address into `backend/samconfig.toml`.
-3. `npm run bootstrap-admin -w backend -- shared-calendar-api`: sets the admin password. Until then the admin
-   status is `FORCE_CHANGE_PASSWORD` and the smoke test cannot sign in.
+3. `npm run bootstrap-superuser -w backend -- shared-calendar-api`: makes the super-user, its address and
+   password typed (`docs/COMMANDS.md` section 6). Until then the pool holds no account and nobody can sign in.
 4. The assistant's key, `npm run assistant-key -w backend -- shared-calendar-api`, after
    Anthropic's side is ready (section 3.2). Then `npm run smoke -w backend -- shared-calendar-api`:
    at `MailStage` `off`, 62 PASS (sections 2.1 to 2.4 and 3.2); without the key, the assistant's
@@ -1603,6 +1603,6 @@ There is no "forgot my password".
   cancels the User's future appointments (`docs/SHARED_CALENDAR_SPEC.md` section 10.2): book them
   again for the new account if needed. Before `MailStage` is `on` no User can be created, so this
   waits.
-- **The Administrator:** the operator runs `npm run bootstrap-admin -w backend --
-  shared-calendar-api` in a terminal set up as in section 1, item 3, and types the new password
-  twice. It sets the password only; the Administrator's appointments and data stay.
+- **A super-user:** `npm run bootstrap-superuser -w backend -- shared-calendar-api` does not set a
+  password again. The operator removes the account in the Cognito console and makes it again with
+  the script, in a terminal set up as in section 1, item 3 (`docs/ARCHITECTURE.md` section 6.1).

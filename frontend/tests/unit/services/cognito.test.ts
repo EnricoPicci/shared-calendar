@@ -22,7 +22,7 @@ import { call, cognitoError, cognitoTokens, json, jwt } from './fixtures';
 
 const CONFIG: CognitoConfig = { cognitoUrl: 'http://cognito.test/', clientId: 'client-123' };
 const EXP = Math.floor(Date.now() / 1000) + 900;
-const ALICE = { username: 'alice', 'cognito:groups': ['user'], exp: EXP };
+const ALICE = { sub: 'id-alice', username: 'id-alice', exp: EXP };
 
 let fetchMock: ReturnType<typeof vi.fn>;
 beforeEach(() => {
@@ -118,14 +118,9 @@ describe('toChallengeOutcome', () => {
     return toChallengeOutcome(answer.status, await answer.text());
   }
 
-  it('tokens: the session, as for a sign-in', async () => {
+  it('tokens: as for a sign-in', async () => {
     const outcome = await answerOf(cognitoTokens({ AccessToken: jwt(ALICE), IdToken: 'id', RefreshToken: 'r' }));
-    expect(outcome).toMatchObject({ status: 'success', session: { username: 'alice', refreshToken: 'r' } });
-  });
-
-  it('tokens of an account in no group: the failure no_role', async () => {
-    const outcome = await answerOf(cognitoTokens({ AccessToken: jwt({ username: 'anna', exp: EXP }), IdToken: 'id', RefreshToken: 'r' }));
-    expect(outcome).toMatchObject({ status: 'failure', reason: 'no_role' });
+    expect(outcome).toEqual({ status: 'success', tokens: { accessToken: jwt(ALICE), idToken: 'id', refreshToken: 'r', expiresAt: new Date(EXP * 1000) } });
   });
 
   it.each(['NotAuthorizedException', 'ExpiredCodeException', 'com.amazonaws.cognito#NotAuthorizedException'])(
@@ -228,14 +223,14 @@ describe('toRevokeOutcome', () => {
 
 // Test names: decisions are those of docs/FRONTEND_SERVICES.md section 8.
 describe('toAuthOutcome', () => {
-  it('refresh answer without RefreshToken: the session keeps the refresh token passed in', async () => {
+  it('refresh answer without RefreshToken: the tokens keep the refresh token passed in', async () => {
     const outcome = await outcomeOf(cognitoTokens({ AccessToken: jwt(ALICE), IdToken: 'id-2' }), 'kept');
-    expect(outcome).toMatchObject({ status: 'success', session: { refreshToken: 'kept', idToken: 'id-2', username: 'alice' } });
+    expect(outcome).toMatchObject({ status: 'success', tokens: { refreshToken: 'kept', idToken: 'id-2' } });
   });
 
-  it('refresh answer with a RefreshToken: the session has the new one (decision 21)', async () => {
+  it('refresh answer with a RefreshToken: the tokens have the new one (decision 21)', async () => {
     const outcome = await outcomeOf(cognitoTokens({ AccessToken: jwt(ALICE), IdToken: 'id-2', RefreshToken: 'rotated' }), 'kept');
-    expect(outcome).toMatchObject({ status: 'success', session: { refreshToken: 'rotated' } });
+    expect(outcome).toMatchObject({ status: 'success', tokens: { refreshToken: 'rotated' } });
   });
 
   it('no RefreshToken and none passed in (the login case): failure unexpected', async () => {

@@ -38,21 +38,23 @@ Ideas used here, explained once for all journeys: [the settings](../concepts.md#
 The scenarios of `docs/SHARED_CALENDAR_SPEC.md` section 18.3 speak of `alice`. The seeded `alice`
 must never be deleted, so a throw-away User plays `alice`: **`step-alice`**.
 
-- **The Administrator** (`admin`): saves the settings, makes the type, the pattern and the two
+- **The Administrator** (the seeded `admin@example.com`): saves the settings, makes the type, the pattern and the two
   one-off windows, books for `step-alice` with custom times, and cleans up.
 - **`step-alice`**: looks at the day, books a slot, and tries two starts that are not slots.
 
 ## Before the block starts
 
-**The file's `beforeAll`** empties the local `calendar` table and signs in `admin` and `alice`.
+**The file's `beforeAll`** empties the local `calendar` table, writes the seeded calendars and
+links again, and signs in `admin@example.com` and `alice@example.com`.
 The blocks above leave settings, types, patterns (on the working days, and a Sunday pattern
 01:00–04:00) and appointments on Wednesdays, Thursdays, Fridays and Tuesdays. This block relies on
 none of it: it saves its own settings, makes its own type and works on a **Saturday**.
 
 **The block's `beforeAll`** removes `step-alice` if an earlier run left the account
-(`removeUserIfPresent()`, straight in cognito-local), creates it again through `POST /users`
-with the four facts of `withFacts()` (`201`), sets its password straight in cognito-local
-(`setPasswordOf()`: the answer carries none) and signs it in.
+(`removePersonIfPresent()`: its links, then the account), makes it again with `createPerson()`,
+straight in cognito-local and in the table, as an accepted User of the first calendar with the
+three details of `detailsOf()`, and signs it in (the file's helper `freshUser()`). No route is
+called.
 
 **The date.** `S` is the first Saturday on or after today + 8 days in `Europe/Rome`, counted with
 the shared date helpers. It is the same Saturday as the block of the capacity, just above, which
@@ -188,7 +190,7 @@ table, the test checks that `step-alice` still has three booked appointments.
 
 `S` has no window and no booked appointment. In the table stay, as history, the three cancelled
 appointments of `step-alice` and their events. The settings are what the blocks above left. The
-`afterAll` removes `step-alice` straight from cognito-local. The assistant's journeys use
+`afterAll` removes `step-alice`, with its link, straight in the table and in cognito-local. The assistant's journeys use
 Saturdays of their own and need them empty of windows; this block leaves its Saturday so.
 
 ## If the block fails halfway
@@ -212,5 +214,5 @@ Saturdays of their own and need them empty of windows; this block leaves its Sat
 | A window's times | `LocalTime` and `LocalEndTime` in `shared/src/calendar/schemas.ts`, and the whole hours of `WindowBody`, `PatternBody` and `OneOffWindowBody` there, through `lastsWholeHours()` of `shared/src/calendar/rules.ts`; the bodies of `POST /calendar/patterns`, `POST /calendar/windows` and `PUT /calendar/overrides/{date}` are checked with them; `validate()` in `backend/src/lib/validation.ts` names the refused field |
 | A booking's times | `POST /calendar/appointments`: `backend/src/handlers/bookAppointment.ts`; `checkBookingTimes()` (the step, before the lock) and `checkBooking()` (a User's start among the window's slots, under it) in `backend/src/lib/calendarRules.ts`, with `isOnTimeStep()` of `shared/src/calendar/rules.ts` |
 | The slots | `effectiveWindows()` and `slotsOf()` in `shared/src/calendar/rules.ts`; `GET /calendar`: `calendarView()` in `backend/src/lib/calendarRules.ts` |
-| Test helpers | in the block: `S()`, `at()`, `book()`, `dayOf()`, `bookedOnS()`; at the top of the file: `person()`; in `backend/tests/integration/setup.ts`: `subOf()`, `api()`, `withFacts()`, `setPasswordOf()`, `signIn()`, `removeUserIfPresent()`, `getCalendarItem()`, `queryCalendarPartition()` |
+| Test helpers | in the block: `S()`, `at()`, `book()`, `dayOf()`, `bookedOnS()`; at the top of the file: `person()`, `freshUser()`; in `backend/tests/integration/setup.ts`: `subOf()`, `api()`, `createPerson()`, `detailsOf()`, `signIn()`, `removePersonIfPresent()`, `getCalendarItem()`, `queryCalendarPartition()` |
 | Constants | `ZONE` (`Europe/Rome`), `SETTINGS`, `USER`; the state `userToken`, `typeId`, `patternId`, `windowId`, `joinedId`, `leftover` |

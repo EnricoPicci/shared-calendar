@@ -1,10 +1,11 @@
-import { AppointmentIdParam, ChangeBody, localDateOf, resolveRole, type Role } from '@shared-calendar/shared';
+import { AppointmentIdParam, ChangeBody, localDateOf } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { ulid } from 'ulid';
+import { enterCalendar } from '../lib/access';
 import { getClaims } from '../lib/auth';
 import { calendarConfig, changeAppointment, ConcurrentUpdateError, type CalendarConfig } from '../lib/calendarDb';
+import { usersOfCalendar } from '../lib/calendarPeople';
 import { cancellableUntilFor, checkBookingTimes, checkChange, toResponse } from '../lib/calendarRules';
-import { peopleBySub } from '../lib/cognito';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
@@ -28,10 +29,11 @@ const STATUS = {
 const OUTCOME = { 404: 'not_found', 409: 'conflict', 403: 'too_late' } as const;
 
 // POST /calendar/appointments/{appointmentId}/change (docs/SHARED_CALENDAR_SPEC.md section 11.1,
-// route 20): the Administrator and the appointment's User. The checks run in the order of
-// docs/SHARED_CALENDAR_SPEC.md section 8.4, after the claims, configuration and role, and the first
+// route 20): the calendar's Administrator, a super-user and the appointment's User. The checks run in the order of
+// docs/SHARED_CALENDAR_SPEC.md section 8.4, after the claims, configuration and gate, and the first
 // failure decides:
-//   1. claims, the calendar's configuration (500), the role (403);
+//   1. claims, the calendar's configuration (500), the gate (404 for a caller with no access to the
+//      calendar);
 //   2. the path id, a ULID (400);
 //   3. the body: JSON, ChangeBody with the note (docs/SHARED_CALENDAR_SPEC.md R-BOOK-11) and the
 //      exact instant form (400);
@@ -63,21 +65,25 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const role = resolveRole(claims.value.groups);
-  const caller = { userId: claims.value.sub, role };
+  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
 
-  // A broken CalendarTimeZone answers 500 to every request, whatever the role
+  // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
   let config: CalendarConfig;
   try {
     config = calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...caller, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
   }
   const { timeZone } = config;
   const today = localDateOf(now, timeZone);
 
-  if (!role) return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
+  // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
+  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
+  // The role the calendar's rules check the caller by: a super-user as the Administrator.
+  const { role } = entered;
+  const caller = { ...asker, role: entered.access.role };
 
   const param = validate(AppointmentIdParam, { appointmentId: event.pathParameters?.appointmentId });
   if (!param.ok) return done('invalid_request', param.response, caller);
@@ -101,7 +107,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const times = checkBookingTimes(body.value.start, body.value.end, role, timeZone);
   if ('error' in times) return done('invalid_request', error(400, times.error, times.message!), fields);
 
-  const who = { role: role as Role, sub: claims.value.sub };
+  const who = { role, sub: claims.value.sub };
   // Generated once, outside the lock loop: a retry writes the same ids.
   const change = {
     appointmentId,
@@ -110,12 +116,12 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     start: times.start,
     end: times.end,
     note: body.value.note,
-    by: { id: caller.userId, role: role as Role },
+    by: entered.actor,
   };
   try {
     // The names of the Administrator's answer are read before the write: a failure of the
     // directory then refuses the request with nothing stored, never after the change is made.
-    const names = role === 'admin' ? await peopleBySub() : null;
+    const names = role === 'admin' ? await usersOfCalendar(INTERIM_CALENDAR_ID) : null;
     const { result, attempts } = await changeAppointment(INTERIM_CALENDAR_ID, change, today, now, (appointment, state, settings) =>
       checkChange({ appointment, caller: who, start: times.start, end: times.end, overbook, settings, state, now, today, zone: timeZone }),
     );

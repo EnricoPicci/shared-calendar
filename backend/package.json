@@ -19,7 +19,7 @@
     "local:lambda": "bash scripts/local-lambda.sh",
     "verify": "bash scripts/verify.sh",
     "deploy": "bash scripts/deploy.sh",
-    "bootstrap-admin": "bash scripts/bootstrap-admin.sh",
+    "bootstrap-superuser": "bash scripts/bootstrap-superuser.sh",
     "test-user": "bash scripts/test-user.sh",
     "smoke": "bash scripts/smoke.sh",
     "assistant-key": "bash scripts/assistant-key.sh",

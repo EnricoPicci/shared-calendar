@@ -1,26 +1,31 @@
 import { addDays, ASSISTANT_LIMITS, assistantTexts, localDateOf, localTimeOf, maskAddress, weekdayOf } from '@shared-calendar/shared';
 import {
+  addressOf,
+  ADMIN,
+  ADMIN_PASSWORD,
   api,
   assistantStepCost,
-  createSecondAdmin,
-  createUserInNoGroup,
-  factsOf,
+  BRUNO,
+  BRUNO_PASSWORD,
+  createPerson,
+  DARIO,
+  DARIO_PASSWORD,
   forgetDailyUse,
   forgetMailsTo,
   mailsTo,
   localDailyMessageLimit,
   queryAssistantPartition,
-  removeUserIfPresent,
+  removePersonIfPresent,
   reportAssistantCosts,
-  setPasswordOf,
   setStoredPromptVersion,
   signIn,
   storedEntries,
   subOf,
+  SUPERUSER,
+  SUPERUSER_PASSWORD,
   type AssistantStepCost,
   waitForMails,
   weighAssistant,
-  withFacts,
 } from './setup';
 
 // The assistant's journeys (docs/CONVERSATIONAL_ARCHITECTURE.md section 12.2), end to end through
@@ -28,13 +33,15 @@ import {
 // (docs/ARCHITECTURE.md section 8). What the fake answers to each sentence sent here is
 // fake-claude/answers.json, beside this file.
 //
-// Each block plays its own throw-away User, created through POST /users. A new account has a new
-// `sub`, so it starts with no conversation and with all of today's messages. The file writes the
-// assistant table through the API only, with two exceptions. The Administrator's count of the day
-// (forgetDailyUse): the six blocks that talk as the seeded Administrator, the same account at
-// every run, each start its count again and send one or two messages. And the mark of the
-// instructions on one stored conversation (setStoredPromptVersion), in the block that shows what
-// a deployment with other instructions does to a conversation in progress.
+// Each block plays its own throw-away User, made straight in the local stack as an accepted User
+// of the first calendar (createPerson), the calendar every route of the assistant works on. A new
+// account has a new `sub`, so it starts with no conversation and with all of today's messages. The
+// file writes the assistant table through the API only, with two exceptions. The count of the day
+// of a seeded account (forgetDailyUse): the blocks that talk as the seeded Administrator, the same
+// account at every run, each start its count again and send one or two messages, and so does the
+// test that talks as the seeded super-user. And the mark of the instructions on one stored
+// conversation (setStoredPromptVersion), in the block that shows what a deployment with other
+// instructions does to a conversation in progress.
 //
 // The calendar table is never emptied here, and nothing another file left in it is relied on.
 // Each block that needs the calendar creates what it uses through the API, as the Administrator:
@@ -48,17 +55,16 @@ import {
 //
 // Secrets: tokens and passwords stay in variables; no assertion prints one.
 
-const ADMIN_PASSWORD = 'Admin-Local-Pass-1!';
 const LIMIT = localDailyMessageLimit();
 
 let adminToken: string;
 
-// Creates the throw-away User again (an earlier, interrupted run may have left it) and signs in.
-async function newUser(username: string): Promise<string> {
-  await removeUserIfPresent(username);
-  const created = await api('POST', '/users', adminToken, withFacts(username));
-  expect(created.status).toBe(201);
-  return signIn(username, await setPasswordOf(username));
+// Makes the throw-away User again (an earlier, interrupted run may have left it), an accepted User
+// of the first calendar named "Throw Away <name>", and signs in.
+async function newUser(name: string): Promise<string> {
+  await removePersonIfPresent(name);
+  const made = await createPerson(name);
+  return signIn(made.email, made.password);
 }
 
 // A message of the person, with the page's language when the test names one.
@@ -285,7 +291,7 @@ const HELLO = 'Hello, can you hear me?';
 const HELLO_ANSWER = 'Hello. I am the assistant of the shared calendar.';
 
 beforeAll(async () => {
-  adminToken = await signIn('admin', ADMIN_PASSWORD);
+  adminToken = await signIn(ADMIN, ADMIN_PASSWORD);
   // The blocks open the same early hours on neighbouring days, so what an interrupted run of one
   // left could stand in the way of another a day later: all of it is removed before any starts.
   for (const typeName of JOURNEY_TYPES) await removeFromCalendar(typeName);
@@ -304,7 +310,7 @@ describe('a conversation in text (5.6, 6)', () => {
   });
 
   afterAll(async () => {
-    await removeUserIfPresent('chat-text');
+    await removePersonIfPresent('chat-text');
   });
 
   it('has no conversation at first', async () => {
@@ -412,7 +418,7 @@ describe('the language of a conversation (4.2)', () => {
   });
 
   afterAll(async () => {
-    await removeUserIfPresent('chat-lingua');
+    await removePersonIfPresent('chat-lingua');
   });
 
   it('is set by the first message: Italian', async () => {
@@ -494,7 +500,7 @@ describe('reading the calendar (5.1, 8)', () => {
 
   afterAll(async () => {
     await removeFromCalendar(TYPE);
-    await removeUserIfPresent('chat-read');
+    await removePersonIfPresent('chat-read');
   });
 
   it('a question that needs the calendar: Claude asks to read, the read is run, and the answer is "working" with the line of that read', async () => {
@@ -586,7 +592,7 @@ describe('booking through the assistant (5.4, 5.5, 6)', () => {
 
   afterAll(async () => {
     await removeFromCalendar(TYPE);
-    await removeUserIfPresent('chat-book');
+    await removePersonIfPresent('chat-book');
   });
 
   it('a request to book: Claude asks for the change, nothing is booked, and the answer holds the proposal in the words of the server', async () => {
@@ -694,7 +700,7 @@ describe('a proposal that is not confirmed (5.5, 6)', () => {
 
   afterAll(async () => {
     await removeFromCalendar(TYPE);
-    await removeUserIfPresent('chat-decline');
+    await removePersonIfPresent('chat-decline');
   });
 
   it('decline: nothing is booked, a notice says so, Claude is not asked, and the conversation waits for the person', async () => {
@@ -780,8 +786,8 @@ describe('a confirmation that meets trouble (5.4, 7.4)', () => {
 
   afterAll(async () => {
     await removeFromCalendar(TYPE);
-    await removeUserIfPresent('chat-trouble');
-    await removeUserIfPresent('chat-rival');
+    await removePersonIfPresent('chat-trouble');
+    await removePersonIfPresent('chat-rival');
   });
 
   it('the slot is taken between the proposal and the confirmation: the booking is refused by the calendar, shown as refused with its code, and Claude is told', async () => {
@@ -858,7 +864,7 @@ describe('a note set through the assistant (5.4, 5.5)', () => {
 
   afterAll(async () => {
     await removeFromCalendar(TYPE);
-    await removeUserIfPresent('chat-note');
+    await removePersonIfPresent('chat-note');
   });
 
   it('a request for a note: Claude reads the appointments, then asks for the change by the id it read, and the proposal shows the new note and the one it replaces', async () => {
@@ -926,7 +932,7 @@ describe('an appointment moved through the assistant (5.4, 5.5)', () => {
 
   afterAll(async () => {
     await removeFromCalendar(TYPE);
-    await removeUserIfPresent('chat-move');
+    await removePersonIfPresent('chat-move');
   });
 
   it('a request to move: the proposal names the old time and the new one, and nothing is moved', async () => {
@@ -995,7 +1001,7 @@ describe('two cancellations in one proposal (5.4, 5.5 rule 4)', () => {
 
   afterAll(async () => {
     await removeFromCalendar(TYPE);
-    await removeUserIfPresent('chat-cancel');
+    await removePersonIfPresent('chat-cancel');
   });
 
   it('"cancel both": Claude asks for two changes in one answer, and one proposal holds both, each in its own sentence', async () => {
@@ -1074,7 +1080,7 @@ describe('the daily limit (4.4, 6.1)', () => {
   });
 
   afterAll(async () => {
-    await removeUserIfPresent('chat-limit');
+    await removePersonIfPresent('chat-limit');
   });
 
   it("takes today's messages one by one, counting down to none left", async () => {
@@ -1114,7 +1120,7 @@ describe('when Claude cannot answer (6.1, 7.4)', () => {
   });
 
   afterAll(async () => {
-    await removeUserIfPresent('chat-down');
+    await removePersonIfPresent('chat-down');
   });
 
   it.each([
@@ -1186,17 +1192,23 @@ describe('when Claude cannot answer (6.1, 7.4)', () => {
 // Explained in simple words in docs/journeys/backend/assistant-who-may.md.
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('who may talk to the assistant (6)', () => {
-  const NOBODY_PASSWORD = 'Nobody-Local-Pass-1!';
+  // A person with an account and no link to any calendar, and one whose invitation to the first
+  // calendar still waits for their answer.
   let nobodyToken: string;
+  let invitedToken: string;
 
   beforeAll(async () => {
-    await removeUserIfPresent('chat-nobody');
-    await createUserInNoGroup('chat-nobody', NOBODY_PASSWORD);
-    nobodyToken = await signIn('chat-nobody', NOBODY_PASSWORD);
+    await removePersonIfPresent('chat-nobody');
+    await removePersonIfPresent('chat-invited');
+    const nobody = await createPerson('chat-nobody', { calendarId: null });
+    nobodyToken = await signIn(nobody.email, nobody.password);
+    const invited = await createPerson('chat-invited', { link: { state: 'pending' } });
+    invitedToken = await signIn(invited.email, invited.password);
   });
 
   afterAll(async () => {
-    await removeUserIfPresent('chat-nobody');
+    await removePersonIfPresent('chat-nobody');
+    await removePersonIfPresent('chat-invited');
   });
 
   it.each([
@@ -1213,19 +1225,33 @@ describe('who may talk to the assistant (6)', () => {
 
   it.each([
     ['GET', '/assistant/conversation', undefined],
-    ['DELETE', '/assistant/conversation', undefined],
     ['POST', '/assistant/messages', { text: HELLO }],
     ['POST', '/assistant/continue', undefined],
     ['POST', `/assistant/proposals/${NO_PROPOSAL}/confirm`, undefined],
     ['POST', `/assistant/proposals/${NO_PROPOSAL}/decline`, undefined],
-  ])('%s %s with the token of an account in neither group is 403', async (method, path, body) => {
+  ])('%s %s with the token of a person with no link to the calendar is 404 calendar_not_found', async (method, path, body) => {
     const res = await api(method, path, nobodyToken, body);
-    expect(res.status).toBe(403);
-    expect(res.body).toEqual({ error: 'forbidden', message: expect.any(String) });
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'calendar_not_found', message: 'No calendar with this identifier' });
   });
 
-  it('stored nothing for that account', async () => {
+  it('"New conversation" is open to that person all the same: 204, with nothing to end', async () => {
+    expect(await startAgain(nobodyToken)).toEqual({ status: 204, body: undefined });
+  });
+
+  it('a person whose invitation still waits, and the Administrator and a User of the second calendar alone, are answered the same 404', async () => {
+    const others = [invitedToken, await signIn(BRUNO, BRUNO_PASSWORD), await signIn(DARIO, DARIO_PASSWORD)];
+    for (const token of others) {
+      expect(await conversation(token)).toEqual({ status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } });
+      expect(await say(token, HELLO)).toEqual({ status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } });
+      expect(await queryAssistantPartition(`CONV#${subOf(token)}`)).toEqual([]);
+      expect(await queryAssistantPartition(`USAGE#${subOf(token)}`)).toEqual([]);
+    }
+  });
+
+  it('stored nothing for the person with no link', async () => {
     expect(await queryAssistantPartition(`CONV#${subOf(nobodyToken)}`)).toEqual([]);
+    expect(await queryAssistantPartition(`USAGE#${subOf(nobodyToken)}`)).toEqual([]);
   });
 
   it('the Administrator has a conversation of their own, like a User', async () => {
@@ -1236,6 +1262,29 @@ describe('who may talk to the assistant (6)', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ language: 'en', messages: [{ seq: 1, from: 'person' }, { seq: 3, from: 'assistant', text: HELLO_ANSWER }] });
     expect((await startAgain(adminToken)).status).toBe(204);
+  });
+
+  it('the super-user, who holds no link, converses as the Administrator of the calendar: Claude is given the list of its Users, a read of the Administrator alone', async () => {
+    const superToken = await signIn(SUPERUSER, SUPERUSER_PASSWORD);
+    // The seeded super-user is the same account at every run: its count of today starts again.
+    await forgetDailyUse(subOf(superToken));
+    expect((await startAgain(superToken)).status).toBe(204);
+    // The fake answers this sentence, at its first step, with a request for list_users.
+    const res = await say(superToken, 'fake: book the slot of the journey for its User');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: 'working', proposal: null, remainingToday: LIMIT - 1 });
+    expect(await storedToolRequests(superToken)).toEqual([{ name: 'list_users', input: {} }]);
+    // What Claude was given: the accepted Users of the first calendar, each an identifier and a
+    // name. Nobody of the second calendar alone, no Administrator, and not the person invited.
+    const [given] = (await storedToolResults(superToken)) as { users: { userId: string; name: string }[] }[];
+    const names = given!.users.map((user) => user.name);
+    expect(names).toEqual(expect.arrayContaining(['Alice Liddell', 'Carla Fracci']));
+    expect(names).not.toContain('Dario Fo');
+    expect(names).not.toContain('Throw Away chat-invited');
+    expect(names).not.toContain('Throw Away chat-nobody');
+    for (const user of given!.users) expect(Object.keys(user).sort()).toEqual(['name', 'userId']);
+    // The step that would follow is given up.
+    expect((await startAgain(superToken)).status).toBe(204);
   });
 });
 
@@ -1254,7 +1303,7 @@ describe("a User is not offered the Administrator's tools (3, 7.4)", () => {
   });
 
   afterAll(async () => {
-    await removeUserIfPresent('chat-notadmin');
+    await removePersonIfPresent('chat-notadmin');
   });
 
   it('Claude asks for a tool of the Administrator: no proposal is made, and the exchange goes on', async () => {
@@ -1358,8 +1407,9 @@ describe('a setting changed through the assistant (3, 5.4, 5.5)', () => {
 describe('the Administrator books for a User through the assistant (3, 5.4, 5.5)', () => {
   const TYPE = 'assistant booking for a user journey';
   const ASK = 'fake: book the slot of the journey for its User';
-  // The User the fake asks to book for: the account whose username its answer file holds inside
-  // the User's name, "Throw Away chat-booked", by which it finds the identifier in the list.
+  // The User the fake asks to book for: the throw-away person whose short name its answer file
+  // holds inside the User's name, "Throw Away chat-booked", by which it finds the identifier in the
+  // list of the calendar's Users, which holds the seeded Users too.
   const USER = 'chat-booked';
   const NAME = `Throw Away ${USER}`;
   // The day the fake asks to book on: {{date+21}} of its answer file, at 05:00.
@@ -1382,7 +1432,7 @@ describe('the Administrator books for a User through the assistant (3, 5.4, 5.5)
   afterAll(async () => {
     await startAgain(adminToken);
     await removeFromCalendar(TYPE);
-    await removeUserIfPresent(USER);
+    await removePersonIfPresent(USER);
   });
 
   it('a request to book for a User: the Users are read first, then the proposal names the person, and nothing is booked', async () => {
@@ -1547,7 +1597,7 @@ describe('a block over an appointment is refused by the calendar (3, 5.4, 8.3)',
     await startAgain(adminToken);
     await removeFromCalendar(TYPE);
     await expectHoursAsBefore(day, typeId);
-    await removeUserIfPresent(USER);
+    await removePersonIfPresent(USER);
   });
 
   it('the block is proposed all the same: the server looks for no appointment before the confirmation', async () => {
@@ -1718,7 +1768,7 @@ describe('a conversation filled to its bound (4.4, 9)', () => {
     await removeFromCalendar(TYPE);
     const patterns = (await api('GET', '/calendar/patterns', adminToken)).body?.patterns as { typeId: string }[];
     expect(patterns.filter((p) => p.typeId === typeId)).toEqual([]);
-    await removeUserIfPresent(USER);
+    await removePersonIfPresent(USER);
   });
 
   it('one message, step after step: the conversation grows with every step until it is full, and the exchange is stopped there with the fixed sentence', async () => {
@@ -1818,7 +1868,7 @@ describe('a conversation started under other instructions is over (4.3)', () => 
   });
 
   afterAll(async () => {
-    await removeUserIfPresent(USER);
+    await removePersonIfPresent(USER);
   });
 
   it('a conversation holds a read of the settings, and Claude is sent it again with the next message', async () => {
@@ -1878,17 +1928,17 @@ const lastSaid = (body: Record<string, unknown> | undefined) => (body?.messages 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('the places of a type through the assistant (3, 5.5 rule 4, 7.3)', () => {
   const TYPE = 'assistant places journey';
-  // The three Users the fake books: the accounts whose usernames its answer file holds inside
-  // their names ("Throw Away chat-cap-one"), by which it finds each identifier in the list.
+  // The three Users the fake books: the throw-away people whose short names its answer file holds
+  // inside their names ("Throw Away chat-cap-one"), by which it finds each identifier in the list.
   const ONE = 'chat-cap-one';
   const TWO = 'chat-cap-two';
   const THREE = 'chat-cap-three';
   // The day the fake asks for: {{date+20}} of its answer file, at 05:00, under a type of
   // capacity 2. 05:00 to 06:00 of that day are hours no other journey opens.
   let day: string;
-  const nameOf = (username: string) => `Throw Away ${username}`;
-  const booking = (username: string, over: { people: number; capacity: number } | null = null) =>
-    assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type: TYPE, note: null, secondTime: false, person: nameOf(username), over });
+  const nameOf = (person: string) => `Throw Away ${person}`;
+  const booking = (person: string, over: { people: number; capacity: number } | null = null) =>
+    assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type: TYPE, note: null, secondTime: false, person: nameOf(person), over });
   const bookedThere = async () => {
     const res = await api('GET', `/calendar/appointments?from=${day}&to=${day}`, adminToken);
     return (res.body?.appointments as Booked[]).filter((a) => a.typeName === TYPE && a.status === 'booked').map((a) => a.user?.familyName.replace('Away ', '')).sort();
@@ -1903,7 +1953,7 @@ describe('the places of a type through the assistant (3, 5.5 rule 4, 7.3)', () =
 
   beforeAll(async () => {
     day = await dayOfJourney(20);
-    for (const username of [ONE, TWO, THREE]) await newUser(username);
+    for (const person of [ONE, TWO, THREE]) await newUser(person);
     await removeFromCalendar(TYPE);
     const type = await api('POST', '/calendar/types', adminToken, { name: TYPE, capacity: 2 });
     expect(type.status).toBe(201);
@@ -1915,7 +1965,7 @@ describe('the places of a type through the assistant (3, 5.5 rule 4, 7.3)', () =
   afterAll(async () => {
     await startAgain(adminToken);
     await removeFromCalendar(TYPE);
-    for (const username of [ONE, TWO, THREE]) await removeUserIfPresent(username);
+    for (const person of [ONE, TWO, THREE]) await removePersonIfPresent(person);
   });
 
   it('get_calendar gives the places left of a free slot, and the capacity of its window', async () => {
@@ -2004,12 +2054,10 @@ describe('a type created with a capacity and edited through the assistant (3, 5.
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('a mail asked for through the assistant (3, 5.4, 5.5)', () => {
   const ASK = 'fake: e-mail me my appointments of the mail journey';
-  // A throw-away User, new at each run, so a new `sub` with all of the day's five mails, and a
-  // second administrator made in cognito-local without any fact, so without an address.
+  // A throw-away User, new at each run, so a new `sub` with all of the day's five mails. The
+  // address the mail goes to is the one the account signs in with.
   const USERNAME = 'chat-mail';
-  const NOBODY = 'chat-mail-nobody';
-  const NOBODY_PASSWORD = 'Nobody-Local-Pass-1!';
-  const ADDRESS = factsOf(USERNAME).email;
+  const ADDRESS = addressOf(USERNAME);
   // The dates the fake asks for: {{date+7}} to {{date+13}} of its answer file.
   let from: string;
   let to: string;
@@ -2023,13 +2071,11 @@ describe('a mail asked for through the assistant (3, 5.4, 5.5)', () => {
     from = await dayOfJourney(7);
     to = await dayOfJourney(13);
     token = await newUser(USERNAME);
-    await removeUserIfPresent(NOBODY);
     await forgetMailsTo(ADDRESS);
   });
 
   afterAll(async () => {
-    await removeUserIfPresent(USERNAME);
-    await removeUserIfPresent(NOBODY);
+    await removePersonIfPresent(USERNAME);
     await forgetMailsTo(ADDRESS);
   });
 
@@ -2068,15 +2114,5 @@ describe('a mail asked for through the assistant (3, 5.4, 5.5)', () => {
     expect(res.body).toMatchObject({ status: 'idle', proposal: null, messages: [{ from: 'notice', text: 'Nothing was changed.' }] });
     await aMoment();
     expect(await mailsTo(ADDRESS)).toEqual([]);
-  });
-
-  it('an account without an address is told no_email_address at the proposal: nothing is proposed', async () => {
-    await createSecondAdmin(NOBODY, NOBODY_PASSWORD);
-    const nobody = await signIn(NOBODY, NOBODY_PASSWORD);
-    const { body } = await sayAndRead(nobody, ASK);
-    expect(body).toMatchObject({ status: 'idle', proposal: null });
-    // The fake answers with the result of the tool, word for word: what Claude was given.
-    const given = JSON.parse((body?.messages as { from: string; text: string }[]).at(-1)!.text) as Record<string, unknown>;
-    expect(given).toEqual({ error: 'no_email_address', message: expect.stringContaining('no e-mail address') });
   });
 });

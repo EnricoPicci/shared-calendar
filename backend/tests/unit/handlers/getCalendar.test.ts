@@ -2,7 +2,8 @@ import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-d
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { ALICE_11, ALICE_SUB, BOB_09, NOW, PATTERNS, POOL, STUDIO, specExample } from '../lib/calendarView.fixtures';
-import { BOB_USER, directory, member } from './peopleFixtures';
+import { accessReads, CALENDAR_KEY, callsPastTheGate, claimsOf, failAccess, LINK_PARTITION, linkListings, linksWithout, NO_CALENDAR, stubAccess, type TestLink } from './accessFixtures';
+import { account, BOB_USER, directory } from './peopleFixtures';
 
 // calendarDb reads its configuration once per container: each test loads a fresh handler.
 type Handler = typeof import('../../../src/handlers/getCalendar').handler;
@@ -11,7 +12,10 @@ let handler: Handler;
 const ddb = mockClient(DynamoDBDocumentClient);
 const people = directory();
 const ALICE_USER = { userId: ALICE_SUB, givenName: 'Alice', familyName: 'Rossi' };
-const USERS = [member('alice', 'Alice', 'Rossi', ALICE_SUB), member('bob', 'Bob', 'Bianchi')];
+const USERS = [account(ALICE_SUB, 'Alice', 'Rossi', 'alice@example.com'), account('sub-bob', 'Bob', 'Bianchi')];
+// The people of the calendar: alice under the identifier of the example, bob, the Administrator
+// and somebody invited who has not accepted.
+const LINKS: Record<string, TestLink> = { [ALICE_SUB]: { role: 'user' }, 'sub-bob': { role: 'user' }, 'sub-admin': { role: 'admin' }, 'sub-pending': { role: 'user', state: 'pending' } };
 const ROUTE = 'GET /calendar';
 const EARLIER = '2026-11-02T08:00:00.000Z';
 
@@ -31,8 +35,8 @@ function eventWith(lambda: Record<string, string> | undefined, query: Record<str
 }
 const DAY = { from: '2026-11-16', to: '2026-11-16' };
 // `query` null: the request has no query string at all.
-const caller = (username: string, groups: string[], query: Record<string, string | undefined> | null = DAY) =>
-  eventWith({ sub: username === 'alice' ? ALICE_SUB : `sub-${username}`, username, groups: JSON.stringify(groups) }, query ?? undefined);
+const caller = (who: string, query: Record<string, string | undefined> | null = DAY) =>
+  eventWith({ ...claimsOf(who), ...(who === 'alice' && { sub: ALICE_SUB }) }, query ?? undefined);
 
 // The example of docs/SHARED_CALENDAR_SPEC.md section 11.6 as stored: the items calendarDb maps
 // back into the view's input.
@@ -58,6 +62,7 @@ beforeEach(async () => {
   ddb.on(GetCommand).resolves({});
   ddb.on(QueryCommand).resolves({ Items: [] });
   people.reset(USERS);
+  stubAccess(ddb, LINKS);
   for (const [pk, list] of Object.entries(items)) ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': pk } }).resolves({ Items: list });
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -79,14 +84,14 @@ const body = (response: Awaited<ReturnType<Handler>>) => JSON.parse(response.bod
 // Test names: section numbers are those of docs/SHARED_CALENDAR_SPEC.md.
 describe('getCalendar handler', () => {
   it('answers alice the 11.6 example byte for byte', async () => {
-    const response = await handler(caller('alice', ['user']));
+    const response = await handler(caller('alice'));
     expect(response.statusCode).toBe(200);
     expect(response.headers).toEqual({ 'content-type': 'application/json' });
     expect(response.body).toBe(specExample());
   });
 
-  it.each([[['admin']], [['user', 'admin']]])('answers the Administrator (groups %j) every appointment with its User, sources and hasOverride', async (groups) => {
-    const response = await handler(caller('admin', groups));
+  it.each(['admin', 'root'])('answers the Administrator, and a super-user as the Administrator (%s), every appointment with its User, sources and hasOverride', async (who) => {
+    const response = await handler(caller(who));
     expect(response.statusCode).toBe(200);
     const view = body(response) as { days: { hasOverride: boolean; busy: unknown[]; windows: { source: string }[] }[]; appointments: { user: unknown; cancellableUntil: null }[] };
     expect(view.days[0]!.hasOverride).toBe(false);
@@ -100,44 +105,78 @@ describe('getCalendar handler', () => {
   });
 
   it('reads the names once for the Administrator’s whole answer, whatever the number of appointments, and never for a User', async () => {
-    await handler(caller('admin', ['admin']));
-    expect(people.listings()).toBe(1);
-    expect(people.cognito.calls()).toHaveLength(1);
+    await handler(caller('admin'));
+    expect(linkListings(ddb)).toBe(1);
+    // One read of each User of the calendar: not of the Administrator, not of somebody invited.
+    expect(people.reads().sort()).toEqual([ALICE_SUB, 'sub-bob']);
 
     people.cognito.resetHistory();
-    await handler(caller('alice', ['user']));
+    ddb.resetHistory();
+    await handler(caller('alice'));
+    expect(linkListings(ddb)).toBe(0);
     expect(people.cognito.calls()).toHaveLength(0);
   });
 
   it('answers the Administrator `user: null` for the appointment of an account that is gone', async () => {
     people.reset([USERS[0]!]);
-    const view = body(await handler(caller('admin', ['admin']))) as { appointments: { appointmentId: string; user: unknown }[] };
+    const view = body(await handler(caller('admin'))) as { appointments: { appointmentId: string; user: unknown }[] };
     expect(view.appointments.map((x) => [x.appointmentId, x.user])).toEqual([
       [BOB_09.appointment.appointmentId, null],
       [a.appointmentId, ALICE_USER],
     ]);
   });
 
+  it('answers the Administrator `user: null` for the appointment of somebody no longer a User of the calendar', async () => {
+    stubAccess(ddb, linksWithout('sub-bob', LINKS));
+    const view = body(await handler(caller('admin'))) as { appointments: { appointmentId: string; user: unknown }[] };
+    expect(view.appointments.map((x) => [x.appointmentId, x.user])).toEqual([
+      [BOB_09.appointment.appointmentId, null],
+      [a.appointmentId, ALICE_USER],
+    ]);
+    expect(people.reads()).toEqual([ALICE_SUB]);
+  });
+
   it('answers the Administrator 500 when the names cannot be read', async () => {
     people.cognito.rejects(new Error('directory down'));
-    const response = await handler(caller('admin', ['admin']));
+    const response = await handler(caller('admin'));
     expect(response.statusCode).toBe(500);
     expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
   });
 
   it('reads with consistent queries only, and writes nothing', async () => {
-    await handler(caller('alice', ['user']));
+    await handler(caller('alice'));
     expect(ddb.commandCalls(QueryCommand).every((call) => call.args[0].input.ConsistentRead === true)).toBe(true);
-    expect(ddb.commandCalls(GetCommand).map((call) => call.args[0].input.Key)).toEqual([{ PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' }]);
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY, { PK: LINK_PARTITION, SK: ALICE_SUB }]);
+    expect(ddb.commandCalls(GetCommand).map((call) => call.args[0].input.Key).slice(2)).toEqual([{ PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' }]);
+    expect(ddb.commandCalls(GetCommand).every((call) => call.args[0].input.ConsistentRead === true)).toBe(true);
     expect(ddb.calls().every((call) => ['GetCommand', 'QueryCommand'].includes(call.args[0].constructor.name))).toBe(true);
     expect(people.cognito.calls()).toHaveLength(0);
   });
 
-  it.each([[[]], [['other']]])('answers 403 and reads nothing for groups %j', async (groups) => {
-    const response = await handler(caller('mallory', groups));
-    expect(response.statusCode).toBe(403);
-    expect(body(response)).toEqual({ error: 'forbidden', message: 'Not allowed for this account' });
-    expect(ddb.calls()).toHaveLength(0);
+  it.each(['nobody', 'pending'])('answers 404 calendar_not_found and reads nothing for %s, who has no accepted link', async (who) => {
+    const response = await handler(caller(who));
+    expect(response.statusCode).toBe(404);
+    expect(body(response)).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: `sub-${who}`, calendarId: '00000000000000000000000000', outcome: 'not_found', status: 404 })]);
+    expect(logLines()[0]).not.toHaveProperty('role');
+  });
+
+  it('lets a super-user in without reading a link', async () => {
+    expect((await handler(caller('root'))).statusCode).toBe(200);
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', role: 'superuser', status: 200 })]);
+  });
+
+  it('answers 500 and reads nothing more when the gate cannot read the calendar', async () => {
+    failAccess(ddb, new Error('gate down'));
+    const response = await handler(caller('admin'));
+    expect(response.statusCode).toBe(500);
+    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', userId: 'sub-admin', outcome: 'error', status: 500, reason: { name: 'Error', message: 'gate down' } })]);
   });
 
   it('answers 401 without an authorizer context', async () => {
@@ -155,31 +194,31 @@ describe('getCalendar handler', () => {
     { name: 'an unknown parameter', query: { ...DAY, username: 'bob' }, field: 'username' },
     { name: 'a repeated parameter (joined with a comma)', query: { from: '2026-11-16,2026-11-17', to: '2026-11-17' }, field: 'from' },
   ])('answers 400 invalid_request for $name, to both roles, and reads nothing', async ({ query, field }) => {
-    for (const groups of [['user'], ['admin']]) {
+    for (const who of ['alice', 'admin']) {
       ddb.resetHistory();
-      const response = await handler(caller('alice', groups, query));
+      const response = await handler(caller(who, query));
       expect(response.statusCode).toBe(400);
       expect(body(response)).toEqual({ error: 'invalid_request', message: `Invalid input: ${field}` });
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
     }
   });
 
   it('accepts exactly 31 days', async () => {
-    const response = await handler(caller('alice', ['user'], { from: '2026-11-01', to: '2026-12-01' }));
+    const response = await handler(caller('alice', { from: '2026-11-01', to: '2026-12-01' }));
     expect(response.statusCode).toBe(200);
     expect((body(response).days as unknown[]).length).toBe(31);
   });
 
   it('answers 500 with a generic body when DynamoDB fails', async () => {
     ddb.on(QueryCommand).rejects(new Error('secret detail'));
-    const response = await handler(caller('alice', ['user']));
+    const response = await handler(caller('alice'));
     expect(response.statusCode).toBe(500);
     expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
   });
 
-  it.each([[['admin']], [['user']], [[]]])('answers 500 to every caller (groups %j) when the time zone is invalid', async (groups) => {
+  it.each(['admin', 'alice', 'nobody'])('answers 500 to every caller (%s) when the time zone is invalid', async (who) => {
     handler = await load('Not/AZone');
-    const response = await handler(caller('alice', groups));
+    const response = await handler(caller(who));
     expect(response.statusCode).toBe(500);
     expect(body(response)).toEqual({ error: 'internal_error', message: 'The calendar is not configured' });
     expect(ddb.calls()).toHaveLength(0);
@@ -187,16 +226,20 @@ describe('getCalendar handler', () => {
 });
 
 describe('getCalendar handler logging', () => {
-  it.each([[['user']], [['admin']]])('writes one info line with from and to, and no appointment data (groups %j)', async (groups) => {
-    await handler(caller('alice', groups, { from: '2026-11-16', to: '2026-11-22' }));
+  it.each([
+    { who: 'alice', userId: ALICE_SUB, role: 'user' },
+    { who: 'admin', userId: 'sub-admin', role: 'admin' },
+  ])('writes one info line with from and to, and no appointment data ($who)', async ({ who, userId, role }) => {
+    await handler(caller(who, { from: '2026-11-16', to: '2026-11-22' }));
     expect(logLines()).toEqual([
       {
         timestamp: expect.any(String),
         level: 'info',
         requestId: 'req-1',
         route: ROUTE,
-        userId: ALICE_SUB,
-        role: groups[0],
+        userId,
+        calendarId: '00000000000000000000000000',
+        role,
         from: '2026-11-16',
         to: '2026-11-22',
         outcome: 'ok',
@@ -211,21 +254,21 @@ describe('getCalendar handler logging', () => {
   });
 
   it('never sends a User another User’s identifier, name, appointment id or note', async () => {
-    const response = await handler(caller('alice', ['user']));
+    const response = await handler(caller('alice'));
     for (const secret of ['bob', 'Bob', 'Bianchi', 'bob secret note', BOB_09.appointment.appointmentId, '"user":', '"userId"', 'typeNameAtBooking', 'version']) {
       expect(response.body).not.toContain(secret);
     }
   });
 
   it('logs a refused query without the parameters’ values beyond from and to', async () => {
-    await handler(caller('alice', ['user'], { from: '2026-11-16', to: '2026-11-16', note: 'xyz' }));
+    await handler(caller('alice', { from: '2026-11-16', to: '2026-11-16', note: 'xyz' }));
     expect(logLines()).toEqual([expect.objectContaining({ level: 'info', outcome: 'invalid_request', status: 400 })]);
     expect(output.join('')).not.toContain('xyz');
   });
 
   it('logs a failure at error level with the reason, from and to', async () => {
     ddb.on(QueryCommand).rejects(new Error('network down'));
-    await handler(caller('alice', ['user']));
+    await handler(caller('alice'));
     expect(logLines()).toEqual([
       expect.objectContaining({ level: 'error', outcome: 'error', status: 500, ...DAY, reason: { name: 'Error', message: 'network down' } }),
     ]);

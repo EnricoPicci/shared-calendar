@@ -2,10 +2,10 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: >
   Shared calendar back end (docs/ARCHITECTURE.md). Cognito user pool for identities and roles,
-  HTTP API with a Lambda authorizer; user administration and the Hello World route, which proves
+  HTTP API with a Lambda authorizer; the pool of people and the Hello World route, which proves
   the chain API - authorizer - Lambda - DynamoDB works, with its table; and the shared calendar
   (docs/SHARED_CALENDAR_SPEC.md, being built in plan steps 41-59): its table, its shared
-  permission sets, one function per calendar route, and GET /users; and the assistant
+  permission sets, one function per calendar route, and the list of a calendar's Users; and the assistant
   (docs/CONVERSATIONAL_ARCHITECTURE.md, being built): its table and the functions of a conversation;
   and e-mail (docs/EMAIL_ARCHITECTURE.md): the mail table and its routes always; by the stage
   MailStage, the SES domain, its configuration set and the bounces' topic, then the user pool's
@@ -76,7 +76,7 @@ Parameters:
     AllowedValues: ['off', 'domain', 'on']
     Description: >
       Whether e-mail works in this stack (docs/EMAIL_ARCHITECTURE.md section 13.2). Only 'on' lets
-      the mail routes start the mailer, and POST /users and its resend send an invitation; any
+      the mail routes start the mailer and lets Cognito send an invitation; any
       other stage answers 503 mail_unavailable. Passed to those routes as MAIL_STAGE.
   MailDomain:
     Type: String
@@ -278,6 +278,105 @@ Resources:
       UserPoolId: !Ref UserPool
       GroupName: !Ref AdminGroup
       Username: !Ref AdminUser
+
+  # ---------------------------------------------------------------------------
+  # Identity, several calendars: the pool of people, its app client, the group of super-users
+  # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.1). Every function uses this pool. The pool
+  # above, with its client, groups and first account, is used by nothing and is left as it is:
+  # a pool with deletion protection is not removed by the deploy that stops using it.
+  # ---------------------------------------------------------------------------
+
+  # The directory of people. A person signs in with their e-mail address: Cognito keeps it
+  # unique, compared without case (CaseSensitive false must be stated: a pool made through the
+  # API is case sensitive unless told otherwise, and the rule cannot be changed afterwards). The
+  # account's own name is an identifier Cognito makes, equal to the "sub" of its tokens. Nobody
+  # signs up: an account is made by an invitation (AdminCreateUser) or by the operator's scripts.
+  # The password rule, the invitation by e-mail through our SES, the invitation function and the
+  # recovery by an administrator only are those of the pool above, whose comments explain each.
+  PeoplePool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolTier: ESSENTIALS
+      DeletionProtection: ACTIVE
+      UsernameAttributes:
+        - email
+      UsernameConfiguration:
+        CaseSensitive: false
+      # In the invitation Cognito puts the person's e-mail address for {username}, since the
+      # address is the sign-in name, and the temporary password for {####}.
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+        InviteMessageTemplate: !If
+          - MailOn
+          - EmailSubject: Your account on the shared calendar
+            EmailMessage: !Sub >-
+              <p>Hello, an account was created for you.</p>
+              <p>Sign in with: {username}<br>Temporary password: {####}</p>
+              <p>Sign in at <a href="${PageAddress}">${PageAddress}</a>: you will be asked to choose
+              your own password. The temporary password works once and expires in 7 days.</p>
+              <p>If you did not expect this e-mail, ignore it.</p>
+              <p>This is an automatic e-mail.</p>
+          - !Ref AWS::NoValue
+      LambdaConfig: !If
+        - MailOn
+        - CustomMessage: !GetAtt InviteMessageFunction.Arn
+        - !Ref AWS::NoValue
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireUppercase: true
+          RequireLowercase: true
+          RequireNumbers: true
+          RequireSymbols: true
+          TemporaryPasswordValidityDays: !If [MailOn, 7, !Ref AWS::NoValue]
+      EmailConfiguration: !If
+        - MailOn
+        - EmailSendingAccount: DEVELOPER
+          SourceArn: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${MailDomain}
+          From: !Sub '"${MailFromName}" <${MailFromLocalPart}@${MailDomain}>'
+          ReplyToEmailAddress: !If [HasMailReplyTo, !Ref MailReplyTo, !Ref AlertEmail]
+          ConfigurationSet: !Ref MailConfigurationSet
+        - !Ref AWS::NoValue
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: admin_only
+            Priority: 1
+
+  # The app the page signs in through, with the same sign-in flows and token lives as the client
+  # of the pool above. A person's own token may write their language and no other attribute: so
+  # never the e-mail address, which is the sign-in name, nor the names, which the route PUT /me
+  # checks (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.2).
+  PeoplePoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      UserPoolId: !Ref PeoplePool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_PASSWORD_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      AccessTokenValidity: 15
+      IdTokenValidity: 15
+      RefreshTokenValidity: 7
+      TokenValidityUnits:
+        AccessToken: minutes
+        IdToken: minutes
+        RefreshToken: days
+      # Sign-in errors do not reveal whether an address has an account.
+      PreventUserExistenceErrors: ENABLED
+      EnableTokenRevocation: true
+      WriteAttributes:
+        - locale
+
+  # The one group: its members have every power on every calendar
+  # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.3). It arrives in the token as the
+  # cognito:groups claim. The template makes no member, since it must not hold an e-mail address:
+  # the operator's command bootstrap-superuser makes each one. No function may add a member.
+  SuperuserGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      UserPoolId: !Ref PeoplePool
+      GroupName: superuser
+      Description: Super-users have every power on every calendar.
 
   # ---------------------------------------------------------------------------
   # Data: the messages table
@@ -644,8 +743,8 @@ Resources:
         LogGroup: !Ref AuthorizerLogGroup
       Environment:
         Variables:
-          USER_POOL_ID: !Ref UserPool
-          CLIENT_ID: !Ref UserPoolClient
+          USER_POOL_ID: !Ref PeoplePool
+          CLIENT_ID: !Ref PeoplePoolClient
           JWKS_URI: ''
           COGNITO_ISSUER: ''
     Metadata:
@@ -698,7 +797,9 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${AuthorizerLogGroup}:log-stream:*
 
-  # POST /hello: builds the role-dependent message and stores it.
+  # POST /hello (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.4): builds the message, a
+  # super-user's or a person's with their first name, and stores it. The first name is read in the
+  # caller's own account (AdminGetUser on the pool of people, which only reads).
   HelloFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -710,6 +811,8 @@ Resources:
         Variables:
           MESSAGES_TABLE: !Ref MessagesTable
           DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
       Events:
         Hello:
           Type: HttpApi
@@ -766,400 +869,19 @@ Resources:
                 Action:
                   - dynamodb:PutItem
                 Resource: !GetAtt MessagesTable.Arn
-
-  # POST /users: creates a User with its four facts and no password, in the "user" group. Cognito
-  # makes a temporary password and e-mails it as the invitation (AdminCreateUser sends it, so no
-  # other permission is needed); the User chooses their own at the first sign-in
-  # (docs/EMAIL_ARCHITECTURE.md section 5.1). MAIL_STAGE is the stack's stage: anything but 'on'
-  # answers 503 mail_unavailable and creates nothing (docs/EMAIL_ARCHITECTURE.md section 13.2).
-  # AdminDeleteUser is only used to roll back a half-created user.
-  CreateUserFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: createUser.handler
-      Role: !GetAtt CreateUserRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref CreateUserLogGroup
-      Environment:
-        Variables:
-          USER_POOL_ID: !Ref UserPool
-          COGNITO_ENDPOINT: ''
-          MAIL_STAGE: !Ref MailStage
-      Events:
-        CreateUser:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /users
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/createUser.ts
-
-  CreateUserLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-createUser
-      RetentionInDays: 14
-
-  CreateUserRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CreateUserLogGroup}:log-stream:*
-        - PolicyName: create-user
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminCreateUser
-                  - cognito-idp:AdminAddUserToGroup
-                  - cognito-idp:AdminDeleteUser
-                Resource: !GetAtt UserPool.Arn
-
-  # DELETE /users/{username}: refuses administrators; then, in the shared calendar
-  # (docs/SHARED_CALENDAR_SPEC.md section 10.2), writes the deleted-user marker and cancels the
-  # user's appointments not yet ended; then signs the user out everywhere and deletes them. Hence
-  # the calendar variables, like a calendar function.
-  DeleteUserFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: deleteUser.handler
-      Role: !GetAtt DeleteUserRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref DeleteUserLogGroup
-      Environment:
-        Variables:
-          USER_POOL_ID: !Ref UserPool
-          COGNITO_ENDPOINT: ''
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          # Local development only, never set in the cloud. The local Cognito emulator
-          # (cognito-local) does not support AdminUserGlobalSignOut, so env.local.json sets
-          # this to 'true' to skip that one call and let local deletes work. It is declared
-          # here, empty, because sam local only passes variables the template declares.
-          # Left empty, the sign-out runs and revokes the deleted user's refresh tokens.
-          SKIP_GLOBAL_SIGN_OUT: ''
-      Events:
-        DeleteUser:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: DELETE
-            Path: /users/{username}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/deleteUser.ts
-
-  DeleteUserLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-deleteUser
-      RetentionInDays: 14
-
-  DeleteUserRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      # The calendar part of a deletion: read the lock and the appointments, write the marker, the
-      # cancelled appointments and their events, move the lock on.
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeleteUserLogGroup}:log-stream:*
-        # AdminGetUser reads the account's id (sub), which the calendar's marker is keyed by.
-        - PolicyName: delete-user
+        - PolicyName: read-own-name
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
                   - cognito-idp:AdminGetUser
-                  - cognito-idp:AdminListGroupsForUser
-                  - cognito-idp:AdminUserGlobalSignOut
-                  - cognito-idp:AdminDeleteUser
-                Resource: !GetAtt UserPool.Arn
+                Resource: !GetAtt PeoplePool.Arn
 
-  # GET /users (docs/SHARED_CALENDAR_SPEC.md section 10.1 and section 11.1, route 21; Administrator
-  # only): the plain Users (in group user, not in admin), for the "book for a User" choice. Reads
-  # Cognito only, on this user pool; no table.
-  ListUsersFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: listUsers.handler
-      Role: !GetAtt ListUsersRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref ListUsersLogGroup
-      Environment:
-        Variables:
-          USER_POOL_ID: !Ref UserPool
-          COGNITO_ENDPOINT: ''
-      Events:
-        ListUsers:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /users
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/listUsers.ts
-
-  ListUsersLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-listUsers
-      RetentionInDays: 14
-
-  ListUsersRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListUsersLogGroup}:log-stream:*
-        - PolicyName: list-users
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
-
-  # PUT /users/{username} (docs/EMAIL_ARCHITECTURE.md sections 4.2 and 9.1; Administrator only):
-  # replaces the four facts of a User, or the Administrator's own. Reads the target's groups (to
-  # refuse another administrator), reads its facts before the change (to log which ones change)
-  # and writes the new ones. Cognito only, on this user pool; no table.
-  UpdateUserFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: updateUser.handler
-      Role: !GetAtt UpdateUserRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref UpdateUserLogGroup
-      Environment:
-        Variables:
-          USER_POOL_ID: !Ref UserPool
-          COGNITO_ENDPOINT: ''
-      Events:
-        UpdateUser:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: PUT
-            Path: /users/{username}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/updateUser.ts
-
-  UpdateUserLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-updateUser
-      RetentionInDays: 14
-
-  UpdateUserRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdateUserLogGroup}:log-stream:*
-        - PolicyName: update-user
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminListGroupsForUser
-                  - cognito-idp:AdminGetUser
-                  - cognito-idp:AdminUpdateUserAttributes
-                Resource: !GetAtt UserPool.Arn
-
-  # POST /users/{username}/invitation (docs/EMAIL_ARCHITECTURE.md sections 5.3 and 9.1): the
-  # Administrator sends a User's invitation again. It reads the account's groups (an administrator
-  # is refused) and its state (only an account still waiting for its first sign-in is invited),
-  # then AdminCreateUser with RESEND makes a new temporary password and Cognito e-mails it.
-  # MAIL_STAGE is the stack's stage: anything but 'on' answers 503 mail_unavailable.
-  ResendInvitationFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: resendInvitation.handler
-      Role: !GetAtt ResendInvitationRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref ResendInvitationLogGroup
-      Environment:
-        Variables:
-          USER_POOL_ID: !Ref UserPool
-          COGNITO_ENDPOINT: ''
-          MAIL_STAGE: !Ref MailStage
-      Events:
-        ResendInvitation:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /users/{username}/invitation
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/resendInvitation.ts
-
-  ResendInvitationLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-resendInvitation
-      RetentionInDays: 14
-
-  # The permissions of docs/EMAIL_ARCHITECTURE.md section 12.2 for the resend: the groups, the
-  # state, and AdminCreateUser for the RESEND itself, on the one pool.
-  ResendInvitationRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ResendInvitationLogGroup}:log-stream:*
-        - PolicyName: resend-invitation
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminListGroupsForUser
-                  - cognito-idp:AdminGetUser
-                  - cognito-idp:AdminCreateUser
-                Resource: !GetAtt UserPool.Arn
-
-  # GET /me (docs/EMAIL_ARCHITECTURE.md sections 4.2 and 9.1; the Administrator and Users): the
-  # caller's own four facts. Reads one account of this user pool, the caller's; no table. The role
-  # comes from the token, so no group is read.
+  # GET /me (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2; every person who is signed in): the
+  # caller's own details, the calendars they are in and their open invitations. Reads one account
+  # of the pool of people, the caller's (AdminGetUser), and in the calendar table the caller's links
+  # and the calendars they name (CalendarReadPolicy).
   GetMeFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -1169,7 +891,10 @@ Resources:
         LogGroup: !Ref GetMeLogGroup
       Environment:
         Variables:
-          USER_POOL_ID: !Ref UserPool
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
       Events:
         GetMe:
@@ -1209,6 +934,8 @@ Resources:
             Principal:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
       Policies:
         - PolicyName: write-own-logs
           PolicyDocument:
@@ -1226,8 +953,87 @@ Resources:
               - Effect: Allow
                 Action:
                   - cognito-idp:AdminGetUser
-                Resource: !GetAtt UserPool.Arn
+                Resource: !GetAtt PeoplePool.Arn
 
+  # GET /calendars/{calendarId}/users (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.3, the
+  # calendar's Administrator or a super-user): the people invited to the calendar as Users, each
+  # with the state of their link, and those who accepted with their details. The links are read in
+  # the calendar table (CalendarReadPolicy, which also serves the gate: the caller's own link);
+  # each person's account is read in Cognito, one at a time and by identifier (AdminGetUser on the
+  # pool of people, which only reads). COGNITO_ENDPOINT and DYNAMODB_ENDPOINT are empty in the
+  # cloud: only the local stack fills them.
+  ListCalendarUsersFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: listCalendarUsers.handler
+      Role: !GetAtt ListCalendarUsersRole.Arn
+      LoggingConfig:
+        LogGroup: !Ref ListCalendarUsersLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
+      Events:
+        ListCalendarUsers:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars/{calendarId}/users
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/listCalendarUsers.ts
+
+  ListCalendarUsersLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-listCalendarUsers
+      RetentionInDays: 14
+
+  ListCalendarUsersRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListCalendarUsersLogGroup}:log-stream:*
+        - PolicyName: read-people
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminGetUser
+                Resource: !GetAtt PeoplePool.Arn
   # ---------------------------------------------------------------------------
   # Calendar functions (docs/SHARED_CALENDAR_SPEC.md section 14.1), one per route, written like
   # HelloFunction. Each one gets the calendar table and time zone in its environment, its own log
@@ -1897,8 +1703,9 @@ Resources:
   # GET /calendar (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 15, Administrator and Users):
   # the calendar view of a date range (at most 31 days): windows, free slots, busy intervals and
   # appointments. A read: no lock, no write. For the Administrator the appointments name their
-  # Users by first and last name, read in Cognito (USER_POOL_ID, ListUsersInGroup on this pool,
-  # which only reads); COGNITO_ENDPOINT is empty in the cloud, only the local stack fills it.
+  # Users by first and last name: the calendar's links name the Users, and each one's account is
+  # read in Cognito by identifier (USER_POOL_ID, AdminGetUser on the pool of people, which only
+  # reads); COGNITO_ENDPOINT is empty in the cloud, only the local stack fills it.
   GetCalendarFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -1911,7 +1718,7 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
       Events:
         GetCalendar:
@@ -1963,14 +1770,14 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${GetCalendarLogGroup}:log-stream:*
-        - PolicyName: read-user-names
+        - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
+                  - cognito-idp:AdminGetUser
+                Resource: !GetAtt PeoplePool.Arn
 
   # PUT /calendar/overrides/{date} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 11,
   # Administrator only): sets or replaces the override of a date under the lock, checked for
@@ -2243,9 +2050,9 @@ Resources:
   # POST /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 17, Administrator
   # and Users): books an appointment under the lock, with its event (docs/SHARED_CALENDAR_SPEC.md
   # section 15.2) in the same transaction. The Administrator books for a User named in the body by
-  # identifier, and is answered the appointment with that User's first and last name: for both the
-  # function asks Cognito for the members of the two groups (ListUsersInGroup), which only reads,
-  # on this user pool only. COGNITO_ENDPOINT is empty in the cloud: only the local stack fills it.
+  # identifier, who must hold an accepted link to the calendar, and is answered the appointment with
+  # that User's first and last name: the function reads the Users' accounts in Cognito by
+  # identifier (AdminGetUser), which only reads, on the pool of people only. COGNITO_ENDPOINT is empty in the cloud: only the local stack fills it.
   BookAppointmentFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2258,7 +2065,7 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
       Events:
         BookAppointment:
@@ -2312,21 +2119,21 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${BookAppointmentLogGroup}:log-stream:*
-        - PolicyName: read-user-names
+        - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
+                  - cognito-idp:AdminGetUser
+                Resource: !GetAtt PeoplePool.Arn
 
   # GET /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16, Administrator
   # and Users): the appointments of a date range (at most 92 days) or the upcoming ones, filtered by
   # status; a User's own only. A read: no lock, no write. The Administrator's answer names each
   # appointment's User by first and last name, which no appointment stores: the function reads
-  # them in Cognito, the members of group user (USER_POOL_ID, and the one permission
-  # ListUsersInGroup on this pool, which only reads). COGNITO_ENDPOINT is empty in the cloud.
+  # them in Cognito, the accounts of the calendar's Users (USER_POOL_ID, and the one permission
+  # AdminGetUser on the pool of people, which only reads). COGNITO_ENDPOINT is empty in the cloud.
   ListAppointmentsFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2339,7 +2146,7 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
       Events:
         ListAppointments:
@@ -2391,19 +2198,19 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListAppointmentsLogGroup}:log-stream:*
-        - PolicyName: read-user-names
+        - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
+                  - cognito-idp:AdminGetUser
+                Resource: !GetAtt PeoplePool.Arn
 
   # PATCH /calendar/appointments/{appointmentId} (docs/SHARED_CALENDAR_SPEC.md section 11.1,
   # route 18, Administrator and the appointment's User): sets or clears the note of an active appointment
   # not yet ended, under the lock, with its event. The Administrator's answer names the User by
-  # first and last name, read in Cognito (USER_POOL_ID, ListUsersInGroup on this pool, read-only).
+  # first and last name, read in Cognito (USER_POOL_ID, AdminGetUser on the pool of people, read-only).
   UpdateAppointmentNoteFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2416,7 +2223,7 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
       Events:
         UpdateAppointmentNote:
@@ -2469,20 +2276,20 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdateAppointmentNoteLogGroup}:log-stream:*
-        - PolicyName: read-user-names
+        - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
+                  - cognito-idp:AdminGetUser
+                Resource: !GetAtt PeoplePool.Arn
 
   # POST /calendar/appointments/{appointmentId}/cancel (docs/SHARED_CALENDAR_SPEC.md section 11.1,
   # route 19, Administrator and the appointment's User): cancels an active appointment not yet ended
   # (a User only with enough notice), under the lock, with its event. The appointment is kept as
   # cancelled, never deleted. The Administrator's answer names the User by first and last name,
-  # read in Cognito (USER_POOL_ID, ListUsersInGroup on this pool, read-only).
+  # read in Cognito (USER_POOL_ID, AdminGetUser on the pool of people, read-only).
   CancelAppointmentFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2495,7 +2302,7 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
       Events:
         CancelAppointment:
@@ -2548,21 +2355,21 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CancelAppointmentLogGroup}:log-stream:*
-        - PolicyName: read-user-names
+        - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
+                  - cognito-idp:AdminGetUser
+                Resource: !GetAtt PeoplePool.Arn
 
   # POST /calendar/appointments/{appointmentId}/change (docs/SHARED_CALENDAR_SPEC.md section 11.1,
   # route 20, Administrator and the appointment's User): cancels the old appointment (cancelReason
   # changed) and books the new one for the same User in one transaction under the lock, with one
   # appointment.changed event. Like booking it checks the deleted-user marker (CalendarBookPolicy).
   # The User's sub is stored on the old appointment; Cognito is asked only for the first and last
-  # name in the Administrator's answer (USER_POOL_ID, ListUsersInGroup on this pool, read-only).
+  # name in the Administrator's answer (USER_POOL_ID, AdminGetUser on the pool of people, read-only).
   ChangeAppointmentFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2575,7 +2382,7 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
       Events:
         ChangeAppointment:
@@ -2629,14 +2436,14 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ChangeAppointmentLogGroup}:log-stream:*
-        - PolicyName: read-user-names
+        - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
+                  - cognito-idp:AdminGetUser
+                Resource: !GetAtt PeoplePool.Arn
 
   # ---------------------------------------------------------------------------
   # The assistant (docs/ARCHITECTURE.md section 4, "The assistant's routes")
@@ -2661,6 +2468,7 @@ Resources:
           ASSISTANT_TABLE: !Ref AssistantTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           ASSISTANT_DAILY_MESSAGE_LIMIT: !Ref AssistantDailyMessageLimit
+          CALENDAR_TABLE: !Ref CalendarTable
           DYNAMODB_ENDPOINT: ''
       Events:
         GetConversation:
@@ -2701,6 +2509,7 @@ Resources:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
       ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
         - !Ref AssistantReadPolicy
       Policies:
         - PolicyName: write-own-logs
@@ -2797,10 +2606,10 @@ Resources:
   # identity of the person who wrote. So it needs what those four routes need: the name of the
   # calendar table (CALENDAR_TABLE) and the permission to read it (CalendarReadPolicy, the same
   # read-only set the calendar's own read functions have). It may not write the calendar.
-  # For the Administrator it also runs the code of GET /users, to list the Users and to check the
-  # User an appointment is proposed for. That code asks Cognito for the members of the two groups,
-  # so the function gets the user pool's id (USER_POOL_ID) and one permission on that pool,
-  # ListUsersInGroup, which only reads.
+  # For the Administrator it also runs the code of the list of the calendar's Users, to list them
+  # and to check the User an appointment is proposed for. That code reads each User's account in
+  # Cognito, so the function gets the id of the pool of people (USER_POOL_ID) and one permission on
+  # that pool, AdminGetUser, which only reads.
   # When Claude asks to send a mail (docs/EMAIL_ARCHITECTURE.md section 7), nothing is sent here:
   # the proposal shows the person's own address, masked, so the function runs the code of GET /me,
   # which reads the caller's one account (AdminGetUser, which only reads). It cannot create, change
@@ -2827,7 +2636,7 @@ Resources:
           ANTHROPIC_BASE_URL: ''
           ASSISTANT_BUDGET_MEMORY_SECONDS: ''
           ASSISTANT_EFFORT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
           MAIL_STAGE: !Ref MailStage
       Events:
@@ -2889,22 +2698,14 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/anthropic-api-key
-        - PolicyName: list-users
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
-        - PolicyName: read-own-details
+        - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
                   - cognito-idp:AdminGetUser
-                Resource: !GetAtt UserPool.Arn
+                Resource: !GetAtt PeoplePool.Arn
 
   # POST /assistant/continue (Administrator and Users): the next step of the caller's conversation
   # when one is waiting, after Claude asked to read the calendar or could not be reached. It does
@@ -2935,7 +2736,7 @@ Resources:
           ANTHROPIC_BASE_URL: ''
           ASSISTANT_BUDGET_MEMORY_SECONDS: ''
           ASSISTANT_EFFORT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
           MAIL_STAGE: !Ref MailStage
       Events:
@@ -2997,22 +2798,14 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/anthropic-api-key
-        - PolicyName: list-users
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
-        - PolicyName: read-own-details
+        - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
                   - cognito-idp:AdminGetUser
-                Resource: !GetAtt UserPool.Arn
+                Resource: !GetAtt PeoplePool.Arn
 
   # POST /assistant/proposals/{proposalId}/confirm (Administrator and Users): the person pressed
   # the button to confirm what the assistant proposed. This is the one function of the assistant
@@ -3020,7 +2813,7 @@ Resources:
   # caller's identity, saves what came of it, and asks Claude once for the closing words. So it has
   # what the two functions above have (29 seconds, the assistant's table to read and write, the
   # calendar's table to read, the one parameter that holds the Anthropic key, the user pool's id
-  # with ListUsersInGroup, the variables that only the local stack fills) and, on top, what the
+  # with AdminGetUser, the variables that only the local stack fills) and, on top, what the
   # routes it runs need:
   # - writing to the calendar's table (CalendarWritePolicy): a booking, a cancellation, a move, a
   #   note, the settings, a type created or renamed, a weekly pattern, a date's own hours or an
@@ -3028,10 +2821,9 @@ Resources:
   # - the check that the User of a booking was not deleted meanwhile (CalendarBookPolicy);
   # - deleting an item of the calendar's table (CalendarDeletePolicy): a type, a weekly pattern,
   #   a date's own hours or an extra window deleted;
-  # - reading one account of the user pool (AdminGetUser): the mail route reads with it whether
-  #   the caller has an address. The booking route checks that the User the Administrator books
-  #   for exists and is not an administrator with ListUsersInGroup, which the function has
-  #   already. Both only read. The function cannot create, change or delete an account;
+  # - reading one account of the pool of people (AdminGetUser, which the function has already):
+  #   the mail route reads the caller's address with it, and the appointment routes the names of
+  #   the calendar's Users. It only reads. The function cannot create, change or delete an account;
   # - for a confirmed mail, the code of POST /mail/calendar (docs/EMAIL_ARCHITECTURE.md section 7):
   #   adding one to the person's count of the day in the mail table (UpdateItem, on that table
   #   only) and starting the mailer in the background (lambda:InvokeFunction, on the mailer only).
@@ -3060,7 +2852,7 @@ Resources:
           ANTHROPIC_BASE_URL: ''
           ASSISTANT_BUDGET_MEMORY_SECONDS: ''
           ASSISTANT_EFFORT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
           MAIL_STAGE: !Ref MailStage
           MAIL_TABLE: !Ref MailTable
@@ -3128,22 +2920,14 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/anthropic-api-key
-        - PolicyName: list-users
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
-        - PolicyName: read-own-details
+        - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
             Statement:
               - Effect: Allow
                 Action:
                   - cognito-idp:AdminGetUser
-                Resource: !GetAtt UserPool.Arn
+                Resource: !GetAtt PeoplePool.Arn
         - PolicyName: count-mail
           PolicyDocument:
             Version: '2012-10-17'
@@ -3182,6 +2966,7 @@ Resources:
           ASSISTANT_TABLE: !Ref AssistantTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           ASSISTANT_DAILY_MESSAGE_LIMIT: !Ref AssistantDailyMessageLimit
+          CALENDAR_TABLE: !Ref CalendarTable
           DYNAMODB_ENDPOINT: ''
       Events:
         DeclineProposal:
@@ -3222,6 +3007,7 @@ Resources:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
       ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
         - !Ref AssistantReadPolicy
         - !Ref AssistantWritePolicy
       Policies:
@@ -3271,7 +3057,7 @@ Resources:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
           MAIL_FROM: !Sub '"${MailFromName}" <${MailFromLocalPart}@${MailDomain}>'
           MAIL_REPLY_TO: !If [HasMailReplyTo, !Ref MailReplyTo, !Ref AlertEmail]
@@ -3310,9 +3096,9 @@ Resources:
       RetentionInDays: 14
 
   # What the mailer may do, and nothing more: read the calendar (the calendar's read-only set); read
-  # one account (AdminGetUser: the asker's address) and the members of a group (ListUsersInGroup:
-  # the Users' names for the Administrator's file, the administrators' addresses for the daily
-  # mail), on this user pool only; in the mail table only, read the daily mail's settings and the
+  # one account at a time (AdminGetUser: the asker's address, the Users' names for the
+  # Administrator's file, the Administrator's address for the daily mail), on the pool of people
+  # only; in the mail table only, read the daily mail's settings and the
   # day's mark (GetItem), write the mark (PutItem) and record how the run ended on it (UpdateItem);
   # and send mail through SES, only from the stack's own address and only through the stack's
   # configuration set. The sending right names every identity of the account (identity/*), the one
@@ -3351,8 +3137,7 @@ Resources:
               - Effect: Allow
                 Action:
                   - cognito-idp:AdminGetUser
-                  - cognito-idp:ListUsersInGroup
-                Resource: !GetAtt UserPool.Arn
+                Resource: !GetAtt PeoplePool.Arn
         - PolicyName: daily-mark
           PolicyDocument:
             Version: '2012-10-17'
@@ -3395,8 +3180,9 @@ Resources:
           MAIL_STAGE: !Ref MailStage
           MAIL_TABLE: !Ref MailTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          CALENDAR_TABLE: !Ref CalendarTable
           DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref UserPool
+          USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
           MAILER_FUNCTION: !If [MailOn, !Ref MailerFunction, '']
           LAMBDA_ENDPOINT: ''
@@ -3442,6 +3228,8 @@ Resources:
             Principal:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
       Policies:
         - PolicyName: write-own-logs
           PolicyDocument:
@@ -3459,7 +3247,7 @@ Resources:
               - Effect: Allow
                 Action:
                   - cognito-idp:AdminGetUser
-                Resource: !GetAtt UserPool.Arn
+                Resource: !GetAtt PeoplePool.Arn
         - PolicyName: count-mail
           PolicyDocument:
             Version: '2012-10-17'
@@ -3496,6 +3284,7 @@ Resources:
           MAIL_STAGE: !Ref MailStage
           MAIL_TABLE: !Ref MailTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          CALENDAR_TABLE: !Ref CalendarTable
           DYNAMODB_ENDPOINT: ''
       Events:
         GetMailSettings:
@@ -3536,6 +3325,8 @@ Resources:
             Principal:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
       Policies:
         - PolicyName: write-own-logs
           PolicyDocument:
@@ -3569,6 +3360,7 @@ Resources:
           MAIL_STAGE: !Ref MailStage
           MAIL_TABLE: !Ref MailTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          CALENDAR_TABLE: !Ref CalendarTable
           DYNAMODB_ENDPOINT: ''
       Events:
         UpdateMailSettings:
@@ -3610,6 +3402,8 @@ Resources:
             Principal:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
       Policies:
         - PolicyName: write-own-logs
           PolicyDocument:
@@ -3688,7 +3482,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${InviteMessageLogGroup}:log-stream:*
 
-  # Lets Cognito call the invitation function, for this user pool only.
+  # Lets Cognito call the invitation function, for the pool of people only.
   InviteMessagePermission:
     Type: AWS::Lambda::Permission
     Condition: MailOn
@@ -3696,7 +3490,7 @@ Resources:
       Action: lambda:InvokeFunction
       FunctionName: !GetAtt InviteMessageFunction.Arn
       Principal: cognito-idp.amazonaws.com
-      SourceArn: !GetAtt UserPool.Arn
+      SourceArn: !GetAtt PeoplePool.Arn
       SourceAccount: !Ref AWS::AccountId
 
   # The hourly timer of the daily mail (docs/EMAIL_ARCHITECTURE.md decision M14): at minute 0 of
@@ -3833,11 +3627,11 @@ Outputs:
     Description: Base URL of the API
     Value: !Sub https://${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}
   UserPoolId:
-    Description: Cognito user pool id
-    Value: !Ref UserPool
+    Description: The id of the pool of people, the one every function uses
+    Value: !Ref PeoplePool
   UserPoolClientId:
-    Description: Cognito app client id used to sign in
-    Value: !Ref UserPoolClient
+    Description: The app client the page signs in through, of the pool of people
+    Value: !Ref PeoplePoolClient
   MessagesTableName:
     Description: DynamoDB table holding the messages
     Value: !Ref MessagesTable

@@ -5,7 +5,7 @@ import type { LogoutResult, LogoutState } from '../../../src/services/logout.typ
 import { RefreshService } from '../../../src/services/refresh.service';
 import type { RefreshState } from '../../../src/services/refresh.types';
 import { SessionStore } from '../../../src/services/session.store';
-import { call, cognitoError, cognitoTokens, json, jwt, session } from './fixtures';
+import { call, cognitoError, cognitoTokens, json, jwt, personOf, session } from './fixtures';
 
 // docs/FRONTEND_SERVICES.md section 20.8. Fetch stubbed with real Responses; a real
 // SessionStore; the page-wide services are spies, or the real LoginService and RefreshService
@@ -172,7 +172,7 @@ describe('LogoutService.logout', () => {
     expect(result).toEqual({ status: 'failure', reason: 'network', message: 'TypeError: fetch failed' });
     expect(sessions.at(-1)).toBeNull();
 
-    store.set(session({ username: 'carol', refreshToken: 'refresh-token-carol' }));
+    store.set(session({ email: 'carol@example.com', refreshToken: 'refresh-token-carol' }));
     expect(await logoutOnce(REVOKED())).toEqual({ status: 'success' });
     expect(results).toHaveLength(2);
     expect(states.map((s) => s.status)).toEqual(['idle', 'pending', 'failure', 'pending', 'success']);
@@ -207,7 +207,7 @@ describe('LogoutService.logout', () => {
     setUp();
     const first = held();
     service.logout();
-    const carol = session({ username: 'carol', refreshToken: 'refresh-token-carol' });
+    const carol = session({ email: 'carol@example.com', refreshToken: 'refresh-token-carol' });
     store.set(carol);
     expect(await logoutOnce(REVOKED())).toEqual({ status: 'success' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -229,7 +229,7 @@ describe('LogoutService.logout', () => {
     setUp();
     const request = held();
     service.logout();
-    const carol = session({ username: 'carol', refreshToken: 'refresh-token-carol' });
+    const carol = session({ email: 'carol@example.com', refreshToken: 'refresh-token-carol' });
     store.set(carol);
     settle(request);
     await vi.waitFor(() => expect(results).toHaveLength(1));
@@ -293,7 +293,7 @@ describe('LogoutService, the time limit', () => {
 
 describe('LogoutService with the real page-wide services', () => {
   // A Cognito renewal answer: new access and id tokens, no refresh token.
-  const renewed = () => cognitoTokens({ AccessToken: jwt({ username: 'alice', 'cognito:groups': ['user'], exp: Math.floor(Date.now() / 1000) + 900 }), IdToken: 'id-token-2' });
+  const renewed = () => cognitoTokens({ AccessToken: jwt({ sub: 'id-alice', username: 'id-alice', exp: Math.floor(Date.now() / 1000) + 900 }), IdToken: 'id-token-2' });
 
   it('a renewal in flight: it is aborted, nobody is signed in again, and the revocation carries the token of the press', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
@@ -345,12 +345,13 @@ describe('LogoutService with the real page-wide services', () => {
 
   it('the login is back in its first state, before the store says null', async () => {
     store = new SessionStore();
-    const signIn = new LoginService(CONFIG, store);
-    fetchMock.mockResolvedValueOnce(cognitoTokens({ AccessToken: jwt({ username: 'alice', 'cognito:groups': ['user'], exp: Math.floor(Date.now() / 1000) + 900 }), IdToken: 'id-token-1', RefreshToken: 'refresh-token-1' }));
+    const signIn = new LoginService({ ...CONFIG, apiUrl: 'http://api.test' }, store);
+    fetchMock.mockResolvedValueOnce(cognitoTokens({ AccessToken: jwt({ sub: 'id-alice', username: 'id-alice', exp: Math.floor(Date.now() / 1000) + 900 }), IdToken: 'id-token-1', RefreshToken: 'refresh-token-1' }));
+    fetchMock.mockResolvedValueOnce(json(200, personOf('alice'), 'application/json')); // GET /me, which follows the tokens
     const signInStates: LoginState[] = [];
     signIn.loginState$.subscribe((s) => signInStates.push(s));
     published.push(signInStates);
-    signIn.login('alice', 'Secret-Pass-1!');
+    signIn.login('alice@example.com', 'Secret-Pass-1!');
     await vi.waitFor(() => expect(signInStates.at(-1)?.status).toBe('success'));
     setUp(false, [signIn], store);
 

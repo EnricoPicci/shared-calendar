@@ -1,13 +1,14 @@
-import { resolveRole } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { closeConversation } from '../assistant/conversation';
 import { getClaims } from '../lib/auth';
 import { error, noContent, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 
-// DELETE /assistant/conversation (docs/ARCHITECTURE.md section 4): the Administrator and the
-// Users. Ends the caller's own conversation with the assistant, "New conversation" on the screen;
-// with none to end it answers the same 204. One log line per request.
+// DELETE /assistant/conversation (docs/ARCHITECTURE.md section 4): every person with a valid
+// token. Ends the caller's own conversation with the assistant, "New conversation" on the screen;
+// with none to end it answers the same 204. A conversation is found by the person's identifier
+// alone and ending it reads nothing of a calendar, so the gate is not asked: a person whose link
+// to the calendar is gone can still end the conversation they had. One log line per request.
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
   const now = new Date(started).toISOString();
@@ -21,12 +22,10 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const role = resolveRole(claims.value.groups);
-  const caller = { userId: claims.value.sub, role };
-  if (!role) return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
+  const caller = { userId: claims.value.sub };
 
   try {
-    const ended = await closeConversation({ sub: claims.value.sub, username: claims.value.username, role }, now);
+    const ended = await closeConversation({ sub: claims.value.sub }, now);
     return done(ended.outcome, noContent(), { ...caller, ...ended });
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not end the conversation'), { ...caller, reason: err });

@@ -8,7 +8,7 @@ import { call, json, session } from './fixtures';
 // docs/FRONTEND_SERVICES.md section 12.8. A real SessionStore; fetch stubbed with real Responses;
 // every test subscribes first, then calls.
 
-const HELLO: HelloResponse = { messageId: 'm-1', role: 'user', message: 'Hello World, I am alice', createdAt: '2026-11-05T10:00:00.000Z' };
+const HELLO: HelloResponse = { messageId: 'm-1', role: 'person', message: 'Hello World, I am alice', createdAt: '2026-11-05T10:00:00.000Z' };
 
 let fetchMock: ReturnType<typeof vi.fn>;
 let store: SessionStore;
@@ -62,8 +62,8 @@ describe('HelloService', () => {
     expect(init.body).toBeUndefined();
   });
 
-  it('admin: role admin is accepted', async () => {
-    const admin = { ...HELLO, role: 'admin', message: 'Hello World, the Administrator is speaking' };
+  it('a super-user: role superuser is accepted', async () => {
+    const admin = { ...HELLO, role: 'superuser', message: 'Hello World, the super-user is speaking' };
     expect(await helloOnce(json(201, admin))).toEqual({ status: 'success', hello: admin });
   });
 
@@ -99,7 +99,7 @@ describe('HelloService', () => {
 
   it.each([
     ['201 {}', () => json(201, {})],
-    ['201 with an unknown role', () => json(201, { ...HELLO, role: 'root' })],
+    ['201 with an unknown role', () => json(201, { ...HELLO, role: 'admin' })],
     ['200 HelloResponse', () => json(200, HELLO)],
     ['201 empty', () => new Response(null, { status: 201 })],
   ])('wrong body (%s): failure unexpected', async (_name, stub) => {

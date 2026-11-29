@@ -90,27 +90,35 @@ export function apiCall<C extends ApiErrorCode>(
     take(1), // the session as it is at the moment of the call, not when the service was built
     switchMap((session): Observable<ApiOk | ApiFailure<C>> => {
       if (!session) return of(transportFailure('not_signed_in', 'Nobody is signed in'));
-      const hasBody = request.body !== undefined;
-      const query = new URLSearchParams(request.query).toString();
-      return fromFetch(config.apiUrl + request.path + (query === '' ? '' : `?${query}`), {
-        method: request.method,
-        headers: {
-          Authorization: `Bearer ${session.accessToken}`,
-          ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
-        },
-        ...(hasBody ? { body: JSON.stringify(request.body) } : {}),
-        // Read the body inside the stream, so that unsubscribing also abandons the body read.
-        selector: (response) => response.text().then((text) => ({ status: response.status, text })),
-      }).pipe(
-        map(({ status, text }) => toApiAnswer(status, text, request.codes)),
+      return apiRequest(config, session.accessToken, request).pipe(
         tap((answer) => {
           // Only a rejected token clears the store, and only if it still holds the session that was
           // used: a newer one stays (docs/FRONTEND_SERVICES.md section 9.4).
           if (answer.status === 'failure' && answer.reason === 'session_rejected') store.clear(session);
         }),
-        catchError((err: unknown) => of(transportFailure('network', describe(err)))),
       );
     }),
+  );
+}
+
+// One request to the API with the access token given, read as apiCall reads it, and no store: the
+// LoginService asks GET /me with the tokens of a sign-in before any session exists. Never errors
+// and completes after one value.
+export function apiRequest<C extends ApiErrorCode>(config: ApiConfig, accessToken: string, request: ApiRequest<C>): Observable<ApiOk | ApiFailure<C>> {
+  const hasBody = request.body !== undefined;
+  const query = new URLSearchParams(request.query).toString();
+  return fromFetch(config.apiUrl + request.path + (query === '' ? '' : `?${query}`), {
+    method: request.method,
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      ...(hasBody ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(hasBody ? { body: JSON.stringify(request.body) } : {}),
+    // Read the body inside the stream, so that unsubscribing also abandons the body read.
+    selector: (response) => response.text().then((text) => ({ status: response.status, text })),
+  }).pipe(
+    map(({ status, text }) => toApiAnswer(status, text, request.codes)),
+    catchError((err: unknown) => of(transportFailure('network', describe(err)))),
   );
 }
 

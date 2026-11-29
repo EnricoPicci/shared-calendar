@@ -45,7 +45,7 @@ async function load(limit = '10'): Promise<void> {
 }
 
 const NOW = '2026-11-21T14:05:00.000Z';
-const ALICE = { sub: 'sub-alice', username: 'alice', role: 'user' as const };
+const ALICE = { sub: 'sub-alice', role: 'user' as const, superuser: false };
 const ID = '01JD0000000000000000000001';
 const TEXT = 'Which slots are free next week?';
 const ANSWER = 'I cannot look that up here.';
@@ -516,7 +516,7 @@ const writtenStep = () => db.saveStep.mock.calls[0]?.[2] as { messages: { kind: 
 
 // Stand-ins for tools, given to the core in place of the deployment's: the handler of each is a
 // mock, so no route of the calendar runs. `everyone` is offered to the Administrator only.
-const ADMIN = { sub: 'sub-admin', username: 'admin', role: 'admin' as const };
+const ADMIN = { sub: 'sub-admin', role: 'admin' as const, superuser: false };
 const calendarHandler = vi.fn();
 const appointmentsHandler = vi.fn();
 const everyoneHandler = vi.fn();
@@ -584,7 +584,7 @@ describe('the step: Claude asks to read (5.1, 7.4, 8.1)', () => {
     expect(calendarHandler.mock.calls[0]?.[0]).toMatchObject({
       routeKey: 'GET /calendar',
       queryStringParameters: { from: '2026-11-23' },
-      requestContext: { requestId: 'req-9', authorizer: { lambda: { sub: 'sub-alice', username: 'alice', groups: '["user"]' } } },
+      requestContext: { requestId: 'req-9', authorizer: { lambda: { sub: 'sub-alice', groups: '[]' } } },
     });
     expect(appointmentsHandler.mock.calls[0]?.[0]).toMatchObject({ queryStringParameters: { from: '2026-11-24' } });
 

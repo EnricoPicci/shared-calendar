@@ -37,14 +37,14 @@ Ideas used here, explained once for all journeys:
 ## Who takes part
 
 - **`chat-down`**: a throw-away User, the person of this block.
-- **The Administrator** (`admin`): only creates `chat-down`.
+- **The Administrator** (`admin@example.com`, `admin` on this page): takes no part in this block. The file's `beforeAll` signs it in, and the block never uses its token.
 - **The fake Claude**: plays Anthropic refusing, for two sentences of its script, and for a third
   an outage that passes: it refuses a step once and answers it the second time.
 
 ## Before the block starts
 
 The file's `beforeAll` signs in `admin`; what else it does concerns the blocks that use the
-calendar, not this one. The block's `beforeAll` creates `chat-down` again and
+calendar, not this one. The block's `beforeAll` makes `chat-down` again and
 signs it in (`newUser()`), then calls `DELETE /assistant/conversation` and checks `204`.
 
 ## Tests 1 and 2: a 503, twice
@@ -127,7 +127,7 @@ and neither do the four calls of `continue`: they are not messages.
 
 ## What the block leaves
 
-`chat-down` is removed from cognito-local by the `afterAll`. In the `assistant` table its items
+`chat-down` is removed by the `afterAll`, its link to the calendar and its account. In the `assistant` table its items
 stay, under a `sub` no account has any more: a `META` holding the conversation of test 4, `idle`;
 the messages of four conversations (two of them a message and its line of the application, with
 no answer; one of five entries, from test 3); one item of daily use with `messages` 4.
@@ -151,8 +151,8 @@ answered: the blocks after this one are not affected.
   test 4's message is refused with `409 assistant_busy`.
 - Test 5 fails when any message before it was not saved.
 - The `afterAll` removes `chat-down` whatever happened, and the next run removes it again before
-  creating it, straight in cognito-local (`removeUserIfPresent()`: no deleted-user marker,
-  nothing of the calendar touched). A conversation left `working` stays in the table under the
+  making it, straight in the local stack (`removePersonIfPresent()`: its link and its account, no deleted-user marker,
+  nothing else of the calendar touched). A conversation left `working` stays in the table under the
   old `sub` and is never met again.
 
 ## Where in the code
@@ -166,5 +166,5 @@ answered: the blocks after this one are not affected.
 | Which error is which | `askStep()` and the `send()` it calls in `backend/src/lib/anthropic.ts`, with the memory of a spending limit and its variable `ASSISTANT_BUDGET_MEMORY_SECONDS` |
 | "Working…" | the text `working` of `assistantTexts()` in `shared/src/assistant/`, which `activityLine()` in `backend/src/assistant/conversation.ts` gives when no tool was asked for since the person's message; `showConversation()` passes it to `replyOf()` |
 | The fake's errors | the three sentences in `backend/tests/integration/fake-claude/answers.json`; the step that fails once, `onceThen()` in `backend/docker/fake-claude.mjs` |
-| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `goOn()`, `storedEntries()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `localDailyMessageLimit()`, `subOf()`, `queryAssistantPartition()` |
+| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `goOn()`, `storedEntries()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `localDailyMessageLimit()`, `subOf()`, `queryAssistantPartition()` |
 | Constants | `HELLO`, `HELLO_ANSWER`, `LIMIT` |

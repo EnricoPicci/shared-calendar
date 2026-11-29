@@ -30,7 +30,7 @@ Ideas used here, explained once for all journeys:
 ## Who takes part
 
 - **`chat-text`**: a throw-away User, the person of this block.
-- **The Administrator** (`admin`): only creates `chat-text`.
+- **The Administrator** (`admin@example.com`, `admin` on this page): takes no part in this block. The file's `beforeAll` signs it in, and the block never uses its token.
 - **The fake Claude**: answers for Anthropic, from its script.
 - **The test itself**, reading the `assistant` table directly in DynamoDB Local
   (`queryAssistantPartition()`), and reading the `sub` of `chat-text` from its token (`subOf()`).
@@ -41,9 +41,10 @@ Ideas used here, explained once for all journeys:
 instead.
 
 **The block's `beforeAll`** (the helper `newUser()`) removes `chat-text` if an earlier run left it
-(`removeUserIfPresent()`, straight to cognito-local), creates it through `POST /users` as the
-Administrator (`201`), sets its password straight in cognito-local (`setPasswordOf()`: the answer
-carries none) and signs it in with it. Then `chat-text` calls
+(`removePersonIfPresent()`), makes it again straight in the local stack (`createPerson()`: an
+account in cognito-local for the address `chat-text@example.com`, with a permanent password and a
+name, and an accepted link, of the role `user`, to the first calendar in the `calendar` table) and
+signs it in with that address. No route is called for it. Then `chat-text` calls
 `DELETE /assistant/conversation` and the test checks `204`: there is nothing to end, and the route
 answers the same.
 
@@ -156,7 +157,7 @@ No language question is asked this time: the conversation has its language.
 
 ## What the block leaves
 
-`chat-text` is removed from cognito-local by the `afterAll`. Its items stay in the `assistant`
+`chat-text` is removed by the `afterAll`, its link to the calendar and its account. Its items stay in the `assistant`
 table, under a `sub` that no account has any more:
 
 | Item | State |
@@ -173,8 +174,8 @@ The blocks after this one play other accounts and never look at these items.
   with the `conversationId` that test 3 keeps: when test 3 fails before keeping it, they fail too.
   Test 7 only needs the two messages of tests 3 and 6 to have been saved, for its counts.
 - The `afterAll` removes `chat-text` whatever happened, and the next run's `beforeAll` removes it
-  again before creating it. `removeUserIfPresent()` deletes straight in cognito-local: no
-  deleted-user marker is written and nothing of the calendar is touched.
+  again before making it. `removePersonIfPresent()` deletes straight in the local stack, its link in the `calendar` table and its account in cognito-local: no
+  deleted-user marker is written and nothing else of the calendar is touched.
 - The next run starts clean without any clean-up of the table: the new `chat-text` has a new
   `sub`. What the failed run stored stays as history.
 
@@ -189,5 +190,5 @@ The blocks after this one play other accounts and never look at these items.
 | The line of the application | `timeLine()` in `backend/src/assistant/prompt.ts` (test 5) |
 | The table | `readConversation()`, `startConversation()`, `saveStep()`, `endConversation()` in `backend/src/lib/assistantDb.ts` |
 | Claude | `askLanguage()`, `askStep()` in `backend/src/lib/anthropic.ts`; the fake's script `backend/tests/integration/fake-claude/answers.json` |
-| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `none()`; in `backend/tests/integration/setup.ts`: `api()`, `setPasswordOf()`, `signIn()`, `removeUserIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()` |
+| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `none()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()` |
 | Constants | `HELLO`, `HELLO_ANSWER`, `LIMIT` |

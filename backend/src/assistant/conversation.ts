@@ -20,9 +20,13 @@ import { offeredTo, toolsForClaude, type ToolDefinition } from './tools/tool';
 // (docs/CONVERSATIONAL_ARCHITECTURE.md sections 4 and 6). It knows no HTTP request and no token:
 // the routes' handlers give it an identity and turn what it answers into a response.
 
-// Who is speaking, taken from the verified token of the request: the conversation is found by
-// `sub`, and nobody can name another person's.
-export type Identity = { sub: string; username: string; role: Role };
+// Who is speaking: the conversation is found by `sub`, the person's identifier in the verified
+// token of the request, and nobody can name another person's. `role` is what the person is on the
+// calendar, as the gate of the route found it in the table: it chooses the tools and the block
+// about the person, and a super-user converses as the Administrator. `superuser` says whether the
+// token is a super-user's, which the handlers called as tools must be told
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1).
+export type Identity = { sub: string; role: Role; superuser: boolean };
 
 // What stops a request without anything being wrong in the way it was written, as the error code
 // its route answers (docs/CONVERSATIONAL_ARCHITECTURE.md section 6).
@@ -188,11 +192,12 @@ const END_ATTEMPTS = 3;
 
 /**
  * Ends the person's conversation, whatever its state: a waiting step or proposal goes with it.
+ * Only the person's identifier is needed: what they are on a calendar changes nothing here.
  * Nothing to end is not an error. A write of the same person at the same moment makes the first
  * try fail; it is read and tried again, and `AssistantBusyError` leaves only if that keeps
  * happening.
  */
-export async function closeConversation(identity: Identity, now: string): Promise<StepLog> {
+export async function closeConversation(identity: Pick<Identity, 'sub'>, now: string): Promise<StepLog> {
   for (let attempt = 1; ; attempt++) {
     const read = await readConversation(identity.sub, now);
     if (read.conversation === null) return { conversationId: null, outcome: 'nothing_to_end' };

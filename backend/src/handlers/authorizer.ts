@@ -8,10 +8,9 @@ import { FetchError } from 'aws-jwt-verify/error';
 import { SimpleJwksCache } from 'aws-jwt-verify/jwk';
 import { log } from '../lib/logger';
 
-// The claims of a Cognito access token this authorizer reads (docs/ARCHITECTURE.md section 4).
+// The claims of a Cognito access token this authorizer reads (docs/ARCHITECTURE.md section 3.1).
 type AccessTokenPayload = {
   sub: string;
-  username?: unknown;
   'cognito:groups'?: unknown;
 };
 
@@ -66,7 +65,7 @@ function createVerifier() {
 export const verifier = createVerifier();
 
 // Shape read back by getClaims in src/lib/auth.ts; the context only carries strings.
-type AuthorizerContext = { sub: string; username: string; groups: string };
+type AuthorizerContext = { sub: string; groups: string };
 type AuthorizerResult = APIGatewaySimpleAuthorizerResult | APIGatewaySimpleAuthorizerWithContextResult<AuthorizerContext>;
 
 const deny: AuthorizerResult = { isAuthorized: false };
@@ -101,13 +100,13 @@ export const handler = async (event: APIGatewayRequestAuthorizerEventV2): Promis
   }
 
   const groups = payload['cognito:groups'] ?? [];
-  if (typeof payload.username !== 'string' || !Array.isArray(groups) || !groups.every((g) => typeof g === 'string')) {
-    log('warn', { requestId, msg: 'authorizer denied', reason: 'unexpected username or cognito:groups claim' });
+  if (!Array.isArray(groups) || !groups.every((g) => typeof g === 'string')) {
+    log('warn', { requestId, msg: 'authorizer denied', reason: 'unexpected cognito:groups claim' });
     return deny;
   }
 
   return {
     isAuthorized: true,
-    context: { sub: payload.sub, username: payload.username, groups: JSON.stringify(groups) },
+    context: { sub: payload.sub, groups: JSON.stringify(groups) },
   };
 };

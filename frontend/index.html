@@ -17,7 +17,7 @@
       <!-- What the page says after the person changed their password, until the next "Sign in" -->
       <p class="notice" role="status"></p>
       <form class="sign-in">
-        <label><span data-text="login.username"></span> <input name="username" autocomplete="username" autocapitalize="none" required /></label>
+        <label><span data-text="login.email"></span> <input name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
         <label><span data-text="login.password"></span> <input name="password" type="password" autocomplete="current-password" required /></label>
         <button class="primary" data-text="login.signIn"></button>
         <p class="error" role="alert"></p>
@@ -834,16 +834,14 @@
             <button type="button" class="retry" data-label="me.retryLabel" data-text="common.retry"></button>
           </div>
           <dl class="details" hidden>
-            <dt data-text="login.username"></dt>
-            <dd class="username"></dd>
+            <dt data-text="profile.email"></dt>
+            <dd class="email"></dd>
             <dt data-text="me.role"></dt>
             <dd class="role"></dd>
             <dt data-text="profile.givenName"></dt>
             <dd class="given-name"></dd>
             <dt data-text="profile.familyName"></dt>
             <dd class="family-name"></dd>
-            <dt data-text="profile.email"></dt>
-            <dd class="email"></dd>
             <dt data-text="profile.address"></dt>
             <dd class="address"></dd>
           </dl>

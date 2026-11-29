@@ -153,7 +153,7 @@ describe('apiCall', () => {
     let answerFirst: (r: Response) => void = () => {};
     fetchMock.mockImplementationOnce(() => new Promise<Response>((resolve) => (answerFirst = resolve)));
     const outcome = firstValueFrom(apiCall(CONFIG, store, HELLO));
-    const carol = session({ username: 'carol', accessToken: 'token-c' });
+    const carol = session({ email: 'carol@example.com', accessToken: 'token-c' });
     store.set(carol);
     answerFirst(json(403, { message: 'Forbidden' }));
     expect(await outcome).toMatchObject({ reason: 'session_rejected' });

@@ -22,9 +22,8 @@
       "apiId": "1234567890",
       "authorizer": {
         "lambda": {
-          "groups": "[\"user\"]",
-          "sub": "sub-alice",
-          "username": "alice"
+          "groups": "[]",
+          "sub": "sub-alice"
         }
       },
       "domainName": "localhost",
@@ -65,9 +64,8 @@
       "apiId": "1234567890",
       "authorizer": {
         "lambda": {
-          "groups": "[\"user\"]",
-          "sub": "sub-alice",
-          "username": "alice"
+          "groups": "[]",
+          "sub": "sub-alice"
         }
       },
       "domainName": "localhost",

@@ -1,14 +1,16 @@
-import { AssistantMessageBody, resolveRole } from '@shared-calendar/shared';
+import { AssistantMessageBody } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import { REFUSALS } from '../assistant/conversation';
 import { sendMessage } from '../assistant/exchange';
+import { enterCalendar, isSuperuser } from '../lib/access';
 import { getClaims } from '../lib/auth';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
 
-// POST /assistant/messages (docs/ARCHITECTURE.md section 4): the Administrator and the Users. A
-// message of the person to the assistant: it is checked, added to the person's conversation, and
+// POST /assistant/messages (docs/ARCHITECTURE.md section 4): the calendar's Administrator and
+// Users, and a super-user. A message of the person to the assistant: it is checked, added to the person's conversation, and
 // Claude is asked once. One log line per request with the conversation, the outcome of the step,
 // the tools it ran, the token counts and the durations, never a text
 // (docs/CONVERSATIONAL_ARCHITECTURE.md section 10.1). The core is told how long the function may
@@ -27,9 +29,15 @@ export const handler = async (event: APIGatewayProxyEventV2, context?: Context):
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const role = resolveRole(claims.value.groups);
-  const caller = { userId: claims.value.sub, role };
-  if (!role) return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
+  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+
+  // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on the calendar.
+  // Somebody with no accepted link to it is answered as for a calendar that does not exist.
+  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
+  const caller = { ...asker, role: entered.access.role };
+  // Who the core works for: a super-user converses as the Administrator.
+  const identity = { sub: claims.value.sub, role: entered.role, superuser: isSuperuser(claims.value) };
 
   const json = parseJsonBody(event);
   if (!json.ok) return done('invalid_request', json.response, caller);
@@ -38,7 +46,7 @@ export const handler = async (event: APIGatewayProxyEventV2, context?: Context):
 
   try {
     const request = { requestId, remainingMs: context ? () => context.getRemainingTimeInMillis() : null };
-    const result = await sendMessage({ sub: claims.value.sub, username: claims.value.username, role }, body.value, now, request);
+    const result = await sendMessage(identity, body.value, now, request);
     if (result.ok) return done(result.log.outcome, ok(200, result.reply), { ...caller, ...result.log });
     const { status, message } = REFUSALS[result.refusal];
     return done(result.log.outcome, error(status, result.refusal, message), { ...caller, ...result.log });

@@ -42,7 +42,7 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **The Administrator** (`admin`): the person of this block, the one who talks to the
+- **The Administrator** (`admin@example.com`, `admin` on this page): the person of this block, the one who talks to the
   assistant and confirms twice. It also creates and removes the type, and reads the patterns
   and the Sunday through the calendar's own routes. It is the seeded account, the same at
   every run. No throw-away User takes part.
@@ -63,7 +63,7 @@ of `JOURNEY_TYPES`). The block's
 
 1. works out **the two dates** of the pattern, `from` and `until` (`dayOfJourney(12)` and
    `dayOfJourney(18)`): 12 and 18 days after today's date in the calendar's time zone, which
-   it reads from the settings as `admin`. They are the dates the fake asks for: its script
+   it reads from the settings as the Administrator. They are the dates the fake asks for: its script
    names them `{{date+12}}` and `{{date+18}}`, counted from the date the server tells Claude
    at the message of test 1. The two agree unless local midnight falls between the
    `beforeAll` and test 1;
@@ -93,12 +93,12 @@ id) and at the windows of its own type on the Sunday.
 
 1. **`POST /assistant/messages`.** There is no conversation, so the server asks the language:
    English. Then it asks Claude for the step. The fake writes "I need the type id." and asks
-   for `list_types`. The server runs the code of `GET /calendar/types`, as `admin`. The reply
+   for `list_types`. The server runs the code of `GET /calendar/types`, as the Administrator. The reply
    is `working`.
 2. **`POST /assistant/continue`.** The fake asks for `create_pattern`:
    `{ weekday: "Sunday", start: "04:00", end: "06:00", typeId, validFrom, validUntil }`, the
    `typeId` being the id of the type named `assistant pattern journey` in the list of step 1.
-   The server creates nothing. It reads the types itself, as `admin` (`presentTypes()`),
+   The server creates nothing. It reads the types itself, as the Administrator (`presentTypes()`),
    finds the name of the type, and prepares what the route will be sent at the confirmation:
    the same fields with the weekday as its number, 7. It saves Claude's request and the
    proposal in one write.
@@ -127,7 +127,7 @@ The test keeps the `proposalId`.
 `admin` calls `POST /assistant/proposals/{proposalId}/confirm` with the id of test 1.
 
 1. The server takes the proposal, so no other request can run it.
-2. It calls the code of `POST /calendar/patterns` with the stored body, as `admin`. The route
+2. It calls the code of `POST /calendar/patterns` with the stored body, as the Administrator. The route
    checks the role and the fields again and, under the calendar lock, the limit, the overlap
    and the appointments the change would leave outside the hours; it creates the pattern and
    gives it an id.
@@ -143,7 +143,7 @@ The test checks:
   `validUntil` the two dates. The test keeps the `id` of that pattern;
 - `GET /calendar/patterns` holds exactly one pattern of the block's type: its `patternId` is
   the id Claude was given, its `weekday` is 7, with the same hours and dates;
-- the Sunday, read through `GET /calendar` as `admin` (`hoursOfDay()`), has among its hours
+- the Sunday, read through `GET /calendar` as the Administrator (`hoursOfDay()`), has among its hours
   04:00–06:00 of the type, from a pattern.
 
 So Claude is given the pattern as the calendar now holds it, the weekday as a word again, and
@@ -268,6 +268,6 @@ The `afterAll` ends the Administrator's conversation, deletes the type
 | What Claude is told | `DONE` in `backend/src/assistant/proposal.ts`; `patternForModel()` and `WEEKDAY_NAMES` in `backend/src/assistant/tools/result.ts` |
 | The calendar's routes | `backend/src/handlers/listAvailabilityTypes.ts`, `backend/src/handlers/listPatterns.ts`, `backend/src/handlers/createPattern.ts` and `backend/src/handlers/deletePattern.ts`, called inside the assistant's functions; `GET /calendar/patterns`, `GET /calendar/types` and `GET /calendar` (`backend/src/handlers/getCalendar.ts`) by the test |
 | The fake's answers | the two sentences, `tool-list-types`, `tool-create-pattern-sunday`, `tool-list-patterns`, `tool-delete-pattern-of-journey` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks `{{date+N}}` and `{{id:LIST:NAME}}` in `backend/docker/fake-claude.mjs` |
-| Preparing the calendar | `POST /calendar/types`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/patterns`, `GET /calendar/appointments`, `GET /calendar/settings`, as `admin` |
+| Preparing the calendar | `POST /calendar/types`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/patterns`, `GET /calendar/appointments`, `GET /calendar/settings`, as the Administrator |
 | Test helpers | in the block: `patternsOfJourney()`; in the file: `sayAndRead()`, `say()`, `goOn()`, `confirm()`, `startAgain()`, `proposalOf()`, `storedToolRequests()`, `storedEntries()`, `dayOfJourney()`, `hoursOfDay()`, `dayOfCalendar()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `forgetDailyUse()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `localTimeOf()`, `weekdayOf()`, `assistantTexts()` |
 | Constants | the block's `TYPE`, `ASK` and `ASK_DELETE`; `JOURNEY_TYPES`, `LIMIT` |

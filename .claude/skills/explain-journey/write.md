@@ -95,8 +95,8 @@ refused before sending; one (a `fetch` spy expecting one call) means the API dec
 (`docs/journeys/concepts.md`, "Refused before sending, or by the API").
 
 For each list, write down **the server's filter and the test's filter**: the server lists a User's
-own appointments by the `sub` of its token, the Administrator's `username` filter matches the
-stored name (so earlier runs' accounts of the same name too), and `status` defaults to `booked`;
+own appointments by the `sub` of its token, the Administrator's `userId` filter matches the
+stored identifier (an account made again has a new one), and `status` defaults to `booked`;
 the test then filters on a date or a set of ids. Together they are why a count holds. On the
 front end, the page says so per list.
 
@@ -105,10 +105,9 @@ front end, the page says so per list.
 - **What a failed check skips**: the rest of that test. Settings put back at the end of a test,
   or only in the block's last test, are skipped; an `afterAll` or a `finally` is not. The later
   tests of the block still run: say which of them need something from an earlier one.
-- **How users are removed**: `removeUserIfPresent()` in `backend/tests/integration/setup.ts`
-  deletes straight in cognito-local (no marker, nothing cancelled); `DELETE /users/{username}`
-  (the front end's `removeUsers()`, and any test that calls the route) cancels the User's future
-  appointments and writes the deleted-user marker. Say which one the block and the file use.
+- **How people are removed**: `removePersonIfPresent()` in `backend/tests/integration/setup.ts`
+  deletes the account and its links straight in the local stack (nothing cancelled); the front
+  end's `removeUsers()` goes through a route. Say which one the block and the file use.
 - **What the next run starts from**: the file's `beforeAll` (the back end empties the table; the
   front end removes its users, then `cleanUp()` its types and their rules, and writes back
   settings a killed run left changed), and what stays as history (cancelled appointments, events,

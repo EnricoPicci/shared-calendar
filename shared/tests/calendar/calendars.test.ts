@@ -6,6 +6,7 @@ import {
   CalendarIdParam,
   CalendarName,
   calendarNameKey,
+  calendarRole,
   CreateCalendarBody,
   DeleteCalendarBody,
   InviteUserBody,
@@ -23,6 +24,14 @@ describe('the words of a link and of a calendar', () => {
     expect(LINK_STATES).toEqual(['pending', 'accepted', 'declined']);
     expect(ACCESS_ROLES).toEqual(['superuser', 'admin', 'user']);
     expect(CALENDAR_STATES).toEqual(['active', 'deleting']);
+  });
+
+  it('calendarRole: the calendar\'s rules check a super-user as its Administrator, and the two roles of a link as they are', () => {
+    expect(ACCESS_ROLES.map((role) => [role, calendarRole(role)])).toEqual([
+      ['superuser', 'admin'],
+      ['admin', 'admin'],
+      ['user', 'user'],
+    ]);
   });
 
   it('a calendar sends at most 20 invitations a day', () => {

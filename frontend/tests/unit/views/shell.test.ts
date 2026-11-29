@@ -3,7 +3,7 @@ import { PageLanguage } from '../../../src/logic/language';
 import { padded, PADDED_CLOSE, PADDED_OPEN } from '../../../src/texts/padded';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 import { PAGE_TEXTS } from '../../../src/texts/texts';
-import type { Language } from '@shared-calendar/shared';
+import type { Language, PersonResponse } from '@shared-calendar/shared';
 import type { LanguageReadResult, LanguageWriteResult } from '../../../src/services/language.types';
 import type { LoginState, Session } from '../../../src/services/login.types';
 import { LogoutService } from '../../../src/services/logout.service';
@@ -11,7 +11,7 @@ import { SessionStore } from '../../../src/services/session.store';
 import type { LoginDeps } from '../../../src/views/login.view';
 import { mountShell, runShell, SCREENS, type AccountLanguage, type Screen } from '../../../src/views/shell';
 import { appointment, person, personId, STUDIO, view, winterWeek } from '../logic/fixtures';
-import { call, cognitoError, cognitoTokens, json, jwt, session } from '../services/fixtures';
+import { call, cognitoError, cognitoTokens, json, jwt, personOf, session } from '../services/fixtures';
 import { find, loadPage, setTime, submit, timeIn, useRealPage } from './page';
 
 // The DOM test of the shell (docs/FRONTEND_ARCHITECTURE.md sections 6 and 8): the real
@@ -61,7 +61,7 @@ const accountAnswer = (_url: string, init?: RequestInit) =>
   Promise.resolve(json(200, accountTarget(init).endsWith('GetUser') ? { Username: 'someone', UserAttributes: [] } : {}, 'application/x-amz-json-1.1'));
 
 const ALICE = session();
-const ADMIN = session({ username: 'admin', role: 'admin', accessToken: 'access-token-admin', idToken: 'id-token-admin', refreshToken: 'refresh-token-admin' });
+const ADMIN = session({ email: 'admin@example.com', role: 'admin', accessToken: 'access-token-admin', idToken: 'id-token-admin', refreshToken: 'refresh-token-admin' });
 const TOKENS = [ALICE, ADMIN].flatMap((s) => [s.accessToken, s.idToken, s.refreshToken]);
 
 const html = () => document.documentElement.outerHTML;
@@ -87,12 +87,22 @@ const held = (field: HTMLTextAreaElement | HTMLSelectElement | HTMLInputElement)
 let shell: Subscription | undefined;
 let fetchMock: ReturnType<typeof vi.fn>;
 let accountMock: ReturnType<typeof vi.fn>;
+// For runShell, whose real LoginService asks GET /me with the tokens of a sign-in before anybody
+// is signed in: the person each access token of a sign-in stands for, by its Authorization header.
+// That request is answered from here, not by `fetchMock`, so that the tests' queued answers and
+// their count of the API's calls are those of the screens.
+const arrivals = new Map<string, PersonResponse>();
+const arriving = (url: string, init?: RequestInit) =>
+  url === `${CONFIG.apiUrl}/me` ? arrivals.get((init?.headers as Record<string, string> | undefined)?.Authorization ?? '') : undefined;
 beforeEach(() => {
   fetchMock = vi.fn(unanswered);
   accountMock = vi.fn(accountAnswer);
-  vi.stubGlobal('fetch', (url: string, init?: RequestInit): unknown =>
-    ACCOUNT_TARGETS.includes(accountTarget(init)) ? (accountMock as (...a: unknown[]) => unknown)(url, init) : (fetchMock as (...a: unknown[]) => unknown)(url, init),
-  );
+  arrivals.clear();
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit): unknown => {
+    const person = arriving(url, init);
+    if (person !== undefined) return Promise.resolve(json(200, person));
+    return ACCOUNT_TARGETS.includes(accountTarget(init)) ? (accountMock as (...a: unknown[]) => unknown)(url, init) : (fetchMock as (...a: unknown[]) => unknown)(url, init);
+  });
   // The emulated page keeps its address from one test to the next: each starts without a hash.
   window.history.replaceState(null, '', window.location.pathname);
 });
@@ -151,25 +161,25 @@ describe('mountShell', () => {
     expect(frame.hidden).toBe(true);
     expect(loginMounts()).toBe(1);
 
-    find<HTMLInputElement>('#login [name="username"]').value = 'alice';
+    find<HTMLInputElement>('#login [name="email"]').value = 'alice@example.com';
     find<HTMLInputElement>('#login [name="password"]').value = 'Secret-Pass-1!';
     submit(find<HTMLFormElement>('#login form'));
-    expect(login.login).toHaveBeenCalledWith('alice', 'Secret-Pass-1!');
+    expect(login.login).toHaveBeenCalledWith('alice@example.com', 'Secret-Pass-1!');
   });
 
   it('a User signs in: the frame with the name and "User", the login hidden and left empty', () => {
     const { store, state$, loginRoot, frame, username, role } = mounted();
-    find<HTMLInputElement>('#login [name="username"]').value = 'alice';
+    find<HTMLInputElement>('#login [name="email"]').value = 'alice@example.com';
     find<HTMLInputElement>('#login [name="password"]').value = 'Secret-Pass-1!';
     state$.next({ status: 'pending', username: 'alice' });
 
     store.set(ALICE);
     expect(loginRoot.hidden).toBe(true);
     expect(frame.hidden).toBe(false);
-    expect(username.textContent).toBe('alice');
+    expect(username.textContent).toBe('alice@example.com');
     expect(role.textContent).toBe('User');
     // The login view was left: what was typed is wiped.
-    expect(find<HTMLInputElement>('#login [name="username"]').value).toBe('');
+    expect(find<HTMLInputElement>('#login [name="email"]').value).toBe('');
     expect(find<HTMLInputElement>('#login [name="password"]').value).toBe('');
     expect(html()).not.toContain('Secret-Pass-1!');
   });
@@ -178,7 +188,7 @@ describe('mountShell', () => {
     const { store, frame, username, role } = mounted();
     store.set(ADMIN);
     expect(frame.hidden).toBe(false);
-    expect(username.textContent).toBe('admin');
+    expect(username.textContent).toBe('admin@example.com');
     expect(role.textContent).toBe('Administrator');
   });
 
@@ -186,7 +196,7 @@ describe('mountShell', () => {
     const { loginRoot, frame, username, loginMounts } = mounted(ALICE);
     expect(loginRoot.hidden).toBe(true);
     expect(frame.hidden).toBe(false);
-    expect(username.textContent).toBe('alice');
+    expect(username.textContent).toBe('alice@example.com');
     expect(loginMounts()).toBe(0);
   });
 
@@ -198,7 +208,7 @@ describe('mountShell', () => {
 
   it('a username containing markup is shown as text', () => {
     const { store, username } = mounted();
-    store.set(session({ username: '<script>window.hacked = true</script>' }));
+    store.set(session({ email: '<script>window.hacked = true</script>' }));
     expect(username.textContent).toBe('<script>window.hacked = true</script>');
     expect(username.children).toHaveLength(0);
     expect(document.querySelectorAll('script')).toHaveLength(0);
@@ -239,7 +249,7 @@ describe('mountShell', () => {
     expect(logout.logout).toHaveBeenCalledWith();
     // The service of this test does nothing, so the person is still there.
     expect(find('#app').hidden).toBe(false);
-    expect(find('#app .username').textContent).toBe('alice');
+    expect(find('#app .username').textContent).toBe('alice@example.com');
     expect(cognitoCalls()).toHaveLength(0);
   });
 
@@ -303,7 +313,7 @@ describe('mountShell', () => {
     expect(page()).not.toEqual(alone);
     signOut.click();
     store.set(ADMIN);
-    expect(username.textContent).toBe('admin');
+    expect(username.textContent).toBe('admin@example.com');
     expect(role.textContent).toBe('Administrator');
     expect(html()).not.toContain('alice');
     expect(page()).toEqual(alone);
@@ -312,7 +322,7 @@ describe('mountShell', () => {
   it('another person replacing the session without a sign-out gets a frame of their own', () => {
     const { store, username, role, loginMounts } = mounted(ALICE);
     store.set(ADMIN);
-    expect(username.textContent).toBe('admin');
+    expect(username.textContent).toBe('admin@example.com');
     expect(role.textContent).toBe('Administrator');
     expect(html()).not.toContain('alice');
     expect(loginMounts()).toBe(0);
@@ -337,12 +347,12 @@ describe('mountShell', () => {
 
   it('ending the shell at the login leaves the login view', () => {
     const { state$, loginRoot } = mounted();
-    find<HTMLInputElement>('#login [name="username"]').value = 'alice';
+    find<HTMLInputElement>('#login [name="email"]').value = 'alice@example.com';
     expect(state$.observed).toBe(true);
     shell?.unsubscribe();
     expect(state$.observed).toBe(false);
     expect(loginRoot.hidden).toBe(true);
-    expect(find<HTMLInputElement>('#login [name="username"]').value).toBe('');
+    expect(find<HTMLInputElement>('#login [name="email"]').value).toBe('');
   });
 });
 
@@ -353,12 +363,17 @@ describe('runShell', () => {
   const EXP = Math.floor(Date.now() / 1000) + 900;
 
   function signIn(username: string, password: string) {
-    find<HTMLInputElement>('#login [name="username"]').value = username;
+    find<HTMLInputElement>('#login [name="email"]').value = username;
     find<HTMLInputElement>('#login [name="password"]').value = password;
     submit(find<HTMLFormElement>('#login form'));
   }
-  const tokensFor = (username: string, group: string, exp = EXP) =>
-    cognitoTokens({ AccessToken: jwt({ username, 'cognito:groups': [group], exp }), IdToken: 'id-token', RefreshToken: 'refresh-token' });
+  // Cognito's tokens for the person named, and what GET /me then answers the sign-in for them: an
+  // Administrator or a User of one calendar.
+  const tokensFor = (name: string, role: 'admin' | 'user', exp = EXP) => {
+    const accessToken = jwt({ sub: `id-${name}`, username: `id-${name}`, exp });
+    arrivals.set(`Bearer ${accessToken}`, personOf(name, { calendars: [{ calendarId: 'calendar-1', name: 'Studio', role }] }));
+    return cognitoTokens({ AccessToken: accessToken, IdToken: 'id-token', RefreshToken: 'refresh-token' });
+  };
 
   it('starts at the login, with no request sent', () => {
     shell = runShell(CONFIG);
@@ -375,7 +390,7 @@ describe('runShell', () => {
     it('is English, its words in the frame and in the title, the page in English for a screen reader', async () => {
       fetchMock.mockResolvedValueOnce(tokensFor('ada', 'admin'));
       shell = runShell(CONFIG);
-      signIn('ada', 'Secret-Pass-1!');
+      signIn('ada@example.com', 'Secret-Pass-1!');
       await vi.waitFor(() => expect(find('#app').hidden).toBe(false));
       expect(find('#app .sign-out').textContent).toBe('Sign out');
       expect(find('#app .role').textContent).toBe('Administrator');
@@ -422,7 +437,7 @@ describe('runShell', () => {
       expect([document.documentElement.lang, find('#login button').textContent]).toEqual(['it', 'Accedi']);
       expect(held.setItem).toHaveBeenCalledWith('shared-calendar.language', 'it');
       fetchMock.mockResolvedValueOnce(tokensFor('ada', 'admin'));
-      signIn('ada', 'Secret-Pass-1!');
+      signIn('ada@example.com', 'Secret-Pass-1!');
       await vi.waitFor(() => expect(find('#app').hidden).toBe(false));
       expect([find('#app .sign-out').textContent, find('#app .role').textContent]).toEqual(['Esci', 'Amministratore']);
     });
@@ -442,20 +457,20 @@ describe('runShell', () => {
       at('?padded');
       fetchMock.mockResolvedValueOnce(tokensFor('ada', 'admin'));
       shell = runShell({ ...CONFIG, testLanguage: padded });
-      signIn('ada', 'Secret-Pass-1!');
+      signIn('ada@example.com', 'Secret-Pass-1!');
       await vi.waitFor(() => expect(find('#app').hidden).toBe(false));
       const marked = new RegExp(`^${PADDED_OPEN}.+${PADDED_CLOSE}$`);
       expect(document.title).toMatch(marked);
       for (const element of [find('#app .title'), find('#app .sign-out'), find('#app .role'), ...document.querySelectorAll<HTMLElement>('#app .nav a')]) expect(element.textContent).toMatch(marked);
       expect(find('#app .nav').getAttribute('aria-label')).toMatch(marked);
-      expect(find('#app .username').textContent).toBe('ada');
+      expect(find('#app .username').textContent).toBe('ada@example.com');
     });
   });
 
   it('signing in posts to the configured Cognito with the configured client, then shows the frame', async () => {
     fetchMock.mockResolvedValueOnce(tokensFor('alice', 'user'));
     shell = runShell(CONFIG);
-    signIn('alice', 'Secret-Pass-1!');
+    signIn('alice@example.com', 'Secret-Pass-1!');
 
     await vi.waitFor(() => expect(find('#app').hidden).toBe(false));
     const [url, init] = call(fetchMock);
@@ -463,9 +478,9 @@ describe('runShell', () => {
     expect(JSON.parse(String(init.body))).toEqual({
       AuthFlow: 'USER_PASSWORD_AUTH',
       ClientId: 'client-123',
-      AuthParameters: { USERNAME: 'alice', PASSWORD: 'Secret-Pass-1!' },
+      AuthParameters: { USERNAME: 'alice@example.com', PASSWORD: 'Secret-Pass-1!' },
     });
-    expect(find('#app .username').textContent).toBe('alice');
+    expect(find('#app .username').textContent).toBe('alice@example.com');
     expect(find('#app .role').textContent).toBe('User');
     expect(find('#login').hidden).toBe(true);
     expect(html()).not.toContain('Secret-Pass-1!');
@@ -475,10 +490,10 @@ describe('runShell', () => {
   it('a temporary password: "Choose your password" in the login\'s place; a good new password answers the challenge and shows the frame', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { ChallengeName: 'NEW_PASSWORD_REQUIRED', Session: 'challenge-session' }));
     shell = runShell(CONFIG);
-    signIn('anna', 'Temp-Pass-1!x');
+    signIn('anna@example.com', 'Temp-Pass-1!x');
     await vi.waitFor(() => expect(find('#login .first-password').hidden).toBe(false));
     expect(find('#login form.sign-in').hidden).toBe(true);
-    expect(find('#login .first-password .account').textContent).toBe('anna');
+    expect(find('#login .first-password .account').textContent).toBe('anna@example.com');
     expect(find<HTMLInputElement>('#login [name="password"]').value).toBe('');
 
     const form = find<HTMLFormElement>('#login form.new-password');
@@ -495,9 +510,9 @@ describe('runShell', () => {
       ChallengeName: 'NEW_PASSWORD_REQUIRED',
       ClientId: 'client-123',
       Session: 'challenge-session',
-      ChallengeResponses: { USERNAME: 'anna', NEW_PASSWORD: 'Chosen-Pass-2?' },
+      ChallengeResponses: { USERNAME: 'anna@example.com', NEW_PASSWORD: 'Chosen-Pass-2?' },
     });
-    expect(find('#app .username').textContent).toBe('anna');
+    expect(find('#app .username').textContent).toBe('anna@example.com');
     expect(find('#login').hidden).toBe(true);
     // Left with the login: the screen hidden and empty, nothing of the two passwords or the session in the page.
     expect(find('#login .first-password').hidden).toBe(true);
@@ -509,37 +524,37 @@ describe('runShell', () => {
   it('a temporary password, then Cancel: back to the sign-in with the username, nothing sent', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { ChallengeName: 'NEW_PASSWORD_REQUIRED', Session: 'challenge-session' }));
     shell = runShell(CONFIG);
-    signIn('anna', 'Temp-Pass-1!x');
+    signIn('anna@example.com', 'Temp-Pass-1!x');
     await vi.waitFor(() => expect(find('#login .first-password').hidden).toBe(false));
     find<HTMLButtonElement>('#login .new-password .cancel').click();
     expect(find('#login .first-password').hidden).toBe(true);
     expect(find('#login form.sign-in').hidden).toBe(false);
-    expect(find<HTMLInputElement>('#login [name="username"]').value).toBe('anna');
+    expect(find<HTMLInputElement>('#login [name="email"]').value).toBe('anna@example.com');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('a wrong password shows the failure and stays at the login; the next try signs in', async () => {
     fetchMock.mockResolvedValueOnce(cognitoError('NotAuthorizedException', 'Incorrect username or password.'));
     shell = runShell(CONFIG);
-    signIn('admin', 'wrong');
-    await vi.waitFor(() => expect(find('#login .error').textContent).toBe('The username or the password is not correct.'));
+    signIn('admin@example.com', 'wrong');
+    await vi.waitFor(() => expect(find('#login .error').textContent).toBe('The e-mail address or the password is not correct.'));
     expect(find('#login').hidden).toBe(false);
     expect(find<HTMLButtonElement>('#login button').disabled).toBe(false);
 
     fetchMock.mockResolvedValueOnce(tokensFor('admin', 'admin'));
-    signIn('admin', 'Secret-Pass-1!');
+    signIn('admin@example.com', 'Secret-Pass-1!');
     await vi.waitFor(() => expect(find('#app .role').textContent).toBe('Administrator'));
   });
 
   it('sign out, then the login again: the form is empty, usable, and shows no old failure', async () => {
     fetchMock.mockResolvedValueOnce(tokensFor('alice', 'user'));
     shell = runShell(CONFIG);
-    signIn('alice', 'Secret-Pass-1!');
+    signIn('alice@example.com', 'Secret-Pass-1!');
     await vi.waitFor(() => expect(find('#app').hidden).toBe(false));
 
     find('#app .sign-out').click();
     expect(find('#login').hidden).toBe(false);
-    expect(find<HTMLInputElement>('#login [name="username"]').value).toBe('');
+    expect(find<HTMLInputElement>('#login [name="email"]').value).toBe('');
     expect(find<HTMLInputElement>('#login [name="password"]').value).toBe('');
     expect(find<HTMLButtonElement>('#login button').disabled).toBe(false);
     expect(find('#login .error').textContent).toBe('');
@@ -549,7 +564,7 @@ describe('runShell', () => {
   it('sign out with Cognito silent: the login at once, one revocation sent, and no token in the page, a field or the address', async () => {
     fetchMock.mockResolvedValueOnce(tokensFor('alice', 'user'));
     shell = runShell(CONFIG);
-    signIn('alice', 'Secret-Pass-1!');
+    signIn('alice@example.com', 'Secret-Pass-1!');
     await vi.waitFor(() => expect(find('#app').hidden).toBe(false));
     const before = cognitoCalls().length;
 
@@ -579,18 +594,18 @@ describe('runShell', () => {
     fetchMock.mockImplementation((url: string, init: RequestInit) => {
       if (url !== CONFIG.cognitoUrl) return unanswered();
       const body = JSON.parse(String(init.body)) as { AuthParameters?: { USERNAME: string } };
-      if (body.AuthParameters) return Promise.resolve(tokensFor(body.AuthParameters.USERNAME, body.AuthParameters.USERNAME === 'admin' ? 'admin' : 'user'));
+      if (body.AuthParameters) return Promise.resolve(tokensFor(body.AuthParameters.USERNAME.split('@')[0]!, body.AuthParameters.USERNAME === 'admin@example.com' ? 'admin' : 'user'));
       return new Promise<Response>((resolve, refuse) => {
         answer = resolve;
         reject = refuse;
       });
     });
     shell = runShell(CONFIG);
-    signIn('alice', 'Secret-Pass-1!');
-    await vi.waitFor(() => expect(find('#app .username').textContent).toBe('alice'));
+    signIn('alice@example.com', 'Secret-Pass-1!');
+    await vi.waitFor(() => expect(find('#app .username').textContent).toBe('alice@example.com'));
     find('#app .sign-out').click();
 
-    signIn('admin', 'Secret-Pass-1!');
+    signIn('admin@example.com', 'Secret-Pass-1!');
     await vi.waitFor(() => expect(find('#app .role').textContent).toBe('Administrator'));
     const page = html();
     expect(page).not.toContain('alice');
@@ -599,7 +614,7 @@ describe('runShell', () => {
     settle(answer, reject);
     await new Promise((r) => setTimeout(r, 20));
     expect(find('#app').hidden).toBe(false);
-    expect(find('#app .username').textContent).toBe('admin');
+    expect(find('#app .username').textContent).toBe('admin@example.com');
     expect(html()).toBe(page);
   });
 
@@ -608,10 +623,10 @@ describe('runShell', () => {
     const exp = Math.floor(Date.now() / 1000) + 900;
     fetchMock.mockResolvedValueOnce(tokensFor('alice', 'user', exp));
     shell = runShell(CONFIG);
-    signIn('alice', 'Secret-Pass-1!');
+    signIn('alice@example.com', 'Secret-Pass-1!');
     await vi.waitFor(() => expect(find('#app').hidden).toBe(false));
 
-    fetchMock.mockResolvedValueOnce(cognitoTokens({ AccessToken: jwt({ username: 'alice', 'cognito:groups': ['user'], exp: exp + 900 }), IdToken: 'id-token-2' }));
+    fetchMock.mockResolvedValueOnce(cognitoTokens({ AccessToken: jwt({ sub: 'id-alice', username: 'id-alice', exp: exp + 900 }), IdToken: 'id-token-2' }));
     await vi.advanceTimersByTimeAsync(14 * 60_000 + 1_000);
     expect(cognitoCalls()).toHaveLength(2);
     expect(JSON.parse(String(cognitoCalls()[1]![1].body))).toMatchObject({ AuthFlow: 'REFRESH_TOKEN_AUTH', ClientId: 'client-123' });
@@ -629,7 +644,7 @@ describe('runShell', () => {
     fetchMock.mockResolvedValueOnce(tokensFor('alice', 'user'));
     fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
     shell = runShell(CONFIG);
-    signIn('alice', 'Secret-Pass-1!');
+    signIn('alice@example.com', 'Secret-Pass-1!');
 
     await vi.waitFor(() => expect(document.querySelectorAll('#week .day')).toHaveLength(7));
     expect(apiCalls()).toHaveLength(1);
@@ -3230,7 +3245,7 @@ describe('the navigation', () => {
 describe('"My details", for both roles', () => {
   useRealPage();
 
-  const ADA = { username: 'admin', role: 'admin', givenName: 'Ada', familyName: 'Lovelace', email: 'ada@example.com', address: 'Via dei Calcoli 1' };
+  const ADA = personOf('ada', { givenName: 'Ada', familyName: 'Lovelace', address: 'Via dei Calcoli 1' });
   const one = <T extends HTMLElement = HTMLElement>(selector: string) => find<T>(`#me ${selector}`);
   const values = () => [...document.querySelectorAll('#me .details dd')].map((value) => value.textContent);
   const sent = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url.startsWith(CONFIG.apiUrl)).map(([url, init]) => `${init.method} ${url.slice(CONFIG.apiUrl.length)}`);
@@ -3244,30 +3259,30 @@ describe('"My details", for both roles', () => {
 
   it('a User on #/me: one GET /me with the person\'s token, the details shown, no Edit, and the sentence that says whom to ask', async () => {
     at('#/me');
-    fetchMock.mockResolvedValueOnce(json(200, { username: 'alice', role: 'user', givenName: 'Alice', familyName: 'Liddell', email: 'alice@example.com', address: 'Piazza 7' }));
+    fetchMock.mockResolvedValueOnce(json(200, personOf('alice', { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' })));
     mounted(ALICE);
     expect(links().at(-2)!.getAttribute('aria-current')).toBe('page');
     await vi.waitFor(() => expect(one('.details').hidden).toBe(false));
     expect(apiCalls()).toEqual([['http://api.test/me', 'Bearer access-token-alice']]);
-    expect(values()).toEqual(['alice', 'User', 'Alice', 'Liddell', 'alice@example.com', 'Piazza 7']);
+    expect(values()).toEqual(['alice@example.com', 'User', 'Alice', 'Liddell', 'Piazza 7']);
     expect([one('.ask-edit').hidden, one('.user-only').hidden]).toEqual([true, false]);
   });
 
-  it('the Administrator without facts yet: "Not set"; Edit, Save: the PUT on the own account, the dialog closed, the details read again', async () => {
+  it('the Administrator without details yet: "Not set"; Edit, Save: the PUT that names the own account, the dialog closed, the details read again', async () => {
     at('#/me');
-    fetchMock.mockResolvedValueOnce(json(200, { username: 'admin', role: 'admin', givenName: null, familyName: null, email: null, address: null }));
+    fetchMock.mockResolvedValueOnce(json(200, personOf('ada')));
     mounted(ADMIN);
     await vi.waitFor(() => expect(one('.details').hidden).toBe(false));
-    expect(values().slice(2)).toEqual(['Not set', 'Not set', 'Not set', 'Not set']);
+    expect(values().slice(2)).toEqual(['Not set', 'Not set', 'Not set']);
     one('.ask-edit').click();
     expect(one<HTMLDialogElement>('dialog.edit').open).toBe(true);
     for (const [name, value] of Object.entries({ givenName: 'Ada', familyName: 'Lovelace', email: 'Ada@Example.com', address: 'Via dei Calcoli 1' })) one<HTMLInputElement>(`dialog.edit [name="${name}"]`).value = value;
-    fetchMock.mockResolvedValueOnce(json(200, { ...ADA, userId: 'id-admin', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' }));
+    fetchMock.mockResolvedValueOnce(json(200, { ...summary('ada'), userId: 'id-ada' }));
     fetchMock.mockResolvedValueOnce(json(200, ADA));
     submit(one<HTMLFormElement>('dialog.edit form'));
-    await vi.waitFor(() => expect(values()).toEqual(['admin', 'Administrator', 'Ada', 'Lovelace', 'ada@example.com', 'Via dei Calcoli 1']));
+    await vi.waitFor(() => expect(values()).toEqual(['ada@example.com', 'Administrator', 'Ada', 'Lovelace', 'Via dei Calcoli 1']));
     expect(one<HTMLDialogElement>('dialog.edit').open).toBe(false);
-    expect(sent()).toEqual(['GET /me', 'PUT /users/admin', 'GET /me']);
+    expect(sent()).toEqual(['GET /me', 'PUT /users/id-ada', 'GET /me']);
     const put = (fetchMock.mock.calls as [string, RequestInit][])[1]![1];
     expect(JSON.parse(String(put.body))).toEqual({ givenName: 'Ada', familyName: 'Lovelace', email: 'ada@example.com', address: 'Via dei Calcoli 1' });
   });
@@ -3474,7 +3489,7 @@ describe('the person\'s language', () => {
   useRealPage();
 
   const at = (hash: string) => window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
-  const ME = { username: 'alice', role: 'user', givenName: 'Alice', familyName: 'Liddell', email: 'alice@example.com', address: 'Piazza 7' };
+  const ME = personOf('alice', { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' });
   const list = () => find<HTMLSelectElement>('#me .language-field select');
 
   it('nothing is shown while the account\'s language is read; the login is gone, the frame comes with the answer', () => {
@@ -3485,7 +3500,7 @@ describe('the person\'s language', () => {
     expect(apiCalls()).toEqual([]);
     account.reads$.next({ status: 'success', language: 'en' });
     expect(frame.hidden).toBe(false);
-    expect(find('#app .username').textContent).toBe('alice');
+    expect(find('#app .username').textContent).toBe('alice@example.com');
   });
 
   it('a language of the calendar held by the account: the page and the frame in it, nothing written', () => {
@@ -3566,10 +3581,11 @@ describe('the person\'s language', () => {
     accountMock.mockImplementation((_url: string, init?: RequestInit) =>
       Promise.resolve(json(200, accountTarget(init).endsWith('GetUser') ? { UserAttributes: [{ Name: 'locale', Value: 'it' }] } : {}, 'application/x-amz-json-1.1')),
     );
-    const access = jwt({ username: 'alice', 'cognito:groups': ['user'], exp: Math.floor(Date.now() / 1000) + 900 });
+    const access = jwt({ sub: 'id-alice', username: 'id-alice', exp: Math.floor(Date.now() / 1000) + 900 });
+    arrivals.set(`Bearer ${access}`, personOf('alice'));
     fetchMock.mockResolvedValueOnce(cognitoTokens({ AccessToken: access, IdToken: 'id-token', RefreshToken: 'refresh-token' }));
     shell = runShell({ ...CONFIG, storage });
-    find<HTMLInputElement>('#login [name="username"]').value = 'alice';
+    find<HTMLInputElement>('#login [name="email"]').value = 'alice@example.com';
     find<HTMLInputElement>('#login [name="password"]').value = 'Secret-Pass-1!';
     submit(find<HTMLFormElement>('#login form'));
     await vi.waitFor(() => expect(find('#app').hidden).toBe(false));
@@ -3579,10 +3595,11 @@ describe('the person\'s language', () => {
   });
 
   it('runShell: an account without a language gets the page\'s, written with the person\'s token', async () => {
-    const access = jwt({ username: 'alice', 'cognito:groups': ['user'], exp: Math.floor(Date.now() / 1000) + 900 });
+    const access = jwt({ sub: 'id-alice', username: 'id-alice', exp: Math.floor(Date.now() / 1000) + 900 });
+    arrivals.set(`Bearer ${access}`, personOf('alice'));
     fetchMock.mockResolvedValueOnce(cognitoTokens({ AccessToken: access, IdToken: 'id-token', RefreshToken: 'refresh-token' }));
     shell = runShell(CONFIG);
-    find<HTMLInputElement>('#login [name="username"]').value = 'alice';
+    find<HTMLInputElement>('#login [name="email"]').value = 'alice@example.com';
     find<HTMLInputElement>('#login [name="password"]').value = 'Secret-Pass-1!';
     submit(find<HTMLFormElement>('#login form'));
     await vi.waitFor(() => expect(accountMock).toHaveBeenCalledTimes(2));

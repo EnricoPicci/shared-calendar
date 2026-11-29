@@ -7,9 +7,8 @@ const ddb = mockClient(DynamoDBDocumentClient);
 const item: MessageItem = {
   messageId: '01JB6AAAAAAAAAAAAAAAAAAAAA',
   userId: 'sub-1',
-  userName: 'alice',
-  role: 'user',
-  message: 'Hello World, I am alice',
+  role: 'person',
+  message: 'Hello World, I am Alice',
   createdAt: '2026-10-28T09:00:00.000Z',
 };
 

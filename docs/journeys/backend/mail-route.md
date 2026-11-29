@@ -4,33 +4,40 @@
 |---|---|
 | Test file | `backend/tests/integration/mail.test.ts` |
 | `describe` | `POST /mail/calendar (6.5, 9.1)` |
-| Tests | 1. "the Administrator: 202 queued, then the whole calendar of the dates in a mail to their own address"<br>2. "a User: 202 queued, then their own appointments only, here none: the new account booked nothing"<br>3. "a range of 367 days is 400, and counts nothing"<br>4. "the sixth request of the day is 429 mail_limit_reached, and sends nothing"<br>5. "an account without an address is 409 no_email_address" |
+| Tests | 1. "the Administrator: 202 queued, then the whole calendar of the dates in a mail to their own address"<br>2. "the super-user: 202 queued, then the whole calendar too, in a mail to their own address"<br>3. "a User: 202 queued, then their own appointments only, here none: the new account booked nothing"<br>4. "a range of 367 days is 400, and counts nothing"<br>5. "the sixth request of the day is 429 mail_limit_reached, and sends nothing"<br>6. "a person with no link to the calendar is 404 calendar_not_found, and gets no mail" |
 | Runs against | the local stack: the API on port 3000 (`sam local start-api`), the functions' invoke on port 3001 (`npm run local:lambda`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025 (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
 [the people of the local stack](../concepts.md#the-people-of-the-local-stack),
-[the four facts of a person](../concepts.md#the-four-facts-of-a-person),
+[the gate of a calendar](../concepts.md#the-gate-of-a-calendar),
 [one local calendar, shared](../concepts.md#one-local-calendar-shared),
 [mail in the journeys](../concepts.md#mail-in-the-journeys).
 
 ## What this block proves
 
-- `POST /mail/calendar` answers `202 { status: "queued" }` to both roles, and the mail follows;
-  the role decides what it holds, never the body (`docs/EMAIL_ARCHITECTURE.md` section 9.1).
+- `POST /mail/calendar` answers `202 { status: "queued" }` to the calendar's Administrator, to
+  a super-user and to a User, and the mail follows; what the caller is on the calendar decides
+  what it holds, never the body (`docs/EMAIL_ARCHITECTURE.md` section 9.1,
+  `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
 - The limits: a range longer than 366 days is `400 invalid_request`; the sixth request of a
-  local day is `429 mail_limit_reached`; an account without an e-mail is
-  `409 no_email_address` (`docs/EMAIL_ARCHITECTURE.md` section 6.5).
+  local day is `429 mail_limit_reached` (`docs/EMAIL_ARCHITECTURE.md` section 6.5).
+- A person with no accepted link to the calendar is `404 calendar_not_found`
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 8.1).
 
 ## Who takes part
 
-- **`mail-boss`**: a second administrator made for the block straight in cognito-local
-  (`createSecondAdmin()`), then given the four facts of `factsOf('mail-boss')` (`setFactsOf()`),
-  address `mail-boss@example.com` (`BOSS`). The seeded `admin` is not used: its `sub` is the same
-  from one run to the next, so its five mails of the day would run out.
+The route works on the first seeded calendar.
+
+- **The Administrator** (the seeded `admin@example.com`, `ADMIN`) and **the super-user** (the
+  seeded `superuser@example.com`, `SUPERUSER`): each asks once. Their identifiers are the same
+  from one run to the next, so their five mails of the day would run out: the block deletes
+  their count of today first, and again at its end (`forgetCountOf()`, straight in DynamoDB
+  Local).
 - **`mail-bob`**, made again for this block (`newUser()`), address `mail-bob@example.com`
-  (`BOB`). The new account has a new `sub`, so all five of the day, and no appointment: the one
-  the first `mail-bob` booked stays in the calendar under the old `sub`.
-- **`mail-nobody`**: a second administrator with no fact, made in test 5.
+  (`BOB_ADDRESS`): a User of the calendar. The new account has a new identifier, so all five of
+  the day, and no appointment: the one the first `mail-bob` booked stays in the calendar under
+  the old identifier.
+- **`dario@example.com`** (seeded, `DARIO`): a User of the second calendar only, in test 6.
 - **The route**, the mailer it starts through `npm run local:lambda`, and **the fake mail**.
 
 ## Before the block starts
@@ -38,8 +45,14 @@ Ideas used here, explained once for all journeys:
 The file's `beforeAll` made the journey's day `D` (45 days ahead), the type `mail journey`, its
 window 20:00–23:00 and three appointments with the note `MARK`; the block before changed none of
 it ([the page of that block](mail-mailer.md), "Before the block starts"). The block's
-`beforeAll` makes `mail-bob` and `mail-boss` again as above, signs both in, and makes the fake
-mail forget the mails of `BOB` and `BOSS`.
+`beforeAll` removes `mail-bob` and makes it again as above, signs it and the super-user in,
+deletes the Administrator's and the super-user's count of today, and makes the fake mail forget
+the mails of `mail-bob@example.com`, `admin@example.com`, `superuser@example.com` and
+`dario@example.com`.
+
+Removing the first `mail-bob` removes its link to the calendar and its account. Its appointment
+on `D` stays booked, under an identifier that is no User of the calendar any more: from here on,
+the Administrator's file has nothing to say about whose it is.
 
 Each request of the block asks for `{ from: D, to: D }` unless a test says otherwise.
 
@@ -64,80 +77,90 @@ sequenceDiagram
 
 | Step | What happens |
 |---|---|
-| 1 | `mail-boss` asks for `{ from: D, to: D }` |
+| 1 | the Administrator asks for `{ from: D, to: D }` |
 | 2 | the route's checks, in order; the count becomes 1 of 5 |
 | 3 | the route starts the mailer with the kind `calendar` (an `Event` invocation) |
 | 4 | the route answers without waiting for the mailer |
-| 5 | the mailer sends one mail to `mail-boss@example.com` |
+| 5 | the mailer sends one mail to `admin@example.com` |
 | 6 | the test reads the fake until the mail is there (`waitForMails()`) |
 
+The Administrator asks. The test checks the answer is exactly `202 { status: "queued" }`. It
+waits for the mail of `admin@example.com` (`waitForMails()`) and checks: exactly one, to that
+address alone, a subject starting `Calendar, ` (the kind `calendar`), and a file whose rows
+marked `MARK` are three: the journey's appointments, whoever booked them.
 
-`mail-boss` asks. The test checks the answer is exactly `202 { status: "queued" }`. It waits for
-the mail of `BOSS` (`waitForMails()`) and checks: exactly one, to `[BOSS]`, a subject starting
-`Calendar, ` (the kind `calendar`, chosen by the role), and a file whose rows marked `MARK` are
-three: the journey's appointments, whoever booked them.
+## Test 2: the super-user's mail
 
-## Test 2: a User's mail, with nothing in it
+The super-user asks. The test checks `202 { status: "queued" }`; then exactly one mail to
+`superuser@example.com`, to that address alone, its subject starting `Calendar, `, and three
+rows marked `MARK` in its file. The gate answers a super-user as `superuser`, which the route
+treats as the Administrator: the kind is `calendar`, and the mail goes to the super-user's own
+address, not to the Administrator's.
+
+## Test 3: a User's mail, with nothing in it
 
 `mail-bob` asks. The test checks `202 { status: "queued" }`; then, in the mail that comes to
-`BOB`, the recipient `[BOB]`, the plain text `You have no appointments in this period.`, and a
-file of one row, the headings: the new account owns no appointment, so even the one the first
-`mail-bob` booked on `D` is not there. `mail-bob` has used one of the day's five.
+`mail-bob@example.com`, that address as the recipient, the plain text
+`You have no appointments in this period.`, and a file of one row, the headings: the new account
+owns no appointment, so even the one the first `mail-bob` booked on `D` is not there. `mail-bob`
+has used one of the day's five.
 
-## Test 3: a range too long, and a body with a recipient
+## Test 4: a range too long, and a body with a recipient
 
 `mail-bob` asks for `D` to `D` + 366 days, 367 days in all. The test checks the answer is exactly
 `400 { error: "invalid_request", message: "Invalid input: to" }`. Then `mail-bob` asks for `D` to
-`D` with an extra field `recipient: BOSS`; the test checks `400`: the body takes no address.
+`D` with an extra field `recipient: 'admin@example.com'`; the test checks `400`: the body takes
+no address.
 
 The route checks the body before it counts, so neither request is counted. The test does not
-read the count; test 4 shows it, since its fifth request is still accepted.
+read the count; test 5 shows it, since its fifth request is still accepted.
 
-## Test 4: the sixth request of the day
+## Test 5: the sixth request of the day
 
-1. `mail-bob` asks four more times; the test checks `202` each time. With test 2's, that is five.
+1. `mail-bob` asks four more times; the test checks `202` each time. With test 3's, that is five.
 2. The sixth time, the test checks the answer is exactly
    `429 { error: "mail_limit_reached", message: "No more e-mails can be asked for today" }`.
-3. It waits for five mails to `BOB`, then three seconds more, and checks `BOB` holds exactly five
-   (`MAIL_LIMITS.mailsPerDay`), every one to `BOB`: the refused request started no mailer.
+3. It waits for five mails to `mail-bob@example.com`, then three seconds more, and checks that
+   address holds exactly five (`MAIL_LIMITS.mailsPerDay`), every one to it: the refused request
+   started no mailer.
 
-The count is one item of the table `mail` per `sub` and local day, raised under a condition that
-fails at five; its item expires two days later.
+The count is one item of the table `mail` per person and local day (`PK` `QUOTA#<sub>`, `SK` the
+date), raised under a condition that fails at five; its item expires two days later.
 
-## Test 5: no address
+## Test 6: a person with no link
 
-The test removes `mail-nobody` if present, makes it a second administrator with no fact
-(`createSecondAdmin()`), signs it in and asks. It checks the answer is exactly
-`409 { error: "no_email_address", message: "This account has no e-mail address" }`. The route
-reads the address in Cognito before it counts, so nothing is counted and no mailer starts.
+`dario@example.com` signs in and asks. The test checks the answer is exactly
+`404 { error: "calendar_not_found", message: "No calendar with this identifier" }`; then, after
+three seconds, that `dario@example.com` holds no mail. The gate is the route's first check after
+the token: nothing is counted and no mailer starts.
 
 ## What the block leaves
 
-- **Cognito**: the `afterAll` removes `mail-boss` and `mail-nobody`; the file's `afterAll` then
-  removes `mail-bob`.
-- **The fake mail**: the `afterAll` forgets the mails of `BOB` and `BOSS`.
-- **The table `mail`**: the counts of the day, one for `mail-boss`'s `sub` and five for
-  `mail-bob`'s, under `sub`s no account has any more. They are marked to expire after two days;
-  nothing reads them again.
+- **Cognito**: `mail-bob`, the second one; the file's `afterAll` removes it.
+- **The fake mail**: the `afterAll` forgets the mails of the four addresses.
+- **The table `mail`**: the count of the day of `mail-bob`, five, under an identifier that no
+  account has once the file ends; it is marked to expire after two days, and nothing reads it
+  again. The Administrator's and the super-user's counts of today are deleted by the `afterAll`:
+  each has the whole five again.
 - **The calendar**: unchanged by this block. The file's `afterAll` cancels the journey's
   appointments still booked (alice's and the first `mail-bob`'s) and deletes the window and the
   type ([the page of the block before](mail-mailer.md), "If the block fails halfway").
 
 ## If the block fails halfway
 
-A failed check skips the rest of its test; the later tests still run. Test 4 counts on test 2
-having used exactly one of `mail-bob`'s five and test 3 none: if test 2 failed before asking,
-test 4's sixth request is still accepted and the test fails. The `afterAll` and the file's
-`afterAll` run whatever happens, and the next run makes every account of the block again, with
-new `sub`s and so a fresh count.
+A failed check skips the rest of its test; the later tests still run. Test 5 counts on test 3
+having used exactly one of `mail-bob`'s five and test 4 none: if test 3 failed before asking,
+test 5's sixth request is still accepted and the test fails. The `afterAll` and the file's
+`afterAll` run whatever happens, and the next run makes `mail-bob` again, with a new identifier
+and so a fresh count, and deletes the two seeded people's counts before it asks.
 
 ## Where in the code
 
 | What | Where |
 |---|---|
-| The route | `POST /mail/calendar`: `backend/src/handlers/sendCalendarMail.ts`, its checks in this order: the token's role, the stage (`MAIL_STAGE`, `on` locally), the body (`MailCalendarBody` of `shared/src/mail/schemas.ts`), the address (`getProfile()`), the count (`countMailRequest()` of `backend/src/lib/mailDb.ts`), the start (`startMailer()` of `backend/src/lib/lambdaInvoke.ts`) |
-| The kind | `kindFor()` in `backend/src/lib/mailerEvent.ts`: `calendar` for the Administrator, `mine` for a User |
+| The route | `POST /mail/calendar`: `backend/src/handlers/sendCalendarMail.ts`, its checks in this order: the token, the gate (`enterCalendar()` of `backend/src/lib/access.ts`), the stage (`MAIL_STAGE`, `on` locally), the body (`MailCalendarBody` of `shared/src/mail/schemas.ts`), the account (`getPerson()`), the count (`countMailRequest()` of `backend/src/lib/mailDb.ts`), the start (`startMailer()` of `backend/src/lib/lambdaInvoke.ts`) |
+| The kind | `kindFor()` in `backend/src/lib/mailerEvent.ts`: `calendar` for the Administrator and a super-user, `mine` for a User |
 | The limits | `MAIL_LIMITS` in `shared/src/mail/` |
 | The mailer and the fake mail | as in [the page of the block before](mail-mailer.md) |
-| Test helpers | in the file: `newUser()`, `rowsOf()`, `journeyRows()`, the block's `ask()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `factsOf()`, `setFactsOf()`, `createSecondAdmin()`, `removeUserIfPresent()`, `waitForMails()`, `forgetMailsTo()` |
-| Constants | `BOB`, `BOSS`, `BOSS_PASSWORD`, `MAIL_LIMITS.rangeDays`, `MAIL_LIMITS.mailsPerDay` |
+| Test helpers | in the file: `newUser()`, `rowsOf()`, `journeyRows()`, the block's `ask()` and `forgetCountOf()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `subOf()`, `deleteMailItem()`, `waitForMails()`, `forgetMailsTo()` |
+| Constants | `BOB`, `BOB_ADDRESS`, `MAIL_LIMITS.rangeDays`, `MAIL_LIMITS.mailsPerDay`; `ADMIN`, `SUPERUSER`, `DARIO` of `backend/tests/integration/setup.ts` |

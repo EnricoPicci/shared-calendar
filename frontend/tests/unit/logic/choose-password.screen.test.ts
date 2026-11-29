@@ -128,7 +128,7 @@ describe('ChoosePasswordScreen', () => {
   });
 
   it.each<[string, LoginState]>([
-    ['signed in', { status: 'success', username: 'anna', role: 'user', expiresAt: new Date('2027-01-01T00:00:00Z') }],
+    ['signed in', { status: 'success', email: 'anna@example.com', role: 'user', expiresAt: new Date('2027-01-01T00:00:00Z') }],
     ['the 3 minutes over', { status: 'failure', reason: 'session_expired', message: 'for a developer' }],
     ['Cancel', { status: 'idle' }],
   ])('closed (%s): hidden, the fields emptied, the hints and the sentence gone', (_name, state) => {

@@ -1,6 +1,6 @@
 import { resolveRole } from '../src/index';
 
-// The four group combinations of docs/ARCHITECTURE.md section 3.
+// The four combinations of the groups `admin` and `user`.
 describe('resolveRole', () => {
   it.each([
     [['admin'], 'admin'],

@@ -171,7 +171,7 @@ describe('ChangePasswordService', () => {
 
     it('reads the token at the moment of the call', async () => {
       const run = make(LOCAL);
-      const bob = session({ username: 'bob', accessToken: 'access-token-bob' });
+      const bob = session({ email: 'bob@example.com', accessToken: 'access-token-bob' });
       run.store.set(bob);
       fetchMock.mockResolvedValueOnce(ok());
       run.service.changePassword(CURRENT, NEXT);

@@ -1,6 +1,7 @@
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
+import { stubAccess } from './accessFixtures';
 import { aliceItem, claimsOf, NOW, typeItems } from './patternFixtures';
 
 // Shared by the override and one-off window handlers' tests (setOverride, deleteOverride,
@@ -31,7 +32,7 @@ export function eventAt(
     isBase64Encoded: false,
   } as unknown as APIGatewayProxyEventV2;
 }
-export const admin = claimsOf('admin', ['admin']);
+export const admin = claimsOf('admin');
 
 /** A one-off window item as stored (WINDOW / <date>#<windowId>). */
 export const windowItem = (windowId: string, date: string, start: string, end: string, typeId: string) => ({
@@ -61,7 +62,10 @@ export const bobItem = {
   end: '2026-11-16T10:00:00.000Z',
 };
 
-/** The mocked DynamoDB, the captured log output and the helpers every one of these tests uses. */
+/**
+ * The mocked DynamoDB, the captured log output and the helpers every one of these tests uses.
+ * `reset` also puts the calendar and the links of ./accessFixtures in the table.
+ */
 export function harness() {
   const ddb = mockClient(DynamoDBDocumentClient);
   const output: string[] = [];
@@ -74,6 +78,7 @@ export function harness() {
     ddb.on(QueryCommand).resolves({ Items: [] });
     onPartition('CAL#00000000000000000000000000#TYPE', typeItems);
     ddb.on(TransactWriteCommand).resolves({});
+    stubAccess(ddb);
     output.length = 0;
     vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
       output.push(String(chunk));

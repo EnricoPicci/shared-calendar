@@ -68,11 +68,12 @@ afterEach(() => {
 });
 
 describe.each([CLOUD, LOCAL])('authorizer ($mode)', ({ issuer, env }) => {
-  // A Cognito access token for alice, as both Cognito and cognito-local issue it.
+  // A Cognito access token of a super-user, as both Cognito and cognito-local issue it: the
+  // account's own name in the pool, the claim `username`, is the identifier, as `sub` is.
   const accessClaims = (overrides: Record<string, unknown> = {}) => ({
     sub: 'sub-alice',
-    username: 'alice',
-    'cognito:groups': ['user'],
+    username: 'sub-alice',
+    'cognito:groups': ['superuser'],
     iss: issuer,
     client_id: CLIENT_ID,
     token_use: 'access',
@@ -88,22 +89,29 @@ describe.each([CLOUD, LOCAL])('authorizer ($mode)', ({ issuer, env }) => {
     return handler(eventWith(headers));
   }
 
-  it('allows a valid access token and passes sub, username and groups to the handlers', async () => {
+  it('allows a valid access token and passes sub and groups to the handlers, and nothing else', async () => {
     const result = await authorize(bearer(sign(accessClaims())));
     expect(result).toEqual({
       isAuthorized: true,
-      context: { sub: 'sub-alice', username: 'alice', groups: '["user"]' },
+      context: { sub: 'sub-alice', groups: '["superuser"]' },
     });
   });
 
-  it('passes every group, leaving the precedence rule to the handlers', async () => {
-    const result = await authorize(bearer(sign(accessClaims({ 'cognito:groups': ['admin', 'user'] }))));
-    expect(result).toMatchObject({ isAuthorized: true, context: { groups: '["admin","user"]' } });
+  // A token of the user pool where a person signs in with their address
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): the only group is `superuser`.
+  it('a person in no group: a token without cognito:groups is allowed, with an empty list', async () => {
+    const result = await authorize(bearer(sign(accessClaims({ 'cognito:groups': undefined }))));
+    expect(result).toEqual({ isAuthorized: true, context: { sub: 'sub-alice', groups: '[]' } });
   });
 
-  it('allows a token without cognito:groups and passes an empty list', async () => {
-    const result = await authorize(bearer(sign(accessClaims({ 'cognito:groups': undefined }))));
-    expect(result).toMatchObject({ isAuthorized: true, context: { groups: '[]' } });
+  it('a token with no username claim is accepted: the identifier is the sub', async () => {
+    const result = await authorize(bearer(sign(accessClaims({ username: undefined }))));
+    expect(result).toEqual({ isAuthorized: true, context: { sub: 'sub-alice', groups: '["superuser"]' } });
+  });
+
+  it('passes every group as it is, reading no table: what a caller is on a calendar is the handlers\' question', async () => {
+    const result = await authorize(bearer(sign(accessClaims({ 'cognito:groups': ['admin', 'user'] }))));
+    expect(result).toMatchObject({ isAuthorized: true, context: { groups: '["admin","user"]' } });
   });
 
   it('reads the header whatever its case', async () => {
@@ -121,7 +129,6 @@ describe.each([CLOUD, LOCAL])('authorizer ($mode)', ({ issuer, env }) => {
     ],
     ['a signature from another key', () => sign(accessClaims(), keyPair().privateKey)],
     ['a garbage token', () => 'not-a-jwt'],
-    ['a missing username claim', () => sign(accessClaims({ username: undefined }))],
     ['groups that are not a list of strings', () => sign(accessClaims({ 'cognito:groups': 'admin' }))],
   ])('denies %s and logs the reason without the token', async (_case, makeToken) => {
     const token = makeToken();
@@ -158,7 +165,6 @@ describe.each([CLOUD, LOCAL])('authorizer ($mode)', ({ issuer, env }) => {
 describe('authorizer (local) key download', () => {
   const token = sign({
     sub: 'sub-alice',
-    username: 'alice',
     iss: LOCAL.issuer,
     client_id: CLIENT_ID,
     token_use: 'access',

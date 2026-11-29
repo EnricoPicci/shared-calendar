@@ -1,6 +1,6 @@
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
-import { AC04, aliceItem, claimsOf, EARLIER, eventWith, lockBusy, NOW, patternItem, POOL, P1, typeItems, UNKNOWN } from './patternFixtures';
+import { AC04, accessReads, aliceItem, CALENDAR_ID, CALENDAR_KEY, callsPastTheGate, claimsOf, EARLIER, eventWith, failAccess, lockBusy, NO_CALENDAR, NOW, P1, patternItem, POOL, stubAccess, typeItems, UNKNOWN } from './patternFixtures';
 
 // calendarDb reads its configuration once per container: each test loads a fresh handler.
 type Handler = typeof import('../../../src/handlers/updatePattern').handler;
@@ -17,11 +17,11 @@ async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
   return (await import('../../../src/handlers/updatePattern')).handler;
 }
 
-const asCaller = (username: string, groups: string[], patternId: string | undefined, body?: string) =>
-  eventWith(ROUTE, claimsOf(username, groups), patternId, body);
+const asCaller = (who: string, patternId: string | undefined, body?: string) =>
+  eventWith(ROUTE, claimsOf(who), patternId, body);
 // `null`: no path parameter at all.
 const asAdmin = (patternId: string | null = P1, body: string | undefined = JSON.stringify({ ...AC04, start: '07:00' })) =>
-  asCaller('admin', ['admin'], patternId ?? undefined, body);
+  asCaller('admin', patternId ?? undefined, body);
 const onPartition = (pk: string, items: object[]) =>
   ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': pk } }).resolves({ Items: items });
 
@@ -35,6 +35,7 @@ beforeEach(async () => {
   onPartition('CAL#00000000000000000000000000#TYPE', typeItems);
   onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
   ddb.on(TransactWriteCommand).resolves({});
+  stubAccess(ddb);
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output.push(String(chunk));
@@ -107,7 +108,7 @@ describe('updatePattern handler', () => {
     const response = await handler(asAdmin(patternId));
     expect(response.statusCode).toBe(400);
     expect(body(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: patternId' });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
   it.each([
@@ -116,17 +117,42 @@ describe('updatePattern handler', () => {
     { name: 'an unknown field', raw: JSON.stringify({ ...AC04, createdAt: NOW }), code: 'invalid_request', fields: 'createdAt' },
     { name: 'validUntil before validFrom', raw: JSON.stringify({ ...AC04, validUntil: '2026-10-01' }), code: 'invalid_request', fields: 'validUntil' },
   ])('answers 400 $code and touches nothing for $name', async ({ raw, code, fields }) => {
-    const response = await handler(asCaller('admin', ['admin'], P1, raw));
+    const response = await handler(asCaller('admin', P1, raw));
     expect(response.statusCode).toBe(400);
     expect(body(response).error).toBe(code);
     if (fields) expect(body(response).message).toBe(`Invalid input: ${fields}`);
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
-  it.each([[['user']], [[]]])('answers 403 and touches nothing for groups %j', async (groups) => {
-    const response = await handler(asCaller('alice', groups, P1, JSON.stringify(AC04)));
+  it('answers 403 and touches nothing for a User of the calendar', async () => {
+    const response = await handler(asCaller('alice', P1, JSON.stringify(AC04)));
     expect(response.statusCode).toBe(403);
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it.each(['nobody', 'pending'])('answers 404 calendar_not_found and touches nothing for %s, who has no accepted link', async (who) => {
+    const response = await handler(asCaller(who, P1, JSON.stringify(AC04)));
+    expect(response.statusCode).toBe(404);
+    expect(body(response)).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: `sub-${who}`, calendarId: CALENDAR_ID, outcome: 'not_found', status: 404 })]);
+    expect(logLines()[0]).not.toHaveProperty('role');
+  });
+
+  it('lets a super-user in as the Administrator, without reading a link', async () => {
+    const response = await handler(asCaller('root', P1, JSON.stringify(AC04)));
+    expect(response.statusCode).toBe(200);
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', calendarId: CALENDAR_ID, role: 'superuser', status: 200 })]);
+  });
+
+  it('answers 500 and touches nothing when the gate cannot read the calendar', async () => {
+    failAccess(ddb, new Error('gate down'));
+    const response = await handler(asCaller('admin', P1, JSON.stringify(AC04)));
+    expect(response.statusCode).toBe(500);
+    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', userId: 'sub-admin', outcome: 'error', status: 500, reason: { name: 'Error', message: 'gate down' } })]);
   });
 
   it('answers 401 without an authorizer context', async () => {
@@ -147,9 +173,9 @@ describe('updatePattern handler', () => {
     expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not update the pattern' });
   });
 
-  it.each([[['admin']], [['user']]])('answers 500 to every caller (groups %j) when the time zone is invalid', async (groups) => {
+  it.each(['admin', 'alice', 'nobody'])('answers 500 to every caller (%s) when the time zone is invalid', async (who) => {
     handler = await load('Not/AZone');
-    const response = await handler(asCaller('alice', groups, P1, JSON.stringify(AC04)));
+    const response = await handler(asCaller(who, P1, JSON.stringify(AC04)));
     expect(response.statusCode).toBe(500);
     expect(ddb.calls()).toHaveLength(0);
   });
@@ -165,6 +191,7 @@ describe('updatePattern handler logging', () => {
         requestId: 'req-1',
         route: ROUTE,
         userId: 'sub-admin',
+        calendarId: '00000000000000000000000000',
         role: 'admin',
         patternId: P1,
         lockAttempts: 1,

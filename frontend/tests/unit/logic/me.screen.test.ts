@@ -1,4 +1,4 @@
-import type { MeResponse } from '@shared-calendar/shared';
+import type { PersonResponse } from '@shared-calendar/shared';
 import { ReplaySubject, Subject } from 'rxjs';
 
 import { MeScreen, type MeCalls, type MeLanguageCalls, type MeState, type MeUpdateCalls } from '../../../src/logic/me.screen';
@@ -6,6 +6,7 @@ import type { LanguageWriteResult } from '../../../src/services/language.types';
 import { NO_REFUSALS, profileRules } from '../../../src/logic/profile.model';
 import type { UpdateOutcome } from '../../../src/logic/users.screen';
 import type { MeResult } from '../../../src/services/me.types';
+import { personOf } from '../services/fixtures';
 import { useFarBrowserZone } from './zone';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
@@ -14,9 +15,9 @@ import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
 const UNREACHABLE = 'The server cannot be reached. Check the connection and try again.';
 const FACTS = { givenName: 'Ada', familyName: 'Lovelace', email: 'admin@example.com', address: 'Via dei Calcoli 1\n00100 Roma' };
-const ADMIN: MeResponse = { username: 'admin', role: 'admin', ...FACTS };
-const BARE_ADMIN: MeResponse = { username: 'admin', role: 'admin', givenName: null, familyName: null, email: null, address: null };
-const ALICE: MeResponse = { username: 'alice', role: 'user', givenName: 'Alice', familyName: 'Liddell', email: 'alice@example.com', address: 'Piazza 7' };
+const ADMIN = personOf('admin', { givenName: FACTS.givenName, familyName: FACTS.familyName, address: FACTS.address });
+const BARE_ADMIN = personOf('admin');
+const ALICE = personOf('alice', { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' });
 const NO_EDIT = { saving: false, refusals: NO_REFUSALS, failure: null, saved: null };
 const ENGLISH = { value: 'en', saving: false, failure: null };
 
@@ -38,9 +39,9 @@ function screenOf(role: 'admin' | 'user' = 'admin') {
   );
   const states: MeState[] = [];
   screen.me$.subscribe((s) => states.push(s));
-  const read = (me: MeResponse) => meResult$.next({ status: 'success', me });
+  const read = (me: PersonResponse) => meResult$.next({ status: 'success', me });
   const unread = (reason: 'network' | 'user_not_found' = 'network') => meResult$.next({ status: 'failure', reason, message: 'for a developer' });
-  const shown = (me: MeResponse) => {
+  const shown = (me: PersonResponse) => {
     const started = screen.start();
     read(me);
     return started;
@@ -69,20 +70,20 @@ describe('MeScreen', () => {
     expect(getMe).toHaveBeenCalledTimes(1);
     expect(last()).toMatchObject({ loading: true, details: null });
     read(ADMIN);
-    expect(last()).toEqual({ loading: false, unread: null, details: { ...FACTS, username: 'admin', role: 'Administrator' }, fields: FACTS, canEdit: true, edit: NO_EDIT, language: ENGLISH });
+    expect(last()).toEqual({ loading: false, unread: null, details: { ...FACTS, role: 'Administrator' }, fields: FACTS, canEdit: true, edit: NO_EDIT, language: ENGLISH });
   });
 
-  it('an Administrator without facts yet: "Not set" for each, the dialog empty', () => {
+  it('an Administrator without details yet: "Not set" for each, the dialog empty but for the address', () => {
     const { shown, last } = screenOf();
     shown(BARE_ADMIN);
-    expect(last().details).toMatchObject({ givenName: PAGE_TEXTS_EN.profile.notSet, familyName: PAGE_TEXTS_EN.profile.notSet, email: PAGE_TEXTS_EN.profile.notSet, address: PAGE_TEXTS_EN.profile.notSet });
-    expect(last().fields).toEqual({ givenName: '', familyName: '', email: '', address: '' });
+    expect(last().details).toMatchObject({ givenName: PAGE_TEXTS_EN.profile.notSet, familyName: PAGE_TEXTS_EN.profile.notSet, email: 'admin@example.com', address: PAGE_TEXTS_EN.profile.notSet });
+    expect(last().fields).toEqual({ givenName: '', familyName: '', email: 'admin@example.com', address: '' });
   });
 
   it('a User: the details, no Edit', () => {
     const { shown, last } = screenOf('user');
     shown(ALICE);
-    expect(last()).toMatchObject({ canEdit: false, details: { username: 'alice', role: 'User', givenName: 'Alice' } });
+    expect(last()).toMatchObject({ canEdit: false, details: { email: 'alice@example.com', role: 'User', givenName: 'Alice' } });
   });
 
   it('a failed read: why in plain words, no details; retry() reads again', () => {
@@ -94,7 +95,7 @@ describe('MeScreen', () => {
     screen.retry();
     expect(getMe).toHaveBeenCalledTimes(2);
     read(ADMIN);
-    expect(last()).toMatchObject({ unread: null, details: { username: 'admin' } });
+    expect(last()).toMatchObject({ unread: null, details: { email: 'admin@example.com' } });
   });
 
   it('the page becomes visible: read again; a result from before start() is not this start\'s', () => {
@@ -112,7 +113,7 @@ describe('MeScreen', () => {
       shown(BARE_ADMIN);
       screen.editOpened();
       screen.save({ ...FACTS, givenName: ' Ada ' });
-      expect(updateUser).toHaveBeenCalledWith('admin', FACTS);
+      expect(updateUser).toHaveBeenCalledWith('id-admin', FACTS);
       expect(last().edit).toEqual({ ...NO_EDIT, saving: true });
       screen.save(FACTS);
       expect(updateUser).toHaveBeenCalledTimes(1);

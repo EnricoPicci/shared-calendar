@@ -22,7 +22,6 @@ export function mountMe(root: HTMLElement, screen: MeDeps): Subscription {
   const unreadText = find('.unread .error');
   const details = find('.details');
   const texts = {
-    username: find('.details .username'),
     role: find('.details .role'),
     givenName: find('.details .given-name'),
     familyName: find('.details .family-name'),

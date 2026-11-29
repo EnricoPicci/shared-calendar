@@ -489,13 +489,12 @@ describe('index.html', () => {
     loadPage();
     const one = (selector: string) => document.querySelector<HTMLElement>(`#me ${selector}`)!;
     expect([one('.details').hidden, one('.ask-edit').hidden, one('.user-only').hidden, one('.unread').hidden, one('.loading').hidden]).toEqual([true, true, true, true, true]);
-    expect([...one('.details').querySelectorAll('dt')].map((term) => term.textContent)).toEqual(['Username', 'Role', 'First name', 'Last name', 'E-mail', 'Postal address']);
+    expect([...one('.details').querySelectorAll('dt')].map((term) => term.textContent)).toEqual(['E-mail', 'Role', 'First name', 'Last name', 'Postal address']);
     expect([...one('.details').querySelectorAll('dd')].map((value) => [value.className, value.textContent])).toEqual([
-      ['username', ''],
+      ['email', ''],
       ['role', ''],
       ['given-name', ''],
       ['family-name', ''],
-      ['email', ''],
       ['address', ''],
     ]);
     expect(one('.ask-edit').getAttribute('type')).toBe('button');

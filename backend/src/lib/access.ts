@@ -1,5 +1,6 @@
-import type { AccessRole } from '@shared-calendar/shared';
+import { calendarRole, type AccessRole, type Actor, type Role } from '@shared-calendar/shared';
 import { readCalendar, readLink, type CalendarRecord } from './calendarDb';
+import { error, type HttpResponse } from './http';
 
 // The gate of every route that names a calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1):
 // what the caller is on that calendar, read from the table at every request, so that a link
@@ -36,4 +37,31 @@ export async function resolveAccess(calendarId: string, caller: Caller): Promise
   if (calendar.state === 'deleting') return null;
   const link = await readLink(calendarId, caller.sub);
   return link?.state === 'accepted' ? { role: link.role, calendar } : null;
+}
+
+/**
+ * What a handler holds once the caller is through the gate: what they are on the calendar
+ * (`access`), the role the calendar's rules check them by (`role`: a super-user as the
+ * Administrator), and the actor a write stores (`actor`: the identifier and the role as it is, a
+ * super-user as `superuser`). Or the answer to give at once, with its outcome and fields for the
+ * log line.
+ */
+export type Entered =
+  | { ok: true; access: Access; role: Role; actor: Actor }
+  | { ok: false; outcome: 'not_found' | 'error'; response: HttpResponse; fields: Record<string, unknown> };
+
+/**
+ * The gate as a handler calls it: `resolveAccess`, with its two refusals as answers. No access is
+ * `404 calendar_not_found`, the same for a calendar that does not exist and for one that is not
+ * the caller's (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K17); a read that fails is `500`.
+ */
+export async function enterCalendar(calendarId: string, caller: Caller): Promise<Entered> {
+  let access: Access | null;
+  try {
+    access = await resolveAccess(calendarId, caller);
+  } catch (err) {
+    return { ok: false, outcome: 'error', response: error(500, 'internal_error', 'Could not read the calendar'), fields: { reason: err } };
+  }
+  if (!access) return { ok: false, outcome: 'not_found', response: error(404, 'calendar_not_found', 'No calendar with this identifier'), fields: {} };
+  return { ok: true, access, role: calendarRole(access.role), actor: { id: caller.sub, role: access.role } };
 }

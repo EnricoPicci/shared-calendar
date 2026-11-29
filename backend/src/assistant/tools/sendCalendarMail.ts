@@ -1,4 +1,4 @@
-import { MailCalendarBody, maskAddress, type MailSummary, type MeResponse } from '@shared-calendar/shared';
+import { MailCalendarBody, maskAddress, type MailSummary, type PersonResponse } from '@shared-calendar/shared';
 import { handler as getMe } from '../../handlers/getMe';
 import { refusalOf, succeeded } from './run';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
@@ -34,27 +34,18 @@ export const sendCalendarMailDefinition: ToolDefinition = {
 // (docs/EMAIL_ARCHITECTURE.md section 13.2).
 const UNAVAILABLE = { ok: false as const, error: 'mail_unavailable', message: 'E-mail is not available yet in this calendar: no mail can be sent. Tell the person.' };
 
-// What it says when the person's account has no e-mail address (docs/EMAIL_ARCHITECTURE.md section
-// 4.2): a User asks the Administrator to add one; the Administrator adds their own in the Users page.
-const NO_ADDRESS = {
-  ok: false as const,
-  error: 'no_email_address',
-  message: "The person's account has no e-mail address, so no mail can be sent. A User asks the Administrator to add one; the Administrator adds it in the Users page of the web pages.",
-};
-
 const parts: ChangeTool<Input, MailSummary> = {
   definition: sendCalendarMailDefinition,
   confirmation: {
     // In this order: the stage, then the person's own details, then the request the route will be
-    // sent. Nothing is proposed when e-mail is off or the account has no address, so the person
-    // is told before any button. The day's count of five is not looked at: the route counts at the
+    // sent. Nothing is proposed when e-mail is off, so the person is told before any button. Every
+    // account has an address, the one its person signs in with. The day's count of five is not looked at: the route counts at the
     // confirmation (docs/EMAIL_ARCHITECTURE.md section 7).
     read: async ({ from, to }, context, route) => {
       if (process.env.MAIL_STAGE !== 'on') return UNAVAILABLE;
       const me = await route(getMe, { routeKey: 'GET /me', path: '/me' });
       if (!succeeded(me)) return { ok: false, ...refusalOf(me, "The person's details could not be read.") };
-      const { email } = me.body as MeResponse;
-      if (email === null) return NO_ADDRESS;
+      const { email } = me.body as PersonResponse;
       return {
         ok: true,
         call: { routeKey: 'POST /mail/calendar', path: '/mail/calendar', body: { from, to } },

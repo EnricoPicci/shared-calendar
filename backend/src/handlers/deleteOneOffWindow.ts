@@ -1,6 +1,7 @@
-import { localDateOf, resolveRole, WindowIdParam } from '@shared-calendar/shared';
+import { localDateOf, WindowIdParam } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import { getClaims, requireGroup } from '../lib/auth';
+import { enterCalendar } from '../lib/access';
+import { getClaims } from '../lib/auth';
 import { calendarConfig, ConcurrentUpdateError, deleteOneOffWindow, type CalendarConfig } from '../lib/calendarDb';
 import { checkAvailabilityWrite } from '../lib/calendarRules';
 import { error, noContent, type HttpResponse } from '../lib/http';
@@ -22,7 +23,7 @@ const REFUSALS = {
 } as const;
 
 // DELETE /calendar/windows/{windowId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 14): the
-// Administrator only. Removes a one-off window under the calendar lock unless an appointment that
+// calendar's Administrator or a super-user only. Removes a one-off window under the calendar lock unless an appointment that
 // has not ended would fall outside the availability (docs/SHARED_CALENDAR_SPEC.md R-AV-03). The path
 // names only the id, so date_in_past (a window dated before today) is known only once the window is
 // found, inside the locked attempt. One log line with the windowId and the lock attempts, never the
@@ -42,21 +43,25 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
+  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
 
-  // A broken CalendarTimeZone answers 500 to every request, whatever the role
+  // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
   let config: CalendarConfig;
   try {
     config = calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...caller, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
   }
   const { timeZone } = config;
   const today = localDateOf(now, timeZone);
 
-  const forbidden = requireGroup(claims.value, 'admin');
-  if (forbidden) return done('forbidden', forbidden, caller);
+  // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
+  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
+  const caller = { ...asker, role: entered.access.role };
+
+  if (entered.role !== 'admin') return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
 
   const param = validate(WindowIdParam, { windowId: event.pathParameters?.windowId });
   if (!param.ok) return done('invalid_request', param.response, caller);

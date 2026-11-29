@@ -1,4 +1,4 @@
-import { localDateOf, localTimeOf, type Appointment, type AvailabilityType, type CalendarSettings, type OneOffWindow, type WeeklyPattern } from '@shared-calendar/shared';
+import { localDateOf, localTimeOf, type Appointment, type AvailabilityType, type CalendarSettings, type ListCalendarUsersResponse, type OneOffWindow, type WeeklyPattern } from '@shared-calendar/shared';
 import { z } from 'zod';
 import type { ToolResult } from './tool';
 
@@ -66,6 +66,15 @@ export function slotTime(start: string, zone: string): string {
 /** A person's first and last name, as a sentence and a tool's result write them. */
 export function personName(user: { givenName: string; familyName: string }): string {
   return `${user.givenName} ${user.familyName}`.trim();
+}
+
+/**
+ * The Users of the answer of GET /calendars/{calendarId}/users whose link is accepted: the only
+ * ones an appointment can be booked for, and the only ones the route answers a name of. A person
+ * invited who has not accepted, or has declined, is left out.
+ */
+export function acceptedUsers(body: unknown): { userId: string; givenName: string; familyName: string }[] {
+  return (body as ListCalendarUsersResponse).users.flatMap((user) => (user.status === 'accepted' ? [user] : []));
 }
 
 /**

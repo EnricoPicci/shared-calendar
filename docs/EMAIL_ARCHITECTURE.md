@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Being built, `docs/EMAIL_PLAN.md`. The decisions of sections 2.2 and 2.3 and every open point (section 21) are confirmed by the Product Owner (2026-11-25); the plan's decisions F1 to F5, F13 and F15 (its section 3), and the deletion of the existing Users moved to step 9, are written in here (2026-11-25); step m5's decisions on the daily mail's retry and on several administrators are in section 6.2; the languages of `docs/MULTILANGUAGE_ARCHITECTURE.md` (English and Italian, built in `docs/MULTILANGUAGE_PLAN.md` steps l6 and l7, not deployed yet) replace decision M17 and are written in sections 2.3, 3.1, 4, 5.1, 6, 12, 13.1 and 21 (2026-11-27) |
+| Status | Being built, `docs/EMAIL_PLAN.md`. The decisions of sections 2.2 and 2.3 and every open point (section 21) are confirmed by the Product Owner (2026-11-25); the plan's decisions F1 to F5, F13 and F15 (its section 3), and the deletion of the existing Users moved to step 9, are written in here (2026-11-25); step m5's decisions on the daily mail's retry and on several administrators are in section 6.2; the languages of `docs/MULTILANGUAGE_ARCHITECTURE.md` (English and Italian, built in `docs/MULTILANGUAGE_PLAN.md` steps l6 and l7, not deployed yet) replace decision M17 and are written in sections 2.3, 3.1, 4, 5.1, 6, 12, 13.1 and 21 (2026-11-27); `docs/MULTI_CALENDAR_PLAN.md` step cal6 (built, not deployed) removes the five routes under `/users` and moves the accounts to a pool where a person signs in with their e-mail address and is named by identifier, their role read from their link to the calendar: sections 1, 2.1, 4, 5, 6.1, 6.2, 6.5, 7, 9.1, 12.2, 12.4, 13.2, 13.3 and 16 say what holds in that state, and the invitation's successor is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9 (2026-11-29) |
 | Date | 2026-11-25; the languages 2026-11-27 |
 | Brief | `prompts/mail-m01-integrate-mail-idea.md`, with the answers of the clarification round (section 2.2) |
 | Builds on | `docs/ARCHITECTURE.md` (sections 4, 5, 6.3, 7, 9, 10), `docs/SHARED_CALENDAR_SPEC.md` section 15 (e-mail notifications prepared), `docs/CONVERSATIONAL_ARCHITECTURE.md` sections 5.4 and 8 (proposals and tools) |
@@ -22,6 +22,13 @@ the local Cognito emulator were tried that day on the local stack (section 14.1)
 ---
 
 ## 1. In short
+
+**Points 1 and 2 below are not in the API as it is.** The routes that created a user and sent an
+invitation again (`POST /users`, `POST /users/{username}/invitation`), with `GET /users`,
+`PUT /users/{username}` and `DELETE /users/{username}`, were removed. A person signs in with their
+e-mail address, has no username, and comes into a calendar by an invitation that is designed in
+`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9 and not built yet; until it is, the
+operator's scripts make the accounts (section 5.4). Points 3 and 4 hold.
 
 **What a person sees**
 
@@ -75,6 +82,10 @@ every hour; when the hour is the one the Administrator chose, it sends the daily
 | E4 | My appointments on demand, to a User: their own appointments between two dates, listed in the mail and as an Excel file | a User | a button on the week page, or the assistant |
 | E5 | The person's data: first name, last name, e-mail, postal address, typed by the Administrator | the Administrator | at creation, and when editing a user |
 | E6 | Notifications (booked, cancelled, changed, reminders) | both | later, sketched only (section 19) |
+
+E1 and E5 are served by no route as the API is: the creation by `POST /users` with a username, the
+resend and the editing of a user were removed. Their successors, the invitation to a calendar and
+a person's own details, are designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9.
 
 ### 2.2 The decisions of the clarification round (2026-11-25)
 
@@ -193,7 +204,7 @@ functions in `shared/`).
 |---|---|---|
 | First name | `given_name` | 1–100 characters after trimming |
 | Last name | `family_name` | 1–100 characters after trimming |
-| E-mail | `email`, with `email_verified` = `true` | a syntactically valid address, at most 254 characters, stored lower-cased; not unique (two people may share an address) |
+| E-mail | `email`, with `email_verified` = `true` | a syntactically valid address, at most 254 characters, stored lower-cased; it is the name the person signs in with, so every account has one and no two accounts share it |
 | Postal address | `address` | free text, 1–300 characters, multi-line allowed, never checked |
 
 Cognito stays the only store of people (`docs/ARCHITECTURE.md` section 5.1): no "users" table
@@ -202,32 +213,37 @@ standard attributes, so **the user pool's schema does not change** (the pool is 
 replaced). The rules live in `shared/` as one `zod` schema, `UserProfile`, used by the page, the
 routes and the tests.
 
-`email_verified` is set to `true` by our code because the Administrator typed the address:
-there is no verification code. The consequence is honest: a mistyped address means the
-invitation goes nowhere (or to a stranger); the Administrator corrects it and resends (section 5.3).
+`email_verified` is set to `true` by whatever makes the account, without a verification code. No
+route makes an account or writes a detail as the API is: the operator's scripts make the accounts
+(section 5.4), and a person typing their own details is designed in
+`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9. The code reads a person with `getPerson`
+of `backend/src/lib/cognito.ts`, by their identifier.
 
 **A fifth fact, the language**, is kept beside the four in the account, in Cognito's standard
 attribute `locale` (`en` or `it`), as `docs/MULTILANGUAGE_ARCHITECTURE.md` section 4.1 says.
 Unlike the four, it is the person's own: they choose it in "My details", and the page writes it
 straight at Cognito with their own token. The Administrator never sets it, and no body of the
-API carries it (`POST /users` and `PUT /users/{username}` refuse a `language` field). An invited
-person has none until their first sign-in. Whoever reads it treats a missing value, or a word
+API carries it. A new person has none until their first sign-in. Whoever reads it treats a missing value, or a word
 not in the list, as none, and uses the installation's default (section 6.6).
 
 ### 4.2 Who may read and change them
 
 | Who | Read | Change |
 |---|---|---|
-| Administrator | every User's (`GET /users`), their own (`GET /me`) | every User's, and their own (`PUT /users/{username}`); never another administrator's |
-| User | their own (`GET /me`) | none: they ask the Administrator |
+| Administrator | those of the Users of their calendar who have accepted, and only the address of a person who has not (`GET /calendars/{calendarId}/users`); their own (`GET /me`) | none: no route writes a detail as the API is |
+| User | their own (`GET /me`) | none: no route writes a detail as the API is |
 | Assistant | the first name of the person speaking, for a greeting (optional, open point O4) | none |
 
 The language follows its own table (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 4.2): the
 person reads and changes their own at Cognito; the mailer reads the recipient's with the
-address (`getProfile`, `adminRecipients` in `backend/src/lib/cognito.ts`); `GET /users` and
+address (`getPerson` in `backend/src/lib/cognito.ts`); `GET /calendars/{calendarId}/users` and
 `GET /me` do not show it.
 
 ### 4.3 The accounts that exist today
+
+This section records what was decided for the accounts that existed when e-mail was released. The
+route it names, `DELETE /users/{username}`, has been removed since
+(`docs/SHARED_CALENDAR_SPEC.md` section 10.2), and so has `GET /users`.
 
 **They are deleted in step 9 of section 20, just before the new API reaches the cloud**
 (decision of 2026-11-25; first planned at the beginning of the work, moved so that the people
@@ -243,13 +259,10 @@ Consequences: no account without facts exists, so `GET /users` never answers a m
 nothing ever needs to tell an "old" account from a new one; no existing User keeps a password
 that was never forced to change.
 
-The Administrator's account is not deleted. It gets its four facts from
-`npm run bootstrap-admin` on a new stack, or from "My details" on the existing one. Until its
-e-mail is set, a mail the Administrator asks for is refused with `409 no_email_address`, and the
-daily mail is skipped with a log line. Until then `GET /me` answers `null` for each fact the
-account does not hold, and "My details" says "not set" (decided by the Product Owner on
-2026-11-25); `GET /users`, which lists Users only, treats a missing fact as a broken directory
-(`500`).
+As the API is, every account has an e-mail address, the name its person signs in with, so no mail
+is refused for want of one: `409 no_email_address` is answered by no route. `GET /me` answers
+`null` for each of the three other details the account does not hold, and "My details" says "not
+set" (decided by the Product Owner on 2026-11-25).
 
 ---
 
@@ -257,41 +270,14 @@ account does not hold, and "My details" says "not set" (decided by the Product O
 
 ### 5.1 The flow
 
-```mermaid
-%%{init: {'theme': 'default'}}%%
-sequenceDiagram
-    autonumber
-    box rgb(250, 250, 247)
-        actor A as Administrator
-        participant P as Page
-        participant F as createUser
-        participant C as Cognito
-        participant S as SES
-        actor U as New user
-    end
-    A->>P: username, names, e-mail, address
-    P->>F: POST /users
-    F->>C: AdminCreateUser with the four facts
-    Note over C,S: Cognito makes a temporary password
-    C->>S: the invitation, from noreply at the domain
-    C-->>F: account in state FORCE_CHANGE_PASSWORD
-    F->>C: add to group user
-    F-->>P: 201 username, status invited
-    S-->>U: e-mail: username, temporary password, page address
-    U->>P: signs in with the temporary password
-    P->>C: InitiateAuth
-    C-->>P: challenge NEW_PASSWORD_REQUIRED, no token
-    U->>P: chooses a password
-    P->>C: RespondToAuthChallenge with the new password
-    C-->>P: tokens: signed in
-```
+The route this flow started with, `POST /users`, which created an account with a username and the
+four facts and had Cognito e-mail the invitation, was removed with its handler. No route creates
+an account or sends an invitation as the API is. Its successor, the invitation of a person to a
+calendar by their e-mail address, is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5,
+with its routes in that document's section 9, and is not built yet. What is left of the flow, and
+still holds for an account that is given a temporary password (the operator's `test-user`,
+section 5.4):
 
-- **The route no longer sees a password.** `createUser` calls `AdminCreateUser` without
-  `MessageAction: SUPPRESS` and without a password, with `DesiredDeliveryMediums: EMAIL`.
-  Cognito generates the temporary password by the pool's password policy and sends it. The
-  answer becomes `201 { username, status: "invited" }`. The rollback stays: if the group step
-  fails, the account is deleted (the user has received an invitation that no longer works; the
-  page says "creation failed, nothing was kept").
 - **Cognito enforces the change.** An account in `FORCE_CHANGE_PASSWORD` gets no token until
   the challenge is answered, so the authorizer, the routes and the assistant need no change.
 - **The temporary password expires** after `TemporaryPasswordValidityDays` = 7 (pool setting).
@@ -326,14 +312,19 @@ proposal makes it harder.
 
 ### 5.3 Resend, and a wrong address
 
-`POST /users/{username}/invitation` (admin): for an account still in `FORCE_CHANGE_PASSWORD`,
-`AdminCreateUser` with `MessageAction: RESEND`, which makes a new temporary password and sends
-it to the address on file. An account that has already chosen its password answers
-`409 not_invited`.
+The resend, `POST /users/{username}/invitation`, was removed with its handler, and
+`409 not_invited` is answered by no route. Sending an invitation again, and withdrawing one, are
+designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5, with their routes in that document's
+section 9, and are not built yet.
 
-The users' list shows each User's state: **invited** (has not signed in yet) or **active**.
+The list of a calendar's Users (`GET /calendars/{calendarId}/users`) shows each person's link to
+the calendar: `pending`, `accepted` or `declined`.
 
 ### 5.3.1 A wrong e-mail address
+
+This section reasons about the removed creation route and its states **invited** and **active**;
+it is kept for the reasoning, which the invitation of `docs/MULTI_CALENDAR_ARCHITECTURE.md`
+section 5 takes up.
 
 The Administrator types the address, so a wrong one is a typing mistake. What happens depends
 on the kind of mistake:
@@ -363,20 +354,22 @@ practical safeguard.
 
 ### 5.4 The Administrator
 
-Unchanged: created by the deployment, its permanent password set once by
-`npm run bootstrap-admin`. The script also sets the Administrator's four facts (prompted, never
-in a file or an argument, as for the password today).
+The deployment creates no account. `npm run bootstrap-superuser -w backend -- <stack-name|local>`
+makes a super-user: an account for the e-mail address the operator types, put in the group
+`superuser`, with a permanent password typed twice (prompted, never in a file or an argument). It
+asks no details. No script makes a calendar's Administrator: the local seed writes the local
+ones, and in the design a super-user invites them (`docs/MULTI_CALENDAR_ARCHITECTURE.md`
+sections 5 and 9).
 
-**A test User for the operator.** Between the deploys of steps 9 and 10 of section 20 no User
-can be created through the page (`POST /users` answers `503 mail_unavailable`, section 13.2), so
-the User's side of the app could not be tried. A command,
-`npm run test-user -w backend -- <local|cloud> <username>`, creates one User straight in
-Cognito, in group `user`, with the four facts (the e-mail is the operator's own, prompted) and a
-**temporary** password the operator types (prompted, sent on stdin through
-`backend/scripts/cognito.mjs`, never saved). At the first sign-in the page asks for a new
-password, so the screen "Choose your password" is tried as a real User sees it. The User stays
-until the operator deletes it in the Users page. It is the one deliberate exception to "Cognito
-makes and e-mails the first password", made by the operator's own command while mail is not on.
+**A test User for the operator.** No route creates a User, so the User's side of the app could
+not be tried. A command,
+`npm run test-user -w backend -- <local|cloud> <email> <calendarId>`, creates one User straight
+in Cognito and in the table `calendar`: an account for the address given, with three placeholder
+details and a **temporary** password the operator types (prompted, sent on stdin through
+`backend/scripts/cognito.mjs`, never saved), and an accepted link with the role `user` to the
+calendar named. At the first sign-in the page asks for a new
+password, so the screen "Choose your password" is tried as a real User sees it. It is the one deliberate exception to "Cognito
+makes and e-mails the first password", made by the operator's own command.
 It is not the smoke test's: that one removes everything it makes.
 
 ---
@@ -390,16 +383,18 @@ person P, range R".
 
 | Kind | Started by | Recipient | Content |
 |---|---|---|---|
-| `daily` | the hourly timer | every member of group `admin` that has an e-mail | two Excel files (section 6.3) |
+| `daily` | the hourly timer | the calendar's one Administrator, while their link to the calendar is accepted | two Excel files (section 6.3) |
 | `calendar` | `POST /mail/calendar` by the Administrator, or the assistant's confirmed proposal | the Administrator who asked | one Excel file, every appointment in the range |
 | `mine` | `POST /mail/calendar` by a User, or the assistant's confirmed proposal | the User who asked | the list in the body, and one Excel file, their appointments in the range |
 
-What the mailer receives in its event: the kind, the person's `sub`, username and role, the
+What the mailer receives in its event: `{ kind, sub, role, from, to, requestId }`, the kind, the
+person's `sub` and role (`admin` or `user`, a super-user as `admin`), the
 range, the request's id. **Never an address**: the mailer looks the address up in Cognito
-itself, so a mail can only go to the account's own address (decision M10). It reads the
+itself, by the `sub`, so a mail can only go to the account's own address (decision M10). It reads the
 recipient's language in the same call, and writes the mail and its files in it (section 6.6);
-the event carries no language either. The daily mail goes to each administrator in their own
-language; its text and its two files are made once per language in use.
+the event carries no language either. The daily run's event is `{ kind: "daily" }` and names
+nobody: the mailer reads the calendar's Administrator in the table, and the mail goes to them in
+their own language.
 
 How it is started: the route calls Lambda's asynchronous invoke (`InvocationType: Event`) and
 answers `202` at once. Lambda retries a failed run twice; a run that still fails is logged and
@@ -428,12 +423,12 @@ step m5):
   `sending` and older than 10 minutes. With no mark, only the chosen hour sends: a later hour
   without a mark stops (`not_the_hour`). So when Lambda's own retries are spent, the next
   hourly run takes the mark again, until midnight.
-- **Several administrators share one mark, and each gets a mail of their own.** On a partial
-  failure (one mail went, another did not) the mark becomes `failed` and the retry sends to all
-  again, so one may get the mail twice. This is accepted: the API cannot create a second
-  administrator, and a duplicate daily mail harms nobody. No code guards against it.
-- Nobody to send to (no administrator with an address) ends the mark `sent` with no mail, the
-  outcome `no_recipient`, logged as a warning: no retry would find an address.
+- **One recipient, one mark.** A calendar has one Administrator, so a day's run sends one mail.
+- A calendar that does not exist, or is being deleted, stops the run before the settings are
+  read and before any mark: the outcome `no_calendar`, logged as a warning.
+- Nobody to send to (the Administrator's link is not accepted, or their account is gone) ends
+  the mark `sent` with no mail, the outcome `no_recipient`, logged as a warning: no retry would
+  find a recipient.
 - The mark is taken with one conditional write and finished with another, the latter only
   while the mark is still the run's own (`sending` since its `startedAt`), so a run that was
   taken over cannot overwrite the newer run's outcome.
@@ -509,10 +504,14 @@ calendar's read-only permission set. It never writes the calendar.
   local date, in the table `mail`, incremented by the route under a condition): beyond it `429 mail_limit_reached`.
   The daily mail does not count.
 - A range of at most 366 days, `from` ≤ `to`: else `400 invalid_request`.
-- A person without an e-mail: `409 no_email_address`, before anything is counted.
-- Mail switched off in this stack (section 13, stage not `on`): `503 mail_unavailable`. This
-  holds for `POST /users` and `POST /users/{username}/invitation` too, which then create and send
-  nothing (section 13.2).
+- Every account has an e-mail address, the name its person signs in with: `409 no_email_address`
+  is answered by no route. An account that is gone while its token lives is `404 user_not_found`,
+  before anything is counted.
+- Mail switched off in this stack (section 13, stage not `on`): `503 mail_unavailable`, for the
+  three mail routes (section 13.2).
+- The three mail routes ask the calendar's gate first (`docs/ARCHITECTURE.md` section 3): a
+  person who is nothing on the calendar gets `404 calendar_not_found` before the stage is looked
+  at, and a User on the two settings routes `403 forbidden`.
 
 ### 6.6 The texts
 
@@ -566,8 +565,8 @@ words the answer.
 
 **The address is known at the proposal**, before Confirm: the tool's `confirmation.read` gets
 the person's facts through the handler of `GET /me` (as the cancel tool reads through the list's
-handler), so the proposal shows the masked address, and a person without one is told
-`no_email_address` at the proposal, not after the button. The two functions that make
+handler), so the proposal shows the masked address. Every account has an address, so the tool
+has no refusal for a person without one. The two functions that make
 proposals, `sendAssistantMessage` and `continueAssistant`, gain `AdminGetUser` for it (section
 12.2).
 
@@ -677,18 +676,23 @@ production access the Administrator creates no User, and asks no mail, for any o
 
 | Method & path | Role | Request | Success | New errors |
 |---|---|---|---|---|
-| `POST /users` (changed) | admin | `{ username, givenName, familyName, email, address }` | `201 { username, status: "invited" }`: **no password** | 400 for each field's rule · 503 `mail_unavailable` |
-| `GET /users` (changed) | admin | | `200 { users }`, each `{ username, createdAt, givenName, familyName, email, address, status }`, `status` `invited` or `active` | |
-| `PUT /users/{username}` (new) | admin | `{ givenName, familyName, email, address }`, all four | `200` the user as in `GET /users` | 404 `user_not_found` · 403 `cannot_edit_admin` (another administrator) |
-| `POST /users/{username}/invitation` (new) | admin | | `202 { username, status: "invited" }`, the same shape as the creation's | 400 `invalid_request` (the username in the path) · 404 `user_not_found` · 409 `not_invited` · 403 `cannot_edit_admin` · 503 `mail_unavailable` |
-| `GET /me` (new) | admin or user | | `200 { username, role, givenName, familyName, email, address }`, a fact not held yet `null` (section 4.3) | |
-| `GET /mail/settings` (new) | admin | | `200 { dailyEnabled, dailyHour }` (defaults `true`, `7`) | 503 `mail_unavailable` |
-| `PUT /mail/settings` (new) | admin | `{ dailyEnabled: boolean, dailyHour: 0–23 }` | `200` the settings | 503 `mail_unavailable` |
-| `POST /mail/calendar` (new) | admin or user | `{ from, to }`, local dates | `202 { status: "queued" }` | 409 `no_email_address` · 429 `mail_limit_reached` · 503 `mail_unavailable` |
+| `GET /me` | every person | | `200 { id, email, givenName, familyName, address, superuser, calendars, invitations }`, a detail not held yet `null` (`docs/ARCHITECTURE.md` section 4) | 404 `user_not_found` |
+| `GET /mail/settings` (new) | admin | | `200 { dailyEnabled, dailyHour }` (defaults `true`, `7`) | 404 `calendar_not_found` · 503 `mail_unavailable` |
+| `PUT /mail/settings` (new) | admin | `{ dailyEnabled: boolean, dailyHour: 0–23 }` | `200` the settings | 404 `calendar_not_found` · 503 `mail_unavailable` |
+| `POST /mail/calendar` (new) | admin or user | `{ from, to }`, local dates | `202 { status: "queued" }` | 404 `calendar_not_found` · 503 `mail_unavailable` · 404 `user_not_found` · 429 `mail_limit_reached` |
+
+**The four routes under `/users` that this section held are removed**: `POST /users` (the
+creation, with a username), `GET /users`, `PUT /users/{username}` and
+`POST /users/{username}/invitation` exist no more, with their codes `cannot_edit_admin`,
+`not_invited` and `no_email_address`, which no route answers. Their successors are designed in
+`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9; of them only
+`GET /calendars/{calendarId}/users` is built (`docs/ARCHITECTURE.md` section 4).
 
 The common errors (401, 403 `forbidden`, 400 `invalid_json`/`invalid_request`, 500
-`internal_error`) as today. `503 mail_unavailable` answers at a stage other than `on` (section
-13.2), before anything is created, counted or sent. The new codes start in `shared/src/api.ts`
+`internal_error`) as today. The three mail routes ask the calendar's gate right after the token
+(`docs/ARCHITECTURE.md` section 3): a person who is nothing on the calendar gets
+`404 calendar_not_found` before the stage is looked at. `503 mail_unavailable` answers at a stage
+other than `on` (section 13.2), before anything is counted or sent. The new codes start in `shared/src/api.ts`
 (root `CLAUDE.md`).
 
 **A breaking change**: an old page that reads `password` from the creation answer finds none.
@@ -766,14 +770,13 @@ views follow `docs/FRONTEND_ARCHITECTURE.md` sections 3 and 4 (a dialog, a form)
 
 | Function | Gains |
 |---|---|
-| `mailer` (new) | `ses:SendEmail` on the domain identity and the configuration set (in the sandbox, on every identity of the account with the From held to the stack's address: section 13.2); `CalendarReadPolicy`; the `mail` table read/write; Cognito `ListUsersInGroup` and `AdminGetUser` on the one pool |
-| `sendCalendarMail` (new route) | `lambda:InvokeFunction` on the mailer; Cognito `AdminGetUser` (has the person an address?); the `mail` table (counter) |
+| `mailer` (new) | `ses:SendEmail` on the domain identity and the configuration set (in the sandbox, on every identity of the account with the From held to the stack's address: section 13.2); `CalendarReadPolicy`; the `mail` table read/write; Cognito `AdminGetUser` alone, on the one pool (the recipient, and the names of the calendar's Users for the Administrator's file) |
+| `sendCalendarMail` (new route) | `lambda:InvokeFunction` on the mailer; Cognito `AdminGetUser` (does the account still exist?); the `mail` table (counter); `CalendarReadPolicy`, for the gate |
 | `confirmProposal` | `lambda:InvokeFunction` on the mailer, plus what `sendCalendarMail` needs: `dynamodb:UpdateItem` on the table `mail` (the `AdminGetUser` it already held); the variables `MAIL_STAGE`, `MAIL_TABLE`, `MAILER_FUNCTION`, `LAMBDA_ENDPOINT` |
 | `sendAssistantMessage`, `continueAssistant` | Cognito `AdminGetUser` on the one pool: the tool's proposal reads the person's address through the handler of `GET /me` (section 7); the variable `MAIL_STAGE`, and nothing of the table `mail` or the mailer |
 | The hourly schedule (a role of its own) | assumable by `scheduler.amazonaws.com` only; `lambda:InvokeFunction` on the mailer alone |
-| `createUser` | unchanged actions (`AdminCreateUser` now also sends; same permission) |
-| `updateUser`, `resendInvitation`, `getMe` (new routes) | Cognito `AdminUpdateUserAttributes`, `AdminCreateUser` (resend), `AdminGetUser`, `AdminListGroupsForUser`, on the one pool |
-| `getMailSettings`, `updateMailSettings` (new routes) | the `mail` table, read or read/write |
+| `getMe` | Cognito `AdminGetUser` alone, on the one pool; `CalendarReadPolicy`, for the person's links. The functions `createUser`, `updateUser` and `resendInvitation` are removed with their roles: no function may create or change an account |
+| `getMailSettings`, `updateMailSettings` (new routes) | the `mail` table, read or read/write; `CalendarReadPolicy`, for the gate |
 | `inviteMessage` (new, no route, at `MailStage` `on`) | a role of its own that writes its own log streams only; Cognito may call it through a permission limited to this pool (`SourceArn`) and this account (`SourceAccount`) |
 | Cognito itself | a service-linked role that Cognito creates when the pool is pointed at our SES (section 13) |
 
@@ -800,11 +803,11 @@ configuration set's ARNs.
 
 A new logging rule, added to the root `CLAUDE.md` (section 17): **logs never contain an e-mail
 address, a name, a postal address, a mail's text or an attachment**. The mailer logs the kind,
-the recipient's username, the range, the number of appointments, the SES message id, the
-outcome, and the language's code (`language` on demand, `languages` for the daily mail). The
+the recipient's identifier (`userId`, the `sub`), the range, the number of appointments, the SES
+message id, the outcome, and the language's code (`language`); the daily line also carries the
+calendar (`calendarId`). The
 invitation function logs the kind of Cognito message, the language's code and the outcome,
-nothing of the person. The profile routes log the target's username and which facts changed, never their
-values.
+nothing of the person. The mail routes log the caller's `userId`, the `calendarId` and the role.
 
 ---
 
@@ -825,11 +828,15 @@ values.
 ### 13.2 In stages
 
 The pool cannot be pointed at an SES identity that is not verified yet, and verification waits
-for DNS. Hence a stage parameter:
+for DNS. Hence a stage parameter. What stages 2 and 3 below say of the creation of a User, of its
+invitation and of the resend described the removed routes under `/users`: as the API is, no
+route creates a User or sends an invitation at any stage, and the stages govern the three mail
+routes, the mailer with its timer and the pool's own sending.
 
-1. **`MailStage=off`** (the default): nothing of this document exists in the cloud; the mail
-   routes, `POST /users` and `POST /users/{username}/invitation` answer `503 mail_unavailable`
-   and create nothing; profiles work. The code can ship this way. (Without our SES, Cognito
+1. **`MailStage=off`** (the default): nothing of this document exists in the cloud; the three
+   mail routes answer `503 mail_unavailable` (to a person the calendar's gate lets in: anyone
+   else gets `404 calendar_not_found` first); profiles work. `POST /users` and its resend, which
+   answered `503` here too, are removed. The code can ship this way. (Without our SES, Cognito
    would send the invitation through its own default service, from
    `no-reply@verificationemail.com` with its default text: hence no creation at all.)
 2. **`MailStage=domain`**: the stack creates the domain identity, the configuration set, the
@@ -864,6 +871,11 @@ the pool, not a replacement: a change set at `on`, read and never executed, show
 "Modify", each of its changes needing no re-creation (`docs/RUNBOOK.md` section 5.11).
 
 ### 13.3 The smoke test
+
+The script is not yet brought to the accounts as they are: it still creates, lists and deletes
+its Users through the removed routes under `/users`, so what follows describes the script as it
+is written, not a run against the API as it is. `npm run bootstrap-admin`, which it is compared
+with below, has given way to `npm run bootstrap-superuser` (section 5.4).
 
 `npm run smoke` gains: create a throw-away User with the operator's own address (a parameter
 of the smoke run), see the invitation state, resend it, delete the User; ask a mail for
@@ -961,8 +973,9 @@ AWS changes SES's prices: the plan's first step reads the pricing page again.
 
 ## 16. Observability
 
-- One log line per mailer run: kind, recipient's username, range, appointment count, outcome,
-  SES message id, duration. No address, no content (section 12.4).
+- One log line per mailer run: kind, the recipient's `userId`, range, appointment count, outcome,
+  SES message id, duration, and on the daily line the `calendarId`. No address, no content
+  (section 12.4).
 - A new alarm: the mailer's `Errors` > 0 in an hour, to `AlertEmail`, like the authorizer's.
 - Bounces and complaints by e-mail to the Reply-To address, `AlertEmail` (section 8.4).
 - The daily marks in the `mail` table show at a glance which days' mails went.

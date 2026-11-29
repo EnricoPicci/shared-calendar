@@ -1,10 +1,11 @@
-import { AppointmentIdParam, resolveRole, type Role } from '@shared-calendar/shared';
+import { AppointmentIdParam } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { ulid } from 'ulid';
+import { enterCalendar } from '../lib/access';
 import { getClaims } from '../lib/auth';
 import { calendarConfig, cancelAppointment, ConcurrentUpdateError } from '../lib/calendarDb';
+import { usersOfCalendar } from '../lib/calendarPeople';
 import { cancellableUntilFor, checkCancel, toResponse } from '../lib/calendarRules';
-import { peopleBySub } from '../lib/cognito';
 import { error, ok, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
@@ -16,10 +17,11 @@ const STATUS = { appointment_not_found: 404, appointment_not_active: 409, cancel
 const OUTCOME = { 404: 'not_found', 409: 'conflict', 403: 'too_late' } as const;
 
 // POST /calendar/appointments/{appointmentId}/cancel (docs/SHARED_CALENDAR_SPEC.md section 11.1,
-// route 19): the Administrator and the appointment's User. The checks run in the order of
-// docs/SHARED_CALENDAR_SPEC.md section 8.3, after the claims, configuration and role, and the first
+// route 19): the calendar's Administrator, a super-user and the appointment's User. The checks run in the order of
+// docs/SHARED_CALENDAR_SPEC.md section 8.3, after the claims, configuration and gate, and the first
 // failure decides:
-//   1. claims, the calendar's configuration (500), the role (403);
+//   1. claims, the calendar's configuration (500), the gate (404 for a caller with no access to the
+//      calendar);
 //   2. the path id, a ULID (400);
 //   3. under the lock, on the appointment and settings read inside the attempt (checkCancel):
 //      docs/SHARED_CALENDAR_SPEC.md R-CAN-01 / R-PERM-01 (404, also for someone else's), R-CAN-02
@@ -43,30 +45,34 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const role = resolveRole(claims.value.groups);
-  const caller = { userId: claims.value.sub, role };
+  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
 
-  // A broken CalendarTimeZone answers 500 to every request, whatever the role
+  // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
   try {
     calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...caller, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
   }
 
-  if (!role) return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
+  // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
+  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
+  // The role the calendar's rules check the caller by: a super-user as the Administrator.
+  const { role } = entered;
+  const caller = { ...asker, role: entered.access.role };
 
   const param = validate(AppointmentIdParam, { appointmentId: event.pathParameters?.appointmentId });
   if (!param.ok) return done('invalid_request', param.response, caller);
   const { appointmentId } = param.value;
-  const who = { role: role as Role, sub: claims.value.sub };
+  const who = { role, sub: claims.value.sub };
 
   try {
     // The names of the Administrator's answer are read before the write: a failure of the
     // directory then refuses the request with nothing stored, never after the change is made.
-    const names = role === 'admin' ? await peopleBySub() : null;
+    const names = role === 'admin' ? await usersOfCalendar(INTERIM_CALENDAR_ID) : null;
     // The event id is made once, outside the lock loop: a retry writes the same one.
-    const change = { appointmentId, eventId: ulid(), by: { id: caller.userId, role: role as Role } };
+    const change = { appointmentId, eventId: ulid(), by: entered.actor };
     const { result, attempts } = await cancelAppointment(INTERIM_CALENDAR_ID, change, now, (appointment, settings) => checkCancel(appointment, who, settings, now));
     const fields = { ...caller, appointmentId, lockAttempts: attempts };
     if (!result.ok) {

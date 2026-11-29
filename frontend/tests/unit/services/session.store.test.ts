@@ -103,7 +103,7 @@ describe('SessionStore', () => {
   it('replace, stale: set(a), set(c), replace(a, b) changes nothing', () => {
     const { store, values } = recorded();
     const a = session();
-    const c = session({ username: 'carol' });
+    const c = session({ email: 'carol@example.com' });
     store.set(a);
     store.set(c);
     store.replace(a, session({ accessToken: 'b' }));
@@ -122,7 +122,7 @@ describe('SessionStore', () => {
   it('clear(only), stale: set(a), set(c), clear(a) changes nothing; clear(c) gives null', () => {
     const { store, values } = recorded();
     const a = session();
-    const c = session({ username: 'carol' });
+    const c = session({ email: 'carol@example.com' });
     store.set(a);
     store.set(c);
     store.clear(a);

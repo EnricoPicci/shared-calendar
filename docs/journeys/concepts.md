@@ -9,14 +9,15 @@ Each section explains one idea in simple words and names the document that defin
 
 | Name | What it is | Made by |
 |---|---|---|
-| `admin` | the Administrator: sees and manages everything | `local:up` (seed) |
-| `alice` | a plain User | `local:up` (seed) |
-| `carol` | a throw-away User of the Hello World journeys | `backend/tests/integration/journeys.test.ts` |
-| `dave`, `erin` | throw-away Users of the back end's calendar journeys | `backend/tests/integration/calendar.test.ts` |
+| `superuser`, `admin`, `bruno`, `alice`, `carla`, `dario` | the six seeded people, each signing in with its name at `example.com`: the super-user, the Administrators of the two calendars and three Users ([the gate of a calendar](#the-gate-of-a-calendar)) | `local:up` (seed) |
+| `hello-new` | a throw-away person of the Hello World journeys, made straight in the local stack (`createPerson()`) with no detail and no link to a calendar | `backend/tests/integration/journeys.test.ts` |
+| `dave`, `erin`, `cap-alice`, `cap-bob`, `cap-carol`, `cap-dan`, `step-alice`, `gate-user` | throw-away Users of the back end's calendar journeys, made straight in the local stack (`createPerson()`), each signing in with its name at `example.com` | `backend/tests/integration/calendar.test.ts` |
+| `gate-pending` | a throw-away person of the back end's gate journey, whose link to the first calendar the test writes in each state | `backend/tests/integration/calendar.test.ts` |
 | `fe-calendar`, `fe-calendar-b` | throw-away Users of the front end's calendar journeys | `frontend/tests/integration/calendar.test.ts` |
 | `fe-journey` | a throw-away User of the front end's Hello World journeys | `frontend/tests/integration/journeys.test.ts` |
 | `fe-assistant-read`, `fe-assistant-book`, `fe-assistant-decline` | throw-away Users of the front end's assistant journeys, one per block | `frontend/tests/integration/assistant.test.ts` |
-| `profile-user`, `profile-admin` | a throw-away User of the back end's profiles journey, and a second administrator made straight in cognito-local, with no fact | `backend/tests/integration/journeys.test.ts` |
+| `profile-invited` | a throw-away person of the back end's profiles journey, with no detail, a `pending` link to the first calendar and a `declined` one to the second | `backend/tests/integration/journeys.test.ts` |
+| `list-pending` | a throw-away person of the back end's journey of a calendar's Users, whose link to the first calendar is `pending` | `backend/tests/integration/journeys.test.ts` |
 | `fe-profile` | a throw-away User of the front end's profiles journey | `frontend/tests/integration/profiles.test.ts` |
 | `fe-mail` | a throw-away User of the front end's mail journey, who asks for every mail of it | `frontend/tests/integration/mail.test.ts` |
 | `fe-invited` | a throw-away User of the front end's invitation journey: created through `UsersService`, it stays invited until its first sign-in | `frontend/tests/integration/login.service.test.ts` |
@@ -25,79 +26,118 @@ Each section explains one idea in simple words and names the document that defin
 | `chat-rival` | a second throw-away User of one assistant journey, who books through the calendar's own route | `backend/tests/integration/assistant.test.ts` |
 | `chat-booked` | the throw-away User the Administrator books for through the assistant; it only reads its own list | `backend/tests/integration/assistant.test.ts` |
 | `chat-in-the-way` | the throw-away User whose appointment lies in the hour the Administrator asks the assistant to block; it books through the calendar's own route | `backend/tests/integration/assistant.test.ts` |
-| `chat-nobody` | a throw-away account in neither group, made straight in cognito-local | `backend/tests/integration/assistant.test.ts` |
-| `mail-bob` | a throw-away User of the mail journeys: books one of their appointments, then, made again with a new `sub`, asks for mails through the route | `backend/tests/integration/mail.test.ts` |
-| `mail-boss`, `mail-nobody` | second administrators of the mail journeys, made straight in cognito-local: `mail-boss` is given the four facts, `mail-nobody` none | `backend/tests/integration/mail.test.ts` |
+| `chat-nobody`, `chat-invited` | two throw-away people who may not enter the first calendar: one with an account and no link, one whose invitation still waits (a `pending` link) | `backend/tests/integration/assistant.test.ts` |
+| `chat-cap-one`, `chat-cap-two`, `chat-cap-three` | the throw-away Users the Administrator books into one slot through the assistant | `backend/tests/integration/assistant.test.ts` |
+| `chat-mail` | the throw-away User who asks the assistant for a mail | `backend/tests/integration/assistant.test.ts` |
+| `mail-bob` | a throw-away User of the mail journeys, made straight in the local stack (`createPerson()`): books one of their appointments, then, made again with a new identifier, asks for mails through the route | `backend/tests/integration/mail.test.ts` |
 | `smoke-<epoch>` | the smoke test's throw-away User | `backend/scripts/smoke.sh` |
 
 Every test file removes its own throw-away Users before it starts and after it ends, so it can be
 run again after a failed run.
 
-**A new User's password.** `POST /users` answers `201 { username, status: 'invited' }` and no
-password: Cognito makes a temporary one and e-mails it as the invitation; cognito-local prints it
-in its log instead, and no journey reads that log (`docs/EMAIL_ARCHITECTURE.md` sections 5.1 and
-14.1). So a journey that signs a new User in first sets a permanent password itself, straight in
-cognito-local, right after the creation, as the User's own first sign-in would end:
-`setPasswordOf(username)` of `backend/tests/integration/setup.ts`, or
-`setPermanentPassword(username)` of `frontend/tests/integration/local.ts`. Both call Cognito's
-`AdminSetUserPassword` with `Permanent: true` and the password `THROWAWAY_PASSWORD` of their file,
-and return it for the sign-in. Until then `GET /users` lists the account as `invited`; afterwards
-as `active`. The journeys of the first sign-in give the account a temporary password of their own
-instead, with `setTemporaryPassword()` of `frontend/tests/integration/local.ts` (`Permanent:
-false`), so that it stays `invited` until it chooses one.
+**The back end's throw-away people** are made by `createPerson(name)` of
+`backend/tests/integration/setup.ts`, straight in cognito-local and in the table, with no
+invitation: an account for the address `<name>@example.com`, the permanent password
+`THROWAWAY_PASSWORD`, the three details (Throw, Away + the name, a made-up postal address) and an
+accepted link as a User of the first calendar, unless the test asks for another link, for none, or
+for an account with no details. `removePersonIfPresent(name)` removes the person's links and the
+account, in the same direct way: nothing of theirs is cancelled.
 
-## The four facts of a person
+**The front end's journeys are not on these accounts yet** (`docs/MULTI_CALENDAR_PLAN.md` decision
+D4): their rows above, and their pages under `docs/journeys/frontend/`, describe them as they
+were written, with usernames and the routes under `/users`, which the API no longer has. They are
+not run until the page is rebuilt for several calendars, and their pages change with them.
 
-Every account holds four facts besides its username: a first name (`givenName`), a last name
-(`familyName`), an e-mail (`email`) and a postal address (`address`), kept in Cognito's standard
-attributes (`docs/ARCHITECTURE.md` section 5.1, `docs/EMAIL_ARCHITECTURE.md` section 4).
+<a id="the-four-facts-of-a-person"></a>
 
-- **The rule** is one schema of `shared/src/user.ts`, used by the API and by the page alike: the
-  names trimmed, 1 to 100 characters; the e-mail trimmed and lower-cased; the address on one or
-  more lines, 1 to 300 characters. What is stored and answered is what the rule made of the input.
-- **`POST /users` needs all four.** So every journey that creates a User sends them, through one
-  helper per package: `withFacts(username)` of `backend/tests/integration/setup.ts`, and
-  `newUser(username)` of `frontend/tests/integration/local.ts`. Both give made-up facts (Throw,
-  Away + the username, an `example.com` address).
-- **Who reads and who changes them.** `GET /users` lists each User's facts for the Administrator;
-  `GET /me` gives each person their own, `null` for a fact the account does not hold (an account
-  made straight in cognito-local); only the Administrator changes them, with
-  `PUT /users/{username}`, a User's or their own, never another administrator's.
-- **The seed gives `admin` and `alice` their facts** (`backend/scripts/local-seed.sh`). A journey
-  that saves `admin`'s facts saves the seed's values, so the local stack is left as it was found.
+## The details of a person
+
+An account holds its e-mail address, which is what the person signs in with and what Cognito keeps
+unique, and three details: a first name (`givenName`), a last name (`familyName`) and a postal
+address (`address`), kept in Cognito's standard attributes
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 4.2). Nothing of them is stored in a table.
+
+- **`GET /me`** gives each person their own: the identifier, the address, the three details
+  (`null` for one the account does not hold), whether they are a super-user, the calendars they
+  are in and the invitations still waiting for their answer.
+- **`GET /calendars/{calendarId}/users`** gives a calendar's Administrator the people invited to
+  it as Users: the address and the link's state for each, and the three details only of those who
+  accepted.
+- **The seed gives its six people their details** (`backend/scripts/local-seed.sh`).
 
 ## A person is named by their identifier
 
 Everything the calendar stores or answers about a person names them by one identifier: the `sub`
 Cognito gives the account, a UUID in lower case, which the person's token carries
-(`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.5 and 10.1). A username is only what a person
-signs in with and what the `/users` routes take in their path; no item of the `calendar` table
-holds one, and no name either.
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.5 and 10.1). A person signs in with their e-mail
+address; no item of the `calendar` table holds an address, and no name either.
 
 - **Who did something** (`createdBy`, `updatedBy`, `cancelledBy`, an event's `actor`, a marker's
   `deletedBy`) is `{ id, role }`: the identifier and the role at that moment.
 - **Whose an appointment is** is stored as `userId` ([the appointment item](#the-appointment-item)).
   The Administrator is answered it as `user`: `{ userId, givenName, familyName }`, the first and
   last name the account holds when the answer is made, read in Cognito once per answer and never
-  stored. `user` is `null` when no User has that identifier any more. A User's own answers have no
+  stored. `user` is `null` when no User of the calendar has that identifier any more: the person's
+  link to the calendar is gone. A User's own answers have no
   `user` at all: they are the User's, and name nobody.
 - **The Administrator names a User by `userId`**: in the body of a booking
   (`POST /calendar/appointments`) and in the filter of the list
-  (`GET /calendar/appointments?userId=…`). `GET /users` gives each User's `userId` beside the
-  username. A `username` in either place is an unknown field, a `400`. A User who sends a `userId`
+  (`GET /calendar/appointments?userId=…`). `GET /calendars/{calendarId}/users` gives each User's
+  `userId` beside the address. The person a booking names must be a User of the calendar, or the
+  answer is `404 user_not_found`. A `username` in either place is an unknown field, a `400`. A User who sends a `userId`
   that is not their own gets `403`.
 - **In the journeys** the identifier is read from a token with `subOf()` of
-  `backend/tests/integration/setup.ts`. An account made again under the same username gets a new
+  `backend/tests/integration/setup.ts`. An account made again for the same address gets a new
   identifier, so it shares nothing with the earlier one: the earlier account's appointments stay
   under the old identifier, the new account's lists and limits do not count them, and the
   Administrator is answered them with `user: null`.
+
+## The gate of a calendar
+
+The local stack is seeded with two calendars and six people (`backend/scripts/local-seed.sh`; the
+names and passwords the journeys use are constants of `backend/tests/integration/setup.ts`):
+
+| Person | What they are |
+|---|---|
+| `superuser@example.com` | the super-user: in the group `superuser` of the user pool, with no link to a calendar |
+| `admin@example.com` | the Administrator of the first calendar, "Studio Ada" (`FIRST_CALENDAR`) |
+| `bruno@example.com` | the Administrator of the second calendar, "Studio Bruno" (`SECOND_CALENDAR`) |
+| `alice@example.com` | a User of both calendars |
+| `carla@example.com` | a User of the first calendar only |
+| `dario@example.com` | a User of the second calendar only |
+
+What a person is on a calendar is their **link** to it, an item of the `calendar` table with a
+role (`admin` or `user`) and a state (`pending` after the invitation, then `accepted` or
+`declined`). No token says it. Every route of a calendar starts at the **gate**
+(`enterCalendar()` in `backend/src/lib/access.ts`), which reads the link at every request
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 8.1):
+
+| The caller | The gate's answer |
+|---|---|
+| in the group `superuser` | let in, checked by the calendar's rules as the Administrator, stored in what they write as `{ id, role: 'superuser' }` |
+| accepted link, role `admin` | let in as the Administrator |
+| accepted link, role `user` | let in as a User; an Administrator's route then answers `403 forbidden` |
+| a pending or declined link, or none | `404 calendar_not_found`, the same answer as for a calendar that does not exist (`docs/MULTI_CALENDAR_ARCHITECTURE.md` decision K17) |
+
+The calendar routes of the journeys name no calendar in their path: they all work on the first
+calendar (`INTERIM_CALENDAR_ID` in `backend/src/lib/interimCalendar.ts`).
+
+**Throw-away people.** No route makes an account or a link here, so a journey makes its people
+straight in the local stack, with the helpers of `backend/tests/integration/setup.ts`:
+`createPerson(name)` makes the account `<name>@example.com` in cognito-local, with a password and
+the three details of `detailsOf(name)` (Throw, Away + the name, an address), and writes its link,
+an accepted User of the first calendar unless told otherwise; `putLink()` and `removeLink()` write
+and delete a link in any state; `removePersonIfPresent(name)` deletes the person's links, then the
+account. None of them cancels an appointment or writes a marker.
 
 ## One local calendar, shared
 
 All journeys and the smoke test use the same local `calendar` table. They treat it differently:
 
-- **The back end's calendar journeys empty it first** (the helper `resetCalendarTable()`). They can
-  then expect exact contents.
+- **The back end's calendar journeys empty it first** (the helper `resetCalendarTable()`, which
+  then writes the seeded calendars and their links again, as the seed does). They can then expect
+  exact contents. The links of other files' throw-away people go with the rest: each file makes its
+  people again before it uses them.
 - **The front end's calendar journeys never reset it.** They work on top of what the others left:
   they create only types named `fe-calendar …`, use only dates with nothing on them, from today +
   330 days, and remove what they made.
@@ -126,8 +166,8 @@ All journeys and the smoke test use the same local `calendar` table. They treat 
   type before it starts and after it ends (the file's helpers `open()` and `close()`), and looks
   only at what it made, whatever else its day holds.
 
-Appointments cannot be deleted through the API, only cancelled. So cancelled appointments, their
-events and the deleted-user markers of removed Users stay in the table as history.
+Appointments cannot be deleted through the API, only cancelled. So cancelled appointments and their
+events stay in the table as history.
 
 ## The `calendar` table and its items
 
@@ -198,16 +238,19 @@ section 13.3).
 
 ### The deleted-user marker
 
-Deleting a User (`DELETE /users/{username}`) first writes the marker `DELETEDUSER#<sub>`, then
-cancels the User's future appointments, and only then deletes the account in Cognito
-(`docs/SHARED_CALENDAR_SPEC.md` section 10.2). An access token stays valid for some minutes after
-the account is gone. The marker closes that gap: every booking transaction checks that no marker
-exists for the User's `sub`, and is refused with `404 user_not_found` if one does
-(`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-10).
+The marker `DELETEDUSER#<sub>` says that a User was deleted: the deletion writes it first, then
+cancels the User's future appointments (`docs/SHARED_CALENDAR_SPEC.md` section 10.2). An access
+token stays valid for some minutes after its account is gone. The marker closes that gap: every
+booking transaction checks that no marker exists for the User's `sub`, and is refused with
+`404 user_not_found` if one does (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-10).
 
 The marker is keyed by the `sub` and holds only `deletedAt` and `deletedBy`, the Administrator as
-`{ id, role }`: no username. A new account made later with the same username gets a new `sub`, so
+`{ id, role }`: no name. A new account made later for the same person gets a new `sub`, so
 the marker does not affect it (`docs/SHARED_CALENDAR_SPEC.md` R-DEL-02).
+
+No route of the API writes the marker: the code that does (`markUserDeleted()` in
+`backend/src/lib/calendarDb.ts`) is called by no handler. The booking journey writes one by hand,
+to see the refusal.
 
 ## The calendar lock
 
@@ -248,11 +291,11 @@ is.
 | Event `type` | Written by |
 |---|---|
 | `appointment.booked` | a booking |
-| `appointment.cancelled` | a cancel, and each appointment cancelled by a User's deletion |
+| `appointment.cancelled` | a cancel |
 | `appointment.changed` | a change (one event for the old and the new appointment, with `previous`) |
 | `appointment.note_updated` | a new note |
 
-An event holds `eventId`, `type`, `occurredAt`, the `actor` who did it (`{ id, role }`), the
+An event holds `eventId`, `type`, `occurredAt`, the `actor` who did it (`{ id, role }`, the role `superuser` for a super-user), the
 `recipients` (the appointment's User, by `userId` alone, and `administrator: true`), a
 copy of the `appointment` as stored after the change, and `schemaVersion` 1. Events are never
 updated or deleted. Changes to availability and settings write no event: they can never touch an
@@ -451,11 +494,10 @@ can be done to it any more.
 
 | What happens | Who may | Route | The appointment after it | Event |
 |---|---|---|---|---|
-| book | a User for themself; the Administrator for any plain User | `POST /calendar/appointments` | `booked`, `createdBy` the caller | `appointment.booked` |
+| book | a User for themself; the Administrator for any User of the calendar | `POST /calendar/appointments` | `booked`, `createdBy` the caller | `appointment.booked` |
 | edit the note | its User or the Administrator, until its end | `PATCH /calendar/appointments/{appointmentId}` | still `booked`, with the new `note` | `appointment.note_updated` |
 | cancel | its User until `cancellableUntil`; the Administrator until its end | `POST …/{appointmentId}/cancel` | `cancelled`, `cancelReason: 'cancelled'`, `cancelledBy` the caller | `appointment.cancelled` |
 | change | as cancel | `POST …/{appointmentId}/change` | `cancelled`, `cancelReason: 'changed'`, and a new appointment ([below](#a-change-cancels-one-appointment-and-books-another)) | `appointment.changed` |
-| its User is deleted | the Administrator, through `DELETE /users/{username}` | — | `cancelled`, `cancelReason: 'user_deleted'` | `appointment.cancelled` |
 
 Two answers come back from every route that takes an appointment id
 (`docs/SHARED_CALENDAR_SPEC.md` sections 8.3 to 8.5):
@@ -533,39 +575,46 @@ The local stack sends no real mail. Two pieces stand in for the cloud
   `POST /mail/calendar` invokes it in the background (an `Event` invocation) and answers at once,
   which is why a journey waits for the mail with `waitForMails()`.
 
-The mailer's event never holds an address (`docs/EMAIL_ARCHITECTURE.md` section 6.1): the
-mailer reads the asker's e-mail in Cognito, one of [the four facts](#the-four-facts-of-a-person),
-and sends only there. It answers `{ outcome, appointmentCount }`: `sent`, or the reason it sent
-nothing (`invalid_event`, `user_not_found`, `no_email_address`).
+The mailer's event never holds an address, nor a name (`docs/EMAIL_ARCHITECTURE.md` section
+6.1): it names the asker by [their identifier](#a-person-is-named-by-their-identifier), the mailer
+reads that account's e-mail address in Cognito, and sends only there. It answers
+`{ outcome, appointmentCount }`: `sent`, or the reason it sent nothing (`invalid_event`,
+`user_not_found`).
 
 The file of a mail is an Excel workbook, one sheet `Appointments`, a heading row then one row per
 appointment in the range, of every status, by start (`docs/EMAIL_ARCHITECTURE.md` section 6.3).
 The Administrator's file (kind `calendar`) has every appointment and three columns that say whose
-each is, `E-mail`, `First name` and `Last name`, read in Cognito by the appointment's `userId` and
-empty for an account that is gone; a User's (kind `mine`) has only their own, and none of the
-three. No file has a username. The journeys open it
+each is, `E-mail`, `First name` and `Last name`: those of the calendar's User who has the
+appointment's `userId`, read in Cognito, and empty when no accepted User of the calendar has it
+(the link or the account is gone); a User's (kind `mine`) has only their own, and none of the
+three. The journeys open it
 again with `read-excel-file`.
 
 The on-demand mails are counted per person (`sub`) and local day, five at most, in the table
 `mail` (`docs/EMAIL_ARCHITECTURE.md` section 6.5). The count outlives a run, so a journey that
-asks through the route uses accounts made for the run, whose `sub` is new.
+asks through the route uses an account made for the run, whose `sub` is new, or deletes a seeded
+person's count of the day first, straight in DynamoDB Local (the item `PK` `QUOTA#<sub>`, `SK`
+the local date).
 
 ## The daily mail in the journeys
 
-Once a day, at the hour of the mail settings in the calendar's time zone, the mailer sends every
-administrator with an address one mail with two files (`docs/EMAIL_ARCHITECTURE.md` sections 6.2
-and 6.3). In the cloud an hourly timer starts it with the event `{ kind: 'daily' }`; locally
+Once a day, at the hour of the mail settings in the calendar's time zone, the mailer sends the
+calendar's Administrator one mail with two files (`docs/EMAIL_ARCHITECTURE.md` sections 6.2
+and 6.3, `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2). The journeys run it for the first
+seeded calendar, whose Administrator is `admin@example.com`. In the cloud an hourly timer starts it with the event `{ kind: 'daily' }`; locally
 nothing runs it on its own, so a journey invokes it with `runMailer()`, as `npm run mail:daily`
 does.
 
 - **A fixed "now".** The local mailer accepts a `now` in the event, because `env.local.json` sets
   `MAIL_ALLOW_NOW` for it alone; in the cloud such an event is refused. A journey runs it at a
   moment of its choice, on dates far ahead, so that its runs never meet a run of today.
-- **The day's mark.** The item `PK` `DAILY`, `SK` the local date, in the table `mail`, keeps the
-  day's run: `sending`, then `sent` or `failed`. It is what makes the mail go at most once a day:
+- **The day's mark.** The item `PK` `CAL#<the calendar's identifier>#DAILY`, `SK` the local
+  date, in the table `mail`, keeps the day's run: `sending`, then `sent` or `failed`. It is what makes the mail go at most once a day:
   each run takes it with one conditional write. At the chosen hour a run takes a missing mark; at
   that hour or later the same day it also takes one that is `failed`, or `sending` for more than
   10 minutes; otherwise it stops and says why (`already_sent`, `in_progress`, `not_the_hour`).
+  A run that took the mark and then finds the Administrator's link to the calendar not accepted,
+  or their account gone, finishes the mark as `sent` with no mail, and answers `no_recipient`.
   The journeys write a mark straight in DynamoDB Local to make a state only a failure would
   leave (`putMailItem()`), read it (`getMailItem()`), and remove the marks of their dates first
   and last (`deleteMailItem()`).
@@ -656,6 +705,12 @@ defined in `docs/ARCHITECTURE.md` section 4 ("The assistant's routes"); the desi
 - **`AssistantReply`** is the answer of `GET` and of the four `POST`s: `conversationId`, `language`, `status`,
   `messages`, `activity`, `proposal`, `remainingToday`. With no conversation, the first two are
   `null`, `status` is `idle` and `messages` is empty.
+- **Who may.** The routes work on the first calendar, and a person is what their link to it
+  says, read in the table at every request: its Administrator, or one of its Users; a super-user
+  converses as its Administrator. A person with no accepted link to it is answered
+  `404 calendar_not_found` by every route but `DELETE /assistant/conversation`, which any valid
+  token may call (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 8.1;
+  `docs/journeys/backend/assistant-who-may.md`).
 - **A new account starts clean.** A conversation and the day's count are stored under the `sub`,
   and an account created again has a new `sub`. So each block plays its own throw-away User and
   finds no conversation and all of the day's messages.
@@ -762,7 +817,7 @@ type named NAME in the latest result of a tool that holds a list `types` with su
 `patterns`, and `{{id:users:NAME}}` the `userId` of the User whose first and last name are NAME
 in a list `users`: the server makes these ids too, so the fake reads the list first and finds
 the journey's own type, pattern or User by the name the journey gave (a throw-away User is
-named "Throw Away" and its username, `factsOf()` of `backend/tests/integration/setup.ts`). And a step may be written to fail once: an error the first time a request
+named "Throw Away" and its short name, `detailsOf()` of `backend/tests/integration/setup.ts`; the list also holds the seeded Users of the calendar, under their own names). And a step may be written to fail once: an error the first time a request
 comes, the answer when the very same request comes again.
 
 ### A proposal, and its two buttons
@@ -776,8 +831,8 @@ the server changes nothing. It reads the facts itself, with the person's identit
 booking, through the code of `GET /calendar`: the free slot at the time asked for, its end, the
 name of its type. For the other three, through the code of `GET /calendar/appointments`: the
 appointment the id stands for, among the person's appointments that have not ended. For the
-Administrator's booking for a User, first through the code of `GET /users`: the `userId` must
-be in the list. For a change of settings, through the code of `GET /calendar/settings`: the
+Administrator's booking for a User, first through the code of `GET /calendars/{calendarId}/users`: the `userId` must
+be in the list, with an accepted link. For a change of settings, through the code of `GET /calendar/settings`: the
 values as they are. One more change tool, `send_calendar_mail`, offered to everybody, changes
 nothing in the calendar but sends a mail, an act with an effect outside the application, so it
 takes the same path: its facts are the person's own details, read through the code of `GET /me`,
@@ -840,9 +895,9 @@ role, so that the name is not confirmed. No handler is called and nothing is pro
 `book_appointment` is offered to both roles with a different input. A User gives a day and a
 time and books for themself. The Administrator must also give the `userId` of the User the
 appointment is for, and never books for themself (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-01).
-Claude learns it from `list_users`, which gives each User as a `userId` and a `name`, the first
+Claude learns it from `list_users`, which gives each accepted User of the calendar as a `userId` and a `name`, the first
 and last name (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1). Before the proposal the
-server looks for that identifier among the Users the code of `GET /users` lists, with the
+server looks for that identifier among the accepted Users the code of `GET /calendars/{calendarId}/users` lists, with the
 Administrator's identity; the proposal's sentence then names the person by first and last
 name: "Book an appointment for Alice Rossi on …". An appointment told to Claude carries, for
 the Administrator, `user` (that name, or "a former user" when the account is gone) and
@@ -933,12 +988,13 @@ that hold the type, the weekly patterns of the type and its extra windows, befor
 ### The Administrator's conversation in the journeys
 
 Eight blocks of `backend/tests/integration/assistant.test.ts` talk to the assistant as the
-seeded Administrator, `admin`. Unlike a throw-away User, that account keeps its `sub` from one
+seeded Administrator, `admin@example.com`. Unlike a throw-away User, that account keeps its `sub` from one
 run to the next, so it does not start clean by itself. Each of those blocks first deletes the
 Administrator's items of daily use (`forgetDailyUse()` of `backend/tests/integration/setup.ts`,
 one of the two writes a journey makes to the `assistant` table directly) and ends their conversation
 (`DELETE /assistant/conversation`); it sends one or two messages, and ends the conversation
-again when it is done. The other direct write is `setStoredPromptVersion()`, in the one block
+again when it is done. One test does the same for the seeded super-user, who converses as the
+Administrator (`docs/journeys/backend/assistant-who-may.md`). The other direct write is `setStoredPromptVersion()`, in the one block
 that shows what a deployment with other instructions does to a conversation in progress: it
 writes another mark of the instructions on that person's `META` item, a state no route can
 produce.

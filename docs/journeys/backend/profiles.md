@@ -4,139 +4,128 @@
 |---|---|
 | Test file | `backend/tests/integration/journeys.test.ts` |
 | `describe` | `profiles` |
-| Tests | 1. "POST /users with the four facts creates the User; the answer is the username and the state invited only"<br>2. "POST /users without the facts, or with an e-mail that is not one, is 400 naming the fields"<br>3. "GET /users lists the User with their identifier, the four facts as stored (trimmed, the e-mail lower-cased) and the state active"<br>4. "GET /me: the User reads their own facts; the Administrator reads theirs, those of the seed"<br>5. "PUT /users/profile-user as the Administrator replaces the four facts; the answer and the User's GET /me say the new ones"<br>6. "PUT /users/admin as the Administrator saves their own facts"<br>7. "PUT on a user that does not exist is 404 user_not_found; a body with a field too many is 400"<br>8. "PUT on another administrator is 403 cannot_edit_admin; that administrator's GET /me says no fact is held yet"<br>9. "PUT as a User, even on their own account, is 403 forbidden, and nothing changes" |
-| Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229 and DynamoDB Local on `DYNAMODB_PORT`, which this block does not touch (`RUN_INTEGRATION=1`) |
+| Tests | 1. "GET /me as a User of both calendars: the address, the three details, and the two calendars sorted by name"<br>2. "GET /me as an Administrator: their one calendar, with the role admin"<br>3. "GET /me as the super-user: superuser true, and both lists empty"<br>4. "GET /me as a person with a pending link: the calendar is under invitations, not under calendars; a declined link is in neither"<br>5. "a person with no link: GET /me answers them with no calendar, and a route of the calendar is 404 calendar_not_found"<br>6. "GET /me without a token is 401, with a garbage token 403 (API Gateway answers)" |
+| Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229 and DynamoDB Local on `DYNAMODB_PORT` (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
 [the people of the local stack](../concepts.md#the-people-of-the-local-stack),
-[the four facts of a person](../concepts.md#the-four-facts-of-a-person),
-[a person is named by their identifier](../concepts.md#a-person-is-named-by-their-identifier).
+[a person is named by their identifier](../concepts.md#a-person-is-named-by-their-identifier),
+[the gate of a calendar](../concepts.md#the-gate-of-a-calendar).
 
 ## What this block proves
 
-- `POST /users` needs the four facts and stores them as the shared rule makes them: trimmed, the
-  e-mail lower-cased; `GET /users` answers them with the account's state (`docs/ARCHITECTURE.md`
-  section 4, `docs/EMAIL_ARCHITECTURE.md` section 4.1). Its answer is the username and the state
-  `invited`, never a password nor the facts (`docs/EMAIL_ARCHITECTURE.md` section 5.1).
-- `GET /me` lets each person, of either role, read their own facts, `null` for a fact not held
-  (`docs/EMAIL_ARCHITECTURE.md` section 4.3).
-- Only the Administrator changes facts with `PUT /users/{username}`: a User's, or their own, never
-  another administrator's (`docs/EMAIL_ARCHITECTURE.md` section 4.2, decision M12).
+- `GET /me` answers every person about themself: the identifier, the e-mail address, the three
+  details (`null` for one not typed yet), whether they are a super-user, their calendars and their
+  invitations (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.2).
+- The two lists come from the person's links: an accepted link is a calendar, with the role of the
+  link; a pending link is an invitation; a declined link is in neither. Each list is sorted by the
+  calendar's name (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 3.2 and 9.2).
+- Both lists are empty for a super-user (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.2).
+- A person with no accepted link to a calendar is answered `404 calendar_not_found` by its
+  routes (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 8.1); `GET /me`, which names no calendar,
+  still answers them.
 
 ## Who takes part
 
-- **The Administrator** (`admin`): creates `profile-user`, reads the list, changes facts. Its
-  token comes from test 1 of the file (`adminToken`).
-- **`profile-user`**: a plain User the block creates; it reads its own facts and tries to change
-  some.
-- **`profile-admin`**: a second administrator, made straight in cognito-local by
-  `createSecondAdmin()`, since the API can never create one. It holds no fact.
-- **`alice`**: the seed's User, only in test 9, with the token of test 1 of the file
-  (`aliceToken`).
+- **`alice@example.com`** (seeded): a User of both seeded calendars.
+- **`admin@example.com`** and **`bruno@example.com`** (seeded): the Administrators of the first
+  and of the second calendar.
+- **`superuser@example.com`** (seeded): the super-user.
+- **`profile-invited`**: a throw-away person the block makes in test 4, with no detail, a
+  `pending` link to the first calendar and a `declined` link to the second.
+- **`hello-new`** (`NEW_PERSON`): the file's throw-away person, with no detail and no link.
+- **`dario@example.com`** (seeded): a User of the second calendar only, in test 5.
 
 ## Before the block starts
 
-It is the last block of the file and runs after journeys 1 to 12, whose test 1 signed `admin` and
-`alice` in. The block's `beforeAll` removes `profile-user` and `profile-admin` if an earlier run
-left them, straight in cognito-local (`removeUserIfPresent()`): no route of the API is called,
-nothing of the calendar is touched.
+The file's `beforeAll` removes `hello-new` if an earlier run left it (`removePersonIfPresent()`)
+and makes it again (`createPerson()` with `details: false` and `calendarId: null`): an account
+`hello-new@example.com` with a password, no first name, last name or postal address, and no link.
+`createPerson()` calls no route: it writes straight in cognito-local and in the `calendar` table.
 
-## Test 1: create with the four facts
+The file's test 1, above the block, signs in `alice@example.com`, `admin@example.com`, the
+super-user and `hello-new`, each with their e-mail address; the block uses those four tokens
+(`aliceToken`, `adminToken`, `superuserToken`, `newPersonToken`). The file's tests 3 to 6 each
+stored one Hello World message, which this block does not read.
 
-The Administrator sends `POST /users` with the username, the facts of `withFacts('profile-user')`,
-a first name with spaces around it (` Throw `) and the e-mail `Profile-User@Example.com`. The
-test checks that the answer is `201` with exactly `{ username: 'profile-user', status: 'invited' }`:
-no password, and the facts are not answered. Cognito made a temporary password for the invitation,
-which the journey never sees, so the test sets one of its own, straight in cognito-local
-(`setPasswordOf()`, [a new User's password](../concepts.md#the-people-of-the-local-stack)). Then
-`profile-user` signs in with it; the token is kept for the later tests.
+The block's `beforeAll` removes `profile-invited` if an earlier run left it.
 
-## Test 2: refused facts
+The two seeded calendars are `Studio Ada` (`FIRST_CALENDAR`) and `Studio Bruno`
+(`SECOND_CALENDAR`). The block's helpers `first(role)` and `second(role)` give a calendar as
+`GET /me` answers it: `{ calendarId, name, role }`.
 
-Two `POST /users` for `profile-bare`, an account that is never created. The test checks that:
+## Test 1: a User of both calendars
 
-- a body with the username only is `400` with exactly `{ error: 'invalid_request', message:
-  'Invalid input: givenName, familyName, email, address' }`: the message names the four missing
-  fields and holds no value;
-- a body with every fact but the e-mail `not-an-address` is answered `{ error: 'invalid_request',
-  message: 'Invalid input: email' }`.
+`GET /me` with the token of `alice@example.com`. The test checks that the answer is `200` and
+exactly: `id`, the `sub` of the token (`subOf()`); `email` `alice@example.com`; the three details
+the seed gives (`backend/scripts/local-seed.sh`): Alice, Liddell, a postal address on two lines;
+`superuser: false`; `calendars` the first calendar then the second, each with the role `user`;
+`invitations` empty. `Studio Ada` comes before `Studio Bruno`: the handler sorts by the
+calendar's name without case, then by its identifier.
 
-## Test 3: the list
+## Test 2: an Administrator
 
-The Administrator calls `GET /users`. The test checks that the answer is `200` and that the row of
-`profile-user` is exactly its `userId`, its username, a `createdAt`, `status: 'active'` and the
-facts of `factsOf('profile-user')` with the e-mail `profile-user@example.com`. The `userId` is
-the `sub` of the token `profile-user` signed in with in test 1 (`subOf()`): the identifier the
-Administrator names this User by when booking for them. So the server stored the
-first name trimmed (`Throw`) and the e-mail lower-cased. `active` is the state of an account whose
-password is set as permanent: test 1 set it, as the User's first sign-in would. Before that the
-account was `invited`.
+`GET /me` with the token of `admin@example.com`. The test checks that the answer is `200` and
+exactly the identifier, the address, Ada, Lovelace and the seed's postal address,
+`superuser: false`, `calendars` the first calendar alone with the role `admin`, and no
+invitation. Then `bruno@example.com` signs in and asks; the test checks that the answer holds
+their address, `superuser: false`, `calendars` the second calendar alone with the role `admin`,
+and no invitation. Each Administrator is answered their own calendar and nothing of the other.
 
-## Test 4: each one reads their own
+## Test 3: the super-user
 
-Two `GET /me`. The test checks that:
+`GET /me` with the super-user's token. The test checks that the answer is `200` and exactly the
+identifier, `superuser@example.com`, Grace, Hopper and the seed's postal address,
+`superuser: true`, and both lists empty. The handler reads no link for a super-user: the group
+`superuser` of the token decides (`isSuperuser()`).
 
-- with the token of `profile-user` the answer is `200` and exactly the username, `role: 'user'`
-  and the same facts as test 3;
-- with the Administrator's token it is exactly `username: 'admin'`, `role: 'admin'` and the facts
-  the seed gives `admin` (`backend/scripts/local-seed.sh`): Ada Lovelace, `admin@example.com`,
-  an address on two lines.
+## Test 4: a pending link, and a declined one
 
-## Test 5: the Administrator changes a User's facts
+1. `createPerson('profile-invited', { details: false, link: { state: 'pending' } })` makes the
+   person with a `pending` link to the first calendar, with the role `user`.
+2. `putLink()` writes a second link for them, to the second calendar, `declined`.
+3. The person signs in and calls `GET /me`. The test checks that the answer is `200` and exactly:
+   their identifier and address; `null` for the first name, the last name and the postal address;
+   `superuser: false`; `calendars` empty; `invitations` one entry, the first calendar with the
+   role `user` and an `invitedAt` that is an instant. The second calendar is in neither list.
 
-The Administrator sends `PUT /users/profile-user` with four new facts (`CHANGED`). The test checks
-that the answer is `200` and exactly the account as `GET /users` shows it, with the same `userId`,
-the new facts and `status: 'active'`, and that `GET /me` with the token of `profile-user` now answers the new facts:
-the change is seen by the person at once, with the same token.
+## Test 5: a person with no link
 
-## Test 6: the Administrator saves their own
+`GET /me` with the token of `hello-new`. The test checks that the answer is `200` and exactly the
+identifier, the address, `null` for the three details, `superuser: false` and both lists empty.
 
-`PUT /users/admin` with the seed's facts of `admin`. The test checks that the answer is `200` with
-that username and those facts. Saving the same values leaves the local stack as it was.
+Then `GET /calendar/settings`, a route of the calendar, which works on the first calendar. The
+test checks that the answer is exactly `404 { error: 'calendar_not_found', message: 'No calendar
+with this identifier' }` for `hello-new`, and the same for `dario@example.com`, who signs in
+here: a User of the second calendar is nothing on the first.
 
-## Test 7: an unknown user, a field too many
+## Test 6: no token, a wrong token
 
-The test checks that `PUT /users/profile-nobody` is `404` with `error: 'user_not_found'`, and that
-`PUT /users/profile-user` with a `username` added to the four facts is `400` with exactly
-`{ error: 'invalid_request', message: 'Invalid input: username' }`: the body is strict, and the
-username is the path's, never the body's.
-
-## Test 8: another administrator
-
-`createSecondAdmin()` makes `profile-admin` in the group `admin`, with a permanent password and no
-fact. The test checks that:
-
-- `PUT /users/profile-admin` by `admin` is `403` with exactly `{ error: 'cannot_edit_admin',
-  message: "Another administrator's details cannot be changed" }`;
-- `profile-admin` signs in, and its `GET /me` is exactly its username, `role: 'admin'` and `null`
-  for each of the four facts: an account made before the facts existed reads them as not held.
-
-## Test 9: a User may change nothing
-
-With the token of `profile-user`, `PUT` on its own account and on `alice`, each with the seed's
-facts of `admin`. The test checks that both are `403` with `error: 'forbidden'`, that `alice`'s
-own `PUT /users/alice` is `403` too, and that `GET /me` of `profile-user` still says the facts of
-test 5: nothing changed. The role is checked before anything else of the request.
+The test checks that `GET /me` without a token is `401` and with the token `garbage` is `403`.
+API Gateway and the authorizer answer; the handler is not reached.
 
 ## What the block leaves
 
-The `afterAll` removes `profile-user` and `profile-admin` straight in cognito-local. Nothing of
-the block stays: `admin`'s facts are those of the seed (test 6 saved them unchanged), `alice`'s
-were never changed, and the `calendar` table is not touched.
+The `afterAll` removes `profile-invited`: its two links, then the account
+(`removePersonIfPresent()`). The file's `afterAll` removes `hello-new`. Nothing else was written:
+the seeded people, calendars and links are as they were.
 
 ## If the block fails halfway
 
-A failed test does not stop the block. Tests 4, 5 and 9 need the token of test 1, and test 9
-expects the facts test 5 wrote. No test changes `admin`'s facts to other values, so a failure
-leaves them as the seed set them. The `afterAll` removes both accounts all the same, and should
-the run be killed first, the next run's `beforeAll` removes them before anything else.
+A failed test does not stop the block, and no test of the block needs another one of it. All
+need the tokens of the file's test 1: when that test fails, each request goes out without a
+usable token and its test fails. A failure in test 4 after its first step leaves
+`profile-invited` and its links; the block's `afterAll` removes them all the same, and should the
+run be killed first, the next run's `beforeAll` does. The same holds for `hello-new` and the
+file's `beforeAll` and `afterAll`.
 
 ## Where in the code
 
 | What | Where |
 |---|---|
-| The routes | `POST /users` (`backend/src/handlers/createUser.ts`), `GET /users` (`listUsers.ts`), `PUT /users/{username}` (`updateUser.ts`), `GET /me` (`getMe.ts`) |
-| Cognito | `createUser`, `listPlainUsers`, `listGroups`, `getProfile`, `updateProfile`, `asUserSummary`, `asMe` in `backend/src/lib/cognito.ts` |
-| The rules of the facts | `CreateUserBody`, `UpdateUserBody`, `PROFILE_LIMITS` in `shared/src/user.ts` |
-| Helpers | `withFacts()`, `factsOf()`, `setPasswordOf()`, `createSecondAdmin()`, `removeUserIfPresent()`, `signIn()`, `subOf()`, `api()` in `backend/tests/integration/setup.ts` |
-| Constants | `USER` (`profile-user`), `OTHER_ADMIN` (`profile-admin`), `OTHER_ADMIN_PASSWORD`, `ADMIN_FACTS`, `CHANGED` |
+| The route | `GET /me`: `backend/src/handlers/getMe.ts`; its answer `PersonResponse` in `shared/src/person.ts` |
+| The account | `getPerson()` in `backend/src/lib/cognito.ts` |
+| The links and the calendars' names | `linksOfPerson()` and `readCalendar()` in `backend/src/lib/calendarDb.ts` |
+| The super-user and the gate | `isSuperuser()` and `enterCalendar()` in `backend/src/lib/access.ts`; `GET /calendar/settings`: `backend/src/handlers/getCalendarSettings.ts` |
+| Helpers | `createPerson()`, `removePersonIfPresent()`, `putLink()`, `signIn()`, `subOf()`, `api()` in `backend/tests/integration/setup.ts`; in the block: `first()`, `second()` |
+| Constants | `INVITED` (`profile-invited`); the file's `NEW_PERSON` (`hello-new`); `FIRST_CALENDAR`, `SECOND_CALENDAR` and the seeded people's addresses and passwords in `backend/tests/integration/setup.ts` |

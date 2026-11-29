@@ -4,6 +4,7 @@ import type { MeState } from '../../../src/logic/me.screen';
 import { NO_REFUSALS, profileRules } from '../../../src/logic/profile.model';
 import type { EditState } from '../../../src/logic/users.screen';
 import { mountMe, type MeDeps } from '../../../src/views/me.view';
+import { personOf } from '../services/fixtures';
 import { find, submit, useRealPage } from './page';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
@@ -14,12 +15,12 @@ import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 const SCRIPT = '<script>window.hacked = true</script><b>bold</b>';
 const FAILURE = 'The server cannot be reached. Check the connection and try again.';
 const NO_EDIT: EditState = { saving: false, refusals: NO_REFUSALS, failure: null, saved: null };
-const ADMIN = { username: 'admin', role: 'admin' as const, givenName: 'Ada', familyName: 'Lovelace', email: 'ada@example.com', address: 'Via dei Calcoli 1\n00100 Roma' };
-const ALICE = { username: 'alice', role: 'user' as const, givenName: 'Alice', familyName: 'Liddell', email: 'alice@example.com', address: 'Piazza 7' };
+const ADMIN = personOf('ada', { givenName: 'Ada', familyName: 'Lovelace', address: 'Via dei Calcoli 1\n00100 Roma' });
+const ALICE = personOf('alice', { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' });
 const ENGLISH = { value: 'en' as const, saving: false, failure: null };
 const state = (over: Partial<MeState> = {}): MeState => ({ loading: false, unread: null, details: null, fields: null, canEdit: true, edit: NO_EDIT, language: ENGLISH, ...over });
-const admin = (over: Partial<MeState> = {}) => state({ details: meDetails(PAGE_TEXTS_EN, ADMIN), fields: meFields(ADMIN), ...over });
-const alice = (over: Partial<MeState> = {}) => state({ details: meDetails(PAGE_TEXTS_EN, ALICE), fields: meFields(ALICE), canEdit: false, ...over });
+const admin = (over: Partial<MeState> = {}) => state({ details: meDetails(PAGE_TEXTS_EN, ADMIN, 'admin'), fields: meFields(ADMIN), ...over });
+const alice = (over: Partial<MeState> = {}) => state({ details: meDetails(PAGE_TEXTS_EN, ALICE, 'user'), fields: meFields(ALICE), canEdit: false, ...over });
 
 function mounted(first: MeState = state()) {
   const me$ = new BehaviorSubject<MeState>(first);
@@ -64,16 +65,16 @@ describe('mountMe', () => {
       expect(screen.retry).toHaveBeenCalledTimes(1);
     });
 
-    it('the Administrator: the six lines, the address on its lines, and "Edit"; no sentence for a User', () => {
+    it('the Administrator: the five lines, the address on its lines, and "Edit"; no sentence for a User', () => {
       mounted(admin());
       expect(one('.details').hidden).toBe(false);
-      expect(values()).toEqual(['admin', 'Administrator', 'Ada', 'Lovelace', 'ada@example.com', 'Via dei Calcoli 1\n00100 Roma']);
+      expect(values()).toEqual(['ada@example.com', 'Administrator', 'Ada', 'Lovelace', 'Via dei Calcoli 1\n00100 Roma']);
       expect([one('.ask-edit').hidden, one('.user-only').hidden]).toEqual([false, true]);
     });
 
-    it('a User: the six lines, no "Edit", and the sentence that says whom to ask', () => {
+    it('a User: the five lines, no "Edit", and the sentence that says whom to ask', () => {
       mounted(alice());
-      expect(values()).toEqual(['alice', 'User', 'Alice', 'Liddell', 'alice@example.com', 'Piazza 7']);
+      expect(values()).toEqual(['alice@example.com', 'User', 'Alice', 'Liddell', 'Piazza 7']);
       expect([one('.ask-edit').hidden, one('.user-only').hidden]).toEqual([true, false]);
     });
 
@@ -81,7 +82,7 @@ describe('mountMe', () => {
       const { me$ } = mounted(admin());
       me$.next(state({ unread: FAILURE }));
       expect([one('.details').hidden, one('.ask-edit').hidden]).toEqual([true, true]);
-      expect(values()).toEqual(['', '', '', '', '', '']);
+      expect(values()).toEqual(['', '', '', '', '']);
     });
   });
 
@@ -129,8 +130,8 @@ describe('mountMe', () => {
   });
 
   it('texts with <script> are shown as text', () => {
-    mounted(state({ details: { username: SCRIPT, role: SCRIPT, givenName: SCRIPT, familyName: SCRIPT, email: SCRIPT, address: SCRIPT }, unread: SCRIPT }));
-    expect(values()).toEqual(Array.from({ length: 6 }, () => SCRIPT));
+    mounted(state({ details: { role: SCRIPT, givenName: SCRIPT, familyName: SCRIPT, email: SCRIPT, address: SCRIPT }, unread: SCRIPT }));
+    expect(values()).toEqual(Array.from({ length: 5 }, () => SCRIPT));
     expect(document.querySelectorAll('#me script, #me b')).toHaveLength(0);
   });
 

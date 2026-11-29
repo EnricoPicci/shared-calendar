@@ -2,6 +2,7 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
+import { accessReads, CALENDAR_ID, CALENDAR_KEY, callsPastTheGate, claimsOf, failAccess, NO_CALENDAR, stubAccess } from './accessFixtures';
 
 // calendarDb reads its configuration once per container: each test loads a fresh handler.
 type Handler = typeof import('../../../src/handlers/renameAvailabilityType').handler;
@@ -31,11 +32,11 @@ function eventWith(lambda: Record<string, string> | undefined, typeId: string | 
     isBase64Encoded: false,
   } as unknown as APIGatewayProxyEventV2;
 }
-const asCaller = (username: string, groups: string[], typeId: string | undefined, body?: string) =>
-  eventWith({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) }, typeId, body);
+const asCaller = (who: string, typeId: string | undefined, body?: string) =>
+  eventWith(claimsOf(who), typeId, body);
 // `null`: no path parameter at all.
 const asAdmin = (typeId: string | null = STUDIO, body = JSON.stringify({ name: ' Gym ' })) =>
-  asCaller('admin', ['admin'], typeId ?? undefined, body);
+  asCaller('admin', typeId ?? undefined, body);
 
 const typeItem = (typeId: string, name: string) => ({
   PK: 'CAL#00000000000000000000000000#TYPE',
@@ -60,6 +61,7 @@ beforeEach(async () => {
   ddb.on(GetCommand).resolves({});
   ddb.on(QueryCommand).resolves({ Items: [typeItem(STUDIO, 'Studio'), typeItem(POOL, 'Pool')] });
   ddb.on(TransactWriteCommand).resolves({});
+  stubAccess(ddb);
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
     output.push(String(chunk));
@@ -107,7 +109,7 @@ describe('renameAvailabilityType handler', () => {
     const response = await handler(asAdmin(STUDIO, JSON.stringify({ name: 'Gym', capacity: 0 })));
     expect(response.statusCode).toBe(400);
     expect(body(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: capacity' });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
   it.each(['Studio', 'STUDIO', 'studio'])('allows keeping its own name, also in another case (%s)', async (name) => {
@@ -139,7 +141,7 @@ describe('renameAvailabilityType handler', () => {
     const response = await handler(asAdmin(typeId));
     expect(response.statusCode).toBe(400);
     expect(body(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: typeId' });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
   it.each([
@@ -148,18 +150,43 @@ describe('renameAvailabilityType handler', () => {
     { name: 'an unknown field (.strict())', raw: JSON.stringify({ name: 'Gym', typeId: POOL }), code: 'invalid_request', fields: 'typeId' },
     { name: 'a blank name', raw: JSON.stringify({ name: '' }), code: 'invalid_request', fields: 'name' },
   ])('answers 400 $code and touches nothing for $name', async ({ raw, code, fields }) => {
-    const response = await handler(asCaller('admin', ['admin'], STUDIO, raw));
+    const response = await handler(asCaller('admin', STUDIO, raw));
     expect(response.statusCode).toBe(400);
     expect(body(response).error).toBe(code);
     if (fields) expect(body(response).message).toBe(`Invalid input: ${fields}`);
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
-  it.each([[['user']], [[]]])('answers 403 and touches nothing for groups %j', async (groups) => {
-    const response = await handler(asCaller('alice', groups, STUDIO, JSON.stringify({ name: 'Gym' })));
+  it('answers 403 and touches nothing for a User of the calendar', async () => {
+    const response = await handler(asCaller('alice', STUDIO, JSON.stringify({ name: 'Gym' })));
     expect(response.statusCode).toBe(403);
     expect(body(response).error).toBe('forbidden');
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it.each(['nobody', 'pending'])('answers 404 calendar_not_found and touches nothing for %s, who has no accepted link', async (who) => {
+    const response = await handler(asCaller(who, STUDIO, JSON.stringify({ name: 'Gym' })));
+    expect(response.statusCode).toBe(404);
+    expect(body(response)).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: `sub-${who}`, calendarId: CALENDAR_ID, outcome: 'not_found', status: 404 })]);
+    expect(logLines()[0]).not.toHaveProperty('role');
+  });
+
+  it('lets a super-user in as the Administrator, without reading a link', async () => {
+    const response = await handler(asCaller('root', STUDIO, JSON.stringify({ name: 'Gym' })));
+    expect(response.statusCode).toBe(200);
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', calendarId: CALENDAR_ID, role: 'superuser', status: 200 })]);
+  });
+
+  it('answers 500 and touches nothing when the gate cannot read the calendar', async () => {
+    failAccess(ddb, new Error('gate down'));
+    const response = await handler(asCaller('admin', STUDIO, JSON.stringify({ name: 'Gym' })));
+    expect(response.statusCode).toBe(500);
+    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', userId: 'sub-admin', outcome: 'error', status: 500, reason: { name: 'Error', message: 'gate down' } })]);
   });
 
   it('answers 401 without an authorizer context', async () => {
@@ -182,9 +209,9 @@ describe('renameAvailabilityType handler', () => {
     expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not rename the type' });
   });
 
-  it.each([[['admin']], [['user']]])('answers 500 to every caller (groups %j) when the time zone is invalid', async (groups) => {
+  it.each(['admin', 'alice', 'nobody'])('answers 500 to every caller (%s) when the time zone is invalid', async (who) => {
     handler = await load('Not/AZone');
-    const response = await handler(asCaller('alice', groups, STUDIO, JSON.stringify({ name: 'Gym' })));
+    const response = await handler(asCaller(who, STUDIO, JSON.stringify({ name: 'Gym' })));
     expect(response.statusCode).toBe(500);
     expect(body(response).message).toBe('The calendar is not configured');
     expect(ddb.calls()).toHaveLength(0);
@@ -201,6 +228,7 @@ describe('renameAvailabilityType handler logging', () => {
         requestId: 'req-1',
         route: ROUTE,
         userId: 'sub-admin',
+        calendarId: '00000000000000000000000000',
         role: 'admin',
         typeId: STUDIO,
         lockAttempts: 1,

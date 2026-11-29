@@ -114,6 +114,50 @@ describe('resolveAccess', () => {
   });
 });
 
+// What a handler gets from the gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1).
+describe('enterCalendar', () => {
+  const body = (response: { body?: string }) => JSON.parse(response.body ?? '') as Record<string, unknown>;
+
+  it('the Administrator: checked as admin, stored as the actor admin, with the calendar as stored', async () => {
+    expect(await access.enterCalendar(X, person(ADA))).toEqual({
+      ok: true,
+      access: { role: 'admin', calendar: await db.readCalendar(X) },
+      role: 'admin',
+      actor: { id: ADA, role: 'admin' },
+    });
+  });
+
+  it('a User: checked as user, stored as the actor user', async () => {
+    expect(await access.enterCalendar(X, person(BOB))).toMatchObject({ ok: true, access: { role: 'user' }, role: 'user', actor: { id: BOB, role: 'user' } });
+  });
+
+  it('a super-user: checked as the Administrator is, stored as the actor superuser', async () => {
+    expect(await access.enterCalendar(Y, superuser)).toMatchObject({ ok: true, access: { role: 'superuser' }, role: 'admin', actor: { id: ROOT_ID, role: 'superuser' } });
+  });
+
+  it('no access is 404 calendar_not_found, the same for a calendar that does not exist and for one that is not the caller\'s', async () => {
+    const notMine = await access.enterCalendar(X, person(CARL));
+    const none = await access.enterCalendar('01M70NR5E0Q7R2C9T5XH3KD8MV', person(ADA));
+    for (const refused of [notMine, none]) {
+      expect(refused).toMatchObject({ ok: false, outcome: 'not_found', fields: {} });
+      if (refused.ok) throw new Error('expected a refusal');
+      expect(refused.response.statusCode).toBe(404);
+      expect(body(refused.response)).toEqual({ error: 'calendar_not_found', message: 'No calendar with this identifier' });
+    }
+    expect(notMine).toEqual(none);
+  });
+
+  it('a read that fails is 500, with the failure for the log line', async () => {
+    const failure = new Error('down');
+    table.ddb.on(GetCommand).rejects(failure);
+    const refused = await access.enterCalendar(X, person(ADA));
+    expect(refused).toMatchObject({ ok: false, outcome: 'error', fields: { reason: failure } });
+    if (refused.ok) throw new Error('expected a refusal');
+    expect(refused.response.statusCode).toBe(500);
+    expect(body(refused.response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+  });
+});
+
 describe('isSuperuser', () => {
   it('is the group superuser in the token, and nothing else', () => {
     expect(access.isSuperuser({ groups: ['superuser'] })).toBe(true);

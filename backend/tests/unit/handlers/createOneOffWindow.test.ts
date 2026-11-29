@@ -1,19 +1,25 @@
 import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import {
+  accessReads,
   admin,
   aliceItem,
   bodyOf,
+  CALENDAR_ID,
+  CALENDAR_KEY,
+  callsPastTheGate,
   claimsOf,
   cleanUp,
   eventAt,
+  failAccess,
   harness,
   lockBusy,
   MONDAY,
+  NO_CALENDAR,
   NOW,
   overrideItem,
+  P1,
   patternItem,
   POOL,
-  P1,
   STUDIO,
   TODAY,
   ULID,
@@ -69,7 +75,7 @@ describe('createOneOffWindow handler', () => {
       const response = await post({ ...AC08, date: YESTERDAY });
       expect(response.statusCode).toBe(409);
       expect(bodyOf(response)).toEqual({ error: 'date_in_past', message: 'The date is in the past' });
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
     });
 
     it('accepts today', async () => {
@@ -156,14 +162,40 @@ describe('createOneOffWindow handler', () => {
     expect(response.statusCode).toBe(400);
     expect(bodyOf(response).error).toBe(code);
     if (fields) expect(bodyOf(response).message).toBe(`Invalid input: ${fields}`);
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
-  it.each([[['user']], [[]]])('answers 403 and touches nothing for groups %j', async (groups) => {
-    const response = await post(AC08, claimsOf('alice', groups));
+  it('answers 403 and touches nothing for a User of the calendar', async () => {
+    const response = await post(AC08, claimsOf('alice'));
     expect(response.statusCode).toBe(403);
     expect(bodyOf(response).error).toBe('forbidden');
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it.each(['nobody', 'pending'])('answers 404 calendar_not_found and touches nothing for %s, who has no accepted link', async (who) => {
+    const response = await post(AC08, claimsOf(who));
+    expect(response.statusCode).toBe(404);
+    expect(bodyOf(response)).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: `sub-${who}`, calendarId: CALENDAR_ID, outcome: 'not_found', status: 404 })]);
+    expect(logLines()[0]).not.toHaveProperty('role');
+  });
+
+  it('lets a super-user in as the Administrator, without reading a link, and stores them as superuser', async () => {
+    const response = await post(AC08, claimsOf('root'));
+    expect(response.statusCode).toBe(201);
+    expect(transactions()[0]!.TransactItems![1]!.Put!.Item).toMatchObject({ createdBy: { id: 'sub-root', role: 'superuser' } });
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', calendarId: CALENDAR_ID, role: 'superuser', status: 201 })]);
+  });
+
+  it('answers 500 and touches nothing when the gate cannot read the calendar', async () => {
+    failAccess(ddb, new Error('gate down'));
+    const response = await post(AC08, claimsOf('admin'));
+    expect(response.statusCode).toBe(500);
+    expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', userId: 'sub-admin', outcome: 'error', status: 500, reason: { name: 'Error', message: 'gate down' } })]);
   });
 
   it('answers 401 without an authorizer context', async () => {
@@ -194,9 +226,9 @@ describe('createOneOffWindow handler', () => {
     expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not create the window' });
   });
 
-  it.each([[['admin']], [['user']]])('answers 500 to every caller (groups %j) when the time zone is invalid', async (groups) => {
+  it.each(['admin', 'alice', 'nobody'])('answers 500 to every caller (%s) when the time zone is invalid', async (who) => {
     handler = await load('Not/AZone');
-    const response = await post(AC08, claimsOf('alice', groups));
+    const response = await post(AC08, claimsOf(who));
     expect(response.statusCode).toBe(500);
     expect(bodyOf(response).message).toBe('The calendar is not configured');
     expect(ddb.calls()).toHaveLength(0);
@@ -215,6 +247,7 @@ describe('createOneOffWindow handler logging (AC-36)', () => {
         requestId: 'req-1',
         route: ROUTE,
         userId: 'sub-admin',
+        calendarId: '00000000000000000000000000',
         role: 'admin',
         windowId: bodyOf(response).windowId,
         date: MONDAY,

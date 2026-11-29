@@ -28,7 +28,7 @@ vi.mock('../../../src/handlers/listAppointments', () => ({ handler: readRoutes.l
 vi.mock('../../../src/handlers/getCalendar', () => ({ handler: readRoutes.getCalendar }));
 vi.mock('../../../src/handlers/getCalendarSettings', () => ({ handler: readRoutes.getSettings }));
 vi.mock('../../../src/handlers/listAvailabilityTypes', () => ({ handler: readRoutes.listTypes }));
-vi.mock('../../../src/handlers/listUsers', () => ({ handler: readRoutes.listUsers }));
+vi.mock('../../../src/handlers/listCalendarUsers', () => ({ handler: readRoutes.listUsers }));
 vi.mock('../../../src/handlers/listPatterns', () => ({ handler: readRoutes.listPatterns }));
 vi.mock('../../../src/lib/assistantDb', () => db);
 vi.mock('../../../src/lib/anthropic', () => claude);
@@ -41,8 +41,8 @@ let prompt: typeof import('../../../src/assistant/prompt');
 
 const NOW = '2026-11-21T14:05:00.000Z';
 const AT = '2026-11-21T13:00:00.000Z';
-const ALICE = { sub: 'sub-alice', username: 'alice', role: 'user' as const };
-const ADMIN = { sub: 'sub-admin', username: 'admin', role: 'admin' as const };
+const ALICE = { sub: 'sub-alice', role: 'user' as const, superuser: false };
+const ADMIN = { sub: 'sub-admin', role: 'admin' as const, superuser: false };
 const ID = '01JD0000000000000000000001';
 const PROPOSAL = '01JD00000000000000000PR0P1';
 const TEXT = 'Book me Tuesday at 10';
@@ -260,7 +260,7 @@ describe('the rules of a proposal (5.5)', () => {
 
     expect(factsHandler).toHaveBeenCalledTimes(1);
     const event = factsHandler.mock.calls[0]?.[0];
-    expect(getClaims(event)).toEqual({ ok: true, value: { sub: 'sub-alice', username: 'alice', groups: ['user'] } });
+    expect(getClaims(event)).toEqual({ ok: true, value: { sub: 'sub-alice', groups: [] } });
     expect(event).toMatchObject({ routeKey: 'GET /facts', queryStringParameters: { date: '2026-11-24' }, requestContext: { requestId: 'req-9' } });
     const proposal = result.ok ? result.reply.proposal : null;
     expect(proposal?.actions[0]?.summary).toBe(SUMMARY);
@@ -555,7 +555,7 @@ describe('the step: Claude asks for a change (5.4, 7.4)', () => {
 
     const result = await exchange.sendMessage(ADMIN, { text: TEXT }, NOW, REQUEST, TOOLS);
 
-    expect(getClaims(factsHandler.mock.calls[0]?.[0])).toMatchObject({ value: { username: 'admin', groups: ['admin'] } });
+    expect(getClaims(factsHandler.mock.calls[0]?.[0])).toEqual({ ok: true, value: { sub: 'sub-admin', groups: [] } });
     expect(result).toMatchObject({ ok: true, reply: { proposal: { actions: [{ summary: `${IT.confirmLabel}: 2026-11-24 (Visit)` }] } }, log: { proposed: ['block'] } });
   });
 
@@ -759,7 +759,7 @@ describe('confirmProposal (POST /assistant/proposals/{proposalId}/confirm, 5.4, 
     expect(db.takeProposal).toHaveBeenCalledWith('sub-alice', read, PROPOSAL, NOW);
     expect(bookHandler).toHaveBeenCalledTimes(1);
     const event = bookHandler.mock.calls[0]?.[0];
-    expect(getClaims(event)).toEqual({ ok: true, value: { sub: 'sub-alice', username: 'alice', groups: ['user'] } });
+    expect(getClaims(event)).toEqual({ ok: true, value: { sub: 'sub-alice', groups: [] } });
     expect(event).toMatchObject({ routeKey: 'POST /book', body: JSON.stringify({ start: '2026-11-24', note: NOTE }), requestContext: { requestId: 'req-9' } });
 
     // Two writes: the outcome, on the conversation as taken, then the closing words.
@@ -1234,13 +1234,13 @@ describe('the log lines of a proposal (10.1)', () => {
     const VISIT = '01JD00000000000000000TYPE1';
     const CHECKUP = '01JD00000000000000000TYPE2';
     const MADE = '01JD00000000000000000TYPE3';
-    // The identifier of the User booked for, as GET /users gives it.
+    // The identifier of the User booked for, as the list of the calendar's Users gives it.
     const ROBERTA = '33333333-3333-4333-8333-333333333333';
     const type = (typeId: string, name: string) => ({ typeId, name, createdAt: AT, updatedAt: AT });
     const settings = { timeZone: 'Europe/Rome', cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: null, updatedBy: null };
     readRoutes.listTypes.mockImplementation(() => routeAnswer({ types: [type(CHECKUP, 'Checkup'), type(VISIT, 'Visit')] }));
     readRoutes.getSettings.mockImplementation(() => routeAnswer(settings));
-    readRoutes.listUsers.mockImplementation(() => routeAnswer({ users: [{ userId: ROBERTA, username: 'roberta', givenName: 'Roberta', familyName: 'Neri', createdAt: AT }] }));
+    readRoutes.listUsers.mockImplementation(() => routeAnswer({ users: [{ userId: ROBERTA, email: 'roberta@example.com', invitedAt: AT, status: 'accepted', givenName: 'Roberta', familyName: 'Neri', address: 'Via Roma 3', acceptedAt: AT }] }));
     readRoutes.getCalendar.mockImplementation(() =>
       routeAnswer({
         days: [{ date: '2026-11-27', weekday: 5, windows: [{ start: '2026-11-27T08:00:00.000Z', end: '2026-11-27T11:00:00.000Z', typeId: VISIT, typeName: 'Visit' }], slots: [{ start: '2026-11-27T08:00:00.000Z', end: '2026-11-27T09:00:00.000Z', typeId: VISIT, capacity: 1, placesLeft: 1 }], busy: [] }],
@@ -1301,7 +1301,7 @@ describe('the log lines of a proposal (10.1)', () => {
     expect(book.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendar/appointments', body: JSON.stringify({ start: '2026-11-27T08:00:00.000Z', userId: ROBERTA }) }]);
     expect(remove.mock.calls[0]).toMatchObject([{ routeKey: 'DELETE /calendar/types/{typeId}', pathParameters: { typeId: VISIT } }]);
     expect(rename.mock.calls[0]).toMatchObject([{ routeKey: 'PUT /calendar/types/{typeId}', pathParameters: { typeId: CHECKUP }, body: JSON.stringify({ name: 'Controllo' }) }]);
-    expect(getClaims((book.mock.calls[0] as unknown[])[0] as Parameters<typeof getClaims>[0])).toEqual({ ok: true, value: { sub: 'sub-admin', username: 'admin', groups: ['admin'] } });
+    expect(getClaims((book.mock.calls[0] as unknown[])[0] as Parameters<typeof getClaims>[0])).toEqual({ ok: true, value: { sub: 'sub-admin', groups: [] } });
 
     // One change refused does not stop the others: each has its own outcome.
     const settled = steps().at(1)?.proposal as Proposal;

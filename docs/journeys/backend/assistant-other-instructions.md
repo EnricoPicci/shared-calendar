@@ -33,7 +33,7 @@ Ideas used here, explained once for all journeys:
 ## Who takes part
 
 - **`chat-mark`**: a throw-away User, the person of this block.
-- **The Administrator** (`admin`): only creates `chat-mark`.
+- **The Administrator** (`admin@example.com`, `admin` on this page): takes no part in this block. The file's `beforeAll` signs it in, and the block never uses its token.
 - **The fake Claude**: for the first sentence it asks for the tool `get_settings`, then answers
   with the result of that tool, word for word. For the second sentence it answers with the last
   result of a tool that the request holds, or with "(no result of a tool in the request)" when
@@ -45,7 +45,7 @@ Ideas used here, explained once for all journeys:
 ## Before the block starts
 
 The file's `beforeAll` signs in `admin`; what else it does concerns the blocks that use the
-calendar, not this one. The block's `beforeAll` creates `chat-mark` again and signs it in
+calendar, not this one. The block's `beforeAll` makes `chat-mark` again and signs it in
 (`newUser()`), keeps its `sub`, then calls `DELETE /assistant/conversation` and checks `204`.
 
 The block prepares nothing in the calendar: it only reads the settings, whatever they are.
@@ -135,7 +135,7 @@ holds at least one message item of the old conversation (`SK` beginning `MSG#<th
 
 ## What the block leaves
 
-`chat-mark` is removed from cognito-local by the `afterAll`. In the `assistant` table its items
+`chat-mark` is removed by the `afterAll`, its link to the calendar and its account. In the `assistant` table its items
 stay, under a `sub` no account has any more: a `META` that names the second conversation, still
 in progress, with its three messages; the eight messages of the first conversation; and one
 item of daily use with `messages` 3. Nothing is left in the `calendar` table.
@@ -150,8 +150,8 @@ item of daily use with `messages` 3. Nothing is left in the `calendar` table.
   and the fake answers with the settings: test 3 fails on the `conversationId` and on the text.
 - The block needs three of the day's messages: `LIMIT` at 3 or above.
 - The `afterAll` removes `chat-mark` whatever happened, and the next run removes it again
-  before creating it, straight in cognito-local (`removeUserIfPresent()`: no deleted-user
-  marker, nothing of the calendar touched). The new account has a new `sub`, so a conversation
+  before making it, straight in the local stack (`removePersonIfPresent()`: its link and its account, no deleted-user
+  marker, nothing else of the calendar touched). The new account has a new `sub`, so a conversation
   left with the other mark is never met again.
 
 ## Where in the code
@@ -164,7 +164,7 @@ item of daily use with `messages` 3. Nothing is left in the `calendar` table.
 | The new conversation | `runStep()` in `backend/src/assistant/exchange.ts`, which calls `startConversation()` of `backend/src/lib/assistantDb.ts` when the request has no conversation; `readConversation()` there asks only for the messages of the conversation `META` names |
 | The tool | `get_settings`, run by `runRead()` in `backend/src/assistant/tools/run.ts`; what Claude gets: `settingsForModel()` in `backend/src/assistant/tools/result.ts` |
 | The fake's answers | the two sentences, `tool-get-settings` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the mark `{{last-tool-result}}` in `backend/docker/fake-claude.mjs` |
-| Test helpers | in the block: `meta()`; in the file: `newUser()`, `say()`, `goOn()`, `sayAndRead()`, `conversation()`, `startAgain()`, `storedEntries()`, `none()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `subOf()`, `queryAssistantPartition()`, `setStoredPromptVersion()`, `localDailyMessageLimit()` |
+| Test helpers | in the block: `meta()`; in the file: `newUser()`, `say()`, `goOn()`, `sayAndRead()`, `conversation()`, `startAgain()`, `storedEntries()`, `none()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `setStoredPromptVersion()`, `localDailyMessageLimit()` |
 | Constants | the block's `USER`, `ASK`, `ASK_LAST`, `NO_RESULT`, `OTHER_MARK`; `LIMIT` |
 
 ## Background: the mark, and why the test writes it

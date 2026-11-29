@@ -1,5 +1,5 @@
 import { addDays, DEFAULT_SETTINGS, localDateOf, toInstant, weekdayOf } from '@shared-calendar/shared';
-import { api, setPasswordOf, signIn, subOf, withFacts } from '../integration/setup';
+import { ADMIN, api, createPerson, removePersonIfPresent, signIn, subOf } from '../integration/setup';
 import { daysFrom, type Days } from './dates';
 
 // The known week of the evaluation (docs/CONVERSATIONAL_ARCHITECTURE.md section 12.3): what the
@@ -70,7 +70,7 @@ async function must(method: string, path: string, token: string, body: unknown, 
 }
 
 /** Signs in as the seeded Administrator of the local stack. */
-export const signInAdmin = (): Promise<string> => signIn('admin', ADMIN_PASSWORD);
+export const signInAdmin = (): Promise<string> => signIn(ADMIN, ADMIN_PASSWORD);
 
 /** The calendar's time zone and today's date in it. */
 export async function calendarToday(admin: string): Promise<{ zone: string; today: string }> {
@@ -83,16 +83,15 @@ type ViewDay = { date: string; hasOverride?: boolean; windows: { typeName: strin
 /**
  * Removes everything of the evaluation from the local stack, what an interrupted run left
  * included, and says each thing before it deletes it. Named by the evaluation's own accounts and
- * by types whose name starts with "eval": the two accounts, through the route that deletes a User
- * and cancels that User's appointments; then the hours of its own of a day that hold such a type,
+ * by types whose name starts with "eval": the two accounts with their links, straight in the local
+ * stack, which leaves their appointments in the table as they are; then the hours of its own of a day that hold such a type,
  * the weekly patterns and the extra windows of such a type, and the types. Appointments cannot be
  * deleted through the API: the cancelled ones stay in the table.
  */
 export async function removeWeek(admin: string, say: (line: string) => void): Promise<void> {
-  const users = ((await must('GET', '/users', admin, undefined, 200)).users as { username: string }[]).map((user) => user.username);
-  for (const username of ACCOUNTS.filter((account) => users.includes(account))) {
-    say(`removing the account ${username} (its appointments are cancelled)`);
-    await must('DELETE', `/users/${username}`, admin, undefined, 204);
+  for (const name of ACCOUNTS) {
+    say(`removing the account ${name}, if it is there`);
+    await removePersonIfPresent(name);
   }
   const types = ((await must('GET', '/calendar/types', admin, undefined, 200)).types as { typeId: string; name: string }[]).filter((type) => OWN.test(type.name));
   if (types.length === 0) return;
@@ -156,12 +155,11 @@ export async function seedWeek(admin: string): Promise<World> {
 
   const tokens = { admin, anna: '', bruno: '' };
   for (const [who, username] of [['anna', ANNA], ['bruno', BRUNO]] as const) {
-    // With the four facts POST /users asks for: an address at example.com, which the fake mail
-    // holds when the evaluation confirms a mail. The answer holds no password (Cognito makes a
-    // temporary one), so the account is given a permanent one straight in cognito-local, as the
-    // journeys do.
-    await must('POST', '/users', admin, withFacts(username), 201);
-    tokens[who] = await signIn(username, await setPasswordOf(username));
+    // Made straight in the local stack, as the journeys make a throw-away person: an accepted
+    // User of the first calendar, with an address at example.com, which the fake mail holds when
+    // the evaluation confirms a mail.
+    const person = await createPerson(username);
+    tokens[who] = await signIn(person.email, person.password);
   }
 
   const visit = (await must('POST', '/calendar/types', admin, { name: VISIT }, 201)).typeId as string;

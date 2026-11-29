@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { PersonId } from '../person';
+import type { Role } from '../roles';
 import { EmailAddress } from '../user';
 import { Ulid } from './schemas';
 
@@ -18,6 +19,14 @@ export type LinkRole = (typeof LINK_ROLES)[number];
  */
 export const ACCESS_ROLES = ['superuser', ...LINK_ROLES] as const;
 export type AccessRole = (typeof ACCESS_ROLES)[number];
+
+/**
+ * The role the calendar's own rules check a caller by: a super-user who acts in a calendar is
+ * checked as its Administrator is (no notice, no horizon, no limit, custom times, `overbook`).
+ */
+export function calendarRole(access: AccessRole): Role {
+  return access === 'user' ? 'user' : 'admin';
+}
 
 /**
  * The states of a link: `pending` is an invitation waiting, `accepted` gives the calendar to the

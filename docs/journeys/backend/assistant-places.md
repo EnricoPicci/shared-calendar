@@ -37,12 +37,12 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **The Administrator** (`admin`): the person of this block, who talks to the assistant and
-  confirms, in one conversation from test 1 to test 6. It also creates the three Users and the
-  piece of calendar, and removes them.
+- **The Administrator** (`admin@example.com`, `admin` on this page): the person of this block, who talks to the assistant and
+  confirms, in one conversation from test 1 to test 6. It also creates the
+  piece of calendar, and removes it.
 - **`chat-cap-one`, `chat-cap-two`, `chat-cap-three`**: three throw-away Users the bookings are
-  for. They never talk to the assistant. `newUser()` gives each the first name `Throw` and the
-  last name `Away <username>` (`factsOf()`), so the assistant calls the first
+  for, each an accepted User of the first calendar. They never talk to the assistant. `newUser()` gives each the first name `Throw` and the
+  last name `Away <its short name>` (`detailsOf()` of `backend/tests/integration/setup.ts`), so the assistant calls the first
   "Throw Away chat-cap-one" (the block's `nameOf()`). These names are written in the fake's
   script.
 - **The fake Claude**: for the first sentence it asks for `get_calendar`. For each of the other
@@ -60,7 +60,7 @@ has no proposal, and checks `200` for the reply the conversation stops at.
 The tests read what the day holds with the block's `bookedThere()`: `admin` calls
 `GET /calendar/appointments` for the day, keeps the booked appointments of the block's type,
 and takes from each the `familyName` of its `user` without the leading "Away ", which is the
-username.
+short name of the User.
 
 ## Before the block starts
 
@@ -70,7 +70,7 @@ The file's `beforeAll` signs in `admin` and removes what an interrupted run of a
 
 1. works out **the day** (`dayOfJourney(20)`): 20 days after today in the calendar's time zone,
    the day the fake's script names `{{date+20}}`;
-2. creates the three Users again (`newUser()`);
+2. makes the three Users again (`newUser()`);
 3. removes again what its own earlier run may have left (`removeFromCalendar()`);
 4. creates the type `assistant places journey` with a **capacity of 2**, and on the day a one-off
    window 05:00–06:00 of that type, checking `201` for both;
@@ -154,7 +154,7 @@ last name (`personForModel()`). The test checks `idle`, no proposal, and a messa
 
 The `afterAll` ends the Administrator's conversation, cancels the three appointments, deletes
 the window and the type (`removeFromCalendar()`), then removes the three Users from
-cognito-local.
+the local stack, each one's link to the calendar and its account.
 
 | In the `calendar` table | State |
 |---|---|
@@ -173,7 +173,7 @@ use counting six messages.
   slot, test 6 the appointment of `chat-cap-one`. A failed test 3 makes tests 4 to 6 fail too.
 - The `afterAll` cleans up whatever happened; a run stopped before it is cleaned up by the next
   run's `removeFromCalendar()`, in the file's `beforeAll` and the block's. The Users are removed
-  with `removeUserIfPresent()`, straight in cognito-local: nothing is cancelled by it.
+  with `removePersonIfPresent()`, straight in the local stack, each one's link in the `calendar` table and its account in cognito-local: nothing is cancelled by it.
 
 ## Where in the code
 
@@ -185,5 +185,5 @@ use counting six messages.
 | The facts | `plainUser()` and `freeSlotAt()` in `backend/src/assistant/tools/facts.ts`: `no_free_slot`, `user_busy`, the people counted with `peopleIn()`; `personName()` and `personForModel()` in `backend/src/assistant/tools/result.ts` |
 | The sentence | `changes.bookAppointment` in `shared/src/assistant/texts.en.ts`, with its `over` part |
 | The fake's answers | the six sentences, `tool-get-calendar-day20`, `tool-list-users`, `tool-book-capacity-…` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks `{{date+N}}` and `{{id:LIST:NAME}}` in `backend/docker/fake-claude.mjs` |
-| Test helpers | in the block: `nameOf()`, `booking()`, `bookedThere()`, `settle()`; in the file: `newUser()`, `say()`, `goOn()`, `sayAndRead()`, `confirm()`, `startAgain()`, `proposalOf()`, `storedToolRequests()`, `lastSaid()`, `dayOfJourney()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `removeUserIfPresent()`, `factsOf()`, `forgetDailyUse()`, `subOf()`; from `shared/`: `assistantTexts()` |
+| Test helpers | in the block: `nameOf()`, `booking()`, `bookedThere()`, `settle()`; in the file: `newUser()`, `say()`, `goOn()`, `sayAndRead()`, `confirm()`, `startAgain()`, `proposalOf()`, `storedToolRequests()`, `lastSaid()`, `dayOfJourney()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `createPerson()`, `removePersonIfPresent()`, `factsOf()`, `forgetDailyUse()`, `subOf()`; from `shared/`: `assistantTexts()` |
 | Constants | the block's `TYPE`, `ONE`, `TWO`, `THREE`; `JOURNEY_TYPES` |

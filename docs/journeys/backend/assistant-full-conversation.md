@@ -39,7 +39,7 @@ Ideas used here, explained once for all journeys:
 ## Who takes part
 
 - **`chat-full`**: a throw-away User, the person of this block.
-- **The Administrator** (`admin`): creates `chat-full`, and prepares and removes the month of
+- **The Administrator** (`admin@example.com`, `admin` on this page): prepares and removes the month of
   calendar the block reads.
 - **The fake Claude**: for the block's sentence it answers every step in the same way, with six
   requests for the tool `get_calendar`, each for the same 31 days. No model would send that:
@@ -52,7 +52,7 @@ The file's `beforeAll` signs in `admin` and removes what an interrupted run left
 under each name of `JOURNEY_TYPES`, this block's `assistant filling journey` among them
 (`removeFromCalendar()`). The block's `beforeAll`:
 
-1. creates `chat-full` again and signs it in (`newUser()`), and keeps its `sub`;
+1. makes `chat-full` again and signs it in (`newUser()`), and keeps its `sub`;
 2. removes again what its own earlier run may have left (`removeFromCalendar()`);
 3. works out the month: from the day after today to the day 31 days after today
    (`dayOfJourney(1)`, `dayOfJourney(31)`), the dates the fake's script names `{{date+1}}` and
@@ -170,7 +170,7 @@ bytes: nothing of the full one came with it.
 ## What the block leaves
 
 The `afterAll` removes the fourteen patterns and the type (`removeFromCalendar()`), checks that
-no weekly pattern of the type is left, and removes `chat-full` from cognito-local. The
+no weekly pattern of the type is left, and removes `chat-full` from the local stack, its link to the calendar and its account. The
 `calendar` table holds nothing of the block but the calendar lock, which its writes moved on:
 the block books nothing.
 
@@ -210,8 +210,8 @@ below.
 | The stored size | `messageItems()`, `startConversation()` and `saveStep()` in `backend/src/lib/assistantDb.ts`: the bytes of each `content` as the JSON text it is stored as, added up in `storedBytes` |
 | The fixed sentence | `conversationFull` in `shared/src/assistant/texts.en.ts` |
 | The fake's answers | the sentence and `tool-get-calendar-month-six-times` in `backend/tests/integration/fake-claude/answers.json`; the marks in `backend/docker/fake-claude.mjs` |
-| Preparing the calendar | `POST /calendar/types`, `POST /calendar/patterns`, `DELETE /calendar/patterns/{patternId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/patterns`, `GET /calendar/appointments`, `GET /calendar/settings`, as `admin` |
-| Test helpers | in the block: `measured()`; in the file: `newUser()`, `say()`, `goOn()`, `conversation()`, `startAgain()`, `storedEntries()`, `none()`, `dayOfJourney()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `subOf()`, `queryAssistantPartition()`, `weighAssistant()`, `assistantStepCost()`, `reportAssistantCosts()`, `itemBytes()`, `localDailyMessageLimit()` |
+| Preparing the calendar | `POST /calendar/types`, `POST /calendar/patterns`, `DELETE /calendar/patterns/{patternId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/patterns`, `GET /calendar/appointments`, `GET /calendar/settings`, as the Administrator |
+| Test helpers | in the block: `measured()`; in the file: `newUser()`, `say()`, `goOn()`, `conversation()`, `startAgain()`, `storedEntries()`, `none()`, `dayOfJourney()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `weighAssistant()`, `assistantStepCost()`, `reportAssistantCosts()`, `itemBytes()`, `localDailyMessageLimit()` |
 | Constants | the block's `TYPE`, `USER`, `ASK`, `FULL`, `RESULT_CAP`; `JOURNEY_TYPES`, `HELLO`, `HELLO_ANSWER`, `LIMIT` |
 
 ## Background: what each request cost the table

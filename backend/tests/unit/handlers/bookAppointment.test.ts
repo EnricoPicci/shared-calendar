@@ -1,17 +1,41 @@
 import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
-import { ListUsersInGroupCommand } from '@aws-sdk/client-cognito-identity-provider';
+import { AdminGetUserCommand } from '@aws-sdk/client-cognito-identity-provider';
 import { GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
-import { admin, bodyOf, claimsOf, cleanUp, eventAt, harness, lockBusy, NOW, P1, patternItem, STUDIO, ULID } from './availabilityFixtures';
+import {
+  accessReads,
+  admin,
+  bodyOf,
+  CALENDAR_KEY,
+  callsPastTheGate,
+  claimsOf,
+  cleanUp,
+  eventAt,
+  failAccess,
+  harness,
+  LINK_PARTITION,
+  linkListings,
+  lockBusy,
+  NO_CALENDAR,
+  NOW,
+  P1,
+  patternItem,
+  PENDING,
+  stubAccess,
+  STUDIO,
+  SUPERUSER,
+  type TestLink,
+  ULID,
+} from './availabilityFixtures';
 import { typeItems } from './patternFixtures';
-import { directory, member, USER_POOL } from './peopleFixtures';
+import { account, directory, USER_POOL } from './peopleFixtures';
 
 type Handler = typeof import('../../../src/handlers/bookAppointment').handler;
 let handler: Handler;
 
 // The dates of docs/SHARED_CALENDAR_SPEC.md section 18.3: now 2026-11-10T09:00Z (Tuesday),
 // Europe/Rome; the pattern of docs/SHARED_CALENDAR_SPEC.md AC-04, Mon 08:00–12:00 Studio, so Monday
-// 2026-11-16 09:00 local is 08:00Z. claimsOf gives `sub-<username>`; the identifiers a body names
-// are checked as lower-case UUIDs, so alice and the accounts the Administrator names have one each.
+// 2026-11-16 09:00 local is 08:00Z. claimsOf gives `sub-<who>`; the identifiers a body names
+// are checked as lower-case UUIDs, so alice and the people the Administrator names have one each.
 const ROUTE = 'POST /calendar/appointments';
 const { ddb, reset, onPartition, logLines, transactions, output } = harness();
 const people = directory();
@@ -20,14 +44,23 @@ const ALICE_ID = '11111111-1111-4111-8111-111111111111';
 const BOB_ID = '22222222-2222-4222-8222-222222222222';
 const DAVE_ID = '44444444-4444-4444-8444-444444444444';
 const OTHER_ADMIN_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-const BOTH_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const INVITED_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const DECLINED_ID = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const GHOST_ID = '99999999-9999-4999-8999-999999999999';
-const alice = { ...claimsOf('alice', ['user']), sub: ALICE_ID };
+const alice = { ...claimsOf('alice'), sub: ALICE_ID };
 const DAVE_USER = { userId: DAVE_ID, givenName: 'Dave', familyName: 'Verdi' };
-// The directory: dave is a User; one account is an administrator, one is in both groups (admin
-// wins); the ghost is in neither, as an account that is gone or in no group.
-const USERS = [member('dave', 'Dave', 'Verdi', DAVE_ID), member('both', 'Both', 'Groups', BOTH_ID)];
-const ADMINS = [member('root', 'Ada', 'Admin', OTHER_ADMIN_ID), member('both', 'Both', 'Groups', BOTH_ID)];
+// The people of the calendar: alice and dave are its Users; one person holds a link as
+// Administrator, one is invited and has not accepted, one declined; the ghost has no link.
+const LINKS: Record<string, TestLink> = {
+  [ALICE_ID]: { role: 'user' },
+  [DAVE_ID]: { role: 'user' },
+  'sub-admin': { role: 'admin' },
+  [OTHER_ADMIN_ID]: { role: 'admin' },
+  [INVITED_ID]: { role: 'user', state: 'pending' },
+  [DECLINED_ID]: { role: 'user', state: 'declined' },
+  'sub-pending': { role: 'user', state: 'pending' },
+};
+const ACCOUNTS = [account(ALICE_ID, 'Alice', 'Rossi', 'alice@example.com'), account(DAVE_ID, 'Dave', 'Verdi', 'dave@example.com')];
 
 const START = '2026-11-16T08:00:00.000Z';
 const END = '2026-11-16T09:00:00.000Z';
@@ -61,7 +94,8 @@ const cancelled = (...codes: string[]) =>
 
 beforeEach(async () => {
   reset();
-  people.reset(USERS, ADMINS);
+  stubAccess(ddb, LINKS);
+  people.reset(ACCOUNTS);
   onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
   handler = await load();
 });
@@ -139,7 +173,7 @@ describe('bookAppointment handler', () => {
       const response = await post({ start: '2026-11-16T08:30:00.000Z', userId: BOB_ID });
       expect(response.statusCode).toBe(403);
       expect(bodyOf(response)).toEqual({ error: 'forbidden', message: 'A User can book only for themself' });
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
       expect(cognito.calls()).toHaveLength(0);
     });
 
@@ -147,7 +181,7 @@ describe('bookAppointment handler', () => {
       const response = await post({ start: '2026-11-16T08:07:00.000Z' });
       expect(response.statusCode).toBe(400);
       expect(bodyOf(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: start must be on a 5-minute step' });
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
     });
 
     it('AC-13: 409 outside_availability for 09:30 local, on the step but not a slot, with nothing written', async () => {
@@ -187,13 +221,32 @@ describe('bookAppointment handler', () => {
       expect(items[4]!.ConditionCheck!.Key).toEqual({ PK: `CAL#00000000000000000000000000#DELETEDUSER#${DAVE_ID}`, SK: 'DELETEDUSER' });
     });
 
-    it('reads Cognito by group only: the target checked before the lock, the names once after the booking', async () => {
+    it('checks the target by its link, one read after the gate’s and no call to Cognito for it; the names are read once', async () => {
       await post({ userId: DAVE_ID, start: START }, admin);
-      expect(cognito.calls()).toHaveLength(3);
-      expect(cognito.commandCalls(ListUsersInGroupCommand).every((call) => call.args[0].input.UserPoolId === USER_POOL)).toBe(true);
-      // Group `user` twice: the target's check, then the names of the answer.
-      expect(people.listings('user')).toBe(2);
-      expect(people.listings('admin')).toBe(1);
+      // The gate's two reads, then the target's link.
+      expect(accessReads(ddb)).toEqual([CALENDAR_KEY, { PK: LINK_PARTITION, SK: 'sub-admin' }, { PK: LINK_PARTITION, SK: DAVE_ID }]);
+      expect(linkListings(ddb)).toBe(1);
+      // One read of each User of the calendar, for the names of the answer.
+      expect(people.reads().sort()).toEqual([ALICE_ID, DAVE_ID]);
+      expect(cognito.commandCalls(AdminGetUserCommand).every((call) => call.args[0].input.UserPoolId === USER_POOL)).toBe(true);
+    });
+
+    it('a super-user books for a User as the Administrator does, and is stored as superuser, with no link of their own read', async () => {
+      const response = await post({ userId: DAVE_ID, start: '2026-11-16T08:15:00.000Z', end: END }, SUPERUSER);
+      expect(response.statusCode).toBe(201);
+      const ROOT_ACTOR = { id: 'sub-root', role: 'superuser' };
+      expect(bodyOf(response)).toEqual(expect.objectContaining({ user: DAVE_USER, createdBy: ROOT_ACTOR, updatedBy: ROOT_ACTOR, cancellableUntil: null }));
+      const items = transactions()[0]!.TransactItems!;
+      expect(items[1]!.Put!.Item).toMatchObject({ userId: DAVE_ID, createdBy: ROOT_ACTOR });
+      expect(items[3]!.Put!.Item!.actor).toEqual(ROOT_ACTOR);
+      expect(accessReads(ddb)).toEqual([CALENDAR_KEY, { PK: LINK_PARTITION, SK: DAVE_ID }]);
+      expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', role: 'superuser', target: DAVE_ID, outcome: 'created', status: 201 })]);
+    });
+
+    it('a super-user has no link and so cannot book for themself: 400 without a userId', async () => {
+      const response = await post({ start: START }, SUPERUSER);
+      expect(response.statusCode).toBe(400);
+      expect(bodyOf(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: userId' });
     });
 
     it('AC-46 and AC-47: 201 for dave 10:10–10:35 local, and for five minutes', async () => {
@@ -205,43 +258,49 @@ describe('bookAppointment handler', () => {
       expect(bodyOf(shortest)).toEqual(expect.objectContaining({ start: '2026-11-16T10:00:00.000Z', end: '2026-11-16T10:05:00.000Z' }));
     });
 
-    it('400 when userId is absent, before Cognito', async () => {
+    it('400 when userId is absent, before the target is read', async () => {
       const response = await post({ start: START }, admin);
       expect(response.statusCode).toBe(400);
       expect(bodyOf(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: userId' });
       expect(cognito.calls()).toHaveLength(0);
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
     });
 
-    it('400 for a start off the 5-minute grid, before Cognito', async () => {
+    it('400 for a start off the 5-minute grid, before the target is read', async () => {
       const response = await post({ userId: DAVE_ID, start: '2026-11-16T08:07:00.000Z' }, admin);
       expect(bodyOf(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: start must be on a 5-minute step' });
+      expect(accessReads(ddb)).toHaveLength(2);
       expect(cognito.calls()).toHaveLength(0);
     });
 
-    it('404 user_not_found for an identifier no account of either group has, before the lock', async () => {
-      const response = await post({ userId: GHOST_ID, start: START }, admin);
+    it.each([
+      ['with no link to the calendar', GHOST_ID],
+      ['whose link is the Administrator’s', OTHER_ADMIN_ID],
+      ['invited, who has not accepted', INVITED_ID],
+      ['who declined', DECLINED_ID],
+    ])('404 user_not_found for a target %s, before the lock and without Cognito', async (_name, userId) => {
+      const response = await post({ userId, start: START }, admin);
       expect(response.statusCode).toBe(404);
       expect(bodyOf(response)).toEqual({ error: 'user_not_found', message: 'No user with this identifier' });
-      expect(ddb.calls()).toHaveLength(0);
+      expect(accessReads(ddb).at(-1)).toEqual({ PK: LINK_PARTITION, SK: userId });
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
+      expect(cognito.calls()).toHaveLength(0);
     });
 
-    it.each([
-      ['an Administrator', OTHER_ADMIN_ID],
-      ['in both groups', BOTH_ID],
-    ])('409 target_not_user for a target %s, before the lock', async (_name, userId) => {
-      const response = await post({ userId, start: START }, admin);
-      expect(response.statusCode).toBe(409);
-      expect(bodyOf(response)).toEqual({ error: 'target_not_user', message: 'The account is not a User' });
-      expect(ddb.calls()).toHaveLength(0);
-    });
-
-    it('500 when Cognito fails otherwise, with a generic body', async () => {
-      cognito.on(ListUsersInGroupCommand).rejects(new Error('secret detail'));
+    it('500 when the target’s link cannot be read, with a generic body and nothing written', async () => {
+      ddb.on(GetCommand, { Key: { PK: LINK_PARTITION, SK: DAVE_ID } }).rejects(new Error('secret detail'));
       const response = await post({ userId: DAVE_ID, start: START }, admin);
       expect(response.statusCode).toBe(500);
       expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not book the appointment' });
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
+    });
+
+    it('500 when the names cannot be read, with a generic body and nothing booked', async () => {
+      cognito.on(AdminGetUserCommand).rejects(new Error('secret detail'));
+      const response = await post({ userId: DAVE_ID, start: START }, admin);
+      expect(response.statusCode).toBe(500);
+      expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not book the appointment' });
+      expect(transactions()).toHaveLength(0);
     });
 
     it('AC-17, AC-18, AC-19: exempt from horizon, notice and limit', async () => {
@@ -360,7 +419,7 @@ describe('bookAppointment handler', () => {
       expect(response.statusCode).toBe(400);
       expect(bodyOf(response).error).toBe(code);
       if (fields) expect(bodyOf(response).message).toBe(`Invalid input: ${fields}`);
-      expect(ddb.calls()).toHaveLength(0);
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
     });
 
     it('accepts a note of exactly 500 UTF-16 units, with a line feed', async () => {
@@ -371,20 +430,39 @@ describe('bookAppointment handler', () => {
   });
 
   describe('role and configuration', () => {
-    it('403 for a token in neither group, with nothing touched', async () => {
-      const response = await post({ start: START }, claimsOf('carol', []));
-      expect(response.statusCode).toBe(403);
-      expect(bodyOf(response).error).toBe('forbidden');
-      expect(ddb.calls()).toHaveLength(0);
+    it('404 calendar_not_found for somebody with no link, or with a link not accepted, with nothing touched', async () => {
+      for (const claims of [claimsOf('carol'), PENDING]) {
+        const response = await post({ start: START }, claims);
+        expect(response.statusCode).toBe(404);
+        expect(bodyOf(response)).toEqual(NO_CALENDAR);
+      }
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
+      expect(cognito.calls()).toHaveLength(0);
+      expect(logLines()[0]).toMatchObject({ userId: 'sub-carol', calendarId: '00000000000000000000000000', outcome: 'not_found', status: 404 });
+      expect(logLines()[0]).not.toHaveProperty('role');
+    });
+
+    it('the gate comes before the body: a bad body from somebody with no link is 404, not 400', async () => {
+      expect((await post('{bad', claimsOf('carol'))).statusCode).toBe(404);
+    });
+
+    it('500 internal_error, with nothing touched, when the gate cannot read the calendar', async () => {
+      failAccess(ddb, new Error('gate down'));
+      const response = await post({ start: START });
+      expect(response.statusCode).toBe(500);
+      expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+      expect(callsPastTheGate(ddb)).toHaveLength(0);
+      expect(logLines()[0]).toMatchObject({ level: 'error', userId: ALICE_ID, outcome: 'error', reason: { name: 'Error', message: 'gate down' } });
     });
 
     it('401 without an authorizer context', async () => {
       expect((await handler(eventAt(ROUTE, undefined, undefined, JSON.stringify({ start: START })))).statusCode).toBe(401);
+      expect(ddb.calls()).toHaveLength(0);
     });
 
-    it.each([[['admin']], [['user']]])('500 to every caller (groups %j) when the time zone is invalid', async (groups) => {
+    it.each(['admin', 'alice', 'carol'])('500 to every caller (%s) when the time zone is invalid', async (who) => {
       handler = await load('Not/AZone');
-      const response = await post({ start: START }, claimsOf('alice', groups));
+      const response = await post({ start: START }, claimsOf(who));
       expect(response.statusCode).toBe(500);
       expect(bodyOf(response).message).toBe('The calendar is not configured');
       expect(ddb.calls()).toHaveLength(0);
@@ -404,6 +482,7 @@ describe('bookAppointment handler logging (AC-36)', () => {
         requestId: 'req-1',
         route: ROUTE,
         userId: ALICE_ID,
+        calendarId: '00000000000000000000000000',
         role: 'user',
         lockAttempts: 1,
         appointmentId: bodyOf(response).appointmentId,
@@ -417,7 +496,7 @@ describe('bookAppointment handler logging (AC-36)', () => {
     expect(all).not.toContain(START);
   });
 
-  it('the Administrator’s booking names the target by identifier, never by name, username or address', async () => {
+  it('the Administrator’s booking names the target by identifier, never by name or address', async () => {
     await post({ userId: DAVE_ID, start: START, note: NOTE }, admin);
     expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-admin', role: 'admin', target: DAVE_ID, outcome: 'created', status: 201 })]);
     for (const secret of [NOTE, 'dave', 'Dave', 'Verdi', '@example.com']) expect(output.join('')).not.toContain(secret);
@@ -438,23 +517,26 @@ describe('bookAppointment handler logging (AC-36)', () => {
     expect(output.join('')).not.toContain(NOTE);
   });
 
-  it('a busy lock with 3 attempts, a DynamoDB failure and a Cognito failure at error level', async () => {
+  it('a busy lock with 3 attempts, a DynamoDB failure, a Cognito failure and a failed read of the target at error level', async () => {
     ddb.on(TransactWriteCommand).rejects(lockBusy());
     const pending = post({ start: START });
     await vi.runAllTimersAsync();
     await pending;
     ddb.on(TransactWriteCommand).rejects(new Error('network down'));
     await post({ start: START });
-    cognito.on(ListUsersInGroupCommand).rejects(new Error('cognito down'));
+    cognito.on(AdminGetUserCommand).rejects(new Error('cognito down'));
+    await post({ userId: DAVE_ID, start: START }, admin);
+    ddb.on(GetCommand, { Key: { PK: LINK_PARTITION, SK: DAVE_ID } }).rejects(new Error('table down'));
     await post({ userId: DAVE_ID, start: START }, admin);
     expect(logLines()).toEqual([
       expect.objectContaining({ outcome: 'conflict', status: 409, lockAttempts: 3 }),
       expect.objectContaining({ level: 'error', status: 500, reason: { name: 'Error', message: 'network down' } }),
       expect.objectContaining({ level: 'error', status: 500, target: DAVE_ID, reason: { name: 'Error', message: 'cognito down' } }),
+      expect.objectContaining({ level: 'error', status: 500, target: DAVE_ID, reason: { name: 'Error', message: 'table down' } }),
     ]);
   });
 
-  it('the marker’s 404 and Cognito’s 404 and 409 are logged with their outcome', async () => {
+  it('the marker’s 404 and the target’s 404 are logged with their outcome', async () => {
     ddb.on(TransactWriteCommand).rejects(cancelled('None', 'None', 'None', 'None', 'ConditionalCheckFailed'));
     await post({ start: START });
     await post({ userId: GHOST_ID, start: START }, admin);
@@ -462,7 +544,7 @@ describe('bookAppointment handler logging (AC-36)', () => {
     expect(logLines()).toEqual([
       expect.objectContaining({ outcome: 'not_found', status: 404, lockAttempts: 1 }),
       expect.objectContaining({ outcome: 'not_found', status: 404, target: GHOST_ID }),
-      expect.objectContaining({ outcome: 'conflict', status: 409, target: OTHER_ADMIN_ID }),
+      expect.objectContaining({ outcome: 'not_found', status: 404, target: OTHER_ADMIN_ID }),
     ]);
   });
 });
@@ -523,7 +605,7 @@ describe('bookAppointment handler: the capacity (R-BOOK-07, R-BOOK-12, R-BOOK-13
     const response = await post({ start: '2026-11-16T08:30:00.000Z', overbook: true });
     expect(response.statusCode).toBe(403);
     expect(bodyOf(response)).toEqual({ error: 'forbidden', message: 'Only the Administrator can book over the capacity' });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
     expect(logLines()).toEqual([expect.objectContaining({ outcome: 'forbidden', status: 403, userId: ALICE_ID })]);
   });
 

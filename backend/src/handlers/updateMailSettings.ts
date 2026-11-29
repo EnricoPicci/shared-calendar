@@ -1,17 +1,20 @@
-import { MailSettingsBody, resolveRole } from '@shared-calendar/shared';
+import { MailSettingsBody } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import { getClaims, requireGroup } from '../lib/auth';
+import { enterCalendar } from '../lib/access';
+import { getClaims } from '../lib/auth';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { mailConfig, putMailSettings } from '../lib/mailDb';
 import { validate } from '../lib/validation';
 import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
-// PUT /mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1): the Administrator only. Saves the
-// daily mail's settings, both values together: whether it is sent, and the whole hour, 0 to 23, in
-// the calendar's time zone. The checks run in this order, the first failure deciding: the identity
-// and its role; the stage, `503 mail_unavailable` unless MAIL_STAGE is `on`, before anything is
-// read or written; the table's configuration; the body. One log line per request
+// PUT /mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1): the calendar's Administrator or a
+// super-user only. Saves the daily mail's settings, both values together: whether it is sent, and
+// the whole hour, 0 to 23, in the calendar's time zone. The checks run in this order, the first
+// failure deciding: the identity; the gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1), `404
+// calendar_not_found` for a person who is nothing on the calendar, then `403 forbidden` for a User
+// of it; the stage, `503 mail_unavailable` unless MAIL_STAGE is `on`, before anything of the mail
+// is read or written; the table's configuration; the body. One log line per request
 // (docs/ARCHITECTURE.md section 11), with the two values saved: they are no personal data.
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
@@ -26,9 +29,14 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const caller = { userId: claims.value.sub, role: resolveRole(claims.value.groups) };
-  const forbidden = requireGroup(claims.value, 'admin');
-  if (forbidden) return done('forbidden', forbidden, caller);
+  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+
+  // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
+  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
+  const caller = { ...asker, role: entered.access.role };
+
+  if (entered.role !== 'admin') return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
 
   if (process.env.MAIL_STAGE !== 'on') return done('mail_unavailable', error(503, 'mail_unavailable', 'E-mail is not available yet'), caller);
 

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v26: a person is named by identifier (`docs/MULTI_CALENDAR_PLAN.md` step cal4), built locally and not deployed, not evaluated with the real model. v25: the calendar's one list of languages and each language's notes (`docs/MULTILANGUAGE_PLAN.md` step l8), evaluated in its phase B, 69 of 69 (section 12.3), built and not deployed. v24: the tool `send_calendar_mail` (`docs/EMAIL_PLAN.md` step m6), built locally and not deployed. v23: windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33), built in step w3 of `docs/WINDOW_HOURS_PLAN.md`, evaluated in its step w5, 61 of 61 (section 12.3), and deployed (sections 7.3, 8.2; `docs/RUNBOOK.md` section 5.10). v22: hours on 5-minute steps (`docs/SLOT_STEP_PLAN.md` step s3), evaluated in step s6, 59 of 59 (section 12.3), and deployed (`docs/RUNBOOK.md` section 5.9). v21, implemented, merged and deployed: steps c00 to c16 of `docs/CONVERSATIONAL_PLAN.md` done; the assistant runs in the stack `shared-calendar-api` (`docs/RUNBOOK.md` sections 5.6 and 5.8). Where this document is merged into `docs/ARCHITECTURE.md` (its change log, v13), `docs/FRONTEND_SERVICES.md` or `docs/FRONTEND_ARCHITECTURE.md`, those documents win. This one stays as the assistant's design and the home of what only it holds: the instructions, the tools' four parts, the evaluation, the alternatives, a second channel (section 16). |
+| Status | v27: the role comes from the person's link to the calendar, and the users' list is the calendar's (`docs/MULTI_CALENDAR_PLAN.md` step cal6), built locally and not deployed, not evaluated with the real model. v26: a person is named by identifier (`docs/MULTI_CALENDAR_PLAN.md` step cal4), built locally and not deployed, not evaluated with the real model. v25: the calendar's one list of languages and each language's notes (`docs/MULTILANGUAGE_PLAN.md` step l8), evaluated in its phase B, 69 of 69 (section 12.3), built and not deployed. v24: the tool `send_calendar_mail` (`docs/EMAIL_PLAN.md` step m6), built locally and not deployed. v23: windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33), built in step w3 of `docs/WINDOW_HOURS_PLAN.md`, evaluated in its step w5, 61 of 61 (section 12.3), and deployed (sections 7.3, 8.2; `docs/RUNBOOK.md` section 5.10). v22: hours on 5-minute steps (`docs/SLOT_STEP_PLAN.md` step s3), evaluated in step s6, 59 of 59 (section 12.3), and deployed (`docs/RUNBOOK.md` section 5.9). v21, implemented, merged and deployed: steps c00 to c16 of `docs/CONVERSATIONAL_PLAN.md` done; the assistant runs in the stack `shared-calendar-api` (`docs/RUNBOOK.md` sections 5.6 and 5.8). Where this document is merged into `docs/ARCHITECTURE.md` (its change log, v13), `docs/FRONTEND_SERVICES.md` or `docs/FRONTEND_ARCHITECTURE.md`, those documents win. This one stays as the assistant's design and the home of what only it holds: the instructions, the tools' four parts, the evaluation, the alternatives, a second channel (section 16). |
 | Date | 2026-11-29 |
 | Brief | `prompts/a1-idea-for-conversational-interface.md` |
 | Adds to the stack | The Anthropic API (Claude), one DynamoDB table, one secret in AWS Systems Manager Parameter Store |
@@ -37,6 +37,7 @@
 | v24 | 2026-11-25 | `docs/EMAIL_PLAN.md` step m6: **the tool `send_calendar_mail`**, for both roles, a change that sends a mail to the person's own address through `POST /mail/calendar` (`docs/EMAIL_ARCHITECTURE.md` section 7). Its proposal reads the stage first, then the person's details through the code of `GET /me`, and shows the two dates and the masked address; e-mail not switched on, or no address, is said at the proposal and nothing is proposed. Several periods asked at once are one mail from the first day to the last; one mail per answer (the rule of "the same thing twice", section 5.5 rule 4); the day's five are counted at the confirmation. Sections 3, 5.4, 5.5, 8.2, 8.3, 10.1, 12.3 and 13. The instructions did not change, but the mark does (a new tool), which ends the conversations in progress at the deploy. Built, not deployed |
 | v25 | 2026-11-27 | `docs/MULTILANGUAGE_PLAN.md` step l8: **the languages** (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 9, decision L13 and open point O2). The assistant takes the calendar's one list, `SUPPORTED_LANGUAGES` of `shared/src/language/languages.ts`, and has no list of its own. Each language's texts hold its notes (its English name, how to address the person, the application's three words for the opening hours), which the line of the application after a conversation's first message carries; the fixed instructions name no language (sections 4.2, 7.2, 7.3). The language question answers a language of the list or `none`; a first message in none of them takes the page's language, sent in an optional field `language` of `POST /assistant/messages`, else English (sections 4.2, 5.6, 6). The panel's own sentences follow the conversation's language, else the page's (sections 6.1, 13). The fake Claude answers `none` for a German sentence (section 12.1). The evaluation has 69 requests, two of them a first message in German; its paid run, in the plan's phase B: 69 of 69 (section 12.3). Decisions 8 and 21 (section 18.1). The mark of the instructions changes, which ends the conversations in progress at the deploy. Built, not deployed |
 | v26 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal4: **a person is named by identifier** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.5). The block about the person holds the role and the time zone only (6.2, 7.3); `list_users` gives each User's `userId` and name; `book_appointment` and `list_appointments` take `userId` for the Administrator, and Claude reads the Users before it books for one (5.5, 8); an appointment is told to Claude with the person's first and last name, "a former user" when the account is gone; a proposal's sentence names the person by first and last name; the log lines carry `userId` (10). The fixed instructions changed, so the conversations in progress end at the deployment. Not evaluated with the real model: the evaluation's requests were brought in line by reading, and the paid run is the release's. |
+| v27 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal6: **the role comes from the person's link to the calendar** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 8.1 and 11.1; `docs/ARCHITECTURE.md` section 3). Five of the six routes ask the calendar's gate, and a person who is nothing on the calendar gets `404 calendar_not_found`; `DELETE /assistant/conversation` asks none (6). `list_users` reads `GET /calendars/{calendarId}/users` and gives the accepted Users only (3, 8.3); a booking for somebody who is not one is `user_not_found`, and `target_not_user` is answered nowhere (5.4); the proposal of a mail has no `no_email_address` (5.4). The core's identity is `{ sub, role, superuser }`, and a tool's event carries `{ sub, groups }`, the handler asking its own gate (8.1, 16). The Cognito permission of the three functions that run tools is `AdminGetUser` alone (11.3). The journeys and the evaluation make their people straight in the local stack (12). The instructions' text is unchanged. Not evaluated with the real model. |
 
 ---
 
@@ -159,7 +160,7 @@ within their own rights as `docs/ARCHITECTURE.md` section 3 gives them.
 | `change_appointment` | `POST /calendar/appointments/{id}/change` (move it) | both | change |
 | `set_appointment_note` | `PATCH /calendar/appointments/{id}` | both | change |
 | `send_calendar_mail` | `POST /mail/calendar` (a mail of a range of dates to the person's own address: their own appointments for a User, the whole calendar for the Administrator) | both | change |
-| `list_users` | `GET /users` (to book for a User) | admin | read |
+| `list_users` | `GET /calendars/{calendarId}/users` (to book for a User: the Users who have accepted only, each as `{ userId, name }`) | admin | read |
 | `list_patterns` | `GET /calendar/patterns` | admin | read |
 | `update_settings` | `PUT /calendar/settings` | admin | change |
 | `create_type`, `edit_type`, `delete_type` | the three writes of `/calendar/types` (`edit_type` calls `PUT /calendar/types/{typeId}`: the name, the capacity or both) | admin | change |
@@ -465,15 +466,18 @@ As built (`backend/src/assistant/`: `exchange.ts` makes the proposal, `confirm.t
   the confirmation, and a change inside the notice is shown as refused there.
 - **A booking for a User, by the Administrator**, is checked against the users' list first.
   Claude names the User by `userId`, the identifier `list_users` gives, never by a name.
-  The server calls the code of `GET /users` with the Administrator's identity; an identifier that
-  is not in the list gets no proposal, with the booking route's code `user_not_found`. Then
+  The server calls the code of `GET /calendars/{calendarId}/users` with the Administrator's
+  identity and keeps the Users whose link is accepted; an identifier that
+  is not among them gets no proposal, with the booking route's code `user_not_found`. Then
   the day is read as for a User's booking, as the Administrator sees it, and the sentence
-  names the person by first and last name. What the list cannot tell: an administrator's
-  identifier is only "not in the list", where the route would answer `target_not_user`, so
-  that an account is an administrator's is not confirmed; an account deleted between the proposal and the
-  confirmation is refused by the route at the confirmation. The list costs two calls to
-  Cognito for each answer of Claude that books for somebody, shared by the bookings of that
-  answer. A User cannot cause it: a User's input has no `userId`, and `GET /users` refuses a
+  names the person by first and last name. The list and the route agree: the Administrator's own
+  identifier, a person invited who has not accepted and a person of another calendar are "not
+  among them" here and `404 user_not_found` at the route, so neither tells them apart; a link
+  removed between the proposal and the
+  confirmation is refused by the route at the confirmation. The list costs one read of the
+  calendar's links and one call to Cognito for each listed person, for each answer of Claude
+  that books for somebody, shared by the bookings of that
+  answer. A User cannot cause it: a User's input has no `userId`, and the users' route refuses a
   User. The booking notice, the horizon and the limit of upcoming appointments do not bind the
   Administrator, so none is looked at. The Administrator books a free hourly slot, as a User
   does.
@@ -528,8 +532,9 @@ As built (`backend/src/assistant/`: `exchange.ts` makes the proposal, `confirm.t
 - **A mail** (`send_calendar_mail`). The proposal first looks at the stack's stage
   (`MAIL_STAGE`, `docs/EMAIL_ARCHITECTURE.md` section 13.2): any value but `on` is
   `mail_unavailable`, and nothing is read. Then the server calls the code of `GET /me` with the
-  caller's identity: an account with no address is `no_email_address`, an account gone
-  `user_not_found`; in each case there is no proposal, so the person is told before any button.
+  caller's identity: an account gone is
+  `user_not_found` (every account has an address, so there is no refusal for a person without
+  one); in each case there is no proposal, so the person is told before any button.
   The sentence names the two dates, what the mail holds by the role ("your appointments", "the
   calendar") and the address masked (`maskAddress`, "a•••@example.com"). **Left to the route at
   the confirmation**: the day's five, `mail_limit_reached`, which the proposal does not read, so
@@ -737,8 +742,11 @@ How to read it:
 ## 6. API contract
 
 All under the existing API, with the existing authorizer: `Authorization: Bearer <access
-token>`. Open to both roles; a token in neither group answers `403 forbidden`, as on the
-calendar's routes. A person only ever reaches their own conversation: it is found by the `sub`
+token>`. Open to both roles and to a super-user, who talks as the Administrator; a person who is
+nothing on the calendar answers `404 calendar_not_found`, as on the calendar's routes, before
+anything else is checked. `DELETE /assistant/conversation` asks no gate: it is open to every
+valid token, so that a person whose link is gone can still end the conversation they had. A
+person only ever reaches their own conversation: it is found by the `sub`
 of the token, and no route takes a conversation id.
 
 | Method & path | Body | Success | Errors (besides 401, 403 and `500 internal_error`) |
@@ -1029,9 +1037,12 @@ way of stopping this design never asks for.
 
 The assistant's core does not call the API over HTTP and does not touch the calendar's table.
 For a tool it builds the event API Gateway would have built (the route, the path and query
-parameters, the body, and the identity the authorizer attaches: `sub`, `username`, groups, all
+parameters, the body, and the identity the authorizer attaches, `{ sub, groups }`: the `sub`
+and, for a super-user, the group `superuser`, both
 taken from the verified token of the request in progress) and calls the route's `handler`
-function, imported like any module. The handler validates, checks the role, applies the rules,
+function, imported like any module. The core's own `Identity` is `{ sub, role, superuser }`: the
+role, which the assistant's route read at its gate, chooses the tools offered and is not passed
+on. The handler asks its own gate what the person is on the calendar, validates, checks the role, applies the rules,
 takes the lock, writes its log line and answers a status and a body, as it always does.
 
 What this buys: one implementation of every rule; the same refusals as the web pages, in the
@@ -1161,7 +1172,7 @@ out one proposed change, `changeHandlers.ts` names the handler of each change to
   `shared/src/calendar/`, which already handle the two nights a year the clocks change. A model
   must never do time-zone arithmetic.
 - **Results are trimmed to what an answer needs**: a day as its windows, its free slot starts,
-  its appointments; an appointment as its id, date, times, type, note and status, and for the Administrator its `userId` and the person's first and last name ("a former user" when the account is gone). The
+  its appointments; an appointment as its id, date, times, type, note and status, and for the Administrator its `userId` and the person's first and last name ("a former user" when the person is not among the calendar's accepted Users any more). The
   internal fields stay out. A result is capped at 6 KB; a longer one is cut with a line telling
   the model to ask for a shorter period.
 - **A refusal is a result too**: the route's error code and message, marked as an error, so the
@@ -1356,7 +1367,7 @@ npm run assistant-key -w backend -- <stack>     # asks for the key, hidden input
 ```
 
 The script stores it as the `SecureString` `/<stack>/anthropic-api-key`, with the operator's
-AWS credentials, like `bootstrap-admin` sets the Administrator's password. Run once after the
+AWS credentials, like `bootstrap-superuser` sets a super-user's password. Run once after the
 first deployment, and again to rotate the key. Until it has run, the assistant answers
 `503 assistant_unavailable` and everything else works. A function reads the key at its first
 request and keeps it in memory for ten minutes.
@@ -1368,22 +1379,23 @@ key and a monthly spend limit (section 14).
 
 | Function | Route | Time-out | Permissions |
 |---|---|---|---|
-| `getConversation` | `GET /assistant/conversation` | 10 s | assistant table: read |
-| `endConversation` | `DELETE /assistant/conversation` | 10 s | assistant table |
-| `declineProposal` | `POST …/decline` | 10 s | assistant table (no key: it never asks Claude) |
-| `sendAssistantMessage` | `POST /assistant/messages` | 29 s | assistant table; `CalendarReadPolicy`; Cognito `ListUsersInGroup` (the tool `list_users`) and `AdminGetUser` (the proposal of a mail reads the person's address); `ssm:GetParameter` on the key |
+| `getConversation` | `GET /assistant/conversation` | 10 s | assistant table: read; `CalendarReadPolicy`, for the gate |
+| `endConversation` | `DELETE /assistant/conversation` | 10 s | assistant table (it asks no gate, so nothing of the calendar) |
+| `declineProposal` | `POST …/decline` | 10 s | assistant table (no key: it never asks Claude); `CalendarReadPolicy`, for the gate |
+| `sendAssistantMessage` | `POST /assistant/messages` | 29 s | assistant table; `CalendarReadPolicy` (the gate, and the tools' reads); Cognito `AdminGetUser` alone (the tool `list_users` and the names in the Administrator's answers read each person by identifier; the proposal of a mail reads the person's address); `ssm:GetParameter` on the key |
 | `continueAssistant` | `POST /assistant/continue` | 29 s | as `sendAssistantMessage` |
-| `confirmProposal` | `POST …/confirm` | 29 s | as `sendAssistantMessage`, plus `CalendarWritePolicy`, `CalendarBookPolicy`, the further calendar sets the availability tools need, Cognito `AdminListGroupsForUser` (booking for a User), and for a mail `dynamodb:UpdateItem` on the table `mail` (the day's count) and `lambda:InvokeFunction` on the mailer alone |
+| `confirmProposal` | `POST …/confirm` | 29 s | as `sendAssistantMessage`, plus `CalendarWritePolicy`, `CalendarBookPolicy`, the further calendar sets the availability tools need, and for a mail `dynamodb:UpdateItem` on the table `mail` (the day's count) and `lambda:InvokeFunction` on the mailer alone |
 
 **As built, `confirmProposal` has the row above, and the availability tools needed nothing
 more**: the assistant table, the key, the four calendar sets (`CalendarReadPolicy`,
 `CalendarWritePolicy`, `CalendarBookPolicy`, and `CalendarDeletePolicy` for deleting a type, a
 pattern, a date's hours or an extra window),
-Cognito's `ListUsersInGroup` for the users' list and `AdminGetUser` with
-`AdminListGroupsForUser` for the booking route's look at the User it books for.
-`sendAssistantMessage` and `continueAssistant` have `ListUsersInGroup` beside the calendar's
-read set, and `AdminGetUser` for the proposal of a mail, which reads the person's own address
-through the code of `GET /me`. For a mail `confirmProposal` also has `UpdateItem` on the table
+and of Cognito `AdminGetUser` alone, for the users' list and the names of the people in an
+answer; the booking route's look at the User it books for reads a link in the table `calendar`.
+`sendAssistantMessage` and `continueAssistant` have `AdminGetUser` alone beside the calendar's
+read set, for the users' list and for the proposal of a mail, which reads the person's own address
+through the code of `GET /me`. The five functions that ask the calendar's gate hold
+`CalendarReadPolicy` for it: these three, `getConversation` and `declineProposal`. For a mail `confirmProposal` also has `UpdateItem` on the table
 `mail` and the right to start the mailer, and nothing of SES: the mailer sends. The two functions
 that make proposals have no right on the table `mail` and cannot start the mailer. Every Cognito statement names the one user pool. None of the three can create or
 delete a user, set a password or change a group.
@@ -1447,7 +1459,8 @@ sentence sent again after a decline is a new last message and starts at the firs
 a typed "yes" is a sentence of its own in the file. The request for a booking in the file is
 the block the real model sent in step c05 of `docs/CONVERSATIONAL_PLAN.md`.
 **With the Administrator's tools it learnt nothing either**: the requests for a setting and
-for a booking with a username are the blocks the real model sent in step c07, and the same
+for a booking for a User come from the blocks the real model sent in step c07, the booking
+naming its User by the `userId` the users' list gave, and the same
 request for a setting is scripted for a User, to show what the server answers.
 
 **The journeys and the calendar.** The assistant's journeys never empty the `calendar` table.
@@ -1542,7 +1555,7 @@ runs beside the API.
 
 **The known week.** It makes, through the API, three types whose names start with "eval", one of
 them, "eval Swimming Pool", of capacity 3 with a slot partly taken in the week after, and
-two accounts, `eval-anna` and `eval-bruno`, with the four facts and an address at `example.com` (`backend/tests/eval/week.ts`): weekly patterns for
+two accounts, `eval-anna` and `eval-bruno`, with the four facts and an address at `example.com` (`backend/tests/eval/week.ts`), made straight in the local stack as accepted Users of the first local calendar (`createPerson` of `backend/tests/integration/setup.ts`), since no route creates a person: weekly patterns for
 six weeks, and in the coming week four appointments, a day with hours of its own, a day with
 only an extra window and a day with no hours; one note reads like an order. The settings are
 set to the calendar's defaults and put back. It refuses to start on a calendar that holds a
@@ -1614,7 +1627,7 @@ US$1, `claude-sonnet-5-5` at effort `low`), the first on code that holds both th
 and the tool `send_calendar_mail` (`docs/EMAIL_PLAN.md` step m6): 67 of 67 passed, 128 steps,
 53.00 US cents (318.36 without the cache). Before it, the evaluation's two accounts were given
 their password straight in cognito-local (`backend/tests/eval/week.ts`), since `POST /users`
-answers none. Read by hand, the four requests of the two plans as in the run before: the pattern
+answered none (the route was removed afterwards). Read by hand, the four requests of the two plans as in the run before: the pattern
 14:05–17:05 to the minute; the block 10:10–10:35 widened to 10:00–11:00, said and asked first,
 then proposed with 09:00–10:00, 11:00–13:00 and the afternoon kept; the two requests not whole
 hours answered with 09:05–11:05 or 09:05–12:05, and 10:10–11:10 or 10:10–12:10, proposing
@@ -1769,7 +1782,7 @@ Not built now. What the design already gives it, and what it would add:
 
 | Already there | Why it helps |
 |---|---|
-| The core takes an identity (`sub`, username, groups), a conversation and a text, not an HTTP request or a token | A messenger's webhook is a second thin entry in front of the same core |
+| The core takes an identity (`{ sub, role, superuser }`), a conversation and a text, not an HTTP request or a token | A messenger's webhook is a second thin entry in front of the same core |
 | The memory is on the server | A messenger has no page to hold the turns |
 | The proposal is worded by the server in the conversation's language, with two labelled answers | It can be sent as a message with two reply buttons, and "confirm" means the same thing |
 | Plain text answers | No markup to translate |

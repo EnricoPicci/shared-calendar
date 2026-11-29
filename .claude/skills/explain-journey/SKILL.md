@@ -51,8 +51,9 @@ The two packages use the one local `calendar` table differently
   directly (`getCalendarItem()`, `queryCalendarPartition()` in
   `backend/tests/integration/setup.ts`). The calendar file empties the table first
   (`resetCalendarTable()`), so counts are exact; but the blocks of the file run in order on the
-  same table, so a block starts from what the blocks before it left. Its users are removed by
-  `removeUserIfPresent()`, straight in cognito-local: no deleted-user marker, nothing cancelled.
+  same table, so a block starts from what the blocks before it left. Its people are made by
+  `createPerson()` and removed by `removePersonIfPresent()`, straight in the local stack: the
+  account and its links go, nothing is cancelled.
 - **Front end** (`frontend/tests/integration/`): reaches the API only through the services
   (`docs/journeys/concepts.md`, "The front end's services in the journeys"). The table is never
   reset, so every count and every "free" date needs its reason: which filter, which date band,

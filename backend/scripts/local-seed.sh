@@ -4,11 +4,13 @@
 #
 #   1. tables hello-messages, calendar, assistant and mail on DynamoDB Local (same key schemas as
 #      template.yaml; assistant and mail with their time to live)
-#   2. user pool local_pool and app client local_client on cognito-local
-#   3. groups admin and user
-#   4. user admin (group admin) and user alice (group user), permanent passwords, each with the
-#      four facts of a person (invented, at example.com)
-#   5. env.local.json with the generated pool and client ids, for sam local, with which Claude
+#   2. the pool of people local_people, where a person signs in with their e-mail address, and
+#      its app client local_client, on cognito-local
+#   3. the group superuser
+#   4. six people (invented, at example.com) with permanent passwords and their details: a
+#      super-user, the Administrators of two calendars, and three Users, one of them of both
+#   5. the two calendars and the people's links to them, accepted, in the calendar table
+#   6. env.local.json with the generated pool and client ids, for sam local, with which Claude
 #      the assistant talks to: the fake of the Docker stack, or the real one when ANTHROPIC_API_KEY
 #      is set in the shell that runs this script, and with e-mail switched on against the fake mail
 #
@@ -32,10 +34,24 @@ TABLE_NAME="hello-messages"
 CALENDAR_TABLE="calendar"
 ASSISTANT_TABLE="assistant"
 MAIL_TABLE="mail"
-POOL_NAME="local_pool"
+POOL_NAME="local_people"
 CLIENT_NAME="local_client"
+# The local accounts: each signs in with its address and this password (docs/COMMANDS.md).
+SUPERUSER_PASSWORD="Super-Local-Pass-1!"
 ADMIN_PASSWORD="Admin-Local-Pass-1!"
+BRUNO_PASSWORD="Bruno-Local-Pass-1!"
 ALICE_PASSWORD="Alice-Local-Pass-1!"
+CARLA_PASSWORD="Carla-Local-Pass-1!"
+DARIO_PASSWORD="Dario-Local-Pass-1!"
+# The two calendars. The first has the identifier of the one calendar the routes work on
+# (INTERIM_CALENDAR_ID of src/lib/interimCalendar.ts); the second is there to show that nothing of
+# it is ever answered with the first.
+FIRST_CALENDAR_ID="00000000000000000000000000"
+FIRST_CALENDAR_NAME="Studio Ada"
+SECOND_CALENDAR_ID="00000000000000000000000001"
+SECOND_CALENDAR_NAME="Studio Bruno"
+# The moment the seeded calendars and links say they were made at.
+SEEDED_AT="2026-01-01T00:00:00.000Z"
 
 # Dummy credentials: the emulators accept anything, and this keeps the AWS CLI away from the
 # real AWS account configured on this machine.
@@ -93,9 +109,10 @@ wait_for "the fake Claude ($FAKE_CLAUDE_URL)" curl -sf -o /dev/null -X POST "$FA
   -H 'content-type: application/json' -d '{}'
 wait_for "the fake mail ($FAKE_MAIL_URL)" curl -sf -o /dev/null "$FAKE_MAIL_URL/mails"
 
-# 1. Tables. The calendar table starts empty: until the Administrator saves settings, the
-# defaults apply (docs/SHARED_CALENDAR_SPEC.md R-SET-01). The calendar journeys empty it at their
-# start.
+# 1. Tables. The calendar table holds the two calendars and their links, written below, and
+# nothing of a calendar's own: until its Administrator saves settings, the defaults apply
+# (docs/SHARED_CALENDAR_SPEC.md R-SET-01). The calendar journeys empty it at their start and write
+# the calendars and links again (tests/integration/setup.ts).
 if ddb describe-table --table-name "$TABLE_NAME" >/dev/null 2>&1; then
   echo "table $TABLE_NAME: exists"
 else
@@ -165,15 +182,18 @@ else
   echo "table $MAIL_TABLE: time to live switched on"
 fi
 
-# 2. User pool and app client
+# 2. The pool of people and its app client. A person signs in with their e-mail address, and the
+# account's own name is an identifier cognito-local makes, equal to the "sub" of its tokens
+# (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.1). The emulator compares an address letter by
+# letter, where the cloud's pool does not mind the case: every address here is in small letters.
 POOL_ID=$(idp list-user-pools --max-results 60 --query "UserPools[?Name=='$POOL_NAME'].Id | [0]" --output text)
 if [[ "$POOL_ID" == "None" || -z "$POOL_ID" ]]; then
-  POOL_ID=$(idp create-user-pool --pool-name "$POOL_NAME" \
+  POOL_ID=$(idp create-user-pool --pool-name "$POOL_NAME" --username-attributes email \
     --policies 'PasswordPolicy={MinimumLength=12,RequireUppercase=true,RequireLowercase=true,RequireNumbers=true,RequireSymbols=true}' \
     --query UserPool.Id --output text)
-  echo "user pool $POOL_NAME: created ($POOL_ID)"
+  echo "pool of people $POOL_NAME: created ($POOL_ID)"
 else
-  echo "user pool $POOL_NAME: exists ($POOL_ID)"
+  echo "pool of people $POOL_NAME: exists ($POOL_ID)"
 fi
 
 CLIENT_ID=$(idp list-user-pool-clients --user-pool-id "$POOL_ID" --max-results 60 \
@@ -187,68 +207,80 @@ else
   echo "app client $CLIENT_NAME: exists ($CLIENT_ID)"
 fi
 
-# 3. Groups
-for group in admin user; do
-  if idp get-group --user-pool-id "$POOL_ID" --group-name "$group" >/dev/null 2>&1; then
-    echo "group $group: exists"
-  else
-    idp create-group --user-pool-id "$POOL_ID" --group-name "$group" >/dev/null
-    echo "group $group: created"
-  fi
-done
+# 3. The one group: its members are the super-users.
+if idp get-group --user-pool-id "$POOL_ID" --group-name superuser >/dev/null 2>&1; then
+  echo "group superuser: exists"
+else
+  idp create-group --user-pool-id "$POOL_ID" --group-name superuser >/dev/null
+  echo "group superuser: created"
+fi
 
-# 4. Users. The password is (re)set as permanent on every run, so it is always the known one, and
-# so are the four facts of a person (docs/EMAIL_ARCHITECTURE.md section 4.1): first name, last
-# name, e-mail (verified, as the API sets it) and postal address, given as JSON, the only form
-# of the AWS CLI that holds the address's line break. They are invented: example.com receives no
-# mail, and nobody lives there.
-ensure_user() {
-  local username=$1 password=$2 group=$3 facts=$4
-  if idp admin-get-user --user-pool-id "$POOL_ID" --username "$username" >/dev/null 2>&1; then
-    echo "user $username: exists"
-  else
-    idp admin-create-user --user-pool-id "$POOL_ID" --username "$username" --message-action SUPPRESS >/dev/null
-    echo "user $username: created"
+# 4. People. Each is made by their address, and answered by the identifier cognito-local gave
+# them, which the links below are written with. The password is (re)set as permanent on every
+# run, so it is always the known one, and so are the details: first name, last name and postal
+# address, given as JSON, the only form of the AWS CLI that holds the address's line break. They
+# are invented: example.com receives no mail, and nobody lives there.
+ensure_person() {
+  local email=$1 password=$2 details=$3 id
+  if ! idp admin-get-user --user-pool-id "$POOL_ID" --username "$email" >/dev/null 2>&1; then
+    idp admin-create-user --user-pool-id "$POOL_ID" --username "$email" --message-action SUPPRESS \
+      --user-attributes "Name=email,Value=$email" Name=email_verified,Value=true >/dev/null
   fi
-  idp admin-update-user-attributes --user-pool-id "$POOL_ID" --username "$username" --user-attributes "$facts"
-  idp admin-set-user-password --user-pool-id "$POOL_ID" --username "$username" \
-    --password "$password" --permanent
-  idp admin-add-user-to-group --user-pool-id "$POOL_ID" --username "$username" --group-name "$group"
+  id=$(idp admin-get-user --user-pool-id "$POOL_ID" --username "$email" --query Username --output text)
+  idp admin-update-user-attributes --user-pool-id "$POOL_ID" --username "$id" --user-attributes "$details"
+  idp admin-set-user-password --user-pool-id "$POOL_ID" --username "$id" --password "$password" --permanent
+  printf '%s' "$id"
 }
-facts_of() {
-  printf '[{"Name":"given_name","Value":"%s"},{"Name":"family_name","Value":"%s"},{"Name":"email","Value":"%s"},{"Name":"email_verified","Value":"true"},{"Name":"address","Value":"%s"}]' "$@"
+details_of() {
+  printf '[{"Name":"given_name","Value":"%s"},{"Name":"family_name","Value":"%s"},{"Name":"address","Value":"%s"}]' "$@"
 }
-ensure_user admin "$ADMIN_PASSWORD" admin "$(facts_of Ada Lovelace admin@example.com 'Via dei Calcoli 1\n00100 Roma')"
-ensure_user alice "$ALICE_PASSWORD" user "$(facts_of Alice Liddell alice@example.com 'Piazza delle Meraviglie 7\n20100 Milano')"
+SUPERUSER_ID=$(ensure_person superuser@example.com "$SUPERUSER_PASSWORD" "$(details_of Grace Hopper 'Via del Compilatore 9\n10100 Torino')")
+ADMIN_ID=$(ensure_person admin@example.com "$ADMIN_PASSWORD" "$(details_of Ada Lovelace 'Via dei Calcoli 1\n00100 Roma')")
+BRUNO_ID=$(ensure_person bruno@example.com "$BRUNO_PASSWORD" "$(details_of Bruno Munari 'Via delle Macchine 3\n20100 Milano')")
+ALICE_ID=$(ensure_person alice@example.com "$ALICE_PASSWORD" "$(details_of Alice Liddell 'Piazza delle Meraviglie 7\n20100 Milano')")
+CARLA_ID=$(ensure_person carla@example.com "$CARLA_PASSWORD" "$(details_of Carla Fracci 'Via della Scala 2\n20100 Milano')")
+DARIO_ID=$(ensure_person dario@example.com "$DARIO_PASSWORD" "$(details_of Dario Fo 'Via del Mistero 5\n21100 Varese')")
+idp admin-add-user-to-group --user-pool-id "$POOL_ID" --username "$SUPERUSER_ID" --group-name superuser
+echo "people: a super-user, two Administrators (admin, bruno), three Users (alice, carla, dario)"
 
-# 5. Environment for sam local. Lambda containers use service names; the token issuer is the
+# 5. The two calendars and the links, written as src/lib/calendarDb.ts stores them
+# (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2): a calendar, the item that holds its name,
+# and each link twice, by calendar and by person. Every link is accepted, as if each person had
+# answered their invitation. Written whole on every run, so a run repairs them.
+put_item() { ddb put-item --table-name "$CALENDAR_TABLE" --item "$1"; }
+actor() { printf '{"M":{"id":{"S":"%s"},"role":{"S":"superuser"}}}' "$SUPERUSER_ID"; }
+put_calendar() {
+  local id=$1 name=$2 administrator=$3 key
+  key=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
+  put_item "{\"PK\":{\"S\":\"CALNAME#$key\"},\"SK\":{\"S\":\"CALNAME\"},\"calendarId\":{\"S\":\"$id\"}}"
+  put_item "{\"PK\":{\"S\":\"CALENDARS\"},\"SK\":{\"S\":\"$id\"},\"name\":{\"S\":\"$name\"},\"nameKey\":{\"S\":\"$key\"},\"state\":{\"S\":\"active\"},\"administratorId\":{\"S\":\"$administrator\"},\"createdAt\":{\"S\":\"$SEEDED_AT\"},\"createdBy\":$(actor)}"
+  put_link "$id" "$administrator" admin
+}
+put_link() {
+  local calendar=$1 person=$2 role=$3 link
+  link="\"calendarId\":{\"S\":\"$calendar\"},\"personId\":{\"S\":\"$person\"},\"role\":{\"S\":\"$role\"},\"state\":{\"S\":\"accepted\"},\"invitedAt\":{\"S\":\"$SEEDED_AT\"},\"invitedBy\":$(actor),\"acceptedAt\":{\"S\":\"$SEEDED_AT\"},\"declinedAt\":{\"NULL\":true}"
+  put_item "{\"PK\":{\"S\":\"CAL#$calendar#LINK\"},\"SK\":{\"S\":\"$person\"},$link}"
+  put_item "{\"PK\":{\"S\":\"PERSON#$person#LINK\"},\"SK\":{\"S\":\"$calendar\"},$link}"
+}
+put_calendar "$FIRST_CALENDAR_ID" "$FIRST_CALENDAR_NAME" "$ADMIN_ID"
+put_calendar "$SECOND_CALENDAR_ID" "$SECOND_CALENDAR_NAME" "$BRUNO_ID"
+put_link "$FIRST_CALENDAR_ID" "$ALICE_ID" user
+put_link "$FIRST_CALENDAR_ID" "$CARLA_ID" user
+put_link "$SECOND_CALENDAR_ID" "$ALICE_ID" user
+put_link "$SECOND_CALENDAR_ID" "$DARIO_ID" user
+echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR_NAME (bruno; alice, dario)"
+
+# 6. Environment for sam local. Lambda containers use service names; the token issuer is the
 # address the tokens were requested from (the host), hence localhost in COGNITO_ISSUER.
-# SKIP_GLOBAL_SIGN_OUT: cognito-local does not implement AdminUserGlobalSignOut and answers
-# "Unsupported", which would make every local DELETE /users/{username} fail with 500. The
-# deleteUser function skips that one call locally; in the cloud the variable stays empty and
-# the sign-out runs (see globalSignOut in src/lib/cognito.ts).
-# "Parameters" applies to every function that declares the variable in template.yaml, so each new
-# calendar function needs no section of its own. CALENDAR_TIME_ZONE is deliberately absent: a value
-# here would win over the template, and the CalendarTimeZone parameter (default Europe/Rome, or
-# --parameter-overrides) must stay its one source. The exceptions are the six functions that also
-# call Cognito, for the first and last names in the Administrator's answers (BookAppointmentFunction,
-# which also checks there the User the Administrator books for, GetCalendarFunction,
-# ListAppointmentsFunction, UpdateAppointmentNoteFunction, CancelAppointmentFunction and
-# ChangeAppointmentFunction): each gets the pool, the emulator's address and the dummy
-# credentials in a section of its own, like CreateUserFunction.
-# DeleteUserFunction also declares the calendar variables (it cancels the deleted user's
-# appointments, docs/SHARED_CALENDAR_SPEC.md section 10.2) and gets the table and the endpoint from
-# "Parameters" too, beside its own section. ListUsersFunction, UpdateUserFunction,
-# ResendInvitationFunction and GetMeFunction read or write Cognito only. CreateUserFunction and
-# ResendInvitationFunction also read the stage (MAIL_STAGE) from "Parameters": at 'on', the creation
-# sends cognito-local's invitation, printed in its log; the resend is refused by cognito-local
-# (docs/EMAIL_ARCHITECTURE.md section 14.1).
-# The three assistant functions that run tools (SendAssistantMessageFunction,
-# ContinueAssistantFunction, ConfirmProposalFunction) call Cognito too, through the code of
-# GET /users and of the booking route, when the Administrator lists the Users or books for one, and
-# through the code of GET /me and of the mail route, for a mail: each gets the same section, beside
-# what "Parameters" gives it. What the mail route reads besides (the stage, the table, the mailer's
-# name and the address of local:lambda) reaches them from "Parameters", as it reaches the route.
+# "Parameters" applies to every function that declares the variable in template.yaml, so a
+# function that only reads the tables needs no section of its own. CALENDAR_TIME_ZONE is
+# deliberately absent: a value here would win over the template, and the CalendarTimeZone
+# parameter (default Europe/Rome, or --parameter-overrides) must stay its one source. The
+# functions that also read an account in Cognito get the pool, the emulator's address and the
+# dummy credentials in a section of their own: HelloFunction and GetMeFunction (the caller's own
+# account), ListCalendarUsersFunction and the six appointment functions (the names of a
+# calendar's Users), the three assistant functions that run tools, which run the code of those
+# routes, and the mailer and the mail route (the recipient's address).
 # ASSISTANT_TABLE, like CALENDAR_TABLE, reaches every function that declares it in template.yaml:
 # an assistant function gets the table's local name by declaring the variable.
 #
@@ -346,19 +378,8 @@ EOF
   "HelloFunction": {
     "MESSAGES_TABLE": "$TABLE_NAME",
     "DYNAMODB_ENDPOINT": "http://dynamodb:8000",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "CreateUserFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "DeleteUserFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "SKIP_GLOBAL_SIGN_OUT": "true",
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
@@ -398,19 +419,7 @@ EOF
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
-  "ListUsersFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "UpdateUserFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "ResendInvitationFunction": {
+  "ListCalendarUsersFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",

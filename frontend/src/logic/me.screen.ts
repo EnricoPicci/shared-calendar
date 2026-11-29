@@ -10,7 +10,7 @@ import { failureText } from './texts';
 import type { EditState, UpdateOutcome } from './users.screen';
 
 // "My details" (docs/FRONTEND_ARCHITECTURE.md section 5.1), a screen of both roles: the person's
-// own four facts, read when the screen is shown and every time the page becomes visible, and for
+// own e-mail address and three details, read when the screen is shown and every time the page becomes visible, and for
 // the Administrator the Edit dialog, whose save goes through PUT /users/{username} on their own
 // account (docs/EMAIL_ARCHITECTURE.md decision M12). A User reads, and asks the Administrator for
 // a change (docs/EMAIL_ARCHITECTURE.md section 4.2). Both roles choose their own language, saved
@@ -51,7 +51,8 @@ export class MeScreen {
   private editAsked = false;
   // Whether the write under way was asked for from this screen.
   private languageAsked = false;
-  private username: string | null = null;
+  // The account of the last read, which a save names.
+  private account: string | null = null;
   private readonly state: BehaviorSubject<MeState>;
   readonly me$: Observable<MeState>;
 
@@ -80,12 +81,12 @@ export class MeScreen {
     const subscription = this.me.meResult$.subscribe((result) => {
       if (!live) return;
       if (result.status === 'failure') {
-        this.username = null;
+        this.account = null;
         this.patch({ loading: false, unread: failureText(this.texts.failures, result.reason), details: null, fields: null });
         return;
       }
-      this.username = result.me.username;
-      this.patch({ loading: false, unread: null, details: meDetails(this.texts, result.me), fields: meFields(result.me) });
+      this.account = result.me.id;
+      this.patch({ loading: false, unread: null, details: meDetails(this.texts, result.me, this.role), fields: meFields(result.me) });
     });
     subscription.add(
       this.users.updateUserResult$.subscribe((result) => {
@@ -117,7 +118,7 @@ export class MeScreen {
       this.started = false;
       this.editAsked = false;
       this.languageAsked = false;
-      this.username = null;
+      this.account = null;
       this.state.next(this.nothing());
     });
     live = true;
@@ -146,7 +147,7 @@ export class MeScreen {
   // "Save": the Administrator's own four facts, checked, then sent. Nothing for a User, nothing
   // before the details were read, and a save under way is not asked for twice.
   save(fields: ProfileFields): void {
-    if (!this.started || this.role !== 'admin' || this.username === null) return;
+    if (!this.started || this.role !== 'admin' || this.account === null) return;
     const edit = this.state.getValue().edit;
     if (edit.saving) return;
     const checked = profileFor(this.texts.profile, fields);
@@ -156,7 +157,7 @@ export class MeScreen {
     }
     this.editAsked = true;
     this.patch({ edit: { ...edit, saving: true, refusals: NO_REFUSALS, failure: null } });
-    this.users.updateUser(this.username, checked.profile);
+    this.users.updateUser(this.account, checked.profile);
   }
 
   // Another language chosen in the list: saved at once. The language in use, or a save under way,

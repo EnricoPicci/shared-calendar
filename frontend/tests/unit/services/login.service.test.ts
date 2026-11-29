@@ -1,12 +1,15 @@
+import type { PersonResponse } from '@shared-calendar/shared';
 import { LoginService, type LoginConfig } from '../../../src/services/login.service';
 import type { LoginResult, LoginState, Session } from '../../../src/services/login.types';
 import { SessionStore } from '../../../src/services/session.store';
 
 // The unit tests of LoginService (docs/FRONTEND_SERVICES.md sections 6 and 9.8): the session goes
 // to the store, and the outcome carries no token. The global fetch is a stub answering with real
-// Response objects, so fromFetch runs unchanged. Every test subscribes first, then calls login.
+// Response objects, so fromFetch runs unchanged: `fetchMock` answers the requests to Cognito, and
+// `meMock` the API's GET /me, which follows every answer with tokens. Every test subscribes first,
+// then calls login.
 
-const CONFIG: LoginConfig = { cognitoUrl: 'http://cognito.test/', clientId: 'client-123' };
+const CONFIG: LoginConfig = { cognitoUrl: 'http://cognito.test/', clientId: 'client-123', apiUrl: 'http://api.test' };
 const PASSWORD = 'Secret-Pass-1!';
 // 15 minutes ahead, in seconds since the epoch: the store arms its expiry timer on it
 // (docs/FRONTEND_SERVICES.md section 9.3).
@@ -37,12 +40,28 @@ function json(status: number, body: unknown): Response {
 function cognitoError(type: string, message: string): Response {
   return json(400, { __type: type, message });
 }
-const ALICE = { username: 'alice', 'cognito:groups': ['user'], exp: EXP };
+// The claims of an access token: the account's identifier and the expiry, and no group.
+const ALICE = { sub: 'id-alice', username: 'id-alice', exp: EXP };
+// A person as GET /me answers one: a User of one calendar unless a test says otherwise.
+const person = (name: string, over: Partial<PersonResponse> = {}): PersonResponse => ({
+  id: `id-${name}`,
+  email: `${name}@example.com`,
+  givenName: null,
+  familyName: null,
+  address: null,
+  superuser: false,
+  calendars: [{ calendarId: 'calendar-1', name: 'Studio', role: 'user' }],
+  invitations: [],
+  ...over,
+});
+const apiJson = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: ReturnType<typeof vi.fn<(url: string, init: RequestInit) => Promise<Response>>>;
+let meMock: ReturnType<typeof vi.fn<(url: string, init: RequestInit) => Promise<Response>>>;
 beforeEach(() => {
   fetchMock = vi.fn();
-  vi.stubGlobal('fetch', fetchMock);
+  meMock = vi.fn((_url: string, _init: RequestInit) => Promise.resolve(apiJson(200, person('alice'))));
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => (url.startsWith(CONFIG.apiUrl) ? meMock(url, init) : fetchMock(url, init)));
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -61,7 +80,7 @@ function subscribed() {
   return { service, store, results, states, sessions };
 }
 
-async function loginOnce(answer: Response | (() => Promise<Response>), username = 'alice') {
+async function loginOnce(answer: Response | (() => Promise<Response>), username = 'alice@example.com') {
   fetchMock.mockImplementationOnce(typeof answer === 'function' ? answer : () => Promise.resolve(answer));
   const s = subscribed();
   s.service.login(username, PASSWORD);
@@ -70,10 +89,10 @@ async function loginOnce(answer: Response | (() => Promise<Response>), username 
 }
 
 describe('LoginService', () => {
-  it('success: emits username, role and expiry, no token; state idle → pending → success', async () => {
+  it('success: emits the address, the role and the expiry, no token; state idle → pending → success', async () => {
     const { result, states } = await loginOnce(tokens(ALICE));
-    expect(result).toEqual({ status: 'success', username: 'alice', role: 'user', expiresAt: new Date(EXP * 1000) });
-    expect(states).toEqual([{ status: 'idle' }, { status: 'pending', username: 'alice' }, result]);
+    expect(result).toEqual({ status: 'success', email: 'alice@example.com', role: 'user', expiresAt: new Date(EXP * 1000) });
+    expect(states).toEqual([{ status: 'idle' }, { status: 'pending', username: 'alice@example.com' }, result]);
     expect(states[2]).toBe(result); // the same object in both streams
   });
 
@@ -82,10 +101,10 @@ describe('LoginService', () => {
     const { service, store, sessions } = subscribed();
     let inStoreAtEmit: Session | null | undefined;
     service.loginResult$.subscribe(() => (inStoreAtEmit = sessions.at(-1)));
-    service.login('alice', PASSWORD);
+    service.login('alice@example.com', PASSWORD);
     await vi.waitFor(() => expect(inStoreAtEmit).toBeDefined());
     const expected: Session = {
-      username: 'alice',
+      email: 'alice@example.com',
       role: 'user',
       accessToken: jwt(ALICE),
       idToken: 'id-token',
@@ -100,13 +119,13 @@ describe('LoginService', () => {
   it('login failure: an existing session stays in the store', async () => {
     fetchMock.mockResolvedValueOnce(tokens(ALICE)).mockResolvedValueOnce(cognitoError('NotAuthorizedException', 'no'));
     const { service, store, results, sessions } = subscribed();
-    service.login('alice', PASSWORD);
+    service.login('alice@example.com', PASSWORD);
     await vi.waitFor(() => expect(results).toHaveLength(1));
-    service.login('alice', 'wrong');
+    service.login('alice@example.com', 'wrong');
     await vi.waitFor(() => expect(results).toHaveLength(2));
     expect(results[1]?.status).toBe('failure');
     expect(sessions).toHaveLength(2);
-    expect(sessions[1]?.username).toBe('alice');
+    expect(sessions[1]?.email).toBe('alice@example.com');
     store.clear();
   });
 
@@ -123,19 +142,79 @@ describe('LoginService', () => {
     expect(JSON.parse(init.body as string)).toEqual({
       AuthFlow: 'USER_PASSWORD_AUTH',
       ClientId: 'client-123',
-      AuthParameters: { USERNAME: 'alice', PASSWORD },
+      AuthParameters: { USERNAME: 'alice@example.com', PASSWORD },
     });
   });
 
-  it('admin wins: groups user and admin give role admin', async () => {
-    const { result } = await loginOnce(tokens({ ...ALICE, 'cognito:groups': ['user', 'admin'] }));
+  it('the address is sent without the spaces around it and in lower case', async () => {
+    const { states } = await loginOnce(tokens(ALICE), '  Alice@Example.com ');
+    expect(JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string).AuthParameters.USERNAME).toBe('alice@example.com');
+    expect(states[1]).toEqual({ status: 'pending', username: 'alice@example.com' });
+  });
+
+  it('a text that is no e-mail address: no request, failure invalid_credentials', async () => {
+    const { service, results, states } = subscribed();
+    service.login('alice', PASSWORD);
+    expect(results).toEqual([{ status: 'failure', reason: 'invalid_credentials', message: 'This is not an e-mail address' }]);
+    expect(states).toEqual([{ status: 'idle' }, { status: 'pending', username: 'alice' }, results[0]]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(meMock).not.toHaveBeenCalled();
+  });
+
+  it('with the tokens, one GET /me with the access token as a bearer', async () => {
+    await loginOnce(tokens(ALICE));
+    expect(meMock).toHaveBeenCalledTimes(1);
+    const [url, init] = meMock.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://api.test/me');
+    expect(init.method).toBe('GET');
+    expect(init.headers).toEqual({ Authorization: `Bearer ${jwt(ALICE)}` });
+  });
+
+  it('the address of the session is the one GET /me answers', async () => {
+    meMock.mockResolvedValueOnce(apiJson(200, person('alice', { email: 'alice@elsewhere.example' })));
+    const { result, sessions } = await loginOnce(tokens(ALICE));
+    expect(result).toMatchObject({ status: 'success', email: 'alice@elsewhere.example' });
+    expect(sessions.at(-1)?.email).toBe('alice@elsewhere.example');
+  });
+
+  it('a super-user, who is in no calendar: role admin', async () => {
+    meMock.mockResolvedValueOnce(apiJson(200, person('root', { superuser: true, calendars: [] })));
+    const { result } = await loginOnce(tokens(ALICE));
     expect(result.status === 'success' && result.role).toBe('admin');
   });
 
-  it('no group: failure no_role, and the state ends in that failure', async () => {
-    const { result, states } = await loginOnce(tokens({ username: 'bob', exp: EXP }));
+  it.each([
+    ['network', () => Promise.reject(new TypeError('fetch failed')), 'network'],
+    ['a 500 of the handler', () => Promise.resolve(apiJson(500, { error: 'internal_error', message: 'Internal error' })), 'server'],
+    ['a 502 without JSON', () => Promise.resolve(new Response('<html>', { status: 502 })), 'server'],
+    ['a rejected token', () => Promise.resolve(apiJson(401, { message: 'Unauthorized' })), 'unexpected'],
+    ['a 404 of the handler', () => Promise.resolve(apiJson(404, { error: 'user_not_found', message: 'No user' })), 'unexpected'],
+    ['a 200 that is not a person', () => Promise.resolve(apiJson(200, { id: 'id-alice' })), 'unexpected'],
+  ])('GET /me fails (%s): failure %s, nobody signed in', async (_name, answer, reason) => {
+    meMock.mockImplementationOnce(answer);
+    const { result, states, sessions } = await loginOnce(tokens(ALICE));
+    expect(result).toMatchObject({ status: 'failure', reason });
+    expect(states.at(-1)).toBe(result);
+    expect(sessions).toEqual([null]);
+    expect(JSON.stringify(result)).not.toContain(jwt(ALICE));
+  });
+
+  it('the role is the one of the first calendar', async () => {
+    const calendars: PersonResponse['calendars'] = [
+      { calendarId: 'calendar-1', name: 'Studio', role: 'admin' },
+      { calendarId: 'calendar-2', name: 'Other', role: 'user' },
+    ];
+    meMock.mockResolvedValueOnce(apiJson(200, person('alice', { calendars })));
+    const { result } = await loginOnce(tokens(ALICE));
+    expect(result.status === 'success' && result.role).toBe('admin');
+  });
+
+  it('in no calendar: failure no_role, the state ends in that failure, nobody signed in', async () => {
+    meMock.mockResolvedValueOnce(apiJson(200, person('bob', { calendars: [] })));
+    const { result, states, sessions } = await loginOnce(tokens(ALICE));
     expect(result).toMatchObject({ status: 'failure', reason: 'no_role' });
     expect(states.at(-1)).toBe(result);
+    expect(sessions).toEqual([null]);
   });
 
   it('wrong password: failure invalid_credentials with Cognito message', async () => {
@@ -193,8 +272,8 @@ describe('LoginService', () => {
     expect(result).toMatchObject({ status: 'failure', reason: 'unexpected' });
   });
 
-  it('access token without username or exp: failure unexpected', async () => {
-    const { result } = await loginOnce(tokens({ 'cognito:groups': ['user'] }));
+  it('access token without exp: failure unexpected', async () => {
+    const { result } = await loginOnce(tokens({ sub: 'id-alice' }));
     expect(result).toMatchObject({ status: 'failure', reason: 'unexpected' });
   });
 
@@ -208,7 +287,7 @@ describe('LoginService', () => {
     expect(results[0]).toEqual({ status: 'failure', reason: 'network', message: 'TypeError: fetch failed' });
 
     fetchMock.mockResolvedValueOnce(tokens(ALICE));
-    service.login('alice', PASSWORD);
+    service.login('alice@example.com', PASSWORD);
     await vi.waitFor(() => expect(results).toHaveLength(2));
     expect(results[1]?.status).toBe('success');
   });
@@ -223,9 +302,9 @@ describe('LoginService', () => {
       .mockResolvedValueOnce(cognitoError('NotAuthorizedException', 'Incorrect username or password.'))
       .mockResolvedValueOnce(tokens(ALICE));
     const { service, results, states } = subscribed();
-    service.login('alice', 'wrong');
+    service.login('alice@example.com', 'wrong');
     await vi.waitFor(() => expect(results).toHaveLength(1));
-    service.login('alice', PASSWORD);
+    service.login('alice@example.com', PASSWORD);
     await vi.waitFor(() => expect(results).toHaveLength(2));
     expect(results.map((r) => r.status)).toEqual(['failure', 'success']);
     expect(states.map((s) => s.status)).toEqual(['idle', 'pending', 'failure', 'pending', 'success']);
@@ -243,9 +322,9 @@ describe('LoginService', () => {
       .mockResolvedValueOnce(tokens(ALICE));
     const { service, results, states } = subscribed();
 
-    service.login('bob', PASSWORD);
+    service.login('bob@example.com', PASSWORD);
     expect(firstSignal?.aborted).toBe(false);
-    service.login('alice', PASSWORD);
+    service.login('alice@example.com', PASSWORD);
     expect(firstSignal?.aborted).toBe(true);
 
     await vi.waitFor(() => expect(results).toHaveLength(1));
@@ -253,7 +332,7 @@ describe('LoginService', () => {
     await new Promise((r) => setTimeout(r, 10));
 
     expect(results).toHaveLength(1);
-    expect(results[0]).toMatchObject({ status: 'success', username: 'alice' });
+    expect(results[0]).toMatchObject({ status: 'success', email: 'alice@example.com' });
     expect(states.map((s) => s.status)).toEqual(['idle', 'pending', 'pending', 'success']);
   });
 
@@ -262,7 +341,7 @@ describe('LoginService', () => {
     const service = new LoginService(CONFIG, new SessionStore());
     const early: LoginResult[] = [];
     service.loginResult$.subscribe((r) => early.push(r));
-    service.login('alice', PASSWORD);
+    service.login('alice@example.com', PASSWORD);
     await vi.waitFor(() => expect(early).toHaveLength(1));
 
     const lateResults: LoginResult[] = [];
@@ -286,7 +365,7 @@ describe('LoginService', () => {
       .mockRejectedValueOnce(new TypeError('fetch failed'));
     const { service, results, states } = subscribed();
     for (let i = 1; i <= 3; i++) {
-      service.login('alice', PASSWORD);
+      service.login('alice@example.com', PASSWORD);
       await vi.waitFor(() => expect(results).toHaveLength(i));
     }
     for (const secret of [PASSWORD, jwt(ALICE), 'id-token', 'refresh-token']) {
@@ -313,6 +392,7 @@ describe('LoginService.reset', () => {
     expect(lateResults).toEqual([]);
     expect(lateStates).toEqual([{ status: 'idle' }]);
     expect(JSON.stringify([lateResults, lateStates])).not.toContain('alice');
+    expect(JSON.stringify(states.at(-2))).toContain('alice');
   });
 
   it('while pending: the request is aborted and its late answer reports nothing and signs nobody in', async () => {
@@ -323,7 +403,7 @@ describe('LoginService.reset', () => {
       return new Promise<Response>((resolve) => (answer = resolve));
     });
     const { service, results, states, sessions } = subscribed();
-    service.login('alice', PASSWORD);
+    service.login('alice@example.com', PASSWORD);
     service.reset();
     expect(signal?.aborted).toBe(true);
     answer(tokens(ALICE));
@@ -336,11 +416,11 @@ describe('LoginService.reset', () => {
   it('keeps the subscribers: one of before receives the next login, and nothing in between', async () => {
     fetchMock.mockResolvedValueOnce(tokens(ALICE)).mockResolvedValueOnce(cognitoError('NotAuthorizedException', 'no'));
     const { service, results } = subscribed();
-    service.login('alice', PASSWORD);
+    service.login('alice@example.com', PASSWORD);
     await vi.waitFor(() => expect(results).toHaveLength(1));
     service.reset();
     expect(results).toHaveLength(1);
-    service.login('alice', 'wrong');
+    service.login('alice@example.com', 'wrong');
     await vi.waitFor(() => expect(results).toHaveLength(2));
     expect(results.map((r) => r.status)).toEqual(['success', 'failure']);
   });
@@ -360,14 +440,17 @@ describe('LoginService, a temporary password', () => {
   const SESSION = 'challenge-session-xyz';
   const TEMPORARY = 'Temp-Pass-1!x';
   const CHOSEN = 'Chosen-Pass-2?';
-  const ANNA = { username: 'anna', 'cognito:groups': ['user'], exp: EXP };
+  const ANNA = { sub: 'id-anna', username: 'id-anna', exp: EXP };
+  beforeEach(() => {
+    meMock.mockImplementation(() => Promise.resolve(apiJson(200, person('anna'))));
+  });
   const challenge = () => json(200, { ChallengeName: 'NEW_PASSWORD_REQUIRED', Session: SESSION, ChallengeParameters: { userAttributes: '{}' } });
 
   // Signs in with the temporary password and waits for the challenge.
   async function challenged() {
     fetchMock.mockResolvedValueOnce(challenge());
     const s = subscribed();
-    s.service.login('anna', TEMPORARY);
+    s.service.login('anna@example.com', TEMPORARY);
     await vi.waitFor(() => expect(s.results).toHaveLength(1));
     return s;
   }
@@ -380,10 +463,10 @@ describe('LoginService, a temporary password', () => {
     return s.results.at(-1) as LoginResult;
   }
 
-  it('the sign-in: new_password_required with the username, no session in any value, the store empty; states idle, pending, the result', async () => {
+  it('the sign-in: new_password_required with the address typed, no session in any value, the store empty; states idle, pending, the result', async () => {
     const { results, states, sessions } = await challenged();
-    expect(results).toEqual([{ status: 'new_password_required', username: 'anna' }]);
-    expect(states).toEqual([{ status: 'idle' }, { status: 'pending', username: 'anna' }, results[0]]);
+    expect(results).toEqual([{ status: 'new_password_required', username: 'anna@example.com' }]);
+    expect(states).toEqual([{ status: 'idle' }, { status: 'pending', username: 'anna@example.com' }, results[0]]);
     expect(states[2]).toBe(results[0]);
     expect(sessions).toEqual([null]);
   });
@@ -392,17 +475,17 @@ describe('LoginService, a temporary password', () => {
     const s = await challenged();
     fetchMock.mockResolvedValueOnce(tokens(ANNA));
     const result = await choose(s, CHOSEN);
-    expect(result).toEqual({ status: 'success', username: 'anna', role: 'user', expiresAt: new Date(EXP * 1000) });
-    expect(s.states.slice(3)).toEqual([{ status: 'answering', username: 'anna' }, result]);
+    expect(result).toEqual({ status: 'success', email: 'anna@example.com', role: 'user', expiresAt: new Date(EXP * 1000) });
+    expect(s.states.slice(3)).toEqual([{ status: 'answering', username: 'anna@example.com' }, result]);
     const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect((init.headers as Record<string, string>)['X-Amz-Target']).toBe('AWSCognitoIdentityProviderService.RespondToAuthChallenge');
     expect(JSON.parse(init.body as string)).toEqual({
       ChallengeName: 'NEW_PASSWORD_REQUIRED',
       ClientId: 'client-123',
       Session: SESSION,
-      ChallengeResponses: { USERNAME: 'anna', NEW_PASSWORD: CHOSEN },
+      ChallengeResponses: { USERNAME: 'anna@example.com', NEW_PASSWORD: CHOSEN },
     });
-    expect(s.sessions.at(-1)).toMatchObject({ username: 'anna', role: 'user', accessToken: jwt(ANNA), refreshToken: 'refresh-token' });
+    expect(s.sessions.at(-1)).toMatchObject({ email: 'anna@example.com', role: 'user', accessToken: jwt(ANNA), refreshToken: 'refresh-token' });
     // The challenge is closed: a second new password sends nothing.
     s.service.choosePassword(CHOSEN);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -414,7 +497,7 @@ describe('LoginService, a temporary password', () => {
     const result = await choose(s, 'short');
     expect(result).toEqual({
       status: 'new_password_required',
-      username: 'anna',
+      username: 'anna@example.com',
       refusal: { reason: 'new_password_refused', problems: ['too_short', 'no_uppercase', 'no_digit', 'no_symbol'] },
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -441,7 +524,7 @@ describe('LoginService, a temporary password', () => {
     const s = await challenged();
     fetchMock.mockImplementationOnce(answer);
     const result = await choose(s, CHOSEN);
-    expect(result).toMatchObject({ status: 'new_password_required', username: 'anna', refusal: { reason } });
+    expect(result).toMatchObject({ status: 'new_password_required', username: 'anna@example.com', refusal: { reason } });
     expect(s.sessions).toEqual([null]);
     fetchMock.mockResolvedValueOnce(tokens(ANNA));
     expect(await choose(s, CHOSEN)).toMatchObject({ status: 'success' });
@@ -449,9 +532,10 @@ describe('LoginService, a temporary password', () => {
     s.store.clear();
   });
 
-  it('the answer gives tokens of an account in no group: the failure no_role, the challenge closed, the store empty', async () => {
+  it('the answer gives tokens of a person in no calendar: the failure no_role, the challenge closed, the store empty', async () => {
     const s = await challenged();
-    fetchMock.mockResolvedValueOnce(tokens({ username: 'anna', exp: EXP }));
+    meMock.mockImplementation(() => Promise.resolve(apiJson(200, person('anna', { calendars: [] }))));
+    fetchMock.mockResolvedValueOnce(tokens(ANNA));
     expect(await choose(s, CHOSEN)).toMatchObject({ status: 'failure', reason: 'no_role' });
     s.service.choosePassword(CHOSEN);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -480,10 +564,10 @@ describe('LoginService, a temporary password', () => {
   it('a new sign-in forgets the challenge, even before its answer', async () => {
     const s = await challenged();
     fetchMock.mockImplementationOnce(() => new Promise<Response>(() => {}));
-    s.service.login('anna', TEMPORARY);
+    s.service.login('anna@example.com', TEMPORARY);
     s.service.choosePassword(CHOSEN);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(s.states.at(-1)).toEqual({ status: 'pending', username: 'anna' });
+    expect(s.states.at(-1)).toEqual({ status: 'pending', username: 'anna@example.com' });
   });
 
   it('a second new password while the first is on its way: the first is aborted and never reports', async () => {

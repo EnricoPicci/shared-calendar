@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar. v23 — the same work: a person is named by identifier, never by username (sections 8, 10, 11, 13, 14.5 and 15) |
+| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar. v23 — the same work: a person is named by identifier, never by username (sections 8, 10, 11, 13, 14.5 and 15). v24 — the same work: what a caller is on the calendar comes from their link to it, and the routes under `/users` are gone (sections 2, 4, 8.2, 10, 11, 14, 17 and 18) |
 | Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25; v22 and v23 2026-11-29 |
 | Brief | `prompts/40-create-shared-calendar-spec.md` |
 | Depends on | `docs/ARCHITECTURE.md` v11, `docs/FRONTEND_SERVICES.md` v5, `docs/FOLDER_STRUCTURE.md` v1 |
@@ -35,6 +35,7 @@
 | v21 | 2026-11-25 | Brief `prompts/mail-m03-pair-m1-m2-implementation.md` (`docs/EMAIL_PLAN.md` steps m1 and m2). `GET /users` (section 10.1, route 21 of section 11.1) answers each User's state and four facts, first name, last name, e-mail and postal address (`docs/EMAIL_ARCHITECTURE.md` section 4); nothing of the calendar changes. |
 | v22 | 2026-11-29, open | **Several calendars.** The design is `docs/MULTI_CALENDAR_ARCHITECTURE.md`, built in the steps of `docs/MULTI_CALENDAR_PLAN.md` and merged here step by step; not deployed. Section 13: every item belongs to one calendar, its `PK` starting with `CAL#<calendarId>#`, and each calendar has its own lock (13.2, 13.4). Nothing a client sees changes with it. |
 | v23 | 2026-11-29, open | **A person is named by identifier** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.5 and 10.1, decision K25), on today's user pool. An appointment, an actor (`{ id, role }`) and an event's `recipients` store the person's `sub` and no username (8.1, 13.2, 15); the Administrator's answers carry `user: { userId, givenName, familyName }`, read in Cognito once per answer, or `null` for an account that is gone, and a User's own carry none (8.1, 11.5); a booking for a User and the list's filter take `userId` (R-BOOK-01, 11.1, 11.2), so the filter no longer reaches an earlier account of the same username; an account in no group is `404` as a booking's target; `AppointmentConflict` carries `userId` (11.3); `GET /users` answers each `userId` (10.1); the deleted-user marker holds no username (10.2); the log lines carry `userId` where `username` was (14.5). |
+| v24 | 2026-11-29, open | `docs/MULTI_CALENDAR_PLAN.md` step cal6: **the roles come from the links** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 8 and 9; `docs/ARCHITECTURE.md` sections 3 and 4). The Administrator and a User are the people whose accepted link to the calendar has the role `admin` or `user`, and a super-user acts as the Administrator (2, 4); every calendar handler asks the gate `enterCalendar`, and a person who is nothing on the calendar gets `404 calendar_not_found` (4, 11, 14.2). A booking's target must hold an accepted link with the role `user`, otherwise `404 user_not_found`; `409 target_not_user` is answered nowhere (R-BOOK-01, 8.2, 11.1, 11.3). `GET /users` gives way to `GET /calendars/{calendarId}/users` (D14, 10.1, route 21) and `DELETE /users/{username}` is removed, the deleted-user marker staying in the library with no handler that writes it (10.2). The Cognito permission of a calendar function is `AdminGetUser` alone (14.1, 14.4). The journeys make their people straight in the local stack; AC-29 and AC-32 have no journey (18.2, 18.3); the smoke test of 18.4 is not yet brought to the new accounts. |
 
 ---
 
@@ -92,8 +93,8 @@ specification into them.
 
 | Term | Meaning |
 |---|---|
-| **Administrator** | The one account in Cognito group `admin` (architecture section 3). Owner of the calendar. |
-| **User** | An account in group `user` (and not in `admin`: "admin wins"). |
+| **Administrator** | The one person whose accepted link to the calendar has the role `admin` (architecture section 3). Owner of the calendar. A super-user, a person in the Cognito group `superuser`, acts as the Administrator on every calendar. |
+| **User** | A person whose accepted link to the calendar has the role `user`. |
 | **Calendar time zone** | The one IANA time zone (e.g. `Europe/Rome`) in which every local date and time of the calendar is meant. |
 | **Local date** | A calendar date in the calendar time zone, `YYYY-MM-DD`. |
 | **Local time** | A wall-clock time in the calendar time zone, `HH:mm`, in 5-minute steps (D32). |
@@ -138,7 +139,7 @@ notifications will be added as a future feature, so no decision may make them ha
 | D11 | Limit per User | Setting "max future appointments per User", default unlimited. The Administrator is exempt. |
 | D12 | Administrator's custom times | Inside one window, no overlap, 5-minute steps, at least 5 minutes (D32). |
 | D13 | Note | Optional free text, at most 500 characters, visible to and editable by both parties. |
-| D14 | Users list | New `GET /users`, Administrator only. |
+| D14 | Users list | `GET /calendars/{calendarId}/users`, Administrator only: the calendar's links with the role `user`, sorted by e-mail address (10.1). |
 | D15 | Cancellation notice | One global setting in hours, before the start, default 24. Within it, a User can neither cancel nor change. |
 | D16 | Change | Atomic: cancel old + book new, or nothing. User: notice on the old, booking rules on the new. |
 | D17 | History | Cancelled appointments are kept (who, when). Past appointments are read-only. The Administrator can cancel any appointment that has not ended. |
@@ -183,8 +184,10 @@ Decision D33, windows of whole hours, was taken by the Product Owner on 2026-11-
 
 ## 4. Actors and permissions
 
-Role resolution is unchanged (architecture section 3): `admin` wins over `user`; a token in
-neither group gets `403 forbidden` on every calendar route.
+Role resolution is the architecture's (architecture section 3): the role is read from the caller's
+link to the calendar at every request, and a super-user acts as the Administrator. A person who is
+nothing on the calendar (a pending or declined link, or none) gets `404 calendar_not_found` on
+every calendar route; a User on an Administrator's route gets `403 forbidden`.
 
 | Capability | Administrator | User |
 |---|---|---|
@@ -489,7 +492,7 @@ her there again, forced or not (R-BOOK-12).
 |---|---|
 | `appointmentId` | ULID, generated by the server |
 | `userId` | the identifier of the User, the Cognito `sub` of the account. It is how a person is named everywhere (v23): no username and no name is stored with an appointment |
-| `user` | in the Administrator's responses only: `{ userId, givenName, familyName }`, the first and last name read in Cognito when the answer is made, or `null` when no account has the identifier any more ("former user"). A User's own responses have no `user` |
+| `user` | in the Administrator's responses only: `{ userId, givenName, familyName }`, the first and last name read in Cognito when the answer is made, or `null` when the person is not among the calendar's accepted Users any more ("former user"). A User's own responses have no `user` |
 | `start`, `end` | instants |
 | `date` | local date of `start` (an appointment never crosses midnight, since it lies inside one window) |
 | `typeId` | the type of the window it lies in |
@@ -527,7 +530,7 @@ Request: `{ start, end?, userId?, note?, overbook? }` (section 11.7).
 
 | Rule | User | Administrator | Error if broken |
 |---|---|---|---|
-| **R-BOOK-01** `userId`: the User the appointment is for, by identifier (v23) | must be absent or the caller's own `sub` | required; must be the `sub` of an account in group `user` and not in `admin` | `400 invalid_request` (admin, absent) · `404 user_not_found` (admin, unknown) · `409 target_not_user` (admin, the target is an Administrator; an account in no group is unknown, `404`, v23) · `403 forbidden` (User naming someone else) |
+| **R-BOOK-01** `userId`: the User the appointment is for, by identifier (v23) | must be absent or the caller's own `sub` | required; must be the `sub` of a person who holds an accepted link with the role `user` to the calendar | `400 invalid_request` (admin, absent) · `404 user_not_found` (admin, anyone else: the Administrator, a super-user, a person whose link is pending or declined, a person of another calendar, an identifier nobody has) · `403 forbidden` (User naming someone else) |
 | **R-BOOK-02** Times | `start` on a 5-minute local step (D32); `end` absent or `start + 60 min`; whether `start` is a slot is R-BOOK-06's | `start` and `end` on 5-minute local steps (D32); `end` defaults to `start + 60 min` (then `start` may be any 5-minute step); `end − start ≥ 5 min` | `400 invalid_request` |
 | **R-BOOK-03** In the future | `start > now` | `start > now` | `409 booking_in_past` |
 | **R-BOOK-04** Minimum notice | `start − now ≥ minBookingNoticeHours` | exempt | `409 booking_notice_too_short` |
@@ -542,8 +545,8 @@ Request: `{ start, end?, userId?, note?, overbook? }` (section 11.7).
 | **R-BOOK-13** Going over the capacity | `overbook` absent or `false` | `overbook: true` lifts R-BOOK-07, and nothing else (D26) | `403 forbidden` (a User sending `true`) |
 
 
-The checks run in this order, and the first that fails decides the answer, so the same request
-always gets the same error:
+The checks run in this order, after the gate of section 4 (`404 calendar_not_found`), and the
+first that fails decides the answer, so the same request always gets the same error:
 
 1. the body's shape, including the note of R-BOOK-11 and the instant form of 11.4 (`400
    invalid_json` / `invalid_request`);
@@ -551,9 +554,9 @@ always gets the same error:
    forbidden`), the Administrator's `userId` absent (`400`); then R-BOOK-13, a User sending
    `overbook: true` (`403 forbidden`);
 3. R-BOOK-02 (`400`);
-4. the Administrator's target through Cognito, looked for by its `sub` among the members of the
-   two groups (R-BOOK-01: `404 user_not_found`, `409 target_not_user`), before the calendar lock: its answer does not depend on the calendar, so a
-   lock retry does not repeat it;
+4. the Administrator's target, looked for by its `sub` as a link to the calendar (R-BOOK-01:
+   `404 user_not_found` unless the link is accepted with the role `user`), before the calendar
+   lock, so a lock retry does not repeat it;
 5. inside the locked attempt, on the data read in it: R-BOOK-03, 04, 05, 06, 12, 07, 09; for a
    User, R-BOOK-06 includes that `start` is a slot of the window found, so a start on the step that
    is not a slot and a start outside every window get the same `409 outside_availability`;
@@ -728,67 +731,63 @@ event is therefore a real change.
 
 ### 10.1 Listing Users (D14)
 
-`GET /users`, Administrator only. It returns the members of group `user` that are not in group
-`admin`, sorted by username: `{ "users": [ { "userId": "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f", "username": "alice", "createdAt": "…", "status":
-"active", "givenName": "Alice", "familyName": "Liddell", "email": "alice@example.com", "address":
-"…" } ] }` (v21: each User's state, `invited` or `active`, and four facts, whose rules are
-`docs/EMAIL_ARCHITECTURE.md` section 4.1; a listed User that lacks one makes the answer `500`). It
-is needed for the "book for a User" choice and for the users screen. It reads Cognito (`ListUsersInGroup` for both groups,
-following pagination); there is still no users table (architecture section 13). Usernames are
-compared by UTF-16 code units, as the type list is (v12); `createdAt` is the account's creation
-instant. An account in no group is not listed (it cannot be booked for: R-BOOK-01). A User or a
-token in neither group gets `403 forbidden`. The route reads no calendar data, so the time-zone
-check of R-TIME-01 does not apply to it.
+`GET /calendars/{calendarId}/users`, Administrator only (`docs/ARCHITECTURE.md` section 4, "The
+Users of a calendar"; `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.3). It returns the
+calendar's links with the role `user`, whatever their state, sorted by e-mail address:
+`{ "users": [ { "userId": "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f", "email": "alice@example.com",
+"status": "accepted", "invitedAt": "…", "givenName": "Alice", "familyName": "Liddell", "address":
+"…", "acceptedAt": "…" } ] }`. A link that is `pending` or `declined` carries `userId`, `email`,
+`status` and `invitedAt` only; a link whose account is gone is left out. It is needed for the
+"book for a User" choice, which offers the accepted ones only (R-BOOK-01), and for the users
+screen. It reads the links in the table `calendar` and each person's account in Cognito, one at a
+time by identifier (`AdminGetUser`); there is still no users table (architecture section 13).
+Addresses are compared by UTF-16 code units, as the type list is. A `calendarId` that is not a
+ULID is `400 invalid_request`; a person who is nothing on the calendar gets
+`404 calendar_not_found` and a User of it `403 forbidden`. A broken time zone answers `500` here
+too (R-TIME-01), before the path is looked at.
 
 ### 10.2 Deleting a User (D19)
 
-`DELETE /users/{username}` (existing) gains calendar behaviour. After the current checks
-(Administrator, valid username, exists, not an admin), and **before** the Cognito sign-out and
-delete:
+The route `DELETE /users/{username}` was removed, and no route deletes an account or takes a User
+out of a calendar. Its successor is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6
+(removing a User from a calendar, and a User's own leaving; the routes are in its section 9, the
+invitations that bring a User in are in its section 5) and is not built yet. Until it is, D19 has
+no route that carries it out.
 
-1. It reads the User's `sub` (`AdminGetUser`).
-2. It writes a **deleted-user marker** keyed by that `sub` (section 13.2). From that moment every
-   booking for this `sub` fails (R-BOOK-10), even with an access token that is still valid. This
-   closes the window of architecture 7.3 (up to 15 + 5 minutes) for the calendar.
-3. It cancels every active appointment of the User with `end > now`: `cancelReason:
-   "user_deleted"`, `cancelledBy` = the Administrator, one `appointment.cancelled` event each.
+The calendar's part of the removed route stays in the library, `markUserDeleted` of
+`backend/src/lib/calendarDb.ts`, called by no handler, and a booking still checks its marker
+(R-BOOK-10):
+
+1. It writes a **deleted-user marker** keyed by the User's `sub` (section 13.2). From that moment
+   every booking for this `sub` fails (R-BOOK-10), even with an access token that is still valid.
+2. It cancels every active appointment of the User with `end > now`: `cancelReason:
+   "user_deleted"`, `cancelledBy` = the actor it is given, one `appointment.cancelled` event each.
    This happens in transactions of at most 40 appointments each (DynamoDB's limit is 100 items per
    transaction; each appointment needs two items).
-4. It runs the existing global sign-out and `AdminDeleteUser`.
 
 Past appointments (and cancelled ones) are kept: history (D17), as Hello World messages are.
+"Active with `end > now`" includes an appointment in progress; an ended one keeps everything.
 
-**The order** (v12), the first failure decides: the Administrator (`403 forbidden`); the username
-(`400 invalid_request`); `AdminListGroupsForUser` (`404 user_not_found`, `403 cannot_delete_admin`
-for a target in group `admin`, also in both groups), so no calendar write ever happens for an
-administrator; the calendar's configuration (R-TIME-01, `500`: the route needs no zone, but a broken
-deployment stops it too, before any write); step 1 (`404 user_not_found` if the account disappeared
-meanwhile); steps 2–3 (R-DEL-01: `409 concurrent_update` when the lock was busy three times in a
-row, `500` for any other failure); step 4 (`500`); `204`. A target in no group is deletable, as
-before, and gets its marker and cancellations too. "Active with `end > now`" includes an appointment
-in progress; an ended one keeps everything.
-
-**How steps 2–3 are written** (v12). Each chunk is its own transaction under the lock (13.4), reading
+**How the two steps are written.** Each chunk is its own transaction under the lock (13.4), reading
 inside its locked attempt the appointments from now − 24 h and keeping in code those of the User's
-`sub` (never the username: R-DEL-02), `booked`, with `end > now`. The marker is written in the
+`sub` (R-DEL-02), `booked`, with `end > now`. The marker is written in the
 **first** chunk, with the lock update and up to 40 cancellations (at most 82 items); each later
 chunk re-reads and cancels the next 40. A User without appointments writes one transaction: the lock
 update and the marker. A booking at the same moment is serialized by the lock: before the first
 chunk, its appointment is read and cancelled; after it, the marker refuses it. The marker is a plain
-`Put` (`deletedAt` the request's "now", `deletedBy` the Administrator), so a repeated
+`Put` (`deletedAt` the "now" it is given, `deletedBy` the actor), so a repeated
 deletion writes it again. Each cancellation sets what a cancel sets (13.2), with `cancelReason`
-`user_deleted`; its `appointment.cancelled` event has the Administrator as `actor` and the deleted
+`user_deleted`; its `appointment.cancelled` event has that actor as `actor` and the deleted
 User and the Administrator as `recipients`. One event id is made per appointment on first sight and
-kept across lock retries and chunks, so a retry writes the same one. If a later chunk fails, the
-earlier ones stay written and the answer comes before any Cognito change; the retry finds the rest.
+kept across lock retries and chunks, so a retry writes the same one.
 
-**R-DEL-01 — Failure handling.** If steps 2–3 fail, the handler answers `500` before touching
-Cognito, and the Administrator retries. Every step can be repeated safely: the marker is written
-again, and appointments already cancelled are skipped. If step 4 fails after 2–3, the account still
-exists but can no longer book. A retry of the delete completes it.
+**R-DEL-01 — Failure handling.** A failure in any chunk is thrown to the caller, a lock busy three
+times in a row as a concurrent update. The chunks already written stay written, and the two steps
+can be repeated safely: the marker is written again, and appointments already cancelled are
+skipped, so a repeated deletion finds the rest.
 
-**R-DEL-02** A new account created later with the same username gets a new `sub`, so the marker
-does not affect it.
+**R-DEL-02** The marker is keyed by the person's `sub`, never by a name or an address: an account
+made later gets a new `sub`, so the marker does not affect it.
 
 ---
 
@@ -814,7 +813,7 @@ are validated the same way.
 
 ### 11.1 Routes
 
-| # | Method & path | Role | Body / query | Success | Errors (besides 401/403 token, 403 `forbidden`, 500) |
+| # | Method & path | Role | Body / query | Success | Errors (besides 401/403 token, 404 `calendar_not_found`, 403 `forbidden`, 500) |
 |---|---|---|---|---|---|
 | 1 | `GET /calendar/settings` | admin, user | — | `200` `CalendarSettings` | — |
 | 2 | `PUT /calendar/settings` | admin | `UpdateSettingsBody` | `200` `CalendarSettings` | 400 `invalid_json`/`invalid_request` · 409 `concurrent_update` |
@@ -831,12 +830,12 @@ are validated the same way.
 | 13 | `POST /calendar/windows` | admin | `{ date, start, end, typeId }` | `201` `OneOffWindow` | 400 · 409 `date_in_past`, `type_not_found`, `availability_overlap`, `limit_reached`, `concurrent_update` |
 | 14 | `DELETE /calendar/windows/{windowId}` | admin | — | `204` | 400 · 404 `window_not_found` · 409 `date_in_past`, `availability_conflict`, `concurrent_update` |
 | 15 | `GET /calendar` | admin, user | `?from=YYYY-MM-DD&to=YYYY-MM-DD` (inclusive, `from ≤ to`, at most 31 days) | `200` `CalendarView` | 400 `invalid_request` |
-| 16 | `GET /calendar/appointments` | admin, user | `?from&to` (at most 92 days) **or** `?upcoming=true`; optional `userId` (admin only), `status` = `booked` (default) \| `cancelled` \| `all` | `200` `{ appointments: Appointment[] }` (by start) | 400 · 403 `forbidden` (a User passing another `username`) |
-| 17 | `POST /calendar/appointments` | admin, user | `BookBody` | `201` `Appointment` | 400 · 403 `forbidden` · 404 `user_not_found` · 409 `target_not_user`, `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` |
+| 16 | `GET /calendar/appointments` | admin, user | `?from&to` (at most 92 days) **or** `?upcoming=true`; optional `userId` (admin only), `status` = `booked` (default) \| `cancelled` \| `all` | `200` `{ appointments: Appointment[] }` (by start) | 400 · 403 `forbidden` (a User passing another `userId`) |
+| 17 | `POST /calendar/appointments` | admin, user | `BookBody` | `201` `Appointment` | 400 · 403 `forbidden` · 404 `user_not_found` · 409 `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` |
 | 18 | `PATCH /calendar/appointments/{appointmentId}` | admin, owner | `{ note }` | `200` `Appointment` | 400 · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
 | 19 | `POST /calendar/appointments/{appointmentId}/cancel` | admin, owner | — | `200` `Appointment` | 400 · 403 `cancellation_notice_too_short` · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
 | 20 | `POST /calendar/appointments/{appointmentId}/change` | admin, owner | `ChangeBody` | `201` `{ cancelled, booked }` | 400 · 403 `cancellation_notice_too_short` · 404 `appointment_not_found`, `user_not_found` · 409 `appointment_not_active`, `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` (v11; in the order of 8.4) |
-| 21 | `GET /users` | admin | — | `200` `{ users: UserSummary[] }`, each `{ userId, username, createdAt, status, givenName, familyName, email, address }` (v21) | — |
+| 21 | `GET /calendars/{calendarId}/users` | admin | — | `200` `{ users: CalendarUser[] }`, each `{ userId, email, status, invitedAt }` and, once accepted, `givenName`, `familyName`, `address`, `acceptedAt` (10.1) | 400 (a `calendarId` that is not a ULID) |
 
 ¹ Deleting a pattern cannot create an overlap. The code is listed only because the shared
 availability-write helper can answer it; in practice it never does.
@@ -851,12 +850,12 @@ Notes on the route design:
 - On route 16 a User's list is always their own appointments, matched on the `sub` of their token
   (`userId`). A User who passes `userId` must pass their own (otherwise `403 forbidden`), and gets
   the same answer as without it. The Administrator's `userId` filters on the `userId` stored on
-  the appointment: the appointments of that one account, and never those of an earlier deleted
-  account that had the same username (R-DEL-02: a new account gets a new `sub`). An identifier
+  the appointment: the appointments of that one account, and never those of another account
+  (R-DEL-02: a new account gets a new `sub`). An identifier
   nobody has booked under answers `200` with an empty list. Without `userId`, the Administrator
   gets every appointment (v10, v23). The Administrator's answer names each appointment's User
-  (`user`, section 8.1): the names are read in Cognito once per answer, the members of group
-  `user`, never once per appointment.
+  (`user`, section 8.1): the names are read in Cognito once per answer, the people whose link
+  to the calendar is accepted with the role `user`, never once per appointment.
 - There is no `GET` for a single appointment, pattern, override or window: the lists and the
   calendar view carry everything, and every write returns the stored object.
 - Overrides and one-off windows have no list route of their own. The Administrator's calendar
@@ -889,7 +888,8 @@ Notes on the route design:
 | `date_in_past` | 409 | an override or one-off window before today |
 | `availability_overlap` | 409 | R-AV-01 |
 | `availability_conflict` | 409 | R-AV-03; the body carries `conflicts` |
-| `target_not_user` | 409 | R-BOOK-01, the target is an Administrator |
+| `target_not_user` | 409 | answered by no route: a booking's target that is not a User of the calendar is `404 user_not_found` (R-BOOK-01) |
+| `calendar_not_found` | 404 | section 4: the caller is nothing on the calendar, or the calendar does not exist |
 | `booking_in_past` | 409 | R-BOOK-03: the start is not in the future |
 | `booking_notice_too_short` | 409 | R-BOOK-04: less than `minBookingNoticeHours` ahead |
 | `booking_beyond_horizon` | 409 | R-BOOK-05: after today + `bookingHorizonDays` |
@@ -983,7 +983,10 @@ type Appointment = {
   cancellableUntil: string | null; // User callers on a booked appointment; null on a cancelled one and for the Administrator
 };
 
-type UserSummary = { userId: string; username: string; createdAt: string };
+// A User of the calendar, as GET /calendars/{calendarId}/users answers it (10.1).
+type CalendarUser =
+  | { userId: string; email: string; status: 'pending' | 'declined'; invitedAt: string }
+  | { userId: string; email: string; status: 'accepted'; invitedAt: string; givenName: string; familyName: string; address: string; acceptedAt: string };
 ```
 
 ### 11.6 The calendar view (`GET /calendar`)
@@ -1096,7 +1099,8 @@ Following "a new error code or response field starts in `shared/src/api.ts`" (CL
 
 | File | Content |
 |---|---|
-| `shared/src/api.ts` | The new `ApiErrorCode` values (11.3), `AppointmentConflict`, the `conflicts` field of `ApiErrorBody`, `UserSummary`, `ListUsersResponse` |
+| `shared/src/api.ts` | The new `ApiErrorCode` values (11.3), `AppointmentConflict`, the `conflicts` field of `ApiErrorBody` |
+| `shared/src/calendar/calendars.ts` | `CalendarUser`, `ListCalendarUsersResponse` (10.1) |
 | `shared/src/calendar/types.ts` | The response types of 11.5 and 11.6, `Actor`, `CalendarEventType` (section 15) |
 | `shared/src/calendar/schemas.ts` | `zod` schemas: `LocalDate`, `LocalTime`, `LocalEndTime`, `Weekday`, `Instant`, `Ulid`, `Note`, `TypeName`, and the bodies and queries of 11.2 and 11.4 (`.strict()`), with cross-field rules (`start < end`, a window of whole hours, `validFrom ≤ validUntil`, range spans) |
 | `shared/src/calendar/time.ts` | The time helpers of R-TIME-06 |
@@ -1233,7 +1237,7 @@ exercise the real path.
 ### 14.1 Functions
 
 One function per route, as in architecture section 2.1. Each has its own log group (14 days) and
-its own IAM role. The handler names follow the existing style (`hello.ts`, `createUser.ts`).
+its own IAM role. The handler names follow the existing style (`hello.ts`, `getMe.ts`).
 
 | Route # | Handler (`backend/src/handlers/`) | DynamoDB actions on `calendar` | Cognito actions |
 |---|---|---|---|
@@ -1251,14 +1255,19 @@ its own IAM role. The handler names follow the existing style (`hello.ts`, `crea
 | 12 | `deleteOverride.ts` | GetItem, Query, DeleteItem, UpdateItem | — |
 | 13 | `createOneOffWindow.ts` | GetItem, Query, PutItem, UpdateItem | — |
 | 14 | `deleteOneOffWindow.ts` | GetItem, Query, DeleteItem, UpdateItem | — |
-| 15 | `getCalendar.ts` | GetItem, Query | — |
-| 16 | `listAppointments.ts` | GetItem, Query | — |
-| 17 | `bookAppointment.ts` | GetItem, Query, PutItem, UpdateItem, ConditionCheckItem | AdminGetUser, AdminListGroupsForUser (Administrator booking for a User) |
-| 18 | `updateAppointmentNote.ts` | GetItem, Query, PutItem, UpdateItem | — |
-| 19 | `cancelAppointment.ts` | GetItem, Query, PutItem, UpdateItem | — |
-| 20 | `changeAppointment.ts` | GetItem, Query, PutItem, UpdateItem, ConditionCheckItem | — |
-| 21 | `listUsers.ts` | — | ListUsersInGroup |
-| existing | `deleteUser.ts` (changed, 10.2) | **adds** GetItem, Query, PutItem, UpdateItem | **adds** AdminGetUser |
+| 15 | `getCalendar.ts` | GetItem, Query | AdminGetUser |
+| 16 | `listAppointments.ts` | GetItem, Query | AdminGetUser |
+| 17 | `bookAppointment.ts` | GetItem, Query, PutItem, UpdateItem, ConditionCheckItem | AdminGetUser |
+| 18 | `updateAppointmentNote.ts` | GetItem, Query, PutItem, UpdateItem | AdminGetUser |
+| 19 | `cancelAppointment.ts` | GetItem, Query, PutItem, UpdateItem | AdminGetUser |
+| 20 | `changeAppointment.ts` | GetItem, Query, PutItem, UpdateItem, ConditionCheckItem | AdminGetUser |
+| 21 | `listCalendarUsers.ts` | GetItem, Query | AdminGetUser |
+
+Every handler reads the calendar and the caller's link at each request (the gate, 14.2), which is
+why every route reads the table. `AdminGetUser`, which only reads one account by its identifier, is
+the one Cognito action of a calendar function: routes 15 to 20 read with it the names of the
+calendar's Users for the Administrator's answer (`user`, section 8.1), route 21 each listed
+person. A booking's target is checked in the table, as a link (R-BOOK-01), not in Cognito.
 
 IAM resources are the table's ARN and the user pool's ARN only, with no wildcard (CLAUDE.md hard
 rule). DynamoDB authorizes `TransactWriteItems` through the actions of its parts (Put, Update,
@@ -1266,14 +1275,12 @@ Delete, ConditionCheck), so no extra action is needed. `PutItem` appears where a
 The DynamoDB actions come from the four shared policies of 14.3, so every route that reads gets both
 `GetItem` and `Query` (routes 1, 2, 3, 7, 18 and 19 use only one of them; 14.3 explains why that is accepted).
 
-`changeAppointment` books the User of the old appointment, whose `sub` is stored on it, so it needs
-no Cognito call.
+`changeAppointment` books the User of the old appointment, whose `sub` is stored on it, so it
+checks no target.
 
 Environment of every calendar function: `CALENDAR_TABLE`, `CALENDAR_TIME_ZONE`,
-`DYNAMODB_ENDPOINT` (`''` in the cloud), plus `USER_POOL_ID` and `COGNITO_ENDPOINT` for #17. Route
-#21 has `USER_POOL_ID` and `COGNITO_ENDPOINT` only (it reads no calendar data). `deleteUser.ts`
-declares the three calendar variables besides its own (v12): it writes the table, and the
-configuration check reads the zone.
+`DYNAMODB_ENDPOINT` (`''` in the cloud), plus `USER_POOL_ID` and `COGNITO_ENDPOINT` for routes 15
+to 21.
 
 ### 14.2 Modules (`backend/src/lib/`)
 
@@ -1282,11 +1289,13 @@ configuration check reads the zone.
 | `calendarDb.ts` | The only module that knows the item layout of 13.2: typed reads, and building the transactions of 13.4, including the retry loop on the lock. Uses the existing `documentClient` of `db.ts`. |
 | `calendarRules.ts` | The server-side checks of sections 6–9, built on `shared/src/calendar/rules.ts`: `checkBooking`, `checkCancel`, `checkChange`, `checkAvailabilityWrite` (overlap + conflict), `checkTypeDelete`. Pure functions (inputs: now, settings, the data read); no AWS. |
 | `calendarEvents.ts` | Builds the event items of section 15 (pure). |
-| `cognito.ts` (extended) | `getUserSub(username)`, `isPlainUser(username)`, `listPlainUsers()`; `peopleBySub()` (the Users' names and addresses by `sub`, one listing per answer) and `plainUserBySub(sub)` (a booking's target), v23 |
+| `cognito.ts` | `getPerson(id)` (one account by its identifier: the address, the first and last name, the postal address, the language) and `peopleByIds(ids)` (several, an account that is gone left out) |
+| `calendarPeople.ts` | `usersOfCalendar(calendarId)`: the people whose link to the calendar is accepted with the role `user`, with their names and addresses by identifier, read once per answer |
+| `access.ts` | The gate (`docs/ARCHITECTURE.md` section 3): `enterCalendar(calendarId, claims)` answers what the caller is on the calendar, from the calendar and the caller's link, or `404 calendar_not_found`; a super-user counts as the Administrator. Every calendar handler asks it |
 | `http.ts` (extended) | `error()` accepts the optional `conflicts`; a `parseQuery()` helper |
-| `auth.ts` | unchanged; the handlers get `sub`, `username`, `groups` as today |
+| `auth.ts` | the handlers get `{ sub, groups }` from the authorizer's context |
 
-Handlers stay thin, as `hello.ts` is: claims → role → validate → `calendarRules` → `calendarDb` →
+Handlers stay thin, as `hello.ts` is: claims → the gate (the role) → validate → `calendarRules` → `calendarDb` →
 response + one log line. Coverage stays at 100 % lines on `src/lib`.
 
 ### 14.3 `template.yaml`
@@ -1304,19 +1313,19 @@ response + one log line. Coverage stays at 100 % lines on `src/lib`.
 
   | Policy | Actions (resource: the `calendar` table's ARN only) | Attached to the roles of |
   |---|---|---|
-  | `CalendarReadPolicy` | `GetItem`, `Query` | routes 1–20, `DeleteUserRole` |
-  | `CalendarWritePolicy` | `PutItem`, `UpdateItem` | routes 2, 4, 5, 8, 9, 11, 13, 17–20, `DeleteUserRole` |
+  | `CalendarReadPolicy` | `GetItem`, `Query` | routes 1–21 |
+  | `CalendarWritePolicy` | `PutItem`, `UpdateItem` | routes 2, 4, 5, 8, 9, 11, 13, 17–20 |
   | `CalendarDeletePolicy` | `DeleteItem`, `UpdateItem` | routes 6, 10, 12, 14 |
   | `CalendarBookPolicy` | `ConditionCheckItem` | routes 17, 20 |
 
-  Route 21 (`listUsers`) touches no table and attaches none of them. The table has no secondary
+  Route 21 (`listCalendarUsers`) only reads. The table has no secondary
   index (T1), so no `…/index/…` resource and no wildcard is needed.
 
   Two kinds of statement stay inline in each role:
   - `write-own-logs`, because it names the function's own log group. A shared policy would have to
     list every log group and so would let each function write into the others' logs.
-  - The Cognito statements of routes 17 and 21 and of `DeleteUserRole`, because each belongs to one
-    role only and there is nothing to share. They name the user pool's ARN only, as today.
+  - The Cognito statement of routes 15 to 21, `AdminGetUser` alone, written in each role. It names
+    the user pool's ARN only.
 
   **What this gives up.** Routes 1, 2, 3, 7, 18 and 19 get one read action they do not call (the 14.1 table
   lists them; 18 and 19 read with `GetItem` only, v10). That exposes nothing new. A role that may `GetItem` on the table can already read any
@@ -1328,30 +1337,27 @@ response + one log line. Coverage stays at 100 % lines on `src/lib`.
   per-function boilerplate stays (function, `Metadata`, log group, trust policy, logs statement), the
   template is shorter by only about 150 lines: about +1 450 instead of +1 600. The reason for the
   shared policies is review, not length.
-- `DeleteUserRole` gains the permissions of 14.1: `CalendarReadPolicy` and `CalendarWritePolicy`,
-  plus `AdminGetUser` added to its inline Cognito statement. `DeleteUserFunction` gains
-  `CALENDAR_TABLE`, `CALENDAR_TIME_ZONE` and `DYNAMODB_ENDPOINT` (v12).
 - Existing throttling (5 req/s, burst 10) and alarms cover the new routes without change. The 5xx
   alarm covers handled 500s, including a broken `CalendarTimeZone`.
 
 ### 14.4 Local stack
 
 - `scripts/local-seed.sh` creates the `calendar` table from the same definition (idempotent, like
-  `hello-messages`). It seeds no calendar data: the defaults apply (R-SET-01).
+  `hello-messages`). It writes the two local calendars and their people's links, all accepted, and
+  nothing of a calendar's own: the defaults apply (R-SET-01).
 - `env.local.json` sets `CALENDAR_TABLE` and `DYNAMODB_ENDPOINT` once, in its `Parameters`
   section, which `sam local` applies to every function declaring the variable (every calendar
-  function, and `DeleteUserFunction` once it declares `CALENDAR_TABLE`). `CALENDAR_TIME_ZONE` comes
+  function). `CALENDAR_TIME_ZONE` comes
   from the `CalendarTimeZone` parameter only, since a value in the file would override it.
 - dynamodb-admin shows the new table automatically (N4).
 - cognito-local (`jagregory/cognito-local:5.3.0`) implements both new Cognito calls, checked in its
   bundled server on 2026-11-10. `AdminGetUser` returns the `sub` attribute, which the emulator sets
-  at `AdminCreateUser`. `ListUsersInGroup` returns every member in one answer, without a
-  `NextToken`, so the pagination loop runs once locally. Real Cognito pages by 60, which only the
-  unit tests (mocked) and the smoke test exercise.
+  at `AdminCreateUser`. Of the two, the calendar functions call `AdminGetUser` alone, by the
+  person's identifier; no function calls `ListUsersInGroup`.
 
 ### 14.5 Logging
 
-One line per request, as today (`requestId`, `route`, `userId` (the caller's `sub`, v23), `role`, `outcome`, `status`,
+One line per request, as today (`requestId`, `route`, `userId` (the caller's `sub`, v23), `calendarId`, `role` (as the gate found it: `superuser`, `admin` or `user`), `outcome`, `status`,
 `durationMs`), plus `appointmentId`, `typeId`, `patternId` or `date` where relevant, and the
 number of lock attempts. **Never**: the note, the body of any request or response, or the
 `conflicts` list (it says whose appointments are in the way), or a person's name. This extends the existing rule "logs
@@ -1519,10 +1525,10 @@ route through its own address (`docs/FRONTEND_ARCHITECTURE.md` section 13.3).
 | Concern | Control |
 |---|---|
 | Authentication | unchanged: every route behind the Lambda authorizer |
-| Authorization | role check in every handler; ownership check on appointment routes (R-PERM-01: 404 for others' appointments) |
-| Privacy between Users | a User never receives another User's username, note or appointment id; only the places left of a slot and anonymous `busy` intervals where a time is full (D29) |
-| Deleted User still holding a valid token | the deleted-user marker blocks bookings at once (10.2). Other calendar reads by such a token for up to 20 minutes are accepted, as for Hello World (architecture 7.3). |
-| Privilege boundary | unchanged: no calendar route touches Cognito groups or passwords; `GET /users` is read-only |
+| Authorization | the gate in every handler (the role, read from the caller's link at every request; `404 calendar_not_found` for a person who is nothing on the calendar), then the role check; ownership check on appointment routes (R-PERM-01: 404 for others' appointments) |
+| Privacy between Users | a User never receives another User's identifier, name, note or appointment id; only the places left of a slot and anonymous `busy` intervals where a time is full (D29) |
+| A person whose link is gone, still holding a valid token | the link is read at every request, so the next one answers `404 calendar_not_found`. The deleted-user marker would block bookings too (10.2), but no route writes it. |
+| Privilege boundary | unchanged: no calendar route touches Cognito groups or passwords; `GET /calendars/{calendarId}/users` is read-only |
 | Input validation | `zod` `.strict()` schemas from `shared/` on body, path and query; size limits on every list and string |
 | Abuse / cost | existing stage throttling; count limits (types, patterns, windows per date, appointments per User when set); provisioned capacity |
 | Least privilege | one role per function, actions of 14.1 only, table and pool ARN only |
@@ -1558,10 +1564,13 @@ The calendar is global (one set of settings, one availability), so the journeys 
 run left behind. The local table lives in memory and is lost at `local:down` anyway; data made by
 hand for exploration is lost when the journeys run.
 
-The seeded `alice` and `admin` are fixtures that no test deletes (Hello World plan, step 6). The
+The seeded people are fixtures that no test deletes (Hello World plan, step 6). The
 scenarios' `alice` and `bob` are therefore played by two throw-away Users, **`dave`** (alice) and
-**`erin`** (bob), created through `POST /users` at the start and deleted at the end (and removed
-first, so a failed run can be repeated). AC-29 deletes `dave`.
+**`erin`** (bob), made straight in the local stack at the start, each an account with an accepted
+link with the role `user` to the first local calendar (`createPerson` of
+`backend/tests/integration/setup.ts`: no route creates a person), and removed at the end (and
+removed first, so a failed run can be repeated). The journeys write the two local calendars and
+their links again after emptying the table.
 
 ### 18.3 Acceptance scenarios
 
@@ -1572,8 +1581,10 @@ twice: (1) in the handler's unit tests, with a fake clock and the exact dates of
 the integration journeys (18.2), with the same shape on dates counted from the real today (e.g.
 "the next Monday at least 8 days ahead") and settings chosen to make the timing rule decidable
 (e.g. a notice of 720 h to prove `cancellation_notice_too_short`). An appointment that has already ended
-cannot be booked through the API (R-BOOK-03), so the journeys of AC-29 and AC-31 write it directly
-into DynamoDB Local, as the existing journeys already read the table directly.
+cannot be booked through the API (R-BOOK-03), so the journey of AC-31 writes it directly
+into DynamoDB Local, as the existing journeys already read the table directly. AC-29 has no
+journey while no route removes a User (10.2): the unit tests of `markUserDeleted` prove its
+cancellations, and a journey that writes the marker directly proves R-BOOK-10.
 
 | Id | Given | When | Then |
 |---|---|---|---|
@@ -1605,10 +1616,10 @@ into DynamoDB Local, as the existing journeys already read the table directly.
 | AC-26 | AC-25 | admin changes the pattern's type to Pool | 409 `availability_conflict` |
 | AC-27 | AC-25 | admin extends the pattern to 07:00–12:00 | 200 |
 | AC-28 | Studio used by a pattern | admin deletes Studio | 409 `type_in_use` |
-| AC-29 | alice holds two future and one past appointment | admin deletes alice | 204; both future ones `cancelled` / `user_deleted`, two events (one in progress would be cancelled too: `end > now`, v12); the past one unchanged; alice's still-valid token gets 404 `user_not_found` when booking |
+| AC-29 | alice holds two future and one past appointment | alice is marked deleted (`markUserDeleted`, 10.2: no route does it) | both future ones `cancelled` / `user_deleted`, two events (one in progress would be cancelled too: `end > now`, v12); the past one unchanged; alice's still-valid token gets 404 `user_not_found` when booking |
 | AC-30 | alice's appointment id | bob cancels it | 404 `appointment_not_found` |
 | AC-31 | an ended appointment | admin cancels | 409 `appointment_not_active` |
-| AC-32 | — | admin `GET /users` | alice, bob; not admin |
+| AC-32 | alice and bob are Users of the calendar | admin `GET /calendars/{calendarId}/users` | alice, bob, by address; not admin (proven by the journey of the calendar's Users, in `tests/integration/journeys.test.ts`) |
 | AC-33 | — | `GET /calendar?from=2026-11-01&to=2026-12-15` | 400 `invalid_request` (span > 31 days) |
 | AC-34 | Two bookings of the same slot sent at the same moment (unit test with a mocked transaction conflict; integration with `Promise.all`) | — | exactly one 201; the other 409 `slot_taken`. The retry on the lock is proven by the unit test: `sam local` may serve the two requests one after the other, and then no retry happens |
 | AC-35 | Pattern Sun 01:00–04:00 local valid on 2027-03-28 (clocks go forward) | admin views 2027-03-28 | slots 01:00 and 03:00 local, each 60 real minutes |
@@ -1631,6 +1642,10 @@ into DynamoDB Local, as the existing journeys already read the table directly.
 | AC-52 | Pattern Sun 01:05–04:05 Studio | views of 2027-03-28 (clocks go forward) and 2026-10-25 (clocks go back) | slots 01:05 and 03:05 local; then 01:05, 02:05 (+02:00), 02:05 (+01:00) and 03:05 local, each 60 real minutes (R-SLOT-01). Proven by the unit tests only: the local stack cannot move its clock |
 
 ### 18.4 Smoke test (local and cloud)
+
+The script is not yet brought to the accounts and routes of section 4: it still creates and
+deletes its Users through the removed routes under `/users` and books by `username`, so what
+follows describes the script as it is written, not a journey that runs against the API as it is.
 
 `scripts/smoke.sh` gains one journey that works whatever the real settings and availability are
 (v13). It runs between the throw-away User's `/hello` and its deletion, against the local stack and,

@@ -221,7 +221,7 @@ function harness(): Harness {
     h.sessions = [];
     h.service.outcome$.subscribe((o) => h.outcomes.push(o));
     h.store.session$.subscribe((s) => h.sessions.push(s));
-    h.admin = session({ username: 'admin', role: 'admin', accessToken: 'access-token-admin' });
+    h.admin = session({ email: 'admin@example.com', role: 'admin', accessToken: 'access-token-admin' });
     h.store.set(h.admin);
   });
   afterEach(() => {

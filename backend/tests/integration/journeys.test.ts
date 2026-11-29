@@ -1,21 +1,47 @@
-import { api, createSecondAdmin, factsOf, removeUserIfPresent, scanMessages, setPasswordOf, signIn, subOf, withFacts } from './setup';
+import {
+  ADMIN,
+  ADMIN_PASSWORD,
+  ALICE,
+  ALICE_PASSWORD,
+  BRUNO,
+  BRUNO_PASSWORD,
+  CARLA,
+  DARIO,
+  DARIO_PASSWORD,
+  FIRST_CALENDAR,
+  SECOND_CALENDAR,
+  SUPERUSER,
+  SUPERUSER_PASSWORD,
+  api,
+  createPerson,
+  idOf,
+  putLink,
+  removePersonIfPresent,
+  scanMessages,
+  signIn,
+  subOf,
+  type MadePerson,
+} from './setup';
 
-// The journeys of docs/ARCHITECTURE.md section 6, end to end through sam local, as numbered in the
-// table of docs/IMPLEMENTATION_PLAN.md step 9 (journeys 1 to 12). They run in order and share
-// tokens. carol is the throw-away user.
+// The Hello World journeys (docs/IMPLEMENTATION_PLAN.md step 9), end to end through sam local: the
+// sign-in, the route POST /hello for each kind of caller, and what API Gateway answers a request
+// with no token or a wrong one. Then two blocks: what a person reads about themself, and the list
+// of a calendar's Users. The tests run in order and share tokens.
 //
-// Secrets: tokens and carol's password stay in variables. Assertions look at their presence
-// and length only, so a failure message never prints one. POST /users answers no password: carol's
-// is set by setPasswordOf right after her creation, as her first sign-in would
-// (docs/EMAIL_PLAN.md finding F1).
+// The people are the seeded ones, who sign in with their e-mail address, and throw-away people made
+// straight in the local stack (createPerson), removed before and after: no route creates a person.
+//
+// Secrets: tokens and passwords stay in variables. Assertions look at a token's presence and length
+// only, so a failure message never prints one.
 
-const ADMIN_PASSWORD = 'Admin-Local-Pass-1!';
-const ALICE_PASSWORD = 'Alice-Local-Pass-1!';
+// A person whose account holds only its address, and who is linked to no calendar.
+const NEW_PERSON = 'hello-new';
 
 let adminToken: string;
 let aliceToken: string;
-let carolPassword: string;
-let carolMessageId: string;
+let superuserToken: string;
+let newPerson: MadePerson;
+let newPersonToken: string;
 
 // Message rows are kept forever (history), so look up the row a journey just wrote by its id;
 // never count rows.
@@ -24,16 +50,24 @@ async function messageRow(messageId: string) {
 }
 
 beforeAll(async () => {
-  // A run that failed after carol was created (test 6) and before she was deleted (test 11) leaves
-  // her behind; creating her again would then get 409.
-  await removeUserIfPresent('carol');
+  // A run that was interrupted leaves the throw-away person behind; making it again would fail.
+  await removePersonIfPresent(NEW_PERSON);
+  newPerson = await createPerson(NEW_PERSON, { details: false, calendarId: null });
 });
 
-it('1. alice and admin sign in without a challenge', async () => {
-  aliceToken = await signIn('alice', ALICE_PASSWORD);
-  adminToken = await signIn('admin', ADMIN_PASSWORD);
-  expect(aliceToken.length).toBeGreaterThan(100);
-  expect(adminToken.length).toBeGreaterThan(100);
+afterAll(async () => {
+  await removePersonIfPresent(NEW_PERSON);
+});
+
+it('1. alice, admin, the super-user and a new person sign in with their e-mail address, without a challenge', async () => {
+  aliceToken = await signIn(ALICE, ALICE_PASSWORD);
+  adminToken = await signIn(ADMIN, ADMIN_PASSWORD);
+  superuserToken = await signIn(SUPERUSER, SUPERUSER_PASSWORD);
+  newPersonToken = await signIn(newPerson.email, newPerson.password);
+  for (const token of [aliceToken, adminToken, superuserToken, newPersonToken]) expect(token.length).toBeGreaterThan(100);
+  // The identifier of the account is the `sub` of its token.
+  expect(subOf(aliceToken)).toBe(await idOf(ALICE));
+  expect(subOf(newPersonToken)).toBe(newPerson.id);
 });
 
 it('2. /hello without a token is 401, with a garbage token 403 (API Gateway answers)', async () => {
@@ -46,204 +80,242 @@ it('2. /hello without a token is 401, with a garbage token 403 (API Gateway answ
   expect(garbage.body).toEqual({ message: expect.any(String) });
 });
 
-it('3. /hello as alice stores a user message', async () => {
+it('3. /hello as alice stores the message of a person, said with their first name', async () => {
   const res = await api('POST', '/hello', aliceToken);
   expect(res.status).toBe(201);
   expect(res.body).toEqual({
     messageId: expect.any(String),
-    role: 'user',
-    message: 'Hello World, I am alice',
+    role: 'person',
+    message: 'Hello World, I am Alice',
     createdAt: expect.any(String),
   });
-  expect(await messageRow(res.body?.messageId as string)).toEqual({
-    ...res.body,
-    userId: expect.any(String),
-    userName: 'alice',
-  });
+  // The row is the answer and the person's identifier: no name of the account is stored.
+  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: subOf(aliceToken) });
 });
 
-it('4. /hello as admin stores an Administrator message', async () => {
+it('4. /hello as the Administrator of a calendar is a person\'s message too: the route knows no calendar', async () => {
   const res = await api('POST', '/hello', adminToken);
+  expect(res.status).toBe(201);
+  expect(res.body).toMatchObject({ role: 'person', message: 'Hello World, I am Ada' });
+  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: subOf(adminToken) });
+});
+
+it('5. /hello as the super-user stores a super-user message', async () => {
+  const res = await api('POST', '/hello', superuserToken);
   expect(res.status).toBe(201);
   expect(res.body).toEqual({
     messageId: expect.any(String),
-    role: 'admin',
-    message: 'Hello World, the Administrator is speaking',
+    role: 'superuser',
+    message: 'Hello World, the super-user is speaking',
     createdAt: expect.any(String),
   });
-  expect(await messageRow(res.body?.messageId as string)).toEqual({
-    ...res.body,
-    userId: expect.any(String),
-    userName: 'admin',
-  });
+  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: subOf(superuserToken) });
 });
 
-it('5. POST /users as alice is 403', async () => {
-  const res = await api('POST', '/users', aliceToken, withFacts('carol'));
-  expect(res.status).toBe(403);
-  expect(res.body).toMatchObject({ error: 'forbidden' });
-});
-
-it('6. POST /users as admin creates carol, invited and with no password in the answer; with her password set, she can sign in and say hello', async () => {
-  const res = await api('POST', '/users', adminToken, withFacts('carol'));
+it('6. /hello as a person with no first name and no calendar says a new person', async () => {
+  const res = await api('POST', '/hello', newPersonToken);
   expect(res.status).toBe(201);
-  expect(res.body).toEqual({ username: 'carol', status: 'invited' });
-  carolPassword = await setPasswordOf('carol');
-
-  const carolToken = await signIn('carol', carolPassword);
-  expect(carolToken.length).toBeGreaterThan(100);
-
-  const hello = await api('POST', '/hello', carolToken);
-  expect(hello.status).toBe(201);
-  expect(hello.body).toMatchObject({ role: 'user', message: 'Hello World, I am carol' });
-  carolMessageId = hello.body?.messageId as string;
-  expect(await messageRow(carolMessageId)).toMatchObject({ userName: 'carol', role: 'user' });
+  expect(res.body).toEqual({
+    messageId: expect.any(String),
+    role: 'person',
+    message: 'Hello World, I am a new person',
+    createdAt: expect.any(String),
+  });
+  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: newPerson.id });
 });
 
-it('7. POST /users again with carol is 409', async () => {
-  const res = await api('POST', '/users', adminToken, withFacts('carol'));
-  expect(res.status).toBe(409);
-  expect(res.body).toMatchObject({ error: 'user_exists' });
-});
-
-it('8. POST /users with an invalid username is 400 naming the field', async () => {
-  const res = await api('POST', '/users', adminToken, withFacts('Bad Name'));
-  expect(res.status).toBe(400);
-  expect(res.body).toEqual({ error: 'invalid_request', message: 'Invalid input: username' });
-});
-
-it('8b. DELETE /users/Bob (invalid path) is 400 naming the field', async () => {
-  const res = await api('DELETE', '/users/Bob', adminToken);
-  expect(res.status).toBe(400);
-  expect(res.body).toEqual({ error: 'invalid_request', message: 'Invalid input: username' });
-});
-
-it('9. DELETE /users/carol as alice is 403', async () => {
-  const res = await api('DELETE', '/users/carol', aliceToken);
-  expect(res.status).toBe(403);
-  expect(res.body).toMatchObject({ error: 'forbidden' });
-});
-
-it('10. DELETE /users/admin as admin is 403 cannot_delete_admin', async () => {
-  const res = await api('DELETE', '/users/admin', adminToken);
-  expect(res.status).toBe(403);
-  expect(res.body).toMatchObject({ error: 'cannot_delete_admin' });
-});
-
-it('11. DELETE /users/carol as admin is 204; carol cannot sign in; her message stays', async () => {
-  const res = await api('DELETE', '/users/carol', adminToken);
-  expect(res.status).toBe(204);
-  expect(res.body).toBeUndefined();
-
-  // Not expect(...).rejects: if sign-in wrongly succeeded, the failure would print the token.
-  const outcome = await signIn('carol', carolPassword).then(
-    () => 'signed in',
-    (err: unknown) => String((err as { name?: unknown }).name),
-  );
-  expect(outcome).toMatch(/^(NotAuthorizedException|UserNotFoundException)$/);
-
-  expect(await messageRow(carolMessageId)).toMatchObject({ userName: 'carol', message: 'Hello World, I am carol' });
-});
-
-it('12. DELETE /users/carol again is 404', async () => {
-  const res = await api('DELETE', '/users/carol', adminToken);
-  expect(res.status).toBe(404);
-  expect(res.body).toMatchObject({ error: 'user_not_found' });
-});
-
-// The four facts of a person (docs/EMAIL_ARCHITECTURE.md section 4): POST /users with the facts,
-// GET /users, GET /me for both roles, PUT /users/{username}. It plays a throw-away User,
-// `profile-user`, and a second administrator, `profile-admin`, made straight in cognito-local
-// since the API can never create one; both are removed before and after. The Administrator's own
-// facts are saved once with the values the seed gives them (scripts/local-seed.sh), so the stack is
-// left as it was found.
+// What a person reads about themself, GET /me: the account's address and three details, whether
+// they are a super-user, and their calendars and invitations, which come from their links. It plays
+// the seeded people, the new person of the file, who has no link, and a throw-away person,
+// `profile-invited`, made with a pending link to the first calendar and a declined one to the
+// second; that person is removed before and after. Nothing is written but those two links.
 //
 // Explained in simple words in docs/journeys/backend/profiles.md.
 describe('profiles', () => {
-  const USER = 'profile-user';
-  const OTHER_ADMIN = 'profile-admin';
-  const OTHER_ADMIN_PASSWORD = 'Profile-Admin-Pass-1!';
-  const ADMIN_FACTS = { givenName: 'Ada', familyName: 'Lovelace', email: 'admin@example.com', address: 'Via dei Calcoli 1\n00100 Roma' };
-  const CHANGED = { givenName: 'Changed', familyName: 'Person', email: 'changed@example.com', address: 'Corso Nuovo 9\n10100 Torino' };
-  let userToken: string;
+  const INVITED = 'profile-invited';
+  const first = (role: 'admin' | 'user') => ({ calendarId: FIRST_CALENDAR.id, name: FIRST_CALENDAR.name, role });
+  const second = (role: 'admin' | 'user') => ({ calendarId: SECOND_CALENDAR.id, name: SECOND_CALENDAR.name, role });
 
-  const removeBoth = async () => {
-    await removeUserIfPresent(USER);
-    await removeUserIfPresent(OTHER_ADMIN);
-  };
-  beforeAll(removeBoth);
-  afterAll(removeBoth);
+  beforeAll(() => removePersonIfPresent(INVITED));
+  afterAll(() => removePersonIfPresent(INVITED));
 
-  it('POST /users with the four facts creates the User; the answer is the username and the state invited only', async () => {
-    const res = await api('POST', '/users', adminToken, { ...withFacts(USER), givenName: ' Throw ', email: 'Profile-User@Example.com' });
-    expect(res.status).toBe(201);
-    expect(res.body).toEqual({ username: USER, status: 'invited' });
-    userToken = await signIn(USER, await setPasswordOf(USER));
-  });
-
-  it('POST /users without the facts, or with an e-mail that is not one, is 400 naming the fields', async () => {
-    const bare = await api('POST', '/users', adminToken, { username: 'profile-bare' });
-    expect(bare.status).toBe(400);
-    expect(bare.body).toEqual({ error: 'invalid_request', message: 'Invalid input: givenName, familyName, email, address' });
-    const wrong = await api('POST', '/users', adminToken, { ...withFacts('profile-bare'), email: 'not-an-address' });
-    expect(wrong.body).toEqual({ error: 'invalid_request', message: 'Invalid input: email' });
-  });
-
-  it('GET /users lists the User with their identifier, the four facts as stored (trimmed, the e-mail lower-cased) and the state active', async () => {
-    const res = await api('GET', '/users', adminToken);
+  it('GET /me as a User of both calendars: the address, the three details, and the two calendars sorted by name', async () => {
+    const res = await api('GET', '/me', aliceToken);
     expect(res.status).toBe(200);
-    const listed = (res.body?.users as Record<string, unknown>[]).find((user) => user.username === USER);
-    // `userId` is the identifier of the account, the `sub` of the User's token: what a booking and
-    // an appointment name the person by.
-    expect(listed).toEqual({ userId: subOf(userToken), username: USER, createdAt: expect.any(String), status: 'active', ...factsOf(USER), email: 'profile-user@example.com' });
+    expect(res.body).toEqual({
+      id: subOf(aliceToken),
+      email: ALICE,
+      givenName: 'Alice',
+      familyName: 'Liddell',
+      address: 'Piazza delle Meraviglie 7\n20100 Milano',
+      superuser: false,
+      calendars: [first('user'), second('user')],
+      invitations: [],
+    });
   });
 
-  it('GET /me: the User reads their own facts; the Administrator reads theirs, those of the seed', async () => {
-    const asUser = await api('GET', '/me', userToken);
-    expect(asUser.status).toBe(200);
-    expect(asUser.body).toEqual({ username: USER, role: 'user', ...factsOf(USER), email: 'profile-user@example.com' });
+  it('GET /me as an Administrator: their one calendar, with the role admin', async () => {
     const asAdmin = await api('GET', '/me', adminToken);
-    expect(asAdmin.body).toEqual({ username: 'admin', role: 'admin', ...ADMIN_FACTS });
+    expect(asAdmin.status).toBe(200);
+    expect(asAdmin.body).toEqual({
+      id: subOf(adminToken),
+      email: ADMIN,
+      givenName: 'Ada',
+      familyName: 'Lovelace',
+      address: 'Via dei Calcoli 1\n00100 Roma',
+      superuser: false,
+      calendars: [first('admin')],
+      invitations: [],
+    });
+    const asBruno = await api('GET', '/me', await signIn(BRUNO, BRUNO_PASSWORD));
+    expect(asBruno.body).toMatchObject({ email: BRUNO, superuser: false, calendars: [second('admin')], invitations: [] });
   });
 
-  it('PUT /users/profile-user as the Administrator replaces the four facts; the answer and the User\'s GET /me say the new ones', async () => {
-    const res = await api('PUT', `/users/${USER}`, adminToken, CHANGED);
+  it('GET /me as the super-user: superuser true, and both lists empty', async () => {
+    const res = await api('GET', '/me', superuserToken);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ userId: subOf(userToken), username: USER, createdAt: expect.any(String), status: 'active', ...CHANGED });
-    expect((await api('GET', '/me', userToken)).body).toEqual({ username: USER, role: 'user', ...CHANGED });
+    expect(res.body).toEqual({
+      id: subOf(superuserToken),
+      email: SUPERUSER,
+      givenName: 'Grace',
+      familyName: 'Hopper',
+      address: 'Via del Compilatore 9\n10100 Torino',
+      superuser: true,
+      calendars: [],
+      invitations: [],
+    });
   });
 
-  it('PUT /users/admin as the Administrator saves their own facts', async () => {
-    const res = await api('PUT', '/users/admin', adminToken, ADMIN_FACTS);
+  it('GET /me as a person with a pending link: the calendar is under invitations, not under calendars; a declined link is in neither', async () => {
+    const invited = await createPerson(INVITED, { details: false, link: { state: 'pending' } });
+    await putLink(SECOND_CALENDAR.id, invited.id, { state: 'declined' });
+    const res = await api('GET', '/me', await signIn(invited.email, invited.password));
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ username: 'admin', ...ADMIN_FACTS });
+    expect(res.body).toEqual({
+      id: invited.id,
+      email: invited.email,
+      givenName: null,
+      familyName: null,
+      address: null,
+      superuser: false,
+      calendars: [],
+      invitations: [{ ...first('user'), invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) }],
+    });
   });
 
-  it('PUT on a user that does not exist is 404 user_not_found; a body with a field too many is 400', async () => {
-    const missing = await api('PUT', '/users/profile-nobody', adminToken, CHANGED);
-    expect(missing.status).toBe(404);
-    expect(missing.body).toMatchObject({ error: 'user_not_found' });
-    const extra = await api('PUT', `/users/${USER}`, adminToken, { ...CHANGED, username: 'other' });
-    expect(extra.status).toBe(400);
-    expect(extra.body).toEqual({ error: 'invalid_request', message: 'Invalid input: username' });
+  it('a person with no link: GET /me answers them with no calendar, and a route of the calendar is 404 calendar_not_found', async () => {
+    const me = await api('GET', '/me', newPersonToken);
+    expect(me.status).toBe(200);
+    expect(me.body).toEqual({ id: newPerson.id, email: newPerson.email, givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [] });
+
+    const notFound = { status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } };
+    expect(await api('GET', '/calendar/settings', newPersonToken)).toEqual(notFound);
+    // The same for a person of the second calendar only: the route works on the first.
+    expect(await api('GET', '/calendar/settings', await signIn(DARIO, DARIO_PASSWORD))).toEqual(notFound);
   });
 
-  it('PUT on another administrator is 403 cannot_edit_admin; that administrator\'s GET /me says no fact is held yet', async () => {
-    await createSecondAdmin(OTHER_ADMIN, OTHER_ADMIN_PASSWORD);
-    const res = await api('PUT', `/users/${OTHER_ADMIN}`, adminToken, CHANGED);
-    expect(res.status).toBe(403);
-    expect(res.body).toEqual({ error: 'cannot_edit_admin', message: "Another administrator's details cannot be changed" });
-    const otherToken = await signIn(OTHER_ADMIN, OTHER_ADMIN_PASSWORD);
-    expect((await api('GET', '/me', otherToken)).body).toEqual({ username: OTHER_ADMIN, role: 'admin', givenName: null, familyName: null, email: null, address: null });
+  it('GET /me without a token is 401, with a garbage token 403 (API Gateway answers)', async () => {
+    expect((await api('GET', '/me')).status).toBe(401);
+    expect((await api('GET', '/me', 'garbage')).status).toBe(403);
+  });
+});
+
+// The list of a calendar's Users, GET /calendars/{calendarId}/users: the calendar's Administrator's
+// and the super-user's. It plays the seeded people of the two calendars and a throw-away person,
+// `list-pending`, made with a pending link to the first calendar and removed before and after.
+// Other files' throw-away people may be linked to the first calendar when a run was interrupted, so
+// a list is checked by its order and by the rows of the people of this block, never by its length.
+//
+// Explained in simple words in docs/journeys/backend/users-of-a-calendar.md.
+describe('the users of a calendar', () => {
+  const PENDING = 'list-pending';
+  const usersPath = (calendarId: string) => `/calendars/${calendarId}/users`;
+  const notFound = { status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } };
+  type Listed = { userId: string; email: string } & Record<string, unknown>;
+  let pending: MadePerson;
+  let brunoToken: string;
+  let darioToken: string;
+
+  // A seeded User as the list answers them once they have accepted.
+  const accepted = async (email: string, givenName: string, familyName: string, address: string) => ({
+    userId: await idOf(email),
+    email,
+    invitedAt: expect.any(String) as unknown,
+    status: 'accepted',
+    givenName,
+    familyName,
+    address,
+    acceptedAt: expect.any(String) as unknown,
+  });
+  const alice = () => accepted(ALICE, 'Alice', 'Liddell', 'Piazza delle Meraviglie 7\n20100 Milano');
+  const carla = () => accepted(CARLA, 'Carla', 'Fracci', 'Via della Scala 2\n20100 Milano');
+  const dario = () => accepted(DARIO, 'Dario', 'Fo', 'Via del Mistero 5\n21100 Varese');
+
+  // The list of a calendar as a caller is answered it, checked to be sorted by address.
+  async function listOf(calendarId: string, token: string): Promise<Listed[]> {
+    const res = await api('GET', usersPath(calendarId), token);
+    expect(res.status).toBe(200);
+    const users = res.body?.users as Listed[];
+    const emails = users.map((user) => user.email);
+    expect(emails).toEqual([...emails].sort());
+    return users;
+  }
+  const rowOf = (users: Listed[], email: string) => users.find((user) => user.email === email);
+
+  beforeAll(async () => {
+    await removePersonIfPresent(PENDING);
+    pending = await createPerson(PENDING, { link: { state: 'pending' } });
+    brunoToken = await signIn(BRUNO, BRUNO_PASSWORD);
+    darioToken = await signIn(DARIO, DARIO_PASSWORD);
+  });
+  afterAll(() => removePersonIfPresent(PENDING));
+
+  it('the Administrator reads the Users of their calendar, sorted by address: an accepted User with their details, a pending person with the address only', async () => {
+    const users = await listOf(FIRST_CALENDAR.id, adminToken);
+    expect(rowOf(users, ALICE)).toEqual(await alice());
+    expect(rowOf(users, CARLA)).toEqual(await carla());
+    // A person who has not accepted: no name, no postal address, no moment of acceptance.
+    expect(rowOf(users, pending.email)).toEqual({ userId: pending.id, email: pending.email, invitedAt: expect.any(String), status: 'pending' });
+    // Alice before Carla before the pending person, by address.
+    expect(users.map((user) => user.email).filter((email) => [ALICE, CARLA, pending.email].includes(email))).toEqual([ALICE, CARLA, pending.email]);
+    // The Administrator is not a User, and nobody of the second calendar alone is in the list.
+    for (const email of [ADMIN, BRUNO, DARIO, SUPERUSER]) expect(rowOf(users, email)).toBeUndefined();
   });
 
-  it('PUT as a User, even on their own account, is 403 forbidden, and nothing changes', async () => {
-    for (const target of [USER, 'alice']) {
-      const res = await api('PUT', `/users/${target}`, userToken, ADMIN_FACTS);
-      expect(res.status).toBe(403);
-      expect(res.body).toMatchObject({ error: 'forbidden' });
-    }
-    expect((await api('PUT', '/users/alice', aliceToken, ADMIN_FACTS)).status).toBe(403);
-    expect((await api('GET', '/me', userToken)).body).toMatchObject(CHANGED);
+  it('a User is 403 forbidden, on each calendar they are a User of', async () => {
+    const forbidden = { status: 403, body: { error: 'forbidden', message: 'Not allowed for this account' } };
+    expect(await api('GET', usersPath(FIRST_CALENDAR.id), aliceToken)).toEqual(forbidden);
+    expect(await api('GET', usersPath(SECOND_CALENDAR.id), aliceToken)).toEqual(forbidden);
+    expect(await api('GET', usersPath(SECOND_CALENDAR.id), darioToken)).toEqual(forbidden);
+  });
+
+  it('a calendar that is not the caller\'s, or that does not exist, is 404 calendar_not_found: an Administrator learns nothing of another calendar', async () => {
+    expect(await api('GET', usersPath(SECOND_CALENDAR.id), adminToken)).toEqual(notFound);
+    expect(await api('GET', usersPath(FIRST_CALENDAR.id), brunoToken)).toEqual(notFound);
+    expect(await api('GET', usersPath(FIRST_CALENDAR.id), darioToken)).toEqual(notFound);
+    // A person whose link is pending is nothing on the calendar yet.
+    expect(await api('GET', usersPath(FIRST_CALENDAR.id), await signIn(pending.email, pending.password))).toEqual(notFound);
+    // A well-formed identifier no calendar has: the same answer, for the super-user too.
+    const nobodys = '0000000000000000000000000Z';
+    expect(await api('GET', usersPath(nobodys), adminToken)).toEqual(notFound);
+    expect(await api('GET', usersPath(nobodys), superuserToken)).toEqual(notFound);
+  });
+
+  it('the Administrator of the second calendar reads its Users, and none of the first alone', async () => {
+    const users = await listOf(SECOND_CALENDAR.id, brunoToken);
+    expect(rowOf(users, ALICE)).toEqual(await alice());
+    expect(rowOf(users, DARIO)).toEqual(await dario());
+    for (const email of [ADMIN, BRUNO, CARLA, pending.email]) expect(rowOf(users, email)).toBeUndefined();
+  });
+
+  it('the super-user reads the list of both calendars, each as its Administrator reads it', async () => {
+    expect(await listOf(FIRST_CALENDAR.id, superuserToken)).toEqual(await listOf(FIRST_CALENDAR.id, adminToken));
+    expect(await listOf(SECOND_CALENDAR.id, superuserToken)).toEqual(await listOf(SECOND_CALENDAR.id, brunoToken));
+  });
+
+  it('a malformed identifier is 400 naming the field; no token is 401', async () => {
+    const res = await api('GET', usersPath('not-a-calendar'), adminToken);
+    expect(res).toEqual({ status: 400, body: { error: 'invalid_request', message: 'Invalid input: calendarId' } });
+    expect((await api('GET', usersPath(FIRST_CALENDAR.id))).status).toBe(401);
   });
 });

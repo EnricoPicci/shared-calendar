@@ -95,9 +95,9 @@ Go through the page section by section. For each item, a doubt is a point (see "
 21. **"If the block fails halfway"**: for a failure in each test, what the rest of that test
     skips (settings put back at the end of a test, or in the last test, are skipped; an
     `afterAll` or a `finally` is not); which later tests still run and whether they depend on the
-    failed one; how users are removed (`removeUserIfPresent()` in
-    `backend/tests/integration/setup.ts` writes no marker and cancels nothing;
-    `DELETE /users/{username}` does both); what the next run's `beforeAll` cleans up.
+    failed one; how people are removed (`removePersonIfPresent()` in
+    `backend/tests/integration/setup.ts` deletes the account and its links and cancels nothing;
+    the front end's `removeUsers()` goes through a route); what the next run's `beforeAll` cleans up.
 22. **"Where in the code"**: every service, route, helper and constant named exists, in the file
     named.
 

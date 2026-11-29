@@ -19,7 +19,7 @@ async function load(limit = '10'): Promise<Core> {
 }
 
 const NOW = '2026-11-21T14:05:00.000Z';
-const ALICE = { sub: 'sub-alice', username: 'alice', role: 'user' as const };
+const ALICE = { sub: 'sub-alice', role: 'user' as const, superuser: false };
 
 // The mark the deployed instructions give alice: read from the module under test, never written here.
 async function markOf(core: Core): Promise<string> {

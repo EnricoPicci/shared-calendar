@@ -1,18 +1,22 @@
 import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, type BookingSummary } from '@shared-calendar/shared';
 import { bookAppointment, bookAppointmentDefinition } from '../../../../src/assistant/tools/bookAppointment';
 import { handler as getCalendar } from '../../../../src/handlers/getCalendar';
-import { handler as listUsers } from '../../../../src/handlers/listUsers';
+import { handler as listUsers } from '../../../../src/handlers/listCalendarUsers';
+import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 import { forClaude, isChange, type ChangeTool, type RouteAnswer } from '../../../../src/assistant/tools/tool';
 
 // The route GET /calendar is replaced by `route`, the function a confirmation is given to call a
 // route with: no handler runs and nothing is read. The calendar's zone is Europe/Rome.
 const USER = { timeZone: 'Europe/Rome', role: 'user' as const };
 const ADMIN = { timeZone: 'Europe/Rome', role: 'admin' as const };
-// The Users as GET /users answers them to the Administrator, each with the identifier a booking
+// The Users as GET /calendars/{calendarId}/users answers them to the Administrator, each with the identifier a booking
 // names them by; and an identifier that is well made and nobody's.
 const ALICE_ID = '11111111-1111-4111-8111-111111111111';
 const BOB_ID = '22222222-2222-4222-8222-222222222222';
 const GHOST_ID = '99999999-9999-4999-8999-999999999999';
+const PENDING_ID = '44444444-4444-4444-8444-444444444444';
+const DECLINED_ID = '55555555-5555-4555-8555-555555555555';
+const USERS_ROUTE = 'GET /calendars/{calendarId}/users';
 const PEOPLE = {
   alice: { userId: ALICE_ID, givenName: 'Alice', familyName: 'Rossi' },
   bob: { userId: BOB_ID, givenName: 'Bob', familyName: 'Bianchi' },
@@ -22,8 +26,11 @@ const USERS = {
   status: 200,
   body: {
     users: [
-      { ...PEOPLE.alice, username: 'alice', email: 'alice@example.com', address: 'Via Roma 1', status: 'active', createdAt: '2026-11-01T10:00:00.000Z' },
-      { ...PEOPLE.bob, username: 'bob', email: 'bob@example.com', address: 'Via Roma 2', status: 'active', createdAt: '2026-11-02T10:00:00.000Z' },
+      { ...PEOPLE.alice, email: 'alice@example.com', address: 'Via Roma 1', status: 'accepted', invitedAt: '2026-11-01T10:00:00.000Z', acceptedAt: '2026-11-01T11:00:00.000Z' },
+      { ...PEOPLE.bob, email: 'bob@example.com', address: 'Via Roma 2', status: 'accepted', invitedAt: '2026-11-02T10:00:00.000Z', acceptedAt: '2026-11-02T11:00:00.000Z' },
+      // Invited, and no User yet: the route answers no name of such a person.
+      { userId: PENDING_ID, email: 'carl@example.com', status: 'pending', invitedAt: '2026-11-03T10:00:00.000Z' },
+      { userId: DECLINED_ID, email: 'dora@example.com', status: 'declined', invitedAt: '2026-11-03T10:00:00.000Z' },
     ],
   },
 };
@@ -217,22 +224,22 @@ describe('book_appointment: the facts of the confirmation (5.5 rule 2)', () => {
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('book_appointment for a User, by the Administrator (5.4, 5.5 rule 2)', () => {
   const asAdmin = (input: Record<string, unknown>) => tool.confirmation.read(input, ADMIN, route);
-  // The users' list for GET /users, the day for GET /calendar.
-  const routes = (users: RouteAnswer = USERS) => route.mockImplementation((_handler, call) => Promise.resolve((call as { routeKey: string }).routeKey === 'GET /users' ? users : TUESDAY));
+  // The list of the calendar's Users, and the day for GET /calendar.
+  const routes = (users: RouteAnswer = USERS) => route.mockImplementation((_handler, call) => Promise.resolve((call as { routeKey: string }).routeKey === USERS_ROUTE ? users : TUESDAY));
 
   it('the Administrator asking for 10:10, on the 5-minute step but no whole hour, gets no proposal: a custom time stays in the web pages', async () => {
     routes();
     expect(bookAppointmentDefinition.input('admin').safeParse({ userId: ALICE_ID, date: '2026-11-24', time: '10:10' }).success).toBe(true);
     expect(await asAdmin({ userId: ALICE_ID, date: '2026-11-24', time: '10:10' })).toMatchObject({ ok: false, error: 'no_free_slot' });
-    expect(route.mock.calls.map(([, call]) => (call as { routeKey: string }).routeKey)).toEqual(['GET /users', 'GET /calendar']);
+    expect(route.mock.calls.map(([, call]) => (call as { routeKey: string }).routeKey)).toEqual([USERS_ROUTE, 'GET /calendar']);
   });
 
-  it('reads the users through the handler of GET /users, then the day, and sends the route the identifier, the proposal the name', async () => {
+  it("reads the users through the handler of the calendar's Users list, then the day, and sends the route the identifier, the proposal the name", async () => {
     routes();
     const result = await asAdmin({ userId: ALICE_ID, date: '2026-11-24', time: '10:00', note: 'First visit' });
 
     expect(route.mock.calls).toEqual([
-      [listUsers, { routeKey: 'GET /users', path: '/users' }],
+      [listUsers, { routeKey: USERS_ROUTE, path: `/calendars/${CALENDAR}/users`, pathParameters: { calendarId: CALENDAR } }],
       [getCalendar, { routeKey: 'GET /calendar', path: '/calendar', query: { from: '2026-11-24', to: '2026-11-24' } }],
     ]);
     expect(result).toEqual({
@@ -254,7 +261,15 @@ describe('book_appointment for a User, by the Administrator (5.4, 5.5 rule 2)', 
     expect(route).toHaveBeenCalledTimes(1);
   });
 
-  it('a User is found by identifier alone: a username or a name given as one names nobody', async () => {
+  it('a person invited who has not accepted, or has declined, is no User to book for: not found, as an identifier of nobody', async () => {
+    routes();
+    for (const userId of [PENDING_ID, DECLINED_ID]) {
+      expect(await asAdmin({ userId, date: '2026-11-24', time: '10:00' })).toMatchObject({ ok: false, error: 'user_not_found' });
+    }
+    expect(route).toHaveBeenCalledTimes(2);
+  });
+
+  it('a User is found by identifier alone: a name given as one names nobody', async () => {
     routes();
     for (const userId of ['alice', 'Alice Rossi', 'Alice']) {
       expect(await asAdmin({ userId, date: '2026-11-24', time: '10:00' })).toMatchObject({ ok: false, error: 'user_not_found' });
@@ -397,7 +412,7 @@ describe('book_appointment and the capacity of a type (8.2, R-BOOK-07, R-BOOK-12
     appointment('A2', 'carol', '2026-11-24T09:00:00.000Z', '2026-11-24T10:00:00.000Z'),
     appointment('A3', null, '2026-11-24T09:00:00.000Z', '2026-11-24T10:00:00.000Z'),
   ];
-  const routes = (day: RouteAnswer) => route.mockImplementation((_handler, call) => Promise.resolve((call as { routeKey: string }).routeKey === 'GET /users' ? USERS : day));
+  const routes = (day: RouteAnswer) => route.mockImplementation((_handler, call) => Promise.resolve((call as { routeKey: string }).routeKey === USERS_ROUTE ? USERS : day));
 
   it('a full slot is refused without overbook, and proposed with it: the route is sent overbook, the sentence says the people it will hold', async () => {
     routes(pool(0, THREE));

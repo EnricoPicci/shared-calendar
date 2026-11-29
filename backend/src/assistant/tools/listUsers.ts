@@ -1,12 +1,13 @@
-import type { ListUsersResponse } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { handler } from '../../handlers/listUsers';
-import { personName } from './result';
+import { handler } from '../../handlers/listCalendarUsers';
+import { calendarCall } from './calendarPath';
+import { acceptedUsers, personName } from './result';
 import type { ReadTool, ToolDefinition } from './tool';
 
-// The tool for GET /users (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the Users an
-// appointment can be booked for. The Administrator only; the route refuses anybody else. Claude
-// gets each User's identifier and first and last name, and nothing else of an account.
+// The tool for GET /calendars/{calendarId}/users (docs/MULTI_CALENDAR_ARCHITECTURE.md section
+// 11.1): the Users an appointment can be booked for. The Administrator only; the route refuses
+// anybody else. Claude gets each User's identifier and first and last name, and nothing else of a
+// person.
 
 const Input = z.object({}).strict();
 
@@ -23,8 +24,9 @@ export const listUsersDefinition: ToolDefinition = {
 
 const parts: ReadTool<z.infer<typeof Input>> = {
   definition: listUsersDefinition,
-  toHandler: { handler, request: () => ({ routeKey: 'GET /users', path: '/users' }) },
-  // When an account was created, its address and its username are not something an answer needs.
-  toModel: (body) => ({ fields: {}, list: { name: 'users', items: (body as ListUsersResponse).users.map((user) => ({ userId: user.userId, name: personName(user) })) } }),
+  toHandler: { handler, request: () => calendarCall('GET', '/users') },
+  // The e-mail address, the postal address and the dates of the invitation are not something an
+  // answer needs: none of them is given to Claude.
+  toModel: (body) => ({ fields: {}, list: { name: 'users', items: acceptedUsers(body).map((user) => ({ userId: user.userId, name: personName(user) })) } }),
 };
 export const listUsers = parts as ReadTool;

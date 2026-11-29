@@ -37,7 +37,7 @@ Ideas used here, explained once for all journeys:
 ## Who takes part
 
 - **`chat-read`**: a throw-away User, the person of this block.
-- **The Administrator** (`admin`): creates `chat-read`, and prepares and removes the piece of
+- **The Administrator** (`admin@example.com`, `admin` on this page): prepares and removes the piece of
   calendar the block reads.
 - **The fake Claude**: for the block's sentence it first asks for the tool `get_calendar`, then
   answers with the result of that tool, word for word.
@@ -49,10 +49,10 @@ blocks that use the calendar left on a day still to come (`removeFromCalendar()`
 `JOURNEY_TYPES`). The block's `beforeAll`:
 
 1. works out **the day** (`dayOfJourney(25)`): 25 days after today's date in the calendar's
-   time zone, which it reads from the settings as `admin`. It is the day the fake asks for: its script names it `{{date+25}}`,
+   time zone, which it reads from the settings as the Administrator. It is the day the fake asks for: its script names it `{{date+25}}`,
    counted from the date the server tells Claude at the message of test 1. The two agree unless
    local midnight falls between the `beforeAll` and test 1;
-2. creates `chat-read` again and signs it in (`newUser()`);
+2. makes `chat-read` again and signs it in (`newUser()`);
 3. removes again what its own earlier run may have left (`removeFromCalendar()`): on every day
    from tomorrow to 28 days ahead, every one-off window whose type is named `assistant journey`,
    then every type of that name. The helper first cancels the booked appointments of that type;
@@ -143,7 +143,7 @@ The test reads the table first and the conversation after it.
 ## What the block leaves
 
 The `afterAll` removes the window and the type (`removeFromCalendar()`), then `chat-read`
-from cognito-local. The `calendar` table holds nothing of the block but the calendar lock, which
+from the local stack, its link to the calendar and its account. The `calendar` table holds nothing of the block but the calendar lock, which
 its four writes moved on: a one-off window and a type are deleted for good, and the block books
 nothing.
 
@@ -181,6 +181,6 @@ daily use with `messages` 1.
 | The line of progress | `activityLine()` in `backend/src/assistant/conversation.ts`, with the texts `reading` of `shared/src/assistant/` |
 | The two codes | `assistant_busy` and `nothing_to_continue` in `REFUSALS`, `backend/src/assistant/conversation.ts` |
 | The fake's answers | the sentence, `tool-get-calendar-day` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks in `backend/docker/fake-claude.mjs` |
-| Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as `admin` |
-| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `goOn()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `removeUserIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()` |
+| Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as the Administrator |
+| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `goOn()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()` |
 | Constants | the block's `TYPE` and `ASK`; `JOURNEY_TYPES`, `HELLO`, `LIMIT` |

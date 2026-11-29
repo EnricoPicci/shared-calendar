@@ -1,4 +1,4 @@
-import type { HelloResponse, MeResponse } from '@shared-calendar/shared';
+import type { HelloResponse, PersonResponse } from '@shared-calendar/shared';
 import { firstValueFrom } from 'rxjs';
 import { filter } from 'rxjs/operators';
 import { decodeClaims } from '../../src/services/jwt';
@@ -22,7 +22,7 @@ it('alice signs in: success, role user, no token in the outcome; the store holds
   const { result, store } = await signIn('alice', PASSWORDS.alice);
   if (result.status !== 'success') throw new Error(`expected success, got ${JSON.stringify(result)}`);
   expect(Object.keys(result).sort()).toEqual(['expiresAt', 'role', 'status', 'username']);
-  expect(result.username).toBe('alice');
+  expect(result.email).toBe('alice');
   expect(result.role).toBe('user');
 
   const session = await current(store);
@@ -85,7 +85,7 @@ const CHOSEN = 'Fe-First-Chosen-2?';
 describe('first sign-in with a temporary password', () => {
   let admin: SessionStore;
   const store = new SessionStore(); // the person's, filled when the new password is taken
-  const service = new LoginService(cognito(), store); // one service: it holds the open challenge
+  const service = new LoginService({ ...cognito(), ...API }, store); // one service: it holds the open challenge
   const stores: SessionStore[] = [store];
 
   async function removeFirst(): Promise<void> {
@@ -144,7 +144,7 @@ describe('first sign-in with a temporary password', () => {
     expect(session).toMatchObject({ username: FIRST, role: 'user' });
     const res = await fetch(`${API.apiUrl}/me`, { headers: { Authorization: `Bearer ${session.accessToken}` } });
     expect(res.status).toBe(200);
-    expect((await res.json()) as MeResponse).toMatchObject({ username: FIRST, role: 'user', email: `${FIRST}@example.com` });
+    expect((await res.json()) as PersonResponse).toMatchObject({ email: `${FIRST}@example.com` });
   });
 
   it('4. the temporary password then no longer signs in, and the new one does', async () => {
@@ -212,7 +212,7 @@ describe('the invitation', () => {
     await setTemporaryPassword(INVITED, INVITED_TEMPORARY);
     const store = new SessionStore();
     stores.push(store);
-    const service = new LoginService(cognito(), store);
+    const service = new LoginService({ ...cognito(), ...API }, store);
     expect(await outcome(service.loginResult$, () => service.login(INVITED, INVITED_TEMPORARY))).toEqual({ status: 'new_password_required', username: INVITED });
     expect(await outcome(service.loginResult$, () => service.choosePassword(INVITED_CHOSEN))).toMatchObject({ status: 'success', username: INVITED, role: 'user' });
   });

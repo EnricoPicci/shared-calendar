@@ -1,18 +1,28 @@
 import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import {
   AC20_NOW,
+  accessReads,
   admin,
   APPT_ID,
   bodyOf,
+  CALENDAR_KEY,
+  callsPastTheGate,
   claimsOf,
   cleanUp,
   eventAt,
+  failAccess,
   harness,
+  linkListings,
+  linksWithout,
   lockBusy,
+  NO_CALENDAR,
   NOTE,
-  STUDIO,
+  PENDING,
   storeAppointment,
   storedItem,
+  stubAccess,
+  STUDIO,
+  SUPERUSER,
 } from './appointmentFixtures';
 import { ALICE_USER, directory } from './peopleFixtures';
 
@@ -24,8 +34,8 @@ let handler: Handler;
 const ROUTE = 'PATCH /calendar/appointments/{appointmentId}';
 const { ddb, reset, logLines, transactions, output } = harness();
 const people = directory();
-const alice = claimsOf('alice', ['user']);
-const bob = claimsOf('bob', ['user']);
+const alice = claimsOf('alice');
+const bob = claimsOf('bob');
 const NEW_NOTE = 'Bring shoes — also private';
 
 async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
@@ -77,8 +87,23 @@ describe('updateAppointmentNote handler', () => {
     const response = await patch({ note: NEW_NOTE }, admin);
     expect(response.statusCode).toBe(200);
     expect(bodyOf(response)).toMatchObject({ note: NEW_NOTE, updatedBy: { id: 'sub-admin', role: 'admin' }, cancellableUntil: null, user: ALICE_USER });
-    expect(people.listings()).toBe(1);
-    expect(people.cognito.calls()).toHaveLength(1);
+    expect(linkListings(ddb)).toBe(1);
+    expect(people.reads().sort()).toEqual(['sub-alice', 'sub-bob']);
+  });
+
+  it('a super-user edits it as the Administrator does, and is stored as superuser, with no link read', async () => {
+    const response = await patch({ note: NEW_NOTE }, SUPERUSER);
+    expect(response.statusCode).toBe(200);
+    expect(bodyOf(response)).toMatchObject({ note: NEW_NOTE, updatedBy: { id: 'sub-root', role: 'superuser' }, cancellableUntil: null, user: ALICE_USER });
+    expect(transactions()[0]!.TransactItems![2]!.Put!.Item).toMatchObject({ type: 'appointment.note_updated', actor: { id: 'sub-root', role: 'superuser' } });
+    expect(accessReads(ddb)).toEqual([CALENDAR_KEY]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-root', role: 'superuser', outcome: 'updated' })]);
+  });
+
+  it('the Administrator edits the note of somebody no longer a User of the calendar: `user: null`', async () => {
+    stubAccess(ddb, linksWithout('sub-alice'));
+    expect(bodyOf(await patch({ note: NEW_NOTE }, admin))).toMatchObject({ note: NEW_NOTE, user: null });
+    expect(people.reads()).toEqual(['sub-bob']);
   });
 
   it('the Administrator edits the note of an account that is gone: `user: null`, also when the note is unchanged', async () => {
@@ -112,6 +137,7 @@ describe('updateAppointmentNote handler', () => {
         requestId: 'req-1',
         route: ROUTE,
         userId: 'sub-alice',
+        calendarId: '00000000000000000000000000',
         role: 'user',
         appointmentId: APPT_ID,
         lockAttempts: 1,
@@ -173,7 +199,7 @@ describe('updateAppointmentNote handler', () => {
     const response = await patch(body);
     expect(response.statusCode).toBe(400);
     expect(bodyOf(response)).toMatchObject({ error: code });
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
     expect(logLines()[0]).toMatchObject({ outcome: 'invalid_request', appointmentId: APPT_ID });
     expect(output.join('')).not.toContain('aaaa');
   });
@@ -184,22 +210,50 @@ describe('updateAppointmentNote handler', () => {
       expect(response.statusCode).toBe(400);
       expect(bodyOf(response)).toMatchObject({ error: 'invalid_request' });
     }
-    expect(ddb.calls()).toHaveLength(0);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
   });
 
-  it('403 forbidden for a token in neither group; 401 without claims', async () => {
-    expect((await patch({ note: 'x' }, claimsOf('carol', []))).statusCode).toBe(403);
+  it('404 calendar_not_found for somebody with no link, or with a link not accepted; 401 without claims; nothing touched', async () => {
+    for (const claims of [claimsOf('carol'), PENDING]) {
+      const refused = await patch({ note: 'x' }, claims);
+      expect(refused.statusCode).toBe(404);
+      expect(bodyOf(refused)).toEqual(NO_CALENDAR);
+    }
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(logLines()[0]).toMatchObject({ userId: 'sub-carol', calendarId: '00000000000000000000000000', outcome: 'not_found', status: 404 });
+    expect(logLines()[0]).not.toHaveProperty('role');
+    ddb.resetHistory();
     expect((await handler(eventAt(ROUTE, undefined, { appointmentId: APPT_ID }, '{"note":null}'))).statusCode).toBe(401);
     expect(ddb.calls()).toHaveLength(0);
   });
 
-  it('500 for every role when the time zone is broken', async () => {
+  it('somebody whose link is gone no longer reaches their own appointment: 404 calendar_not_found', async () => {
+    stubAccess(ddb, linksWithout('sub-alice'));
+    const refused = await patch({ note: 'x' }, alice);
+    expect(refused.statusCode).toBe(404);
+    expect(bodyOf(refused)).toEqual(NO_CALENDAR);
+    expect(transactions()).toHaveLength(0);
+  });
+
+  it('500 internal_error, with nothing touched, when the gate cannot read the calendar', async () => {
+    failAccess(ddb, new Error('gate down'));
+    const response = await patch({ note: 'x' }, admin);
+    expect(response.statusCode).toBe(500);
+    expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(logLines()[0]).toMatchObject({ level: 'error', userId: 'sub-admin', outcome: 'error', reason: { name: 'Error', message: 'gate down' } });
+  });
+
+  it('500 for every caller when the time zone is broken, before the gate', async () => {
     handler = await load('Not/AZone');
-    for (const claims of [alice, admin, claimsOf('carol', [])]) {
+    for (const claims of [alice, admin, claimsOf('carol')]) {
       const response = await patch({ note: 'x' }, claims);
       expect(response.statusCode).toBe(500);
       expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'The calendar is not configured' });
     }
+    expect(ddb.calls()).toHaveLength(0);
   });
 
   it('409 concurrent_update after three lost attempts', async () => {

@@ -17,7 +17,6 @@ const REFRESH_LEAD_MS = 60_000; // refresh one minute before the access token ex
 // (docs/FRONTEND_SERVICES.md section 11.5).
 const REASON: Record<AuthFailureReason, RefreshFailureReason> = {
   not_authorized: 'session_rejected',
-  no_role: 'no_role',
   too_many_attempts: 'too_many_attempts',
   server: 'server',
   challenge: 'unexpected',
@@ -99,11 +98,12 @@ export class RefreshService {
   // (docs/FRONTEND_SERVICES.md section 2, rule 9).
   private settle(started: Session, outcome: AuthOutcome): RefreshResult {
     if (outcome.status === 'success') {
-      this.store.replace(started, outcome.session);
-      return { status: 'success', username: outcome.session.username, expiresAt: outcome.session.expiresAt };
+      // The person and their role stay those of the sign-in: only the tokens are new.
+      this.store.replace(started, { ...started, ...outcome.tokens });
+      return { status: 'success', email: started.email, expiresAt: outcome.tokens.expiresAt };
     }
     const reason = REASON[outcome.reason];
-    if (reason === 'session_rejected' || reason === 'no_role') this.store.clear(started);
+    if (reason === 'session_rejected') this.store.clear(started);
     return failure(reason, outcome.message);
   }
 }

@@ -1,6 +1,8 @@
 {
   "UserPoolDefaults": {
-    "UsernameAttributes": []
+    "UsernameAttributes": [
+      "email"
+    ]
   },
   "TokenConfig": {
     "IssuerDomain": "http://localhost:9229"

@@ -313,8 +313,9 @@ export type HtmlTexts = {
     // The navigation's name for a screen reader.
     screens: string;
   };
-  login: { username: string; password: string; signIn: string; language: string };
-  // "Choose your password": its sentence is two texts around the username.
+  // `email` names the sign-in's field; `username` the field of the users screen's form.
+  login: { email: string; username: string; password: string; signIn: string; language: string };
+  // "Choose your password": its sentence is two texts around the address the person signs in with.
   choose: { heading: string; aboutBefore: string; aboutAfter: string; submit: string };
   password: { heading: string; current: string; newPassword: string; newPasswordAgain: string; about: string; submit: string };
   // The week: its toolbar, the banner of a move (a sentence around the appointment moved), the

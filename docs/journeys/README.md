@@ -115,7 +115,9 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | Page | Explains |
 |---|---|
 | [`backend/profiles.md`](backend/profiles.md) | `backend/tests/integration/journeys.test.ts`, `profiles` |
+| [`backend/users-of-a-calendar.md`](backend/users-of-a-calendar.md) | `backend/tests/integration/journeys.test.ts`, `the users of a calendar` |
 | [`backend/calendar-booking.md`](backend/calendar-booking.md) | `backend/tests/integration/calendar.test.ts`, `booking (route 17)` |
+| [`backend/calendar-gate.md`](backend/calendar-gate.md) | `backend/tests/integration/calendar.test.ts`, `who may enter the calendar (the gate)` |
 | [`backend/calendar-capacity.md`](backend/calendar-capacity.md) | `backend/tests/integration/calendar.test.ts`, `the capacity of a type (AC-37 to AC-44)` |
 | [`backend/calendar-time-step.md`](backend/calendar-time-step.md) | `backend/tests/integration/calendar.test.ts`, `times on 5-minute steps and windows of whole hours (AC-45 to AC-52)` |
 | [`backend/assistant-text.md`](backend/assistant-text.md) | `backend/tests/integration/assistant.test.ts`, `a conversation in text (5.6, 6)` |

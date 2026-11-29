@@ -45,13 +45,13 @@ export function mountLogin(root: HTMLElement, login: LoginDeps, language: LoginL
     noticed = false;
     said.textContent = '';
     const data = new FormData(form);
-    login.login(String(data.get('username')), String(data.get('password')));
+    login.login(String(data.get('email')), String(data.get('password')));
   };
 
   // 3. The stream's notifications fill the elements. A failure is shown in plain words, by its
   // reason: the service's own message is written for a developer. While a new password is asked
   // for, "Choose your password" stands in place of the form (docs/FRONTEND_ARCHITECTURE.md section
-  // 4): the temporary password is wiped from its field, and the username stays for the way back,
+  // 4): the temporary password is wiped from its field, and the e-mail address stays for the way back,
   // where the keyboard is put on the password.
   let choosing = false;
   const subscription = combineLatest([login.loginState$, language.state$]).subscribe(([state, { language: code, texts }]) => {

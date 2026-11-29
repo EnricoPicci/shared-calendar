@@ -1,26 +1,31 @@
-import { localDateOf, MailCalendarBody, resolveRole, type MailCalendarResponse } from '@shared-calendar/shared';
+import { localDateOf, MailCalendarBody, type MailCalendarResponse } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
+import { enterCalendar } from '../lib/access';
 import { getClaims } from '../lib/auth';
-import { getProfile, UserNotFoundError } from '../lib/cognito';
+import { getPerson, PersonNotFoundError } from '../lib/cognito';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { startMailer } from '../lib/lambdaInvoke';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 import { log } from '../lib/logger';
 import { countMailRequest, mailConfig } from '../lib/mailDb';
 import { kindFor } from '../lib/mailerEvent';
 import { validate } from '../lib/validation';
 
-// POST /mail/calendar (docs/EMAIL_ARCHITECTURE.md section 9.1; the Administrator and Users): a mail
-// with the appointments of two local dates, sent to the asker's own address by the mailer, started
-// in the background. The role decides what is sent, never the body: the whole calendar for the
-// Administrator, their own appointments for a User.
+// POST /mail/calendar (docs/EMAIL_ARCHITECTURE.md section 9.1; the calendar's Administrator and
+// Users, and a super-user): a mail with the appointments of two local dates, sent to the asker's
+// own address by the mailer, started in the background. The caller's role on the calendar decides
+// what is sent, never the body (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2): the whole
+// calendar for the Administrator or a super-user, their own appointments for a User.
 //
-// The checks run in the order of docs/EMAIL_ARCHITECTURE.md sections 6.5 and 9.1, the first failure
-// deciding: the identity and its role; the stage, `503 mail_unavailable` unless MAIL_STAGE is `on`,
-// before anything is read or counted; the body; the address, `409 no_email_address`, before the
-// mail is counted; the count of the local day under a condition, `429 mail_limit_reached` past
-// 5; then the mailer's start and `202`. A mail counted whose start then fails stays counted: the
-// person sees the 500 and has four more that day. One log line (docs/ARCHITECTURE.md section 11)
-// with the caller, the kind and the range; never an address.
+// The checks, the first failure deciding: the identity; the gate
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1), `404 calendar_not_found` for a person who is
+// nothing on the calendar; the stage, `503 mail_unavailable` unless MAIL_STAGE is `on`, before
+// anything of the mail is read or counted; the body; the account, `404 user_not_found` when it is
+// gone while its token lives, before the mail is counted; the count of the local day under a
+// condition, `429 mail_limit_reached` past 5; then the mailer's start and `202`. A mail counted
+// whose start then fails stays counted: the person sees the 500 and has four more that day. One
+// log line (docs/ARCHITECTURE.md section 11) with the caller, the kind and the range; never an
+// address.
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
   const now = new Date(started).toISOString();
@@ -34,9 +39,12 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const role = resolveRole(claims.value.groups);
-  const caller = { userId: claims.value.sub, role };
-  if (!role) return done('forbidden', error(403, 'forbidden', 'Not allowed for this account'), caller);
+  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+
+  // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
+  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
+  const caller = { ...asker, role: entered.access.role };
 
   if (process.env.MAIL_STAGE !== 'on') return done('mail_unavailable', error(503, 'mail_unavailable', 'E-mail is not available yet'), caller);
 
@@ -52,21 +60,21 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const body = validate(MailCalendarBody, json.value);
   if (!body.ok) return done('invalid_request', body.response, caller);
   const { from, to } = body.value;
-  const kind = kindFor(role);
+  const kind = kindFor(entered.role);
   const fields = { ...caller, kind, from, to };
 
   try {
-    const address = (await getProfile(claims.value.username)).email;
-    if (address === null) return done('no_email_address', error(409, 'no_email_address', 'This account has no e-mail address'), fields);
+    // The account is read only to know that it exists: the mailer reads the address itself.
+    await getPerson(claims.value.sub);
 
     const today = localDateOf(now, timeZone);
     if (!(await countMailRequest(claims.value.sub, today, now))) {
       return done('limit_reached', error(429, 'mail_limit_reached', 'No more e-mails can be asked for today'), fields);
     }
 
-    await startMailer({ kind, sub: claims.value.sub, username: claims.value.username, role, from, to, requestId });
+    await startMailer({ kind, sub: claims.value.sub, role: entered.role, from, to, requestId });
   } catch (err) {
-    if (err instanceof UserNotFoundError) return done('not_found', error(404, 'user_not_found', 'No user with this username'), fields);
+    if (err instanceof PersonNotFoundError) return done('not_found', error(404, 'user_not_found', 'No account with this identifier'), fields);
     return done('error', error(500, 'internal_error', 'Could not ask for the e-mail'), { ...fields, reason: err });
   }
   return done('queued', ok(202, { status: 'queued' } satisfies MailCalendarResponse), fields);
