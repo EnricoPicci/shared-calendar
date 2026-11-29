@@ -10,7 +10,8 @@
 Ideas used here, explained once for all journeys:
 [the people of the local stack](../concepts.md#the-people-of-the-local-stack),
 [a person is named by their identifier](../concepts.md#a-person-is-named-by-their-identifier),
-[the gate of a calendar](../concepts.md#the-gate-of-a-calendar).
+[the gate of a calendar](../concepts.md#the-gate-of-a-calendar),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -94,8 +95,8 @@ identifier, `superuser@example.com`, Grace, Hopper and the seed's postal address
 `GET /me` with the token of `hello-new`. The test checks that the answer is `200` and exactly the
 identifier, the address, `null` for the three details, `superuser: false` and both lists empty.
 
-Then `GET /calendar/settings`, a route of the calendar, which works on the first calendar. The
-test checks that the answer is exactly `404 { error: 'calendar_not_found', message: 'No calendar
+Then `GET /calendars/{calendarId}/settings`, a route of the calendar, called on the first
+calendar (`calendarPath()`). The test checks that the answer is exactly `404 { error: 'calendar_not_found', message: 'No calendar
 with this identifier' }` for `hello-new`, and the same for `dario@example.com`, who signs in
 here: a User of the second calendar is nothing on the first.
 
@@ -126,6 +127,6 @@ file's `beforeAll` and `afterAll`.
 | The route | `GET /me`: `backend/src/handlers/getMe.ts`; its answer `PersonResponse` in `shared/src/person.ts` |
 | The account | `getPerson()` in `backend/src/lib/cognito.ts` |
 | The links and the calendars' names | `linksOfPerson()` and `readCalendar()` in `backend/src/lib/calendarDb.ts` |
-| The super-user and the gate | `isSuperuser()` and `enterCalendar()` in `backend/src/lib/access.ts`; `GET /calendar/settings`: `backend/src/handlers/getCalendarSettings.ts` |
+| The super-user and the gate | `isSuperuser()` and `enterCalendar()` in `backend/src/lib/access.ts`; `GET /calendars/{calendarId}/settings`: `backend/src/handlers/getCalendarSettings.ts` |
 | Helpers | `createPerson()`, `removePersonIfPresent()`, `putLink()`, `signIn()`, `subOf()`, `api()` in `backend/tests/integration/setup.ts`; in the block: `first()`, `second()` |
 | Constants | `INVITED` (`profile-invited`); the file's `NEW_PERSON` (`hello-new`); `FIRST_CALENDAR`, `SECOND_CALENDAR` and the seeded people's addresses and passwords in `backend/tests/integration/setup.ts` |

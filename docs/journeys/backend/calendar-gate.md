@@ -14,7 +14,8 @@ Ideas used here, explained once for all journeys:
 [windows and slots](../concepts.md#windows-and-slots),
 [the `calendar` table and its items](../concepts.md#the-calendar-table-and-its-items),
 [the calendar lock](../concepts.md#the-calendar-lock),
-[the event log](../concepts.md#the-event-log).
+[the event log](../concepts.md#the-event-log),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -32,7 +33,8 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-Every route of this file works on the **first** seeded calendar.
+Every route of this block is called on the **first** seeded calendar: `calendarPath()` puts its
+identifier in each path.
 
 - **The Administrator** (the seeded `admin@example.com`): prepares the settings, the type and the
   pattern, tries to book for people who are no Users of the calendar, and puts the settings back.
@@ -73,15 +75,15 @@ after the other (the block's helper `refusedEverywhere()`), and check each one: 
 
 | | Request | What it would do for someone let in |
 |---|---|---|
-| read | `GET /calendar/settings` | the settings |
-| read | `GET /calendar?from=U&to=U` | the view of `U` |
-| read | `GET /calendar/types` | the types |
-| read | `GET /calendar/patterns` | the patterns (the Administrator's) |
-| read | `GET /calendar/appointments?upcoming=true` | the caller's appointments |
-| write | `PUT /calendar/settings` with a horizon of 10 days | save the settings (the Administrator's) |
-| write | `POST /calendar/types` with the name "Gate intruder" | create a type (the Administrator's) |
-| write | `PUT /calendar/overrides/U` with no window | close `U` (the Administrator's) |
-| write | `POST /calendar/appointments` at `U` 09:00 | book a free slot |
+| read | `GET /calendars/{calendarId}/settings` | the settings |
+| read | `GET /calendars/{calendarId}/view?from=U&to=U` | the view of `U` |
+| read | `GET /calendars/{calendarId}/types` | the types |
+| read | `GET /calendars/{calendarId}/patterns` | the patterns (the Administrator's) |
+| read | `GET /calendars/{calendarId}/appointments?upcoming=true` | the caller's appointments |
+| write | `PUT /calendars/{calendarId}/settings` with a horizon of 10 days | save the settings (the Administrator's) |
+| write | `POST /calendars/{calendarId}/types` with the name "Gate intruder" | create a type (the Administrator's) |
+| write | `PUT /calendars/{calendarId}/overrides/U` with no window | close `U` (the Administrator's) |
+| write | `POST /calendars/{calendarId}/appointments` at `U` 09:00 | book a free slot |
 
 None of them is wrong in its path or body, so the gate alone decides. The gate comes before the
 role: a route that is the Administrator's answers `404` here, not `403`.
@@ -147,9 +149,9 @@ The super-user has no link to the calendar. The test checks that:
 
 - the view of `U` is `200`; the day has `hasOverride` `false`, and its one window carries `source`
   `pattern` and a `sourceId`: the fields only the Administrator is answered;
-- `GET /calendar/patterns`, an Administrator's route, is `200`, with the same body as the
+- `GET /calendars/{calendarId}/patterns`, an Administrator's route, is `200`, with the same body as the
   Administrator gets;
-- `GET /calendar/appointments` from yesterday to today + 28 days with `status=all` is `200`, holds
+- `GET /calendars/{calendarId}/appointments` from yesterday to today + 28 days with `status=all` is `200`, holds
   at least one appointment, and has the same body as the Administrator gets: everybody's
   appointments, those of the blocks above.
 
@@ -213,7 +215,7 @@ table and in cognito-local. The cancelled appointment stays, under an identifier
 | What | Where |
 |---|---|
 | The gate | `enterCalendar()` and `resolveAccess()` in `backend/src/lib/access.ts`, called by every handler of a calendar route before anything else of the calendar is read; the link by `readLink()` in `backend/src/lib/calendarDb.ts` |
-| The one calendar the routes work on | `INTERIM_CALENDAR_ID` in `backend/src/lib/interimCalendar.ts` |
+| The calendar of a path | each handler reads `calendarId` from its path (`CalendarIdParam` in `shared/src/calendar/calendars.ts`) and asks the gate about that calendar; the test builds the paths with `calendarPath()` of `backend/tests/integration/setup.ts`, for `FIRST_CALENDAR` |
 | A super-user as the Administrator | `calendarRole()` in `shared/src/calendar/calendars.ts` |
 | The booking's target | `backend/src/handlers/bookAppointment.ts`, with `readLink()` |
 | The routes of the nine requests | `backend/src/handlers/getCalendarSettings.ts`, `getCalendar.ts`, `listAvailabilityTypes.ts`, `listPatterns.ts`, `listAppointments.ts`, `updateCalendarSettings.ts`, `createAvailabilityType.ts`, `setOverride.ts`, `bookAppointment.ts`; the cancel: `cancelAppointment.ts` |

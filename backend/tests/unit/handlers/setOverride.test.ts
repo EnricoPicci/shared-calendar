@@ -1,4 +1,4 @@
-import { TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import {
   accessReads,
   admin,
@@ -27,13 +27,53 @@ import {
   windowItem,
   YESTERDAY,
 } from './availabilityFixtures';
+import { calendarItem, linkItem, type TestLink } from './accessFixtures';
+import { typeItems } from './patternFixtures';
 
 // calendarDb reads its configuration once per container: each test loads a fresh handler.
 type Handler = typeof import('../../../src/handlers/setOverride').handler;
 let handler: Handler;
 
-const ROUTE = 'PUT /calendar/overrides/{date}';
+const ROUTE = 'PUT /calendars/{calendarId}/overrides/{date}';
 const { ddb, reset, onPartition, logLines, transactions, output } = harness();
+
+// The event as API Gateway delivers it for this route: the calendar of the path beside the route's
+// own path parameters (`calendarId` null: a path that names no calendar), and the path itself.
+function event(claims: Record<string, string> | undefined, params: Record<string, string> = {}, body?: string, calendarId: string | null = CALENDAR_ID) {
+  const pathParameters: Record<string, string> = { ...(calendarId !== null && { calendarId }), ...params };
+  const rawPath = ROUTE.split(' ')[1]!.replace(/\{(\w+)\}/g, (_, name: string) => pathParameters[name] ?? '');
+  return { ...eventAt(ROUTE, claims, pathParameters, body), rawPath };
+}
+
+// A second calendar beside the one of ./accessFixtures, with people of its own: what the gate
+// reads there, items moved into its partitions, and what a request sent to the table.
+const OTHER = '01M6DMBE008N3QKX5R2D7W9VT4';
+const other = (kind: string) => `CAL#${OTHER}#${kind}`;
+const inOther = (kind: string, items: object[]) => items.map((item) => ({ ...item, PK: other(kind) }));
+function stubOther(links: Record<string, TestLink>) {
+  const items = Object.entries(links).map(([personId, link]) => ({ ...linkItem(personId, link), PK: other('LINK'), calendarId: OTHER }));
+  ddb.on(GetCommand, { Key: { PK: 'CALENDARS', SK: OTHER } }).resolves({ Item: calendarItem({ SK: OTHER, name: 'Studio Bruno', nameKey: 'studio bruno', administratorId: 'sub-bruno' }) });
+  for (const item of items) ddb.on(GetCommand, { Key: { PK: other('LINK'), SK: item.SK } }).resolves({ Item: item });
+  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': other('LINK') } }).resolves({ Items: items });
+}
+/** The gate's two reads in the second calendar, for a caller who is no super-user. */
+const otherGate = (personId: string) => [{ PK: 'CALENDARS', SK: OTHER }, { PK: other('LINK'), SK: personId }];
+/** The key of every call a request made, in order; a call that is not a read by key gives none. */
+const keysRead = () => ddb.calls().map((call) => (call.args[0].input as { Key?: unknown }).Key);
+type Sent = { Key?: { PK?: unknown }; Item?: { PK?: unknown }; ExpressionAttributeValues?: Record<string, unknown> };
+/**
+ * The partition keys a request sent (of a key, of an item, of a query, of each item of a
+ * transaction) that belong neither to the second calendar nor to the list of the calendars.
+ */
+const strayPartitions = () =>
+  ddb
+    .calls()
+    .flatMap((call) => {
+      const input = call.args[0].input as unknown as Sent & { TransactItems?: Record<string, Sent>[] };
+      return [input, ...(input.TransactItems ?? []).flatMap((item) => Object.values(item))];
+    })
+    .flatMap((sent) => [sent.Key?.PK, sent.Item?.PK, sent.ExpressionAttributeValues?.[':pk']])
+    .filter((pk) => typeof pk === 'string' && pk !== 'CALENDARS' && !pk.startsWith(`CAL#${OTHER}#`));
 
 async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
   vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
@@ -45,8 +85,8 @@ async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
 const w = (start: string, end: string, typeId = STUDIO) => ({ start, end, typeId });
 /** The override of docs/SHARED_CALENDAR_SPEC.md AC-06: 2026-11-16 [09:00–12:00 Studio]. */
 const AC06 = { windows: [w('09:00', '12:00')] };
-const put = (date: string, body: unknown = AC06, claims = admin) =>
-  handler(eventAt(ROUTE, claims, { date }, typeof body === 'string' ? body : JSON.stringify(body)));
+const put = (date: string, body: unknown = AC06, claims = admin, calendarId: string | null = CALENDAR_ID) =>
+  handler(event(claims, { date }, typeof body === 'string' ? body : JSON.stringify(body), calendarId));
 
 beforeEach(async () => {
   reset();
@@ -225,7 +265,7 @@ describe('setOverride handler', () => {
     { name: 'end before start', raw: JSON.stringify({ windows: [w('12:00', '09:00')] }), code: 'invalid_request', fields: 'windows.0.end' },
     { name: 'a time off the grid', raw: JSON.stringify({ windows: [w('09:07', '10:00')] }), code: 'invalid_request', fields: 'windows.0.start' },
   ])('answers 400 $code and touches nothing for $name', async ({ raw, code, fields }) => {
-    const response = await handler(eventAt(ROUTE, admin, { date: MONDAY }, raw));
+    const response = await handler(event(admin, { date: MONDAY }, raw));
     expect(response.statusCode).toBe(400);
     expect(bodyOf(response).error).toBe(code);
     if (fields) expect(bodyOf(response).message).toBe(`Invalid input: ${fields}`);
@@ -273,7 +313,7 @@ describe('setOverride handler', () => {
   });
 
   it('answers 401 without an authorizer context', async () => {
-    expect((await handler(eventAt(ROUTE, undefined, { date: MONDAY }, JSON.stringify(AC06)))).statusCode).toBe(401);
+    expect((await handler(event(undefined, { date: MONDAY }, JSON.stringify(AC06)))).statusCode).toBe(401);
   });
 
   it('answers 409 concurrent_update when the lock stays busy', async () => {
@@ -358,5 +398,43 @@ describe('setOverride handler logging (AC-36)', () => {
       expect.objectContaining({ outcome: 'conflict', status: 409, date: MONDAY, lockAttempts: 3 }),
       expect.objectContaining({ level: 'error', status: 500, date: MONDAY, reason: { name: 'Error', message: 'network down' } }),
     ]);
+  });
+});
+
+describe('setOverride handler, the calendar of the path', () => {
+  const bruno = claimsOf('bruno');
+  beforeEach(() => stubOther({ 'sub-bruno': { role: 'admin' } }));
+
+  it.each([
+    ['a path that names no calendar', null],
+    ['a calendar that is not an identifier', 'not-a-calendar'],
+  ])('answers 400 invalid_request for %s, reading nothing', async (_case, calendarId) => {
+    const response = await put(MONDAY, AC06, admin, calendarId);
+    expect(response.statusCode).toBe(400);
+    expect(bodyOf(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: calendarId' });
+    expect(ddb.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: 'sub-admin', outcome: 'invalid_request', status: 400 })]);
+    expect(logLines()[0]).not.toHaveProperty('calendarId');
+  });
+
+  it('asks the gate for the calendar of the path: 404 calendar_not_found to the Administrator of another calendar, before the date and the body are read', async () => {
+    const response = await put('tomorrow', 'not json', admin, OTHER);
+    expect(response.statusCode).toBe(404);
+    expect(bodyOf(response)).toEqual(NO_CALENDAR);
+    expect(keysRead()).toEqual(otherGate('sub-admin'));
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-admin', calendarId: OTHER, outcome: 'not_found', status: 404 })]);
+
+    ddb.resetHistory();
+    expect(bodyOf(await put('tomorrow', 'not json', bruno))).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it('works on the calendar of the path: only its partitions are read and written, and the log line names it', async () => {
+    onPartition(other('TYPE'), inOther('TYPE', typeItems));
+    const response = await put(MONDAY, AC06, bruno, OTHER);
+    expect(response.statusCode).toBe(200);
+    expect(transactions()[0]!.TransactItems![1]!.Put!.Item).toMatchObject({ PK: other('OVERRIDE'), SK: MONDAY, updatedBy: { id: 'sub-bruno', role: 'admin' } });
+    expect(strayPartitions()).toEqual([]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-bruno', calendarId: OTHER, role: 'admin', date: MONDAY, outcome: 'updated', status: 200 })]);
   });
 });

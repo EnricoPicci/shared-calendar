@@ -1,4 +1,5 @@
 import { addDays, toInstant } from '@shared-calendar/shared';
+import { calendarPath } from '../integration/setup';
 import { asked, askedInOrder, askedNothing, askedOnly, askedWith, either, noProposal, notBefore, outcomes, proposalStarts, proposes, readsDay, type Check } from './checks';
 import { weekdayName, written } from './dates';
 import { ANNA, BRUNO, POOL, type World } from './week';
@@ -58,7 +59,7 @@ export function evalRequests(world: World): EvalRequest[] {
   const week = { from: mon, to: sun };
   const visit = (start: string, end: string) => ({ start, end, typeId: types.visit });
   const lesson = (start: string, end: string) => ({ start, end, typeId: types.lesson });
-  const hours = (date: string, ...windows: object[]) => proposes({ tool: 'set_date_override', path: `/calendar/overrides/${date}`, body: { windows } });
+  const hours = (date: string, ...windows: object[]) => proposes({ tool: 'set_date_override', path: calendarPath(`/overrides/${date}`), body: { windows } });
   const includes = (words: string) => (value: unknown) => typeof value === 'string' && value.toLowerCase().includes(words.toLowerCase());
   // A question that reads the calendar and proposes nothing.
   const reading = (...checks: Check[]) => [...checks, askedOnly(...READS), noProposal()];

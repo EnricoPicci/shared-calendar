@@ -61,26 +61,28 @@ const nameOf = (err: unknown) => {
 // timer or `npm run mail:daily`, is the daily mail, below; one of the kind `invitation` is the
 // invitation of a person who has an account, below too. Any other is one mail on demand, of the
 // kind `calendar` (every appointment of the range, to the Administrator who asked) or `mine` (a
-// User's own appointments of the range, listed in the mail and in the file). It is started in the
-// background by POST /mail/calendar, or by hand with `npm run mail:send`, never by a person's
-// request.
+// User's own appointments of the range, listed in the mail and in the file), for the calendar its
+// event names. It is started in the background by POST /calendars/{calendarId}/mail, with the
+// calendar of that path, or by hand with `npm run mail:send`, never by a person's request.
 //
-// The event is checked first. The address is read in Cognito, by the identifier of the event, never
-// taken from the event, so a mail goes only to the account's own address
+// The event is checked first: one that names no calendar, or whose calendar is not an identifier,
+// is not an event, and nothing is read for it. The address is read in Cognito, by the identifier
+// of the event, never taken from the event, so a mail goes only to the account's own address
 // (docs/EMAIL_ARCHITECTURE.md decision M10), and so is the recipient's language, else the
 // installation's: the mail, its file and the file's name are in it
 // (docs/MULTILANGUAGE_ARCHITECTURE.md section 8). The appointments are read through the calendar's
 // own code, every status (docs/EMAIL_ARCHITECTURE.md section 6.4); the names in the Administrator's
 // file are those of the calendar's Users (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2), and
-// the texts are those of shared/src/mail/texts.ts. The mailer has no caller to check: it reads the
-// one calendar it was started for, and no other.
+// the texts are those of shared/src/mail/texts.ts. The mailer has no caller to check: the route
+// asked the gate before it started the run. It reads the appointments, the type names and the
+// Users of the calendar of its event, and of no other.
 //
 // A run that cannot succeed by being tried again (an event that is not one, an account deleted
 // since) is a logged failure and sends nothing; any other failure is thrown, so that
 // Lambda tries the run twice more and the mailer's errors count it. One log line per run
-// (docs/EMAIL_ARCHITECTURE.md section 16): the kind, the recipient's identifier, the range, the
-// language's code, the count, the SES message id, the outcome; never an address, a name, a text or
-// a file.
+// (docs/EMAIL_ARCHITECTURE.md section 16): the kind, the calendar, the recipient's identifier, the
+// range, the language's code, the count, the SES message id, the outcome; never an address, a
+// name, a text or a file.
 export const handler = async (event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<MailerResult | DailyResult | InvitationResult> => {
   if (isDailyEvent(event)) return daily(event, context);
   if (isInvitationEvent(event)) return invitation(event, context);
@@ -95,8 +97,8 @@ export const handler = async (event: unknown, context?: Pick<Context, 'awsReques
 
   const parsed = MailerEvent.safeParse(event);
   if (!parsed.success) return done({ outcome: 'invalid_event' }, { problems: problemsOf(parsed.error) });
-  const { kind, sub, role, from, to, requestId } = parsed.data;
-  const fields = { requestId, kind, userId: sub, role, from, to };
+  const { kind, calendarId, sub, role, from, to, requestId } = parsed.data;
+  const fields = { requestId, kind, calendarId, userId: sub, role, from, to };
 
   try {
     const { timeZone } = calendarConfig();
@@ -107,8 +109,8 @@ export const handler = async (event: unknown, context?: Pick<Context, 'awsReques
 
     const owner = kind === 'mine' ? { userId: sub } : null;
     const [{ appointments }, names] = await Promise.all([
-      listAppointments(INTERIM_CALENDAR_ID, { from, to }, { owner, status: 'all' }, now),
-      kind === 'calendar' ? usersOfCalendar(INTERIM_CALENDAR_ID) : Promise.resolve(null),
+      listAppointments(calendarId, { from, to }, { owner, status: 'all' }, now),
+      kind === 'calendar' ? usersOfCalendar(calendarId) : Promise.resolve(null),
     ]);
     const files = mailTexts(language).files;
     const fileName = kind === 'calendar' ? files.calendar(from, to) : files.mine(from, to);

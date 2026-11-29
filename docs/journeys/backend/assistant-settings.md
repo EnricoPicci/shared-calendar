@@ -20,7 +20,8 @@ Ideas used here, explained once for all journeys:
 [the Administrator's tools](../concepts.md#the-administrators-tools),
 [the Administrator's conversation in the journeys](../concepts.md#the-administrators-conversation-in-the-journeys),
 [the `assistant` table](../concepts.md#the-assistant-table),
-[the daily limit](../concepts.md#the-daily-limit).
+[the daily limit](../concepts.md#the-daily-limit),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -30,7 +31,7 @@ Ideas used here, explained once for all journeys:
   settings it read itself, which shows the setting as it is and as it would become
   (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.5, rules 1 and 2).
 - The settings are saved only by `POST /assistant/proposals/{proposalId}/confirm`, which runs
-  the code of `PUT /calendar/settings` with the identity of the Administrator
+  the code of `PUT /calendars/{calendarId}/settings` with the identity of the Administrator
   (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.4). That route takes the four values
   together (`docs/SHARED_CALENDAR_SPEC.md` R-SET-02), so the server sends the other three as
   it read them.
@@ -50,7 +51,7 @@ The file's `beforeAll` signs in `admin`. The block's `beforeAll`:
 
 1. reads the settings as the Administrator and keeps the four values that can be written (`before`,
    through `readSettings()` and `writable()`);
-2. if the booking horizon is already 57 days, writes 56 with `PUT /calendar/settings`, checks
+2. if the booking horizon is already 57 days, writes 56 with `PUT /calendars/{calendarId}/settings`, checks
    `200`, and takes 56 as the value before. A run stopped before its end left 57: asked again
    for 57, the server would find nothing to change and propose nothing;
 3. builds the sentence the proposal must show (`summary`), with the same function of `shared/`
@@ -77,7 +78,7 @@ horizon write the settings they need themselves.
 2. The server asks Claude for the step. The fake answers with a request for the tool
    `update_settings`: `{ bookingHorizonDays: 57 }`, one setting of the four.
 3. The server saves no setting. It reads the settings as they are: it calls the code of
-   `GET /calendar/settings`, as the Administrator (`presentSettings()`). It compares each setting Claude
+   `GET /calendars/{calendarId}/settings`, as the Administrator (`presentSettings()`). It compares each setting Claude
    named with its present value and keeps those that differ: here one. It prepares what the
    route will be sent at the confirmation: all four values, the horizon as asked, the other
    three as read. It saves the message, the line of the application, Claude's request and the
@@ -93,7 +94,7 @@ The test checks:
 - that this sentence reads, word for word, "Change the settings. Booking horizon: from *N*
   days to 57 days.", *N* being the horizon read in the `beforeAll`: the person sees the one
   setting that would change, as it is and as it would become, and none of the other three;
-- nothing is changed yet: the four values, read again through `GET /calendar/settings`, equal
+- nothing is changed yet: the four values, read again through `GET /calendars/{calendarId}/settings`, equal
   those of the `beforeAll`.
 
 The test keeps the `proposalId`.
@@ -103,7 +104,7 @@ The test keeps the `proposalId`.
 `admin` calls `POST /assistant/proposals/{proposalId}/confirm` with the id of test 1.
 
 1. The server takes the proposal, so no other request can run it.
-2. It calls the code of `PUT /calendar/settings` with the stored body, the four values, as
+2. It calls the code of `PUT /calendars/{calendarId}/settings` with the stored body, the four values, as
    `admin`. The route checks the role and the values again, and saves them under the calendar
    lock.
 3. It saves the outcome and the result Claude will read, then asks Claude for the closing
@@ -123,7 +124,7 @@ them, and when, is left out (`settingsForModel()`).
 
 ## Test 3: the calendar's own route
 
-`admin` reads `GET /calendar/settings`. The test checks that the four values are those of the
+`admin` reads `GET /calendars/{calendarId}/settings`. The test checks that the four values are those of the
 `beforeAll` with `bookingHorizonDays` 57, and that `updatedBy` is
 `{ id: <the sub of admin>, role: "admin" }` (`subOf()` on the Administrator's token): the settings were saved as the Administrator who
 confirmed, not as the assistant.
@@ -143,7 +144,7 @@ came from: the server read them at the proposal and sent them back at the confir
 
 ## Test 5: the settings put back
 
-`admin` writes the four values of the `beforeAll` with `PUT /calendar/settings`. The test
+`admin` writes the four values of the `beforeAll` with `PUT /calendars/{calendarId}/settings`. The test
 checks `200`, and that the values read again equal those of the `beforeAll`. The assistant
 takes no part: the way back is the calendar's own route.
 
@@ -188,7 +189,7 @@ Administrator's conversation.
 | The summary | `changes.updateSettings` in `shared/src/assistant/texts.en.ts` |
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`; the handler of the change, `update_settings` in `CHANGE_HANDLERS`, `backend/src/assistant/tools/changeHandlers.ts` |
 | What Claude is told | `DONE` in `backend/src/assistant/proposal.ts`; `settingsForModel()` in `backend/src/assistant/tools/result.ts` |
-| The calendar's routes | `backend/src/handlers/getCalendarSettings.ts` and `backend/src/handlers/updateCalendarSettings.ts`, called inside the assistant's functions and, by the test, as `GET` and `PUT /calendar/settings`; the write: `putSettings()` in `backend/src/lib/calendarDb.ts` |
+| The calendar's routes | `backend/src/handlers/getCalendarSettings.ts` and `backend/src/handlers/updateCalendarSettings.ts`, called inside the assistant's functions and, by the test, as `GET` and `PUT /calendars/{calendarId}/settings`; the write: `putSettings()` in `backend/src/lib/calendarDb.ts` |
 | The fake's answers | the sentence, `tool-update-settings-horizon-57` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json` |
 | Test helpers | in the block: `readSettings()`, `writable()`; in the file: `say()`, `confirm()`, `startAgain()`, `proposalOf()`, `storedEntries()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `forgetDailyUse()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `assistantTexts()` |
 | Constants | the block's `ASK` and `ASKED`; `LIMIT` |

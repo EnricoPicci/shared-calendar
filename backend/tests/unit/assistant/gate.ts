@@ -3,7 +3,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 import { INTERIM_CALENDAR_ID } from '../../../src/lib/interimCalendar';
 
 // The table as the gate reads it (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1), for the tests
-// of the assistant's handlers: the one calendar every route works on, and the links of the people
+// of the assistant's handlers: the one calendar the assistant works on, and the links of the people
 // a test names. It answers the gate's two reads and nothing else: the item of the calendar,
 // CALENDARS / <calendarId>, and a person's link to it, CAL#<calendarId>#LINK / <sub>.
 

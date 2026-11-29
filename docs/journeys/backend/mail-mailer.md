@@ -13,7 +13,8 @@ Ideas used here, explained once for all journeys:
 [one local calendar, shared](../concepts.md#one-local-calendar-shared),
 [windows and slots](../concepts.md#windows-and-slots),
 [the life of an appointment](../concepts.md#the-life-of-an-appointment),
-[mail in the journeys](../concepts.md#mail-in-the-journeys).
+[mail in the journeys](../concepts.md#mail-in-the-journeys),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -31,7 +32,8 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-Every route and every run of this file works on the first seeded calendar.
+Every route and every run of this block works on the first seeded calendar: `calendarPath()`
+puts its identifier in each path, and the mailer's event names it (`calendarId`).
 
 - **The Administrator** (the seeded `admin@example.com`, `ADMIN`): makes the journey's day and
   receives the mail of the whole calendar.
@@ -50,9 +52,9 @@ Every route and every run of this file works on the first seeded calendar.
 
 The file's `beforeAll`, shared by the three blocks of the file:
 
-1. Signs in `admin@example.com` and `alice@example.com`, reads the calendar settings (`GET /calendar/settings`): the time
+1. Signs in `admin@example.com` and `alice@example.com`, reads the calendar settings (`GET /calendars/{calendarId}/settings`): the time
    zone, and the four values it keeps as `leftover`. Then saves its own (`SETTINGS`, with
-   `PUT /calendar/settings`): a booking horizon of 56 days, no booking notice, no limit of
+   `PUT /calendars/{calendarId}/settings`): a booking horizon of 56 days, no booking notice, no limit of
    appointments, 24 hours' notice to cancel. Another file may have left a shorter horizon (the
    calendar journeys leave 30 days) or a limit, and the bookings below would find no slot. It
    takes the journey's day `D`: today plus 45 days (`DAYS_AHEAD`), inside that horizon and far
@@ -109,7 +111,7 @@ sequenceDiagram
 
 | Step | What happens |
 |---|---|
-| 1 | `runMailer()` sends the event `{ kind: calendar, sub, role: admin, from: D, to: D, requestId }` and waits; `sub` is the Administrator's identifier |
+| 1 | `runMailer()` sends the event `{ kind: calendar, calendarId, sub, role: admin, from: D, to: D, requestId }` and waits; `calendarId` is the first calendar's identifier, `sub` the Administrator's |
 | 2 | the mailer reads the account of that identifier, for its address and language (`getPerson()`) |
 | 3 | at the same time, it reads the appointments of `D`, every status, and the calendar's Users (`usersOfCalendar()`): the links to the calendar that are accepted with the role `user`, then each one's address and names in Cognito. An appointment holds its User's `userId` and nothing else of them |
 | 4 | it sends one mail to `admin@example.com`, with the file |
@@ -210,7 +212,7 @@ removes what the file made in the calendar (`removeFromCalendar()`: as the Admin
 cancels every appointment of the type `mail journey` still booked from today to 56 days ahead,
 deletes the type's one-off windows found in the view, two reads of at most 31 days, and deletes
 the type), removes `mail-bob`, its link and its account, straight in the local stack (`removePersonIfPresent()`), and writes back the
-calendar settings it found (`leftover`, with `PUT /calendar/settings`). The next
+calendar settings it found (`leftover`, with `PUT /calendars/{calendarId}/settings`). The next
 run's `beforeAll` does the same removal first. The cancelled appointments stay in the table as
 history, which is why the checks look for `MARK`.
 

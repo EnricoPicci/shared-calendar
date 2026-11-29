@@ -1,15 +1,17 @@
 import { LocalDate, LocalTime, Note, PersonId, type Appointment, type BookingSummary, type Role } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { freeSlotAt, instantOf, OVERBOOK, plainUser, slotKey } from './facts';
 import { appointmentForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for POST /calendar/appointments (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): a User
-// books an appointment for themself, the Administrator for a User. It is a change: asked for by Claude it is never run, it
-// becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). This
-// file holds what building the proposal needs and reads the calendar through the handler of
-// GET /calendar (`facts.ts`); the handler of the booking route is not imported here, so the
-// functions that build a proposal do not carry it.
+// The tool for POST /calendars/{calendarId}/appointments (docs/CONVERSATIONAL_ARCHITECTURE.md
+// section 3): a User books an appointment for themself, the Administrator for a User. It is a
+// change: asked for by Claude it is never run, it becomes a proposal the person confirms
+// (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). This file holds what building the proposal
+// needs and reads the calendar through the handler of GET /calendars/{calendarId}/view
+// (`facts.ts`); the handler of the booking route is not imported here, so the functions that build
+// a proposal do not carry it.
 //
 // The input differs by role, as the route's body does (docs/SHARED_CALENDAR_SPEC.md R-BOOK-01):
 // the Administrator must name the User the appointment is for, by identifier, and a User's input
@@ -61,10 +63,10 @@ const parts: ChangeTool<Input, BookingSummary> = {
   definition: bookAppointmentDefinition,
   confirmation: {
     // The facts of a booking: that the slot is there and has a place for this person, and the type
-    // of the hours it lies in. They are what GET /calendar answers this person for that day. For
-    // the Administrator also the person: that the identifier names a User of the calendar,
-    // and holds no appointment at that time; and, over the capacity, how many people the time will
-    // hold. `overbook` is sent to the route as asked, also for a time with a place left.
+    // of the hours it lies in. They are what GET /calendars/{calendarId}/view answers this person
+    // for that day. For the Administrator also the person: that the identifier names a User of the
+    // calendar, and holds no appointment at that time; and, over the capacity, how many people the
+    // time will hold. `overbook` is sent to the route as asked, also for a time with a place left.
     read: async ({ date, time, occurrence, note: written, userId, overbook }, { timeZone }, route) => {
       const when = instantOf(date, time, occurrence, timeZone);
       if (!when.ok) return when;
@@ -87,11 +89,9 @@ const parts: ChangeTool<Input, BookingSummary> = {
       if (!slot.ok) return slot;
       return {
         ok: true,
-        call: {
-          routeKey: 'POST /calendar/appointments',
-          path: '/calendar/appointments',
+        call: calendarCall('POST', '/appointments', {
           body: { start, ...(userId !== undefined && { userId }), ...(note.data !== null && { note: note.data }), ...(forced && { overbook: true }) },
-        },
+        }),
         place: { slot: slotKey(start), left: slot.placesLeft, who: userId ?? '', overbook: forced },
         facts: { date, start: time, end: slot.end, type: slot.type, note: note.data, secondTime: when.secondTime, person, over: slot.over },
       };

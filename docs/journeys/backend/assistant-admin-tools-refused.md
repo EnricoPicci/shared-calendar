@@ -17,7 +17,8 @@ Ideas used here, explained once for all journeys:
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the Administrator's tools](../concepts.md#the-administrators-tools),
 [the `assistant` table](../concepts.md#the-assistant-table),
-[the daily limit](../concepts.md#the-daily-limit).
+[the daily limit](../concepts.md#the-daily-limit),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -47,7 +48,7 @@ Ideas used here, explained once for all journeys:
 The file's `beforeAll` signs in `admin`. The block's `beforeAll`:
 
 1. makes `chat-notadmin` again and signs it in (`newUser()`);
-2. reads the settings as the Administrator, with `GET /calendar/settings`, and keeps the whole answer
+2. reads the settings as the Administrator, with `GET /calendars/{calendarId}/settings`, and keeps the whole answer
    (`before`): the four values, the time zone, and who saved them last and when.
 
 `chat-notadmin` is a new account: it has no conversation and all of the day's messages. The
@@ -109,7 +110,7 @@ reads the log.
 
 The test checks:
 
-- `GET /calendar/settings`, as the Administrator, answers exactly what it answered in the `beforeAll`:
+- `GET /calendars/{calendarId}/settings`, as the Administrator, answers exactly what it answered in the `beforeAll`:
   the same four values, and the same `updatedAt` and `updatedBy`, so nobody saved the settings
   in between;
 - the conversation of `chat-notadmin`, read back, has `status` `idle` and `proposal` `null`;
@@ -154,6 +155,6 @@ text); and one item of daily use with `messages` 1.
 | The code | `proposal_not_found` in `REFUSALS`, `backend/src/assistant/conversation.ts` |
 | The fake's answers | the sentence, `tool-update-settings-horizon-57` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json` |
 | Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
-| The settings | `GET /calendar/settings`, as the Administrator: `backend/src/handlers/getCalendarSettings.ts` |
+| The settings | `GET /calendars/{calendarId}/settings`, as the Administrator: `backend/src/handlers/getCalendarSettings.ts` |
 | Test helpers | in the file: `newUser()`, `say()`, `goOn()`, `conversation()`, `confirm()`, `storedToolResults()`, `storedEntries()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `assistantTexts()` |
 | Constants | the block's `ASK` and `FOR_A_USER`; `NO_PROPOSAL`, `LIMIT` |

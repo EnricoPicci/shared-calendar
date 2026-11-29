@@ -1,6 +1,7 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v8 (2026-11-29): step cal7 done, the invitations, accepting and declining, and a
+**Version:** v9 (2026-11-29): step cal8 done, every route of the calendar and of e-mail under
+its calendar. v8 (2026-11-29): step cal7 done, the invitations, accepting and declining, and a
 person's own details. v7 (2026-11-29): step cal6 done, the accounts in the pool of people and the roles
 from the links. v6 (2026-11-29): step cal5 done, calendars, links and the gate in the library.
 v5 (2026-11-29): step cal4 done, a person is named by their identifier on today's
@@ -695,7 +696,52 @@ What differs from the plan and the design, or was decided in the step:
 - **Documents:** `docs/ARCHITECTURE.md` section 4; `docs/SHARED_CALENDAR_SPEC.md` sections 4
   and 11 and its R-PERM-01.
 
-**As done (step cal8).**
+**As done (step cal8).** Done on 2026-11-29. **The 23 routes** of the calendar and of e-mail
+are under `/calendars/{calendarId}/…` in the template, by the design's section 9.4. Each of
+their handlers reads the calendar of its path (`400 invalid_request` when it is no identifier),
+asks the gate for it and answers `404 calendar_not_found` before anything else of the request
+is read. **The lint rule** is on for the 26 handlers of a route under
+`/calendars/{calendarId}`, and a unit test reads `backend/template.yaml` and fails when a
+route that names a calendar has its handler outside the list. **The assistant:** every call of
+a tool is built by `calendarCall` of `backend/src/assistant/tools/calendarPath.ts`, and the
+five assistant handlers ask the gate for the calendar `assistantCalendar()` of the same file
+gives. `backend/src/lib/interimCalendar.ts` is imported by that file and by the mailer, for its
+daily run, alone. **Check:** typecheck and lint green; unit tests 716 (shared), 2507 (back
+end), 3327 (front end), 100 % lines; `sam validate --lint` green; the four journey files green
+on the new paths, each run alone: `journeys` 39, `calendar` 105, `mail` 24, `assistant` 115.
+New pages: `docs/journeys/backend/calendar-two-calendars.md` and `mail-two-calendars.md`; the
+other back-end pages quote the new paths.
+
+What differs from the plan and the design, or was decided in the step:
+
+- **A fault of the step, found and closed in it.** With the calendar in the path, a mail on
+  demand asked on the second calendar passed the gate there and was then filled by the mailer
+  with the appointments of the interim calendar. The mailer's event of the kinds `calendar`
+  and `mine` now carries `calendarId`, and the mailer reads that calendar alone: this part of
+  step cal10 ("the mail on demand for the calendar of the route") is done here. Unit tests and
+  the journey of two calendars prove that the mail holds nothing of the other calendar. Left
+  to cal10: the daily mail per calendar, the calendar's name in the subjects. Until then the
+  daily settings of a calendar other than the first are stored and send nothing.
+- **Decision D2 says this step deletes `interimCalendar.ts`; the step's own text leaves it to
+  the tools and the daily run**, and so it is: it goes in cal10 (the mailer) and cal12 (the
+  assistant). A person who is in the second calendar alone gets `404 calendar_not_found` from
+  the assistant's routes until cal12.
+- **`endConversation` asks no gate**, and stays so: the conversation is the person's and the
+  route names no calendar (the design's section 11.1).
+- **The mailer trusts its event** (`calendarId`, `sub`, `role`) as before: only the mail
+  route's role and the operator can start it. Not changed.
+- **An old path** answers, on the local stack, `403 "Missing Authentication Token"`, which is
+  `sam local`'s answer for no route; in the cloud an HTTP API answers `404`. The smoke test of
+  step cal16 must not copy the local answer.
+- **Not on the new paths, as decision D4 says:** the page's services, `seed:local`, the smoke
+  test, and the documents about them (`docs/FRONTEND_*.md`, `docs/RUNBOOK.md`,
+  `docs/ARCHITECTURE.md` section 9.3). The evaluation's files are on the new paths and were
+  not run.
+- **Unit-test fixtures:** `accessFixtures.ts` gained a second calendar after the handlers'
+  tests were written, so some fifteen test files carry their own copy of it. Left.
+- **The diagrams of `docs/ARCHITECTURE.md` sections 6.6 to 6.8** did not parse (a `;` in
+  their text, since they were written) and do not follow `.claude/rules/diagrams.md`. They
+  parse now; they are redrawn in step cal9, which rewrites sections 6.7 and 6.8.
 
 ### Step cal9 — Busy elsewhere, leaving, and the privacy gate proved
 

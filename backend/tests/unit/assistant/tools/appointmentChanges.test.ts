@@ -1,4 +1,5 @@
 import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, FORMER_USER, type AppointmentSummary, type MoveSummary, type NoteSummary } from '@shared-calendar/shared';
+import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 import { cancelAppointment, cancelAppointmentDefinition } from '../../../../src/assistant/tools/cancelAppointment';
 import { changeAppointment, changeAppointmentDefinition } from '../../../../src/assistant/tools/changeAppointment';
 import { setAppointmentNote, setAppointmentNoteDefinition } from '../../../../src/assistant/tools/setAppointmentNote';
@@ -20,7 +21,7 @@ const WEDNESDAY = '01JD0000000000000000APPT02';
 const CANCELLED = '01JD0000000000000000APPT03';
 const UNKNOWN = '01JD0000000000000000APPT99';
 
-// The appointments GET /calendar/appointments answers the person, those that have not ended,
+// The appointments GET /calendars/{calendarId}/appointments answers the person, those that have not ended,
 // cancelled ones included: Tuesday 24 November 2026 at 10:00 with a note, Wednesday at 11:00
 // without, and one cancelled. As a User is answered them: whose each is is not said.
 const appointment = (appointmentId: string, day: number, hourUtc: string, over: Record<string, unknown> = {}) => ({
@@ -59,8 +60,8 @@ const BOB = { userId: 'sub-bob', givenName: 'Bob', familyName: 'Bianchi' };
 const CAROL = { userId: 'sub-carol', givenName: 'Carol', familyName: 'Verdi' };
 const ofUser = (user: typeof ALICE | null, list = LIST) => ({ status: 200, body: { appointments: list.body.appointments.map((one) => ({ ...one, user, cancellableUntil: null })) } });
 // The route as it answers the Administrator: the same appointments, each with its User, alice.
-const asAdmin = (user: typeof ALICE | null = ALICE, day: RouteAnswer = THURSDAY) => route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendar' ? day : ofUser(user)));
-const LIST_CALL = { routeKey: 'GET /calendar/appointments', path: '/calendar/appointments', query: { upcoming: 'true', status: 'all' } };
+const asAdmin = (user: typeof ALICE | null = ALICE, day: RouteAnswer = THURSDAY) => route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendars/{calendarId}/view' ? day : ofUser(user)));
+const LIST_CALL = { routeKey: 'GET /calendars/{calendarId}/appointments', path: `/calendars/${CALENDAR}/appointments`, pathParameters: { calendarId: CALENDAR }, query: { upcoming: 'true', status: 'all' } };
 
 const cancel = cancelAppointment as ChangeTool<Record<string, unknown>, AppointmentSummary>;
 const move = changeAppointment as ChangeTool<Record<string, unknown>, MoveSummary>;
@@ -75,7 +76,7 @@ const inputs = (appointmentId: string): [ChangeTool<Record<string, unknown>, unk
 
 beforeEach(() => {
   vi.resetAllMocks();
-  route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendar' ? THURSDAY : LIST));
+  route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendars/{calendarId}/view' ? THURSDAY : LIST));
 });
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
@@ -146,7 +147,7 @@ describe('cancel_appointment, change_appointment and set_appointment_note: what 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md, and the R-… rules
 // are those of docs/SHARED_CALENDAR_SPEC.md.
 describe('the appointment an id stands for (5.5 rule 2)', () => {
-  it('is looked for among the appointments that have not ended, cancelled ones included, as GET /calendar/appointments answers the person', async () => {
+  it('is looked for among the appointments that have not ended, cancelled ones included, as GET /calendars/{calendarId}/appointments answers the person', async () => {
     for (const [tool, input] of inputs(TUESDAY)) {
       route.mockClear();
       expect(await tool.confirmation.read(input, USER, route)).toMatchObject({ ok: true });
@@ -181,7 +182,7 @@ describe('cancel_appointment: the facts, the words and the result (5.5 rule 2, 8
   it("gives what the route will be sent, no body, and the appointment's day, times and type; whose it is for the Administrator only", async () => {
     expect(await cancel.confirmation.read({ appointmentId: TUESDAY }, USER, route)).toEqual({
       ok: true,
-      call: { routeKey: 'POST /calendar/appointments/{appointmentId}/cancel', path: `/calendar/appointments/${TUESDAY}/cancel`, pathParameters: { appointmentId: TUESDAY } },
+      call: { routeKey: 'POST /calendars/{calendarId}/appointments/{appointmentId}/cancel', path: `/calendars/${CALENDAR}/appointments/${TUESDAY}/cancel`, pathParameters: { appointmentId: TUESDAY, calendarId: CALENDAR } },
       subjects: [`appointment ${TUESDAY}`],
       facts: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', person: null },
     });
@@ -231,13 +232,13 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
 
     expect(route).toHaveBeenCalledTimes(2);
     expect(route).toHaveBeenCalledWith(listAppointments, LIST_CALL);
-    expect(route).toHaveBeenCalledWith(getCalendar, { routeKey: 'GET /calendar', path: '/calendar', query: { from: '2026-11-26', to: '2026-11-26' } });
+    expect(route).toHaveBeenCalledWith(getCalendar, { routeKey: 'GET /calendars/{calendarId}/view', path: `/calendars/${CALENDAR}/view`, pathParameters: { calendarId: CALENDAR }, query: { from: '2026-11-26', to: '2026-11-26' } });
     expect(result).toEqual({
       ok: true,
       call: {
-        routeKey: 'POST /calendar/appointments/{appointmentId}/change',
-        path: `/calendar/appointments/${TUESDAY}/change`,
-        pathParameters: { appointmentId: TUESDAY },
+        routeKey: 'POST /calendars/{calendarId}/appointments/{appointmentId}/change',
+        path: `/calendars/${CALENDAR}/appointments/${TUESDAY}/change`,
+        pathParameters: { appointmentId: TUESDAY, calendarId: CALENDAR },
         body: { start: '2026-11-26T08:00:00.000Z' },
       },
       subjects: [`appointment ${TUESDAY}`],
@@ -272,7 +273,7 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
     day.body.appointments = appointments;
     return day;
   };
-  const on = (day: RouteAnswer) => route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendar' ? day : LIST));
+  const on = (day: RouteAnswer) => route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendars/{calendarId}/view' ? day : LIST));
   // An appointment of the day: with its User as the Administrator's view gives it, or `undefined`
   // for a User's view, which says of nobody whose an appointment is.
   const at = (appointmentId: string, user: typeof ALICE | null | undefined, startUtc: string, endUtc: string, status = 'booked') => ({
@@ -332,7 +333,7 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
   });
 
   it('no proposal when the day cannot be read', async () => {
-    route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendar' ? { status: 500, body: null } : LIST));
+    route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendars/{calendarId}/view' ? { status: 500, body: null } : LIST));
     expect(await read({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00' })).toEqual({ ok: false, error: 'internal_error', message: 'The calendar could not be read.' });
   });
 
@@ -348,7 +349,7 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
     night.body.days[0]!.date = '2026-10-25';
     night.body.days[0]!.windows[0] = { start: '2026-10-24T22:00:00.000Z', end: '2026-10-25T23:00:00.000Z', typeId: CHECKUP, typeName: 'Checkup' };
     night.body.days[0]!.slots = [{ start: '2026-10-25T01:00:00.000Z', end: '2026-10-25T02:00:00.000Z', typeId: CHECKUP, capacity: 1, placesLeft: 1 }];
-    route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendar' ? night : LIST));
+    route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendars/{calendarId}/view' ? night : LIST));
     expect(await read({ appointmentId: TUESDAY, date: '2026-10-25', time: '02:00', occurrence: 'second' })).toMatchObject({
       call: { body: { start: '2026-10-25T01:00:00.000Z' } },
       facts: { to: { start: '02:00', end: '03:00', secondTime: true } },
@@ -388,7 +389,7 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('set_appointment_note: the facts, the words and the result (5.5 rule 2, 8.3)', () => {
   const read = (input: Record<string, unknown>, context = USER) => note.confirmation.read(input, context, route);
-  const call = (appointmentId: string, body: unknown) => ({ routeKey: 'PATCH /calendar/appointments/{appointmentId}', path: `/calendar/appointments/${appointmentId}`, pathParameters: { appointmentId }, body });
+  const call = (appointmentId: string, body: unknown) => ({ routeKey: 'PATCH /calendars/{calendarId}/appointments/{appointmentId}', path: `/calendars/${CALENDAR}/appointments/${appointmentId}`, pathParameters: { appointmentId, calendarId: CALENDAR }, body });
 
   it('gives the note as it would become, trimmed as the route takes it, and the note it replaces', async () => {
     expect(await read({ appointmentId: TUESDAY, note: '  Bring the forms \n' })).toEqual({

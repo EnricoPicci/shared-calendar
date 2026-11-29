@@ -19,7 +19,8 @@ Ideas used here, explained once for all journeys:
 [the event log](../concepts.md#the-event-log),
 [the settings](../concepts.md#the-settings),
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
-[a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons).
+[a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -68,8 +69,8 @@ checks `status` `awaiting_confirmation` and gives the `proposalId`.
 ## Test 1: the slot is taken meanwhile
 
 1. `chat-trouble` sends `fake: book me the slot somebody else takes`. The proposal is for 04:00.
-2. `chat-rival` reads the day with `GET /calendar` and books, with
-   `POST /calendar/appointments`, the first free slot whose type is the journey's: 04:00. The
+2. `chat-rival` reads the day with `GET /calendars/{calendarId}/view` and books, with
+   `POST /calendars/{calendarId}/appointments`, the first free slot whose type is the journey's: 04:00. The
    test checks `201`.
 3. `chat-trouble` confirms. The server calls the booking route's code, which checks the slot
    again under the calendar lock and refuses: `409 slot_taken`. The server saves the refusal as
@@ -91,7 +92,7 @@ sequenceDiagram
     A->>C: the conversation
     C-->>A: use book_appointment (the day, 04:00)
     A-->>T: 200 awaiting_confirmation, the proposal
-    R->>B: POST /calendar/appointments (04:00)
+    R->>B: POST …/appointments (04:00)
     B-->>R: 201
     T->>A: POST …/confirm
     A->>B: the stored request, as chat-trouble

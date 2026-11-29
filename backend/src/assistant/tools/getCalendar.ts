@@ -2,19 +2,20 @@ import { LocalDate, localTimeOf, type CalendarView, type ListTypesResponse, type
 import { z } from 'zod';
 import { handler } from '../../handlers/getCalendar';
 import { handler as listTypes } from '../../handlers/listAvailabilityTypes';
+import { calendarCall } from './calendarPath';
 import { appointmentForModel, localEndTime, slotTime, WEEKDAY_NAMES } from './result';
 import type { ReadTool, ToolDefinition } from './tool';
 
-// The tool for GET /calendar (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): what a period of the
-// calendar looks like to the person, day by day. Both roles: the route builds the view for the
-// caller's role, so a User gets the slots a User may book and their own appointments, the
-// Administrator every appointment. The Administrator is also given what the tools that change the
-// opening hours need: the id of each window's type, where each window comes from, the id of an
-// extra window, and whether the date has hours of its own (docs/SHARED_CALENDAR_SPEC.md section 11.6).
-// A type may hold several people at the same time: a window gives its type's capacity when it is
-// above 1, read from GET /calendar/types, and a free slot its places left
-// (docs/SHARED_CALENDAR_SPEC.md R-SLOT-02). A User never learns who holds the other places
-// (docs/SHARED_CALENDAR_SPEC.md decision D29).
+// The tool for GET /calendars/{calendarId}/view (docs/CONVERSATIONAL_ARCHITECTURE.md section 3):
+// what a period of the calendar looks like to the person, day by day. Both roles: the route builds
+// the view for the caller's role, so a User gets the slots a User may book and their own
+// appointments, the Administrator every appointment. The Administrator is also given what the tools
+// that change the opening hours need: the id of each window's type, where each window comes from,
+// the id of an extra window, and whether the date has hours of its own
+// (docs/SHARED_CALENDAR_SPEC.md section 11.6). A type may hold several people at the same time: a
+// window gives its type's capacity when it is above 1, read from GET /calendars/{calendarId}/types,
+// and a free slot its places left (docs/SHARED_CALENDAR_SPEC.md R-SLOT-02). A User never learns who
+// holds the other places (docs/SHARED_CALENDAR_SPEC.md decision D29).
 
 // The dates are local dates, as the route takes them: nothing is converted on the way in. The
 // route refuses a period that ends before it starts or is longer than 31 days.
@@ -56,8 +57,8 @@ const parts: ReadTool<z.infer<typeof Input>> = {
   definition: getCalendarDefinition,
   toHandler: {
     handler,
-    request: ({ from, to }) => ({ routeKey: 'GET /calendar', path: '/calendar', query: { from, to } }),
-    also: { handler: listTypes, call: { routeKey: 'GET /calendar/types', path: '/calendar/types' } },
+    request: ({ from, to }) => calendarCall('GET', '/view', { query: { from, to } }),
+    also: { handler: listTypes, call: calendarCall('GET', '/types') },
   },
   // A day as its windows, its free slot starts and its appointments, in wall-clock times. The days
   // with nothing on them are left out, which keeps a month of mostly closed days small; the busy

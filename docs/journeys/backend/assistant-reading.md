@@ -18,7 +18,8 @@ Ideas used here, explained once for all journeys:
 [the line of the application, and the gaps in `seq`](../concepts.md#the-line-of-the-application-and-the-gaps-in-seq),
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
 [the `assistant` table](../concepts.md#the-assistant-table),
-[the daily limit](../concepts.md#the-daily-limit).
+[the daily limit](../concepts.md#the-daily-limit),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -73,7 +74,7 @@ is not emptied: the day may hold other things, and the block looks only at its o
 1. There is no conversation yet, so the server asks the language: English.
 2. The server asks Claude for the step. The fake answers with a request for the tool
    `get_calendar`, from the day to the day.
-3. The server runs the read: it calls the code of `GET /calendar` itself, as `chat-read`. It saves
+3. The server runs the read: it calls the code of `GET /calendars/{calendarId}/view` itself, as `chat-read`. It saves
    the message, the line of the application, Claude's request and the result, in one write, and
    leaves the conversation `working`.
 
@@ -176,11 +177,11 @@ daily use with `messages` 1.
 |---|---|
 | The routes | `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts`; `POST /assistant/continue`: `backend/src/handlers/continueAssistant.ts`; `GET` and `DELETE /assistant/conversation`: `backend/src/handlers/getConversation.ts`, `backend/src/handlers/endConversation.ts` |
 | The step | `runStep()` in `backend/src/assistant/exchange.ts`, called by `sendMessage()` and `continueExchange()`: one request to Claude, the reads, one write |
-| The tool | `backend/src/assistant/tools/getCalendar.ts`: its input, the request to `GET /calendar`, and what Claude gets of the answer; run by `runRead()` in `backend/src/assistant/tools/run.ts`, with the event of `backend/src/assistant/tools/event.ts` |
+| The tool | `backend/src/assistant/tools/getCalendar.ts`: its input, the request to `GET /calendars/{calendarId}/view`, and what Claude gets of the answer; run by `runRead()` in `backend/src/assistant/tools/run.ts`, with the event of `backend/src/assistant/tools/event.ts` |
 | The calendar's route | `backend/src/handlers/getCalendar.ts`, called inside the assistant's function |
 | The line of progress | `activityLine()` in `backend/src/assistant/conversation.ts`, with the texts `reading` of `shared/src/assistant/` |
 | The two codes | `assistant_busy` and `nothing_to_continue` in `REFUSALS`, `backend/src/assistant/conversation.ts` |
 | The fake's answers | the sentence, `tool-get-calendar-day` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks in `backend/docker/fake-claude.mjs` |
-| Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as the Administrator |
+| Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/windows`, `DELETE /calendars/{calendarId}/windows/{windowId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator |
 | Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `goOn()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()` |
 | Constants | the block's `TYPE` and `ASK`; `JOURNEY_TYPES`, `HELLO`, `LIMIT` |

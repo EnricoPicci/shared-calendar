@@ -1,4 +1,4 @@
-import { localDateOf, PatternBody, PatternIdParam } from '@shared-calendar/shared';
+import { CalendarIdParam, localDateOf, PatternBody, PatternIdParam } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { enterCalendar } from '../lib/access';
 import { getClaims } from '../lib/auth';
@@ -7,7 +7,6 @@ import { checkAvailabilityWrite } from '../lib/calendarRules';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
-import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status and default text of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3): the
 // pattern in the path is a 404, and a refusal's own message (overlap, conflict) replaces the
@@ -21,10 +20,15 @@ const REFUSALS = {
   availability_conflict: [409, 'Appointments would fall outside the availability'],
 } as const;
 
-// PUT /calendar/patterns/{patternId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 9): the
-// calendar's Administrator or a super-user only. Replaces every field of a pattern (docs/SHARED_CALENDAR_SPEC.md R-PAT-03)
-// under the calendar lock, checked against the calendar as it would be after the write
-// (docs/SHARED_CALENDAR_SPEC.md R-AV-01..05). One log line with the patternId and the lock
+// PUT /calendars/{calendarId}/patterns/{patternId} (docs/SHARED_CALENDAR_SPEC.md section 11.1,
+// route 9): the Administrator of the calendar the path names, or a super-user. Replaces every field
+// of a pattern of that calendar (docs/SHARED_CALENDAR_SPEC.md R-PAT-03) under the calendar lock,
+// checked against the calendar as it would be after the write (docs/SHARED_CALENDAR_SPEC.md
+// R-AV-01..05). The checks, in this order: the caller's identity (401); the configuration (500);
+// the calendar of the path, which must be a calendar's identifier (400 `invalid_request`); the
+// gate, which answers a calendar that is not the caller's `404 calendar_not_found` before anything
+// else of the request is read; the role (403 `forbidden` for a User); the pattern's identifier in
+// the path (400); the body (400). One log line with `calendarId`, the patternId and the lock
 // attempts, never the body or the conflicts (docs/SHARED_CALENDAR_SPEC.md section 14.5).
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
@@ -41,7 +45,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+  const person = { userId: claims.value.sub };
 
   // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
@@ -49,13 +53,19 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   try {
     config = calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...person, reason: err });
   }
   const { timeZone } = config;
   const today = localDateOf(now, timeZone);
 
+  // The calendar is the one the path names (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.4).
+  const inPath = validate(CalendarIdParam, { calendarId: event.pathParameters?.calendarId });
+  if (!inPath.ok) return done('invalid_request', inPath.response, person);
+  const { calendarId } = inPath.value;
+  const asker = { ...person, calendarId };
+
   // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
-  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  const entered = await enterCalendar(calendarId, claims.value);
   if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
   const caller = { ...asker, role: entered.access.role };
 
@@ -72,7 +82,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const pattern = { patternId, ...body.value };
   try {
-    const { result, attempts } = await updatePattern(INTERIM_CALENDAR_ID, pattern, today, now, (state) =>
+    const { result, attempts } = await updatePattern(calendarId, pattern, today, now, (state) =>
       checkAvailabilityWrite({ kind: 'pattern', patternId, pattern }, state, today, now, timeZone),
     );
     const fields = { ...caller, patternId, lockAttempts: attempts };

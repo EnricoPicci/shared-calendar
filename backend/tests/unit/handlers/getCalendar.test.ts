@@ -2,7 +2,7 @@ import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-d
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import { ALICE_11, ALICE_SUB, BOB_09, NOW, PATTERNS, POOL, STUDIO, specExample } from '../lib/calendarView.fixtures';
-import { accessReads, CALENDAR_KEY, callsPastTheGate, claimsOf, failAccess, LINK_PARTITION, linkListings, linksWithout, NO_CALENDAR, stubAccess, type TestLink } from './accessFixtures';
+import { accessReads, CALENDAR_ID, CALENDAR_KEY, calendarItem, callsPastTheGate, claimsOf, failAccess, LINK_PARTITION, linkItem, linkListings, linksWithout, NO_CALENDAR, stubAccess, type TestLink } from './accessFixtures';
 import { account, BOB_USER, directory } from './peopleFixtures';
 
 // calendarDb reads its configuration once per container: each test loads a fresh handler.
@@ -16,7 +16,7 @@ const USERS = [account(ALICE_SUB, 'Alice', 'Rossi', 'alice@example.com'), accoun
 // The people of the calendar: alice under the identifier of the example, bob, the Administrator
 // and somebody invited who has not accepted.
 const LINKS: Record<string, TestLink> = { [ALICE_SUB]: { role: 'user' }, 'sub-bob': { role: 'user' }, 'sub-admin': { role: 'admin' }, 'sub-pending': { role: 'user', state: 'pending' } };
-const ROUTE = 'GET /calendar';
+const ROUTE = 'GET /calendars/{calendarId}/view';
 const EARLIER = '2026-11-02T08:00:00.000Z';
 
 async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
@@ -30,6 +30,7 @@ function eventWith(lambda: Record<string, string> | undefined, query: Record<str
   return {
     routeKey: ROUTE,
     requestContext: { requestId: 'req-1', ...(lambda && { authorizer: { lambda } }) },
+    pathParameters: { calendarId: CALENDAR_ID },
     queryStringParameters: query,
   } as unknown as APIGatewayProxyEventV2;
 }
@@ -53,6 +54,26 @@ const items = {
   'CAL#00000000000000000000000000#PATTERN': PATTERNS.map(({ patternId, ...p }) => ({ PK: 'CAL#00000000000000000000000000#PATTERN', SK: patternId, ...p, createdAt: EARLIER, updatedAt: EARLIER })),
   'CAL#00000000000000000000000000#APPT': [apptItem(BOB_09), apptItem(ALICE_11)],
 };
+
+// A second calendar, for the tests of the path: `sub-olga` is its Administrator and `sub-ugo` a
+// User of it, and nobody of the first calendar has a link to it.
+const OTHER_ID = '01M6DMBE008N3QKX5R2D7W9VT4';
+const OTHER_KEY = { PK: 'CALENDARS', SK: OTHER_ID };
+const OTHER_LINKS = `CAL#${OTHER_ID}#LINK`;
+function stubOtherCalendar(): void {
+  ddb.on(GetCommand, { Key: OTHER_KEY }).resolves({ Item: calendarItem({ ...OTHER_KEY, administratorId: 'sub-olga' }) });
+  ddb.on(GetCommand, { Key: { PK: OTHER_LINKS } }).resolves({});
+  for (const [personId, role] of [['sub-olga', 'admin'], ['sub-ugo', 'user']] as const) {
+    ddb.on(GetCommand, { Key: { PK: OTHER_LINKS, SK: personId } }).resolves({ Item: { ...linkItem(personId, { role }), PK: OTHER_LINKS, calendarId: OTHER_ID } });
+  }
+}
+// The same request with another calendar in its path, or with none (`undefined`).
+const inCalendar = (event: APIGatewayProxyEventV2, calendarId: string | undefined): APIGatewayProxyEventV2 => ({ ...event, pathParameters: { ...event.pathParameters, calendarId } });
+// The key of every call of the table a request made, in order: a read of one item has one, any
+// other call stands as `undefined`.
+const keysRead = () => ddb.calls().map((call) => (call.args[0].input as { Key?: unknown }).Key);
+// The calendars whose partitions (`CAL#<calendarId>#…`) a request read or wrote.
+const calendarsTouched = () => [...new Set(Array.from(JSON.stringify(ddb.calls().map((call) => call.args[0].input)).matchAll(/CAL#([^#"]+)#/g), (match) => match[1]))];
 
 let output: string[];
 beforeEach(async () => {
@@ -272,5 +293,52 @@ describe('getCalendar handler logging', () => {
     expect(logLines()).toEqual([
       expect.objectContaining({ level: 'error', outcome: 'error', status: 500, ...DAY, reason: { name: 'Error', message: 'network down' } }),
     ]);
+  });
+});
+
+// The calendar is the one the path names, and the gate is asked for that one
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 8.1 and 9.4).
+describe('getCalendar handler, the calendar of the path', () => {
+  beforeEach(() => stubOtherCalendar());
+
+  it.each([
+    { name: 'no calendarId in the path', event: () => inCalendar(caller('admin'), undefined) },
+    { name: 'no path parameter at all', event: () => ({ ...caller('admin'), pathParameters: undefined }) },
+    { name: 'a calendarId that is not a calendar’s identifier', event: () => inCalendar(caller('admin'), 'studio-rossi') },
+    { name: 'a calendarId in lower case', event: () => inCalendar(caller('admin'), OTHER_ID.toLowerCase()) },
+  ])('answers 400 invalid_request and reads nothing for $name', async ({ event }) => {
+    const response = await handler(event());
+    expect(response.statusCode).toBe(400);
+    expect(body(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: calendarId' });
+    expect(ddb.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: 'sub-admin', outcome: 'invalid_request', status: 400 })]);
+    expect(logLines()[0]).not.toHaveProperty('calendarId');
+    expect(logLines()[0]).not.toHaveProperty('role');
+  });
+
+  it('asks the gate for the calendar of the path: 404 calendar_not_found to the Administrator of another calendar, before the query is looked at', async () => {
+    const response = await handler(inCalendar(caller('admin', { from: 'never', username: 'bob' }), OTHER_ID));
+    expect(response.statusCode).toBe(404);
+    expect(body(response)).toEqual(NO_CALENDAR);
+    // The gate's two reads, of the path's calendar and of the caller's link to it, and no call past them.
+    expect(keysRead()).toEqual([OTHER_KEY, { PK: OTHER_LINKS, SK: 'sub-admin' }]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: 'sub-admin', calendarId: OTHER_ID, outcome: 'not_found', status: 404 })]);
+    expect(logLines()[0]).not.toHaveProperty('role');
+    // The other way round: the second calendar's Administrator is nobody on the first.
+    ddb.resetHistory();
+    expect((await handler(eventWith(claimsOf('olga'), DAY))).statusCode).toBe(404);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it('reads the partitions of the calendar of the path, and answers nothing of another calendar', async () => {
+    const response = await handler(inCalendar(eventWith(claimsOf('olga'), DAY), OTHER_ID));
+    expect(response.statusCode).toBe(200);
+    expect(keysRead().slice(0, 2)).toEqual([OTHER_KEY, { PK: OTHER_LINKS, SK: 'sub-olga' }]);
+    expect(calendarsTouched()).toEqual([OTHER_ID]);
+    expect(keysRead()).toContainEqual({ PK: `CAL#${OTHER_ID}#SETTINGS`, SK: 'SETTINGS' });
+    // The appointments in the mocked table are the first calendar's.
+    expect(body(response).appointments).toEqual([]);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-olga', calendarId: OTHER_ID, role: 'admin', status: 200 })]);
   });
 });

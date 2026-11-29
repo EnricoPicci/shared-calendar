@@ -16,6 +16,7 @@ import {
   THROWAWAY_PASSWORD,
   addressOf,
   api,
+  calendarPath,
   createPerson,
   deleteMailItem,
   forgetMailsTo,
@@ -122,7 +123,7 @@ beforeAll(async () => {
   await removePersonIfPresent(NEW_PERSON);
   newPerson = await createPerson(NEW_PERSON, { details: false, calendarId: null });
   // The invitations both calendars counted today, in earlier runs, are forgotten.
-  const settings = await api('GET', '/calendar/settings', await signIn(ADMIN, ADMIN_PASSWORD));
+  const settings = await api('GET', calendarPath('/settings'), await signIn(ADMIN, ADMIN_PASSWORD));
   today = localDateOf(new Date().toISOString(), settings.body?.timeZone as string);
   await forgetInvitationsCounted(FIRST_CALENDAR.id);
   await forgetInvitationsCounted(SECOND_CALENDAR.id);
@@ -282,9 +283,9 @@ describe('profiles', () => {
     expect(me.body).toEqual({ id: newPerson.id, email: newPerson.email, givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [] });
 
     const notFound = { status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } };
-    expect(await api('GET', '/calendar/settings', newPersonToken)).toEqual(notFound);
+    expect(await api('GET', calendarPath('/settings'), newPersonToken)).toEqual(notFound);
     // The same for a person of the second calendar only: the route works on the first.
-    expect(await api('GET', '/calendar/settings', await signIn(DARIO, DARIO_PASSWORD))).toEqual(notFound);
+    expect(await api('GET', calendarPath('/settings'), await signIn(DARIO, DARIO_PASSWORD))).toEqual(notFound);
   });
 
   it('GET /me without a token is 401, with a garbage token 403 (API Gateway answers)', async () => {
@@ -504,7 +505,7 @@ describe('an invitation accepted, and one declined', () => {
     });
 
     // A pending link opens nothing.
-    expect(await api('GET', '/calendar/settings', acceptsToken)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('GET', calendarPath('/settings'), acceptsToken)).toEqual(CALENDAR_NOT_FOUND);
     expect(await api('GET', invitePath(FIRST_CALENDAR.id), acceptsToken)).toEqual(CALENDAR_NOT_FOUND);
 
     expect(await api('POST', acceptPath(FIRST_CALENDAR.id), acceptsToken)).toEqual(DETAILS_REQUIRED);
@@ -546,7 +547,7 @@ describe('an invitation accepted, and one declined', () => {
     expect((await api('GET', '/me', acceptsToken)).body).toEqual(me);
 
     // The same token, a moment later: a User's route answers, an Administrator's is forbidden.
-    expect((await api('GET', '/calendar/settings', acceptsToken)).status).toBe(200);
+    expect((await api('GET', calendarPath('/settings'), acceptsToken)).status).toBe(200);
     expect(await api('GET', invitePath(FIRST_CALENDAR.id), acceptsToken)).toEqual(FORBIDDEN);
 
     const [ofCalendar, ofPerson] = await linkItems(FIRST_CALENDAR.id, acceptsId);
@@ -590,7 +591,7 @@ describe('an invitation accepted, and one declined', () => {
     expect(ofPerson).toMatchObject(link);
 
     expect(await listedRow(FIRST_CALENDAR.id, adminToken, declinesEmail)).toEqual({ userId: id, email: declinesEmail, invitedAt: ofCalendar?.invitedAt, status: 'declined' });
-    expect(await api('GET', '/calendar/settings', token)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('GET', calendarPath('/settings'), token)).toEqual(CALENDAR_NOT_FOUND);
 
     expect(await api('POST', acceptPath(FIRST_CALENDAR.id), token)).toEqual(INVITATION_NOT_FOUND);
     expect(await api('POST', declinePath(FIRST_CALENDAR.id), token)).toEqual(INVITATION_NOT_FOUND);
@@ -640,7 +641,7 @@ describe('an invitation accepted, and one declined', () => {
     expect(await listedRow(FIRST_CALENDAR.id, adminToken, declinesEmail)).toEqual({ userId: id, email: declinesEmail, invitedAt: invitedAgainAt, status: 'pending' });
     const waiting = { id, email: declinesEmail, ...DETAILS, superuser: false, calendars: [], invitations: [{ ...calendarAs(FIRST_CALENDAR, 'user'), invitedAt: invitedAgainAt }] };
     expect(await api('GET', '/me', token)).toEqual({ status: 200, body: waiting });
-    expect(await api('GET', '/calendar/settings', token)).toEqual(CALENDAR_NOT_FOUND);
+    expect(await api('GET', calendarPath('/settings'), token)).toEqual(CALENDAR_NOT_FOUND);
 
     // Pending again, the link refuses one more invitation, which is not counted.
     expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: declinesEmail })).toEqual(ALREADY_INVITED);
@@ -649,7 +650,7 @@ describe('an invitation accepted, and one declined', () => {
     // The person holds their three details since they typed them, so accepting goes through.
     const accepted = await api('POST', acceptPath(FIRST_CALENDAR.id), token);
     expect(accepted).toEqual({ status: 200, body: { ...waiting, calendars: [calendarAs(FIRST_CALENDAR, 'user')], invitations: [] } });
-    expect((await api('GET', '/calendar/settings', token)).status).toBe(200);
+    expect((await api('GET', calendarPath('/settings'), token)).status).toBe(200);
     const acceptedLink = { state: 'accepted', invitedAt: invitedAgainAt, acceptedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown, declinedAt: null };
     const [calendarsItem, personsItem] = await linkItems(FIRST_CALENDAR.id, id);
     expect(calendarsItem).toMatchObject(acceptedLink);

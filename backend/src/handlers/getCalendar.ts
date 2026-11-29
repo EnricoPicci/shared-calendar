@@ -1,4 +1,4 @@
-import { CalendarQuery, type CalendarView } from '@shared-calendar/shared';
+import { CalendarIdParam, CalendarQuery, type CalendarView } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { enterCalendar } from '../lib/access';
 import { getClaims } from '../lib/auth';
@@ -8,13 +8,16 @@ import { calendarView } from '../lib/calendarRules';
 import { error, ok, parseQuery, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
-import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
-// GET /calendar?from&to (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 15): the calendar's Administrator
-// and Users, and a super-user. The calendar view of a date range of at most 31 days, built for the caller's role
-// (docs/SHARED_CALENDAR_SPEC.md section 11.6). A read: no lock, no write. One log line with `from`
-// and `to`, never the appointments, another User's name or a note (docs/SHARED_CALENDAR_SPEC.md
-// sections 14.5 and 17).
+// GET /calendars/{calendarId}/view?from&to (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 15):
+// the Administrator and the Users of the calendar the path names, and a super-user. The calendar
+// view of a date range of at most 31 days, built for the caller's role
+// (docs/SHARED_CALENDAR_SPEC.md section 11.6). A read: no lock, no write. The checks, in this
+// order: the caller's identity (401); the configuration (500); the calendar of the path, which must
+// be a calendar's identifier (400 `invalid_request`); the gate, which answers a calendar that is
+// not the caller's `404 calendar_not_found` before anything else of the request is read; the query
+// (400). One log line with `calendarId`, `from` and `to`, never the appointments, another User's
+// name or a note (docs/SHARED_CALENDAR_SPEC.md sections 14.5 and 17).
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
   // "Now" is read once per request (docs/SHARED_CALENDAR_SPEC.md R-TIME-04): the view's
@@ -30,7 +33,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+  const person = { userId: claims.value.sub };
 
   // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
@@ -38,11 +41,17 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   try {
     config = calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...person, reason: err });
   }
 
+  // The calendar is the one the path names (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.4).
+  const inPath = validate(CalendarIdParam, { calendarId: event.pathParameters?.calendarId });
+  if (!inPath.ok) return done('invalid_request', inPath.response, person);
+  const { calendarId } = inPath.value;
+  const asker = { ...person, calendarId };
+
   // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
-  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  const entered = await enterCalendar(calendarId, claims.value);
   if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
   // The role the calendar's rules check the caller by: a super-user as the Administrator.
   const { role } = entered;
@@ -54,7 +63,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   let view: CalendarView;
   try {
-    const [range, names] = await Promise.all([readCalendarRange(INTERIM_CALENDAR_ID, from, to), role === 'admin' ? usersOfCalendar(INTERIM_CALENDAR_ID) : null]);
+    const [range, names] = await Promise.all([readCalendarRange(calendarId, from, to), role === 'admin' ? usersOfCalendar(calendarId) : null]);
     view = calendarView({ from, to, now, zone: config.timeZone, role, callerSub: claims.value.sub, names, ...range });
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not read the calendar'), { ...caller, from, to, reason: err });

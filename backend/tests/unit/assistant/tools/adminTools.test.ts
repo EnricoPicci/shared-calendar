@@ -105,8 +105,8 @@ describe("the Administrator's two reads (3, 8.3)", () => {
     expect(listPatternsDefinition).toMatchObject({ name: 'list_patterns', kind: 'read', roles: ['admin'], reads: 'patterns' });
     expect(forClaude(listPatternsDefinition, 'admin').input_schema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
     expect(listPatterns.toHandler.handler).toBe(listPatternsHandler);
-    expect(listPatterns.toHandler.request({}, ADMIN)).toEqual({ routeKey: 'GET /calendar/patterns', path: '/calendar/patterns' });
-    expect(listPatterns.toHandler.also).toEqual({ handler: listTypesHandler, call: { routeKey: 'GET /calendar/types', path: '/calendar/types' } });
+    expect(listPatterns.toHandler.request({}, ADMIN)).toEqual({ routeKey: 'GET /calendars/{calendarId}/patterns', path: `/calendars/${CALENDAR}/patterns`, pathParameters: { calendarId: CALENDAR } });
+    expect(listPatterns.toHandler.also).toEqual({ handler: listTypesHandler, call: { routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } } });
 
     const pattern = (patternId: string, weekday: number, typeId: string, validUntil: string | null) => ({
       patternId,
@@ -172,17 +172,18 @@ describe('update_settings (3, 5.5 rule 2, 8.2)', () => {
     expect(input.safeParse(value).success).toBe(false);
   });
 
-  it('reads the settings through the handler of GET /calendar/settings, sends the route all four, and shows only those that change, as they are and as they would become', async () => {
+  it('reads the settings through the handler of GET /calendars/{calendarId}/settings, sends the route all four, and shows only those that change, as they are and as they would become', async () => {
     route.mockResolvedValue(SETTINGS);
     const result = await read({ cancellationNoticeHours: 72, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: 3 });
 
     expect(route).toHaveBeenCalledTimes(1);
-    expect(route).toHaveBeenCalledWith(getSettingsHandler, { routeKey: 'GET /calendar/settings', path: '/calendar/settings' });
+    expect(route).toHaveBeenCalledWith(getSettingsHandler, { routeKey: 'GET /calendars/{calendarId}/settings', path: `/calendars/${CALENDAR}/settings`, pathParameters: { calendarId: CALENDAR } });
     expect(result).toEqual({
       ok: true,
       call: {
-        routeKey: 'PUT /calendar/settings',
-        path: '/calendar/settings',
+        routeKey: 'PUT /calendars/{calendarId}/settings',
+        path: `/calendars/${CALENDAR}/settings`,
+        pathParameters: { calendarId: CALENDAR },
         body: { cancellationNoticeHours: 72, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: 3 },
       },
       subjects: ['settings'],
@@ -248,15 +249,15 @@ describe('create_type (3, 5.5 rule 2, R-TYPE-05)', () => {
     for (const capacity of [0, 101, 2.5, '3', null]) expect(input.safeParse({ name: 'Yoga', capacity }).success).toBe(false);
   });
 
-  it('reads the types through the handler of GET /calendar/types and sends the route the name, trimmed; no capacity given is none sent, and 1', async () => {
+  it('reads the types through the handler of GET /calendars/{calendarId}/types and sends the route the name, trimmed; no capacity given is none sent, and 1', async () => {
     route.mockResolvedValue(TYPES);
     expect(await read({ name: '  Phone call ' })).toEqual({
       ok: true,
-      call: { routeKey: 'POST /calendar/types', path: '/calendar/types', body: { name: 'Phone call' } },
+      call: { routeKey: 'POST /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR }, body: { name: 'Phone call' } },
       subjects: ['type name phone call'],
       facts: { name: 'Phone call', capacity: 1 },
     });
-    expect(route).toHaveBeenCalledWith(listTypesHandler, { routeKey: 'GET /calendar/types', path: '/calendar/types' });
+    expect(route).toHaveBeenCalledWith(listTypesHandler, { routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } });
   });
 
   it('a capacity given is sent and shown', async () => {
@@ -293,13 +294,13 @@ describe('create_type (3, 5.5 rule 2, R-TYPE-05)', () => {
 // docs/SHARED_CALENDAR_SPEC.md.
 describe('edit_type (3, 5.5 rule 2, R-TYPE-02, R-TYPE-05)', () => {
   const { change, read } = reading<TypeEditSummary>(editType);
-  // An upcoming appointment of a type, as GET /calendar/appointments lists it to the Administrator.
+  // An upcoming appointment of a type, as GET /calendars/{calendarId}/appointments lists it to the Administrator.
   const booked = (id: string, typeId: string, start: string, end: string, status = 'booked') => ({ appointmentId: id, typeId, start, end, status });
-  const LIST_CALL = { routeKey: 'GET /calendar/appointments', path: '/calendar/appointments', query: { upcoming: 'true', status: 'all' } };
-  // The types for GET /calendar/types, these appointments for GET /calendar/appointments.
+  const LIST_CALL = { routeKey: 'GET /calendars/{calendarId}/appointments', path: `/calendars/${CALENDAR}/appointments`, pathParameters: { calendarId: CALENDAR }, query: { upcoming: 'true', status: 'all' } };
+  // The types for GET /calendars/{calendarId}/types, these appointments for GET /calendars/{calendarId}/appointments.
   const routes = (appointments: unknown[] | RouteAnswer = []) =>
     route.mockImplementation((_handler, call) =>
-      Promise.resolve((call as { routeKey: string }).routeKey === 'GET /calendar/types' ? TYPES : Array.isArray(appointments) ? { status: 200, body: { appointments } } : appointments),
+      Promise.resolve((call as { routeKey: string }).routeKey === 'GET /calendars/{calendarId}/types' ? TYPES : Array.isArray(appointments) ? { status: 200, body: { appointments } } : appointments),
     );
 
   it('is a change for the Administrator only: the id of the type, and a new name, a new capacity or both, at least one', () => {
@@ -323,7 +324,7 @@ describe('edit_type (3, 5.5 rule 2, R-TYPE-02, R-TYPE-05)', () => {
     routes();
     expect(await read({ typeId: VISIT, name: ' Check-up ' })).toEqual({
       ok: true,
-      call: { routeKey: 'PUT /calendar/types/{typeId}', path: `/calendar/types/${VISIT}`, pathParameters: { typeId: VISIT }, body: { name: 'Check-up' } },
+      call: { routeKey: 'PUT /calendars/{calendarId}/types/{typeId}', path: `/calendars/${CALENDAR}/types/${VISIT}`, pathParameters: { typeId: VISIT, calendarId: CALENDAR }, body: { name: 'Check-up' } },
       subjects: [`type ${VISIT}`, 'type name check-up'],
       facts: { name: 'Visit', newName: 'Check-up', capacity: null, bookedAbove: false },
     });
@@ -333,7 +334,7 @@ describe('edit_type (3, 5.5 rule 2, R-TYPE-02, R-TYPE-05)', () => {
     routes();
     expect(await read({ typeId: POOL, capacity: 5 })).toEqual({
       ok: true,
-      call: { routeKey: 'PUT /calendar/types/{typeId}', path: `/calendar/types/${POOL}`, pathParameters: { typeId: POOL }, body: { name: 'Swimming Pool', capacity: 5 } },
+      call: { routeKey: 'PUT /calendars/{calendarId}/types/{typeId}', path: `/calendars/${CALENDAR}/types/${POOL}`, pathParameters: { typeId: POOL, calendarId: CALENDAR }, body: { name: 'Swimming Pool', capacity: 5 } },
       subjects: [`type ${POOL}`],
       facts: { name: 'Swimming Pool', newName: null, capacity: { from: 3, to: 5 }, bookedAbove: false },
     });
@@ -426,7 +427,7 @@ describe('delete_type (3, 5.5 rule 2)', () => {
     route.mockResolvedValue(TYPES);
     expect(await read({ typeId: VISIT })).toEqual({
       ok: true,
-      call: { routeKey: 'DELETE /calendar/types/{typeId}', path: `/calendar/types/${VISIT}`, pathParameters: { typeId: VISIT } },
+      call: { routeKey: 'DELETE /calendars/{calendarId}/types/{typeId}', path: `/calendars/${CALENDAR}/types/${VISIT}`, pathParameters: { typeId: VISIT, calendarId: CALENDAR } },
       subjects: [`type ${VISIT}`],
       facts: { name: 'Visit' },
     });

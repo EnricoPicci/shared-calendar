@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { RuleTester } from 'eslint';
 import tseslint from 'typescript-eslint';
 
@@ -88,4 +89,28 @@ tester.run('calendar-gate', rule as never, {
       errors: [{ messageId: 'interim' }],
     },
   ],
+});
+
+// The list the rule is switched on for (eslint.config.js) against the routes of the template: the
+// handler of every route whose path names a calendar is in the list, and nothing else is. The two
+// routes under /me/invitations name a calendar the caller has no access to yet: they ask no gate
+// and act only on the caller's own link (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
+describe('the handlers the rule is switched on for', () => {
+  it('are the handlers of every route of the template under /calendars/{calendarId}', async () => {
+    const root = new URL('../../../../', import.meta.url);
+    const { GATED_HANDLERS } = (await import(/* @vite-ignore */ new URL('eslint.config.js', root).href)) as { GATED_HANDLERS: string[] };
+    const template = readFileSync(new URL('backend/template.yaml', root), 'utf8');
+    const named: string[] = [];
+    // A function's block runs from its "Handler:" to the next one; its route is the "Path:" inside.
+    for (const block of template.split(/\n {6}Handler: /).slice(1)) {
+      const handler = block.slice(0, block.indexOf('.handler'));
+      const path = /\n {12}Path: (\S+)/.exec(block)?.[1];
+      if (path?.startsWith('/calendars/{calendarId}')) named.push(`backend/src/handlers/${handler}.ts`);
+    }
+    expect(named.length).toBeGreaterThan(20);
+    expect([...GATED_HANDLERS].sort()).toEqual(named.sort());
+    // No route names a calendar anywhere else in its path but the two of a person's own invitation.
+    const others = [...template.matchAll(/\n {12}Path: (\S+)/g)].map((m) => m[1]!).filter((p) => p.includes('{calendarId}') && !p.startsWith('/calendars/{calendarId}'));
+    expect(others.sort()).toEqual(['/me/invitations/{calendarId}/accept', '/me/invitations/{calendarId}/decline']);
+  });
 });

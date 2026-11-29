@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar. v23 — the same work: a person is named by identifier, never by username (sections 8, 10, 11, 13, 14.5 and 15). v24 — the same work: what a caller is on the calendar comes from their link to it, and the routes under `/users` are gone (sections 2, 4, 8.2, 10, 11, 14, 17 and 18) |
-| Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25; v22 and v23 2026-11-29 |
+| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar. v23 — the same work: a person is named by identifier, never by username (sections 8, 10, 11, 13, 14.5 and 15). v24 — the same work: what a caller is on the calendar comes from their link to it, and the routes under `/users` are gone (sections 2, 4, 8.2, 10, 11, 14, 17 and 18). v25 — the same work, step cal8: every route names its calendar in its path, `/calendars/{calendarId}/…`, and the view is `GET /calendars/{calendarId}/view` (sections 3, 4, 8, 11, 14, 17 and 18.3); sections 16 and 18.4 still name the paths of the page and of the smoke test, which follow in a later step |
+| Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25; v22 to v25 2026-11-29 |
 | Brief | `prompts/40-create-shared-calendar-spec.md` |
 | Depends on | `docs/ARCHITECTURE.md` v11, `docs/FRONTEND_SERVICES.md` v5, `docs/FOLDER_STRUCTURE.md` v1 |
 | Audience | The architect who updates `docs/ARCHITECTURE.md` and `docs/IMPLEMENTATION_PLAN.md`, and the developers who implement the steps |
@@ -36,6 +36,7 @@
 | v22 | 2026-11-29, open | **Several calendars.** The design is `docs/MULTI_CALENDAR_ARCHITECTURE.md`, built in the steps of `docs/MULTI_CALENDAR_PLAN.md` and merged here step by step; not deployed. Section 13: every item belongs to one calendar, its `PK` starting with `CAL#<calendarId>#`, and each calendar has its own lock (13.2, 13.4). Nothing a client sees changes with it. |
 | v23 | 2026-11-29, open | **A person is named by identifier** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.5 and 10.1, decision K25), on today's user pool. An appointment, an actor (`{ id, role }`) and an event's `recipients` store the person's `sub` and no username (8.1, 13.2, 15); the Administrator's answers carry `user: { userId, givenName, familyName }`, read in Cognito once per answer, or `null` for an account that is gone, and a User's own carry none (8.1, 11.5); a booking for a User and the list's filter take `userId` (R-BOOK-01, 11.1, 11.2), so the filter no longer reaches an earlier account of the same username; an account in no group is `404` as a booking's target; `AppointmentConflict` carries `userId` (11.3); `GET /users` answers each `userId` (10.1); the deleted-user marker holds no username (10.2); the log lines carry `userId` where `username` was (14.5). |
 | v24 | 2026-11-29, open | `docs/MULTI_CALENDAR_PLAN.md` step cal6: **the roles come from the links** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 8 and 9; `docs/ARCHITECTURE.md` sections 3 and 4). The Administrator and a User are the people whose accepted link to the calendar has the role `admin` or `user`, and a super-user acts as the Administrator (2, 4); every calendar handler asks the gate `enterCalendar`, and a person who is nothing on the calendar gets `404 calendar_not_found` (4, 11, 14.2). A booking's target must hold an accepted link with the role `user`, otherwise `404 user_not_found`; `409 target_not_user` is answered nowhere (R-BOOK-01, 8.2, 11.1, 11.3). `GET /users` gives way to `GET /calendars/{calendarId}/users` (D14, 10.1, route 21) and `DELETE /users/{username}` is removed, the deleted-user marker staying in the library with no handler that writes it (10.2). The Cognito permission of a calendar function is `AdminGetUser` alone (14.1, 14.4). The journeys make their people straight in the local stack; AC-29 and AC-32 have no journey (18.2, 18.3); the smoke test of 18.4 is not yet brought to the new accounts. |
+| v25 | 2026-11-29, open | `docs/MULTI_CALENDAR_PLAN.md` step cal8: **every route under its calendar** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.4; `docs/ARCHITECTURE.md` sections 3 and 4). The 20 routes of 11.1 move to `/calendars/{calendarId}/…`, and the view, route 15, is `GET /calendars/{calendarId}/view` where it was `GET /calendar`; bodies, answers and the rules of sections 5 to 9 are unchanged. A handler reads the calendar of its path (`400 invalid_request` when it is not a ULID, 11.2), asks the gate for that calendar and answers `404 calendar_not_found` before any other part of the request is read (4, R-PERM-01, 11, 14.2, 17). Every path of this document is the new one, but those of section 16 (the front-end services), 18.4 (the smoke test), 19 and 21, which describe work not yet brought to the new paths or work that is finished. |
 
 ---
 
@@ -148,7 +149,7 @@ notifications will be added as a future feature, so no decision may make them ha
 | D20 | Administrator | Exactly one; the calendar is theirs. |
 | D21 | Database | A new DynamoDB table `calendar`, in the same DynamoDB (same local emulator, same web UI, same free tier). |
 | D22 | Scope | Rules, API contract, data model, back end and front-end services. UI out of scope except its functional needs. A week view fetches a date range of up to 31 days. |
-| D23 | Settings | Changed by the Administrator through the API (`GET`/`PUT /calendar/settings`). |
+| D23 | Settings | Changed by the Administrator through the API (`GET`/`PUT /calendars/{calendarId}/settings`). |
 
 Decisions D24 to D31, the capacity of a type, were taken by the Product Owner on 2026-11-24
 (`docs/CAPACITY_PLAN.md` sections 2 and 3), built by `docs/CAPACITY_PLAN.md` and deployed on the
@@ -185,9 +186,11 @@ Decision D33, windows of whole hours, was taken by the Product Owner on 2026-11-
 ## 4. Actors and permissions
 
 Role resolution is the architecture's (architecture section 3): the role is read from the caller's
-link to the calendar at every request, and a super-user acts as the Administrator. A person who is
-nothing on the calendar (a pending or declined link, or none) gets `404 calendar_not_found` on
-every calendar route; a User on an Administrator's route gets `403 forbidden`.
+link to the calendar at every request, and a super-user acts as the Administrator. The calendar is
+the one the route's path names, `/calendars/{calendarId}/…`: a handler works on that calendar and
+on no other. A person who is nothing on it (a pending or declined link, or none) gets
+`404 calendar_not_found` on every calendar route, before anything else of the request is read;
+a User on an Administrator's route gets `403 forbidden`.
 
 | Capability | Administrator | User |
 |---|---|---|
@@ -205,7 +208,10 @@ every calendar route; a User on an Administrator's route gets `403 forbidden`.
 | List Users | yes | no |
 
 Rule **R-PERM-01**: a User asking for another User's appointment by id gets `404
-appointment_not_found`, not 403, so ids cannot be probed.
+appointment_not_found`, not 403, so ids cannot be probed. An appointment is looked for in the
+calendar of the path alone: the id of an appointment of another calendar is `404
+appointment_not_found` too, and a person who is nothing on the path's calendar gets `404
+calendar_not_found` before the appointment's id is read.
 
 ---
 
@@ -607,7 +613,7 @@ does, and a retry must re-check it. The cancel writes, with the lock update and 
 
 ### 8.4 Changing (D16)
 
-Request: `POST /calendar/appointments/{id}/change` with `{ start, end?, note?, overbook? }`. The User of the
+Request: `POST /calendars/{calendarId}/appointments/{id}/change` with `{ start, end?, note?, overbook? }`. The User of the
 new appointment is always the User of the old one. To move an appointment to another User, the
 Administrator cancels it and books a new one.
 
@@ -675,7 +681,7 @@ carrying both.
 
 ### 8.5 Editing the note
 
-`PATCH /calendar/appointments/{id}` with `{ "note": "…" | null }`.
+`PATCH /calendars/{calendarId}/appointments/{id}` with `{ "note": "…" | null }`.
 
 **R-NOTE-01** Allowed to the owner and to the Administrator while the appointment is active and
 not ended (no notice applies: a note changes nothing in the schedule). Errors: `404
@@ -795,7 +801,10 @@ made later gets a new `sub`, so the marker does not affect it.
 
 Base URL, authentication, body format and the conventions of architecture section 4 apply
 unchanged: `Authorization: Bearer <access token>`, JSON, error body `{ error, message }`, 401/403
-from API Gateway for token problems, 403 `forbidden` from the handler for a wrong role. Request
+from API Gateway for token problems, 403 `forbidden` from the handler for a wrong role. Every
+route names its calendar in its path, and the handler reads it first: a `calendarId` that is not
+a ULID is `400 invalid_request`, then the gate of section 4 answers, and only then is any other
+path parameter, the query or the body checked. Request
 bodies are validated with `zod` `.strict()` schemas from `shared/` (unknown fields rejected →
 `400 invalid_request`; a body that is not JSON → `400 invalid_json`). Query and path parameters
 are validated the same way.
@@ -813,29 +822,29 @@ are validated the same way.
 
 ### 11.1 Routes
 
-| # | Method & path | Role | Body / query | Success | Errors (besides 401/403 token, 404 `calendar_not_found`, 403 `forbidden`, 500) |
+| # | Method & path | Role | Body / query | Success | Errors (besides 401/403 token, 400 for a `calendarId` that is not a ULID, 404 `calendar_not_found`, 403 `forbidden`, 500) |
 |---|---|---|---|---|---|
-| 1 | `GET /calendar/settings` | admin, user | — | `200` `CalendarSettings` | — |
-| 2 | `PUT /calendar/settings` | admin | `UpdateSettingsBody` | `200` `CalendarSettings` | 400 `invalid_json`/`invalid_request` · 409 `concurrent_update` |
-| 3 | `GET /calendar/types` | admin, user | — | `200` `{ types: AvailabilityType[] }` (by name) | — |
-| 4 | `POST /calendar/types` | admin | `{ name, capacity? }` | `201` `AvailabilityType` | 400 · 409 `type_name_exists`, `limit_reached`, `concurrent_update` |
-| 5 | `PUT /calendar/types/{typeId}` | admin | `{ name, capacity? }` | `200` `AvailabilityType` | 400 · 404 `type_not_found` · 409 `type_name_exists`, `concurrent_update` |
-| 6 | `DELETE /calendar/types/{typeId}` | admin | — | `204` | 400 · 404 `type_not_found` · 409 `type_in_use`, `concurrent_update` |
-| 7 | `GET /calendar/patterns` | admin | — | `200` `{ patterns: WeeklyPattern[] }` (by weekday, start) | — |
-| 8 | `POST /calendar/patterns` | admin | `PatternBody` | `201` `WeeklyPattern` | 400 · 409 `type_not_found`, `availability_overlap`, `availability_conflict`, `limit_reached`, `concurrent_update` |
-| 9 | `PUT /calendar/patterns/{patternId}` | admin | `PatternBody` | `200` `WeeklyPattern` | 400 · 404 `pattern_not_found` · 409 `type_not_found`, `availability_overlap`, `availability_conflict`, `concurrent_update` (v14: no `limit_reached`, an update never adds a pattern) |
-| 10 | `DELETE /calendar/patterns/{patternId}` | admin | — | `204` | 400 · 404 `pattern_not_found` · 409 `availability_overlap`¹, `availability_conflict`, `concurrent_update` |
-| 11 | `PUT /calendar/overrides/{date}` | admin | `{ windows: WindowBody[] }` | `200` `DateOverride` | 400 · 409 `date_in_past`, `type_not_found`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
-| 12 | `DELETE /calendar/overrides/{date}` | admin | — | `204` | 400 · 404 `override_not_found` · 409 `date_in_past`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
-| 13 | `POST /calendar/windows` | admin | `{ date, start, end, typeId }` | `201` `OneOffWindow` | 400 · 409 `date_in_past`, `type_not_found`, `availability_overlap`, `limit_reached`, `concurrent_update` |
-| 14 | `DELETE /calendar/windows/{windowId}` | admin | — | `204` | 400 · 404 `window_not_found` · 409 `date_in_past`, `availability_conflict`, `concurrent_update` |
-| 15 | `GET /calendar` | admin, user | `?from=YYYY-MM-DD&to=YYYY-MM-DD` (inclusive, `from ≤ to`, at most 31 days) | `200` `CalendarView` | 400 `invalid_request` |
-| 16 | `GET /calendar/appointments` | admin, user | `?from&to` (at most 92 days) **or** `?upcoming=true`; optional `userId` (admin only), `status` = `booked` (default) \| `cancelled` \| `all` | `200` `{ appointments: Appointment[] }` (by start) | 400 · 403 `forbidden` (a User passing another `userId`) |
-| 17 | `POST /calendar/appointments` | admin, user | `BookBody` | `201` `Appointment` | 400 · 403 `forbidden` · 404 `user_not_found` · 409 `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` |
-| 18 | `PATCH /calendar/appointments/{appointmentId}` | admin, owner | `{ note }` | `200` `Appointment` | 400 · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
-| 19 | `POST /calendar/appointments/{appointmentId}/cancel` | admin, owner | — | `200` `Appointment` | 400 · 403 `cancellation_notice_too_short` · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
-| 20 | `POST /calendar/appointments/{appointmentId}/change` | admin, owner | `ChangeBody` | `201` `{ cancelled, booked }` | 400 · 403 `cancellation_notice_too_short` · 404 `appointment_not_found`, `user_not_found` · 409 `appointment_not_active`, `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` (v11; in the order of 8.4) |
-| 21 | `GET /calendars/{calendarId}/users` | admin | — | `200` `{ users: CalendarUser[] }`, each `{ userId, email, status, invitedAt }` and, once accepted, `givenName`, `familyName`, `address`, `acceptedAt` (10.1) | 400 (a `calendarId` that is not a ULID) |
+| 1 | `GET /calendars/{calendarId}/settings` | admin, user | — | `200` `CalendarSettings` | — |
+| 2 | `PUT /calendars/{calendarId}/settings` | admin | `UpdateSettingsBody` | `200` `CalendarSettings` | 400 `invalid_json`/`invalid_request` · 409 `concurrent_update` |
+| 3 | `GET /calendars/{calendarId}/types` | admin, user | — | `200` `{ types: AvailabilityType[] }` (by name) | — |
+| 4 | `POST /calendars/{calendarId}/types` | admin | `{ name, capacity? }` | `201` `AvailabilityType` | 400 · 409 `type_name_exists`, `limit_reached`, `concurrent_update` |
+| 5 | `PUT /calendars/{calendarId}/types/{typeId}` | admin | `{ name, capacity? }` | `200` `AvailabilityType` | 400 · 404 `type_not_found` · 409 `type_name_exists`, `concurrent_update` |
+| 6 | `DELETE /calendars/{calendarId}/types/{typeId}` | admin | — | `204` | 400 · 404 `type_not_found` · 409 `type_in_use`, `concurrent_update` |
+| 7 | `GET /calendars/{calendarId}/patterns` | admin | — | `200` `{ patterns: WeeklyPattern[] }` (by weekday, start) | — |
+| 8 | `POST /calendars/{calendarId}/patterns` | admin | `PatternBody` | `201` `WeeklyPattern` | 400 · 409 `type_not_found`, `availability_overlap`, `availability_conflict`, `limit_reached`, `concurrent_update` |
+| 9 | `PUT /calendars/{calendarId}/patterns/{patternId}` | admin | `PatternBody` | `200` `WeeklyPattern` | 400 · 404 `pattern_not_found` · 409 `type_not_found`, `availability_overlap`, `availability_conflict`, `concurrent_update` (v14: no `limit_reached`, an update never adds a pattern) |
+| 10 | `DELETE /calendars/{calendarId}/patterns/{patternId}` | admin | — | `204` | 400 · 404 `pattern_not_found` · 409 `availability_overlap`¹, `availability_conflict`, `concurrent_update` |
+| 11 | `PUT /calendars/{calendarId}/overrides/{date}` | admin | `{ windows: WindowBody[] }` | `200` `DateOverride` | 400 · 409 `date_in_past`, `type_not_found`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
+| 12 | `DELETE /calendars/{calendarId}/overrides/{date}` | admin | — | `204` | 400 · 404 `override_not_found` · 409 `date_in_past`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
+| 13 | `POST /calendars/{calendarId}/windows` | admin | `{ date, start, end, typeId }` | `201` `OneOffWindow` | 400 · 409 `date_in_past`, `type_not_found`, `availability_overlap`, `limit_reached`, `concurrent_update` |
+| 14 | `DELETE /calendars/{calendarId}/windows/{windowId}` | admin | — | `204` | 400 · 404 `window_not_found` · 409 `date_in_past`, `availability_conflict`, `concurrent_update` |
+| 15 | `GET /calendars/{calendarId}/view` | admin, user | `?from=YYYY-MM-DD&to=YYYY-MM-DD` (inclusive, `from ≤ to`, at most 31 days) | `200` `CalendarView` | 400 `invalid_request` |
+| 16 | `GET /calendars/{calendarId}/appointments` | admin, user | `?from&to` (at most 92 days) **or** `?upcoming=true`; optional `userId` (admin only), `status` = `booked` (default) \| `cancelled` \| `all` | `200` `{ appointments: Appointment[] }` (by start) | 400 · 403 `forbidden` (a User passing another `userId`) |
+| 17 | `POST /calendars/{calendarId}/appointments` | admin, user | `BookBody` | `201` `Appointment` | 400 · 403 `forbidden` · 404 `user_not_found` · 409 `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` |
+| 18 | `PATCH /calendars/{calendarId}/appointments/{appointmentId}` | admin, owner | `{ note }` | `200` `Appointment` | 400 · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
+| 19 | `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel` | admin, owner | — | `200` `Appointment` | 400 · 403 `cancellation_notice_too_short` · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
+| 20 | `POST /calendars/{calendarId}/appointments/{appointmentId}/change` | admin, owner | `ChangeBody` | `201` `{ cancelled, booked }` | 400 · 403 `cancellation_notice_too_short` · 404 `appointment_not_found`, `user_not_found` · 409 `appointment_not_active`, `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` (v11; in the order of 8.4) |
+| 21 | `GET /calendars/{calendarId}/users` | admin | — | `200` `{ users: CalendarUser[] }`, each `{ userId, email, status, invitedAt }` and, once accepted, `givenName`, `familyName`, `address`, `acceptedAt` (10.1) | — |
 
 ¹ Deleting a pattern cannot create an overlap. The code is listed only because the shared
 availability-write helper can answer it; in practice it never does.
@@ -866,6 +875,7 @@ Notes on the route design:
 
 | Parameter | Rule |
 |---|---|
+| `calendarId` | the calendar of every route: a ULID, as below (`CalendarIdParam`). Checked before the gate and before any other parameter |
 | `typeId`, `patternId`, `windowId`, `appointmentId` | ULID: 26 characters of Crockford base32 (`^[0-9A-HJKMNP-TV-Z]{26}$`) |
 | `date` | local date `YYYY-MM-DD`, a real calendar date |
 | `from`, `to` | local dates; `from ≤ to`; span ≤ 31 days (#15) or ≤ 92 days (#16). For #16, the appointments whose `date` (the local date of `start`) lies in `from`..`to`; an appointment never crosses midnight, so this is also every appointment that overlaps the range (v10) |
@@ -989,7 +999,7 @@ type CalendarUser =
   | { userId: string; email: string; status: 'accepted'; invitedAt: string; givenName: string; familyName: string; address: string; acceptedAt: string };
 ```
 
-### 11.6 The calendar view (`GET /calendar`)
+### 11.6 The calendar view (`GET /calendars/{calendarId}/view`)
 
 ```ts
 type CalendarView = {
@@ -1069,7 +1079,7 @@ and is therefore `busy`, and alice's own hour is left out of `busy` (D29).
 Book as a User (a slot's start, `end` omitted):
 
 ```http
-POST /calendar/appointments
+POST /calendars/{calendarId}/appointments
 { "start": "2026-11-16T09:00:00.000Z", "note": "First lesson" }
 → 201 { "appointmentId": "01JC…", "start": "2026-11-16T09:00:00.000Z", "end": "2026-11-16T10:00:00.000Z", "status": "booked", "cancellableUntil": "2026-11-15T09:00:00.000Z", … }
 ```
@@ -1077,7 +1087,7 @@ POST /calendar/appointments
 Book as the Administrator with custom times:
 
 ```http
-POST /calendar/appointments
+POST /calendars/{calendarId}/appointments
 { "userId": "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f", "start": "2026-11-16T09:15:00.000Z", "end": "2026-11-16T10:00:00.000Z" }
 → 201 { …, "user": { "userId": "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f", "givenName": "Alice", "familyName": "Liddell" }, "createdBy": { "id": "9b1d…", "role": "admin" }, "cancellableUntil": null }
 ```
@@ -1085,7 +1095,7 @@ POST /calendar/appointments
 Change as a User:
 
 ```http
-POST /calendar/appointments/01JC…/change
+POST /calendars/{calendarId}/appointments/01JC…/change
 { "start": "2026-11-17T09:00:00.000Z" }
 → 201 { "cancelled": { …, "status": "cancelled", "cancelReason": "changed", "replacedBy": "01JD…" },
         "booked":    { "appointmentId": "01JD…", …, "replaces": "01JC…" } }
@@ -1295,7 +1305,7 @@ to 21.
 | `http.ts` (extended) | `error()` accepts the optional `conflicts`; a `parseQuery()` helper |
 | `auth.ts` | the handlers get `{ sub, groups }` from the authorizer's context |
 
-Handlers stay thin, as `hello.ts` is: claims → the gate (the role) → validate → `calendarRules` → `calendarDb` →
+Handlers stay thin, as `hello.ts` is: claims → the calendar of the path → the gate (the role) → validate → `calendarRules` → `calendarDb` →
 response + one log line. Coverage stays at 100 % lines on `src/lib`.
 
 ### 14.3 `template.yaml`
@@ -1525,7 +1535,7 @@ route through its own address (`docs/FRONTEND_ARCHITECTURE.md` section 13.3).
 | Concern | Control |
 |---|---|
 | Authentication | unchanged: every route behind the Lambda authorizer |
-| Authorization | the gate in every handler (the role, read from the caller's link at every request; `404 calendar_not_found` for a person who is nothing on the calendar), then the role check; ownership check on appointment routes (R-PERM-01: 404 for others' appointments) |
+| Authorization | the gate in every handler, asked about the calendar of the path (the role, read from the caller's link at every request; `404 calendar_not_found` for a person who is nothing on the calendar), then the role check; ownership check on appointment routes (R-PERM-01: 404 for others' appointments) |
 | Privacy between Users | a User never receives another User's identifier, name, note or appointment id; only the places left of a slot and anonymous `busy` intervals where a time is full (D29) |
 | A person whose link is gone, still holding a valid token | the link is read at every request, so the next one answers `404 calendar_not_found`. The deleted-user marker would block bookings too (10.2), but no route writes it. |
 | Privilege boundary | unchanged: no calendar route touches Cognito groups or passwords; `GET /calendars/{calendarId}/users` is read-only |
@@ -1570,7 +1580,8 @@ scenarios' `alice` and `bob` are therefore played by two throw-away Users, **`da
 link with the role `user` to the first local calendar (`createPerson` of
 `backend/tests/integration/setup.ts`, with no invitation), and removed at the end (and
 removed first, so a failed run can be repeated). The journeys write the two local calendars and
-their links again after emptying the table.
+their links again after emptying the table. Every path of a request is built by `calendarPath`
+of the same file, for the first local calendar unless another is named.
 
 ### 18.3 Acceptance scenarios
 
@@ -1588,8 +1599,8 @@ cancellations, and a journey that writes the marker directly proves R-BOOK-10.
 
 | Id | Given | When | Then |
 |---|---|---|---|
-| AC-01 | No settings saved | anyone `GET /calendar/settings` | 200 with the defaults, `updatedAt: null` |
-| AC-02 | — | User `PUT /calendar/settings` | 403 `forbidden` |
+| AC-01 | No settings saved | anyone `GET /calendars/{calendarId}/settings` | 200 with the defaults, `updatedAt: null` |
+| AC-02 | — | User `PUT /calendars/{calendarId}/settings` | 403 `forbidden` |
 | AC-03 | Type "Studio" exists | admin creates "studio" | 409 `type_name_exists` |
 | AC-04 | Pattern Mon 08:00–12:00 Studio from 2026-11-01, no end | User views 2026-11-16 (Mon) at now 2026-11-10 | window 07:00Z–11:00Z, slots 07, 08, 09, 10Z |
 | AC-05 | AC-04 + pattern Mon 11:00–13:00 Pool, same validity | admin creates it | 409 `availability_overlap` |
@@ -1620,7 +1631,7 @@ cancellations, and a journey that writes the marker directly proves R-BOOK-10.
 | AC-30 | alice's appointment id | bob cancels it | 404 `appointment_not_found` |
 | AC-31 | an ended appointment | admin cancels | 409 `appointment_not_active` |
 | AC-32 | alice and bob are Users of the calendar | admin `GET /calendars/{calendarId}/users` | alice, bob, by address; not admin (proven by the journey of the calendar's Users, in `tests/integration/journeys.test.ts`) |
-| AC-33 | — | `GET /calendar?from=2026-11-01&to=2026-12-15` | 400 `invalid_request` (span > 31 days) |
+| AC-33 | — | `GET /calendars/{calendarId}/view?from=2026-11-01&to=2026-12-15` | 400 `invalid_request` (span > 31 days) |
 | AC-34 | Two bookings of the same slot sent at the same moment (unit test with a mocked transaction conflict; integration with `Promise.all`) | — | exactly one 201; the other 409 `slot_taken`. The retry on the lock is proven by the unit test: `sam local` may serve the two requests one after the other, and then no retry happens |
 | AC-35 | Pattern Sun 01:00–04:00 local valid on 2027-03-28 (clocks go forward) | admin views 2027-03-28 | slots 01:00 and 03:00 local, each 60 real minutes |
 | AC-36 | Any write above | inspect CloudWatch/local logs | no note text, no request body |
@@ -1723,12 +1734,12 @@ functions' logs for `must never reach a log` (plan step 55, `docs/RUNBOOK.md`).
 | T4 | Effective windows computed on each request, never stored | At most 50 patterns; nothing to keep in sync; editing a pattern needs no rewrite of future dates | Materialising windows per date: fast reads, but every pattern edit would rewrite months of items |
 | T5 | Times in UTC instants for appointments, local wall-clock for rules | D1. Appointments are absolute events; patterns are human rules that must survive DST | Everything in local time: ambiguous at the DST change; everything in UTC: "Monday 08:00" would drift by an hour twice a year |
 | T6 | Time helpers with `Intl`, no date library | `shared/` allows only TypeScript and `zod`; `Intl` is built in on both sides | `date-fns-tz`, `luxon`: would be a new dependency in `shared/` (a design change by FOLDER_STRUCTURE rules) |
-| T7 | Cancel = `POST …/cancel`, appointment kept | D17 history; a `DELETE` that does not delete would mislead | `DELETE /calendar/appointments/{id}` |
+| T7 | Cancel = `POST …/cancel`, appointment kept | D17 history; a `DELETE` that does not delete would mislead | `DELETE /calendars/{calendarId}/appointments/{id}` |
 | T8 | Change creates a new appointment id | D16 says change = cancel + book; ids stay immutable; the pointer item never moves; history shows both | Updating the appointment in place |
 | T9 | Event item in the same transaction | Section 15: notifications later without redesign, no lost events | Enabling Streams on appointment items directly: no actor or previous state, and every note edit would look like a change |
 | T10 | Deleted-user marker checked in booking transactions | Closes the 15–20 min window for the calendar for one ConditionCheck | Calling Cognito in every booking: a network round-trip per request |
 | T11 | Users' views return windows unmerged, admin views add sources | One shape for both, admin-only fields optional | Two response types |
-| T12 | `GET /calendar` returns slots computed server-side | One place decides (the back end); the view only renders | Front end computes slots from rules: duplicates the decision and needs every appointment |
+| T12 | `GET /calendars/{calendarId}/view` returns slots computed server-side | One place decides (the back end); the view only renders | Front end computes slots from rules: duplicates the decision and needs every appointment |
 
 ---
 

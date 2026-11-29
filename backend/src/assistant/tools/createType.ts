@@ -1,15 +1,16 @@
 import { TYPE_CAPACITY, TypeName, type AvailabilityType, type TypeSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { nameTaken, presentTypes, typeNameKey, typeNameSubject } from './facts';
 import { typeForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for POST /calendar/types (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the
-// Administrator creates an appointment type, with the number of people it holds at the same time
-// (docs/SHARED_CALENDAR_SPEC.md R-TYPE-05). It is a change: asked for by Claude it is never run,
-// it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5).
-// This file reads the types through the handler of GET /calendar/types (`facts.ts`); the handler
-// of the route that creates is not imported here.
+// The tool for POST /calendars/{calendarId}/types (docs/CONVERSATIONAL_ARCHITECTURE.md section 3):
+// the Administrator creates an appointment type, with the number of people it holds at the same
+// time (docs/SHARED_CALENDAR_SPEC.md R-TYPE-05). It is a change: asked for by Claude it is never
+// run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5).
+// This file reads the types through the handler of GET /calendars/{calendarId}/types (`facts.ts`);
+// the handler of the route that creates is not imported here.
 
 export const INVALID_TYPE_NAME = { ok: false, error: 'invalid_name', message: 'The name is not valid: 1 to 40 characters, and no control characters.' } as const;
 
@@ -52,7 +53,7 @@ const parts: ChangeTool<Input, TypeSummary> = {
       if (present.types.some((type) => typeNameKey(type.name) === typeNameKey(name.data))) return nameTaken(name.data);
       return {
         ok: true,
-        call: { routeKey: 'POST /calendar/types', path: '/calendar/types', body: { name: name.data, ...(capacity !== undefined && { capacity }) } },
+        call: calendarCall('POST', '/types', { body: { name: name.data, ...(capacity !== undefined && { capacity }) } }),
         subjects: [typeNameSubject(name.data)],
         facts: { name: name.data, capacity: capacity ?? TYPE_CAPACITY.default },
       };

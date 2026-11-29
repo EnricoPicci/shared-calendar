@@ -1,17 +1,19 @@
 import { definedWindows, LocalDate, type DayChangeSummary, type HoursSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { hoursOf, namedHours, overrideSubject, presentDay, presentPatterns, presentTypes } from './facts';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for DELETE /calendar/overrides/{date} (docs/CONVERSATIONAL_ARCHITECTURE.md section 3):
-// the Administrator takes away the hours a date has of its own, so that the weekly patterns apply
-// on it again (docs/SHARED_CALENDAR_SPEC.md R-OVR-02). It is a change: asked for by Claude it is
-// never run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md
-// section 5.5). This file reads the day, the patterns and the types through the handlers of GET
-// /calendar, GET /calendar/patterns and GET /calendar/types (`facts.ts`); the handler of the route
-// that deletes is not imported here. Appointments the patterns' hours would leave outside them,
-// and an overlap of those hours with an extra window, are the route's to find when the person
-// confirms.
+// The tool for DELETE /calendars/{calendarId}/overrides/{date} (docs/CONVERSATIONAL_ARCHITECTURE.md
+// section 3): the Administrator takes away the hours a date has of its own, so that the weekly
+// patterns apply on it again (docs/SHARED_CALENDAR_SPEC.md R-OVR-02). It is a change: asked for by
+// Claude it is never run, it becomes a proposal the person confirms
+// (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). This file reads the day, the patterns and the
+// types through the handlers of GET /calendars/{calendarId}/view, GET
+// /calendars/{calendarId}/patterns and GET /calendars/{calendarId}/types (`facts.ts`); the handler
+// of the route that deletes is not imported here. Appointments the patterns' hours would leave
+// outside them, and an overlap of those hours with an extra window, are the route's to find when
+// the person confirms.
 
 const Input = z.object({ date: LocalDate.describe("The date that goes back to the weekly patterns, a date of the calendar's time zone as YYYY-MM-DD, today or later.") }).strict();
 type Input = z.infer<typeof Input>;
@@ -53,7 +55,7 @@ const parts: ChangeTool<Input, DayChangeSummary> = {
       }
       return {
         ok: true,
-        call: { routeKey: 'DELETE /calendar/overrides/{date}', path: `/calendar/overrides/${date}`, pathParameters: { date } },
+        call: calendarCall('DELETE', '/overrides/{date}', { pathParameters: { date } }),
         subjects: [overrideSubject(date)],
         facts: {
           date,

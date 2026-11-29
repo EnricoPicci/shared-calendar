@@ -175,7 +175,7 @@ stack loses that conversation when this block runs**, and their count of the day
 
 | What | Where |
 |---|---|
-| The gate | `enterCalendar()` of `backend/src/lib/access.ts`, called for the first calendar (`INTERIM_CALENDAR_ID` of `backend/src/lib/interimCalendar.ts`) by `backend/src/handlers/getConversation.ts`, `backend/src/handlers/sendAssistantMessage.ts`, `backend/src/handlers/continueAssistant.ts`, `backend/src/handlers/confirmProposal.ts` and `backend/src/handlers/declineProposal.ts`: no access, `404 calendar_not_found` |
+| The gate | `enterCalendar()` of `backend/src/lib/access.ts`, called for the first calendar (`assistantCalendar()` of `backend/src/assistant/tools/calendarPath.ts`) by `backend/src/handlers/getConversation.ts`, `backend/src/handlers/sendAssistantMessage.ts`, `backend/src/handlers/continueAssistant.ts`, `backend/src/handlers/confirmProposal.ts` and `backend/src/handlers/declineProposal.ts`: no access, `404 calendar_not_found` |
 | The route with no gate | `backend/src/handlers/endConversation.ts` |
 | The `401` | the API, before any handler |
 | The super-user as the Administrator | `enterCalendar()`, whose `role` is `admin` for a super-user; the `Identity` of `backend/src/assistant/conversation.ts` |

@@ -1,15 +1,16 @@
 import { LocalDate, type PatternSummary, type WeeklyPattern } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { END_AFTER_START, endsAfterStart, lastsWholeHoursOf, WHOLE_HOURS, hoursInput, newPatternSubject, patternSummaryOf, presentTypes } from './facts';
 import { patternForModel, WEEKDAY_NAMES } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for POST /calendar/patterns (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the
-// Administrator creates a weekly pattern, which opens the same hours on one weekday week after
-// week (docs/SHARED_CALENDAR_SPEC.md section 6.2). It is a change: asked for by Claude it is never
-// run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section
-// 5.5). This file reads the types through the handler of GET /calendar/types (`facts.ts`); the
-// handler of the route that creates is not imported here.
+// The tool for POST /calendars/{calendarId}/patterns (docs/CONVERSATIONAL_ARCHITECTURE.md section
+// 3): the Administrator creates a weekly pattern, which opens the same hours on one weekday week
+// after week (docs/SHARED_CALENDAR_SPEC.md section 6.2). It is a change: asked for by Claude it is
+// never run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section
+// 5.5). This file reads the types through the handler of GET /calendars/{calendarId}/types
+// (`facts.ts`); the handler of the route that creates is not imported here.
 //
 // Whether the new hours overlap other hours, whether appointments would be left outside the open
 // hours and whether the calendar already holds its fifty patterns (docs/SHARED_CALENDAR_SPEC.md
@@ -63,7 +64,7 @@ const parts: ChangeTool<Input, PatternSummary> = {
       const body = { weekday: WEEKDAY_NAMES.indexOf(weekday) + 1, start, end, typeId, validFrom, validUntil: validUntil ?? null };
       const named = patternSummaryOf(body, present.types);
       if (!named.ok) return named;
-      return { ok: true, call: { routeKey: 'POST /calendar/patterns', path: '/calendar/patterns', body }, subjects: [newPatternSubject(body)], facts: named.summary };
+      return { ok: true, call: calendarCall('POST', '/patterns', { body }), subjects: [newPatternSubject(body)], facts: named.summary };
     },
     summary: (texts, facts) => texts.changes.createPattern(facts),
   },

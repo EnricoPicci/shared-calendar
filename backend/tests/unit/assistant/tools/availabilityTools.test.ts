@@ -1,4 +1,5 @@
 import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, TIME_STEP_MINUTES, toInstant, type DayChangeSummary, type PatternSummary, type WindowSummary } from '@shared-calendar/shared';
+import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 import { createOneOffWindow, createOneOffWindowDefinition } from '../../../../src/assistant/tools/createOneOffWindow';
 import { createPattern, createPatternDefinition } from '../../../../src/assistant/tools/createPattern';
 import { deleteDateOverride, deleteDateOverrideDefinition } from '../../../../src/assistant/tools/deleteDateOverride';
@@ -50,7 +51,7 @@ const PATTERNS = { status: 200, body: { patterns: [pattern(MORNING, '09:00', '12
 const FAILED = { status: 500, body: null };
 const FORBIDDEN = { status: 403, body: { error: 'forbidden', message: 'Admins only' } };
 
-// A window of the day as GET /calendar answers the Administrator: instants, the type, the source.
+// A window of the day as GET /calendars/{calendarId}/view answers the Administrator: instants, the type, the source.
 const window = (start: string, end: string, source: 'pattern' | 'override' | 'one_off', sourceId: string, typeId = VISIT) => ({
   start: toInstant(DAY, start, ZONE),
   end: toInstant(DAY, end, ZONE),
@@ -75,7 +76,7 @@ const CLOSED_WITH_EXTRA = view(true, [EVENING]);
 const route = vi.fn<(handler: unknown, call: ToolCall) => Promise<RouteAnswer>>();
 // What each read route answers in a test, by its route key.
 const answers = (day: RouteAnswer, patterns: RouteAnswer = PATTERNS, types: RouteAnswer = TYPES) =>
-  route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendar' ? day : call.routeKey === 'GET /calendar/patterns' ? patterns : types));
+  route.mockImplementation((_handler, call) => Promise.resolve(call.routeKey === 'GET /calendars/{calendarId}/view' ? day : call.routeKey === 'GET /calendars/{calendarId}/patterns' ? patterns : types));
 const routesAsked = () => route.mock.calls.map(([, call]) => call.routeKey);
 
 const reading = <Facts>(tool: unknown) => {
@@ -185,12 +186,12 @@ describe('create_pattern (3, 5.5 rule 2, 8.2)', () => {
     answers(OF_PATTERNS);
     expect(await read(ASKED)).toEqual({
       ok: true,
-      call: { routeKey: 'POST /calendar/patterns', path: '/calendar/patterns', body: { weekday: 2, start: '09:00', end: '12:00', typeId: VISIT, validFrom: '2026-12-01', validUntil: null } },
+      call: { routeKey: 'POST /calendars/{calendarId}/patterns', path: `/calendars/${CALENDAR}/patterns`, pathParameters: { calendarId: CALENDAR }, body: { weekday: 2, start: '09:00', end: '12:00', typeId: VISIT, validFrom: '2026-12-01', validUntil: null } },
       subjects: ['new pattern 2 09:00-12:00 2026-12-01 '],
       facts: { weekday: 2, start: '09:00', end: '12:00', type: 'Visit', validFrom: '2026-12-01', validUntil: null },
     });
     expect(route).toHaveBeenCalledTimes(1);
-    expect(route).toHaveBeenCalledWith(listTypesHandler, { routeKey: 'GET /calendar/types', path: '/calendar/types' });
+    expect(route).toHaveBeenCalledWith(listTypesHandler, { routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } });
   });
 
   it('a pattern that ends, on a Sunday, to midnight', async () => {
@@ -240,9 +241,9 @@ describe('update_pattern (3, 5.5 rule 2, 8.2)', () => {
     expect(await read({ ...ASKED, typeId: CALL, validUntil: '2026-12-31' })).toEqual({
       ok: true,
       call: {
-        routeKey: 'PUT /calendar/patterns/{patternId}',
-        path: `/calendar/patterns/${MORNING}`,
-        pathParameters: { patternId: MORNING },
+        routeKey: 'PUT /calendars/{calendarId}/patterns/{patternId}',
+        path: `/calendars/${CALENDAR}/patterns/${MORNING}`,
+        pathParameters: { patternId: MORNING, calendarId: CALENDAR },
         body: { weekday: 2, start: '10:00', end: '12:00', typeId: CALL, validFrom: '2026-11-02', validUntil: '2026-12-31' },
       },
       subjects: [`pattern ${MORNING}`],
@@ -251,8 +252,8 @@ describe('update_pattern (3, 5.5 rule 2, 8.2)', () => {
         to: { weekday: 2, start: '10:00', end: '12:00', type: 'Phone call', validFrom: '2026-11-02', validUntil: '2026-12-31' },
       },
     });
-    expect(route).toHaveBeenCalledWith(listPatternsHandler, { routeKey: 'GET /calendar/patterns', path: '/calendar/patterns' });
-    expect(routesAsked()).toEqual(['GET /calendar/patterns', 'GET /calendar/types']);
+    expect(route).toHaveBeenCalledWith(listPatternsHandler, { routeKey: 'GET /calendars/{calendarId}/patterns', path: `/calendars/${CALENDAR}/patterns`, pathParameters: { calendarId: CALENDAR } });
+    expect(routesAsked()).toEqual(['GET /calendars/{calendarId}/patterns', 'GET /calendars/{calendarId}/types']);
   });
 
   it.each([
@@ -300,7 +301,7 @@ describe('delete_pattern (3, 5.5 rule 2)', () => {
     answers(OF_PATTERNS);
     expect(await read({ patternId: AFTERNOON })).toEqual({
       ok: true,
-      call: { routeKey: 'DELETE /calendar/patterns/{patternId}', path: `/calendar/patterns/${AFTERNOON}`, pathParameters: { patternId: AFTERNOON } },
+      call: { routeKey: 'DELETE /calendars/{calendarId}/patterns/{patternId}', path: `/calendars/${CALENDAR}/patterns/${AFTERNOON}`, pathParameters: { patternId: AFTERNOON, calendarId: CALENDAR } },
       subjects: [`pattern ${AFTERNOON}`],
       facts: { weekday: 2, start: '14:00', end: '18:00', type: 'Visit', validFrom: '2026-11-02', validUntil: null },
     });
@@ -353,12 +354,12 @@ describe('set_date_override (3, 5.5 rule 2, 8.2)', () => {
     answers(OF_PATTERNS);
     expect(await read({ date: DAY, windows: [LEFT[1], LEFT[0]] })).toEqual({
       ok: true,
-      call: { routeKey: 'PUT /calendar/overrides/{date}', path: `/calendar/overrides/${DAY}`, pathParameters: { date: DAY }, body: { windows: LEFT } },
+      call: { routeKey: 'PUT /calendars/{calendarId}/overrides/{date}', path: `/calendars/${CALENDAR}/overrides/${DAY}`, pathParameters: { date: DAY, calendarId: CALENDAR }, body: { windows: LEFT } },
       subjects: [`override ${DAY}`],
       facts: { date: DAY, now: { from: 'patterns', windows: [VISIT_MORNING, VISIT_AFTERNOON] }, then: { from: 'own', windows: [VISIT_MORNING, VISIT_LATE] }, extras: [] },
     });
-    expect(route).toHaveBeenCalledWith(getCalendarHandler, { routeKey: 'GET /calendar', path: '/calendar', query: { from: DAY, to: DAY } });
-    expect(routesAsked()).toEqual(['GET /calendar', 'GET /calendar/types']);
+    expect(route).toHaveBeenCalledWith(getCalendarHandler, { routeKey: 'GET /calendars/{calendarId}/view', path: `/calendars/${CALENDAR}/view`, pathParameters: { calendarId: CALENDAR }, query: { from: DAY, to: DAY } });
+    expect(routesAsked()).toEqual(['GET /calendars/{calendarId}/view', 'GET /calendars/{calendarId}/types']);
   });
 
   it('a day already overridden: the day as it is holds its own hours', async () => {
@@ -491,11 +492,11 @@ describe('delete_date_override (3, 5.5 rule 2)', () => {
     answers(view(true, [window('09:00', '12:00', 'override', DAY), EVENING]), patterns);
     expect(await read({ date: DAY })).toEqual({
       ok: true,
-      call: { routeKey: 'DELETE /calendar/overrides/{date}', path: `/calendar/overrides/${DAY}`, pathParameters: { date: DAY } },
+      call: { routeKey: 'DELETE /calendars/{calendarId}/overrides/{date}', path: `/calendars/${CALENDAR}/overrides/${DAY}`, pathParameters: { date: DAY, calendarId: CALENDAR } },
       subjects: [`override ${DAY}`],
       facts: { date: DAY, now: { from: 'own', windows: [VISIT_MORNING] }, then: { from: 'patterns', windows: [VISIT_MORNING, VISIT_AFTERNOON] }, extras: [CALL_EVENING] },
     });
-    expect(routesAsked()).toEqual(['GET /calendar', 'GET /calendar/patterns', 'GET /calendar/types']);
+    expect(routesAsked()).toEqual(['GET /calendars/{calendarId}/view', 'GET /calendars/{calendarId}/patterns', 'GET /calendars/{calendarId}/types']);
   });
 
   it('a closed day whose weekday has no pattern goes back to no hours', async () => {
@@ -506,7 +507,7 @@ describe('delete_date_override (3, 5.5 rule 2)', () => {
   it('no proposal for a date without hours of its own, nor for a date in the past: the codes of the route', async () => {
     answers(OF_PATTERNS);
     expect(await read({ date: DAY })).toMatchObject({ ok: false, error: 'override_not_found' });
-    expect(routesAsked()).toEqual(['GET /calendar']);
+    expect(routesAsked()).toEqual(['GET /calendars/{calendarId}/view']);
     answers(OVERRIDDEN);
     expect(await read({ date: '2026-11-20' })).toMatchObject({ ok: false, error: 'date_in_past' });
   });
@@ -553,11 +554,11 @@ describe('create_one_off_window (3, 5.5 rule 2)', () => {
     answers(OF_PATTERNS);
     expect(await read(ASKED)).toEqual({
       ok: true,
-      call: { routeKey: 'POST /calendar/windows', path: '/calendar/windows', body: ASKED },
+      call: { routeKey: 'POST /calendars/{calendarId}/windows', path: `/calendars/${CALENDAR}/windows`, pathParameters: { calendarId: CALENDAR }, body: ASKED },
       subjects: [`new window ${DAY} 19:00-20:00`],
       facts: { date: DAY, ...CALL_EVENING },
     });
-    expect(routesAsked()).toEqual(['GET /calendar', 'GET /calendar/types']);
+    expect(routesAsked()).toEqual(['GET /calendars/{calendarId}/view', 'GET /calendars/{calendarId}/types']);
   });
 
   it('no proposal for a date in the past, a type that does not exist, or when the day or the types cannot be read', async () => {
@@ -586,11 +587,11 @@ describe('delete_one_off_window (3, 5.5 rule 2)', () => {
     answers(WITH_EXTRA);
     expect(await read({ date: DAY, windowId: EXTRA })).toEqual({
       ok: true,
-      call: { routeKey: 'DELETE /calendar/windows/{windowId}', path: `/calendar/windows/${EXTRA}`, pathParameters: { windowId: EXTRA } },
+      call: { routeKey: 'DELETE /calendars/{calendarId}/windows/{windowId}', path: `/calendars/${CALENDAR}/windows/${EXTRA}`, pathParameters: { windowId: EXTRA, calendarId: CALENDAR } },
       subjects: [`window ${EXTRA}`],
       facts: { date: DAY, ...CALL_EVENING },
     });
-    expect(routesAsked()).toEqual(['GET /calendar']);
+    expect(routesAsked()).toEqual(['GET /calendars/{calendarId}/view']);
   });
 
   it('no proposal for an id that names no extra window of that day (the id of a pattern is not one), a date in the past, or a day that cannot be read', async () => {

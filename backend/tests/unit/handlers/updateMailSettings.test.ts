@@ -3,21 +3,28 @@ import { handler } from '../../../src/handlers/updateMailSettings';
 import { tableFake } from '../lib/tableFake';
 import { ADA, BOB, calendarItem, CARL, eventOf, INTERIM, linkItems, logCapture, ROOT } from './personFixtures';
 
-// PUT /mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1), behind the gate
-// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): ada is the calendar's Administrator, bob a
-// User of it, carl nothing on it.
+// PUT /calendars/{calendarId}/mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1), behind the
+// gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): ada is the calendar's Administrator, bob
+// a User of it, carl nothing on it.
 const table = tableFake();
 const log = logCapture();
-const ROUTE = 'PUT /mail/settings';
+const ROUTE = 'PUT /calendars/{calendarId}/mail/settings';
+// A second calendar, of which bob is the Administrator and ada nothing.
+const Y = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
 
-const as = (sub: string, value: unknown = { dailyEnabled: false, dailyHour: 18 }, groups: string[] = []) => eventOf(ROUTE, { sub, groups }, { body: value });
+// The event of the route: the calendar in the path (`calendarId` null: a path that names none).
+const at = (calendarId: string | null, caller?: { sub: string; groups?: string[] }, body?: unknown) => ({
+  ...eventOf(ROUTE, caller, { body, ...(calendarId !== null && { pathParameters: { calendarId } }) }),
+  rawPath: ROUTE.split(' ')[1]!.replace('{calendarId}', calendarId ?? ''),
+});
+const as = (sub: string, value: unknown = { dailyEnabled: false, dailyHour: 18 }, groups: string[] = [], calendarId: string | null = INTERIM) => at(calendarId, { sub, groups }, value);
 const body = (response: Awaited<ReturnType<typeof handler>>) => JSON.parse(response.body ?? '') as Record<string, unknown>;
 const writes = () => table.ddb.commandCalls(PutCommand);
 
 beforeEach(() => {
   table.reset();
   table.ddb.on(PutCommand).resolves({});
-  [calendarItem(INTERIM, 'Studio', ADA), ...linkItems(INTERIM, ADA, 'admin', 'accepted'), ...linkItems(INTERIM, BOB, 'user', 'accepted')].forEach((item) => table.put(item));
+  [calendarItem(INTERIM, 'Studio', ADA), ...linkItems(INTERIM, ADA, 'admin', 'accepted'), ...linkItems(INTERIM, BOB, 'user', 'accepted'), calendarItem(Y, 'Other', BOB), ...linkItems(Y, BOB, 'admin', 'accepted')].forEach((item) => table.put(item));
   vi.stubEnv('MAIL_STAGE', 'on');
   vi.stubEnv('MAIL_TABLE', 'mail');
   vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
@@ -80,7 +87,7 @@ describe('updateMailSettings handler', () => {
   });
 
   it('answers 401 without an authorizer context', async () => {
-    expect((await handler(eventOf(ROUTE, undefined, { body: {} }))).statusCode).toBe(401);
+    expect((await handler(at(INTERIM, undefined, {}))).statusCode).toBe(401);
   });
 
   it('answers 503 mail_unavailable at a stage other than on, before the body', async () => {
@@ -99,5 +106,35 @@ describe('updateMailSettings handler', () => {
     expect(body(await handler(as(ADA)))).toEqual({ error: 'internal_error', message: 'Could not save the mail settings' });
     table.ddb.on(GetCommand).rejects(new Error('gate down'));
     expect(body(await handler(as(ADA)))).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+  });
+
+  it.each([
+    ['a path that names no calendar', null],
+    ['a calendar that is not an identifier', 'not-a-calendar'],
+  ])('answers 400 invalid_request for %s, reading and writing nothing', async (_case, calendarId) => {
+    const response = await handler(as(ADA, undefined, [], calendarId));
+    expect(response.statusCode).toBe(400);
+    expect(body(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: calendarId' });
+    expect(table.ddb.calls()).toHaveLength(0);
+    expect(log.lines()).toEqual([expect.objectContaining({ level: 'info', userId: ADA, outcome: 'invalid_request', status: 400 })]);
+    expect(log.lines()[0]).not.toHaveProperty('calendarId');
+  });
+
+  it('asks the gate for the calendar of the path: 404 calendar_not_found to the Administrator of another calendar, before the stage and the body, with nothing else read or written', async () => {
+    vi.stubEnv('MAIL_STAGE', 'off');
+    const response = await handler(as(ADA, 'not json', [], Y));
+    expect(response.statusCode).toBe(404);
+    expect(body(response)).toEqual({ error: 'calendar_not_found', message: 'No calendar with this identifier' });
+    expect(table.ddb.calls().map((call) => (call.args[0].input as { Key?: unknown }).Key)).toEqual([{ PK: 'CALENDARS', SK: Y }, { PK: `CAL#${Y}#LINK`, SK: ADA }]);
+    expect(log.lines()).toEqual([expect.objectContaining({ userId: ADA, calendarId: Y, outcome: 'not_found', status: 404 })]);
+  });
+
+  it('saves the settings of the calendar of the path, by the caller’s role there, and the log line names it', async () => {
+    // Bob is a User of the first calendar and the Administrator of the second.
+    expect((await handler(as(BOB))).statusCode).toBe(403);
+    const response = await handler(as(BOB, { dailyEnabled: true, dailyHour: 5 }, [], Y));
+    expect(response.statusCode).toBe(200);
+    expect(writes().map((call) => call.args[0].input)).toEqual([expect.objectContaining({ TableName: 'mail', Item: expect.objectContaining({ PK: `CAL#${Y}#SETTINGS`, SK: 'SETTINGS', dailyEnabled: true, dailyHour: 5, updatedBy: BOB }) })]);
+    expect(log.lines()[1]).toMatchObject({ userId: BOB, calendarId: Y, role: 'admin', outcome: 'updated', status: 200 });
   });
 });

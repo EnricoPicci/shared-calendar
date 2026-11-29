@@ -1,15 +1,17 @@
 import { CALENDAR_LIMITS, LocalDate, overlaps, type DateOverride, type DayChangeSummary, type HoursSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { END_AFTER_START, endsAfterStart, lastsWholeHoursOf, WHOLE_HOURS, hoursInput, hoursOf, namedHours, overrideSubject, presentDay, presentTypes } from './facts';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for PUT /calendar/overrides/{date} (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the
-// Administrator gives one date hours of its own, which take the place of what the weekly patterns
-// give that date (docs/SHARED_CALENDAR_SPEC.md R-OVR-01). No hours at all closes the day as far as
-// the patterns go. It is how time is blocked. It is a change: asked for by Claude it is never run,
-// it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5).
-// This file reads the day and the types through the handlers of GET /calendar and GET
-// /calendar/types (`facts.ts`); the handler of the route that saves is not imported here.
+// The tool for PUT /calendars/{calendarId}/overrides/{date} (docs/CONVERSATIONAL_ARCHITECTURE.md
+// section 3): the Administrator gives one date hours of its own, which take the place of what the
+// weekly patterns give that date (docs/SHARED_CALENDAR_SPEC.md R-OVR-01). No hours at all closes
+// the day as far as the patterns go. It is how time is blocked. It is a change: asked for by Claude
+// it is never run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md
+// section 5.5). This file reads the day and the types through the handlers of GET
+// /calendars/{calendarId}/view and GET /calendars/{calendarId}/types (`facts.ts`); the handler of
+// the route that saves is not imported here.
 //
 // Appointments the new hours would leave outside them, and an overlap with an extra window of the
 // date (docs/SHARED_CALENDAR_SPEC.md R-AV-03 and R-AV-01), are the route's to find, under the
@@ -72,7 +74,7 @@ const parts: ChangeTool<Input, DayChangeSummary> = {
       }
       return {
         ok: true,
-        call: { routeKey: 'PUT /calendar/overrides/{date}', path: `/calendar/overrides/${date}`, pathParameters: { date }, body: { windows } },
+        call: calendarCall('PUT', '/overrides/{date}', { pathParameters: { date }, body: { windows } }),
         subjects: [overrideSubject(date)],
         facts: {
           date,

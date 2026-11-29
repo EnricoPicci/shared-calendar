@@ -25,7 +25,8 @@ Ideas used here, explained once for all journeys:
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the `assistant` table](../concepts.md#the-assistant-table),
-[the daily limit](../concepts.md#the-daily-limit).
+[the daily limit](../concepts.md#the-daily-limit),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -73,11 +74,11 @@ uses the calendar left on a day still to come (`removeFromCalendar()` for each n
    name;
 4. creates the type `assistant moving journey` and, on the day, a one-off window 04:00–07:00 of
    that type (`openWindow()`), and checks `201` for both;
-5. books, as `chat-move` and through `POST /calendar/appointments`, the first free slot of that
+5. books, as `chat-move` and through `POST /calendars/{calendarId}/appointments`, the first free slot of that
    type on the day, with the note `keep this note` (`bookSlots()` with the place 0), and checks
    `201`. It keeps the appointment's id as `oldId`.
 
-The window gives the day three slots of one hour. `bookSlots()` reads them with `GET /calendar`
+The window gives the day three slots of one hour. `bookSlots()` reads them with `GET /calendars/{calendarId}/view`
 as `chat-move`, in order of time, so place 0 is 04:00:
 
 | Slot of the day | Before the block's tests |
@@ -99,7 +100,7 @@ takes two steps before the proposal, because Claude must first learn the appoint
 1. There is no conversation yet, so the server asks the language: English.
 2. The server asks Claude for the first step. The fake asks for the tool `list_appointments`,
    from the day to the day. It is a read, so the server runs it: it calls the code of
-   `GET /calendar/appointments` as `chat-move`. That route gives a User their own appointments
+   `GET /calendars/{calendarId}/appointments` as `chat-move`. That route gives a User their own appointments
    only, and booked ones unless asked otherwise, so the list holds one appointment, the one at
    04:00, with its id. The server answers `working`.
 3. `POST /assistant/continue`: the server asks Claude again, now with the list. The fake asks for
@@ -111,11 +112,11 @@ takes two steps before the proposal, because Claude must first learn the appoint
    `backend/src/assistant/tools/facts.ts`):
    - the instant the day and `06:00` stand for (`instantOf()`);
    - the appointment the id stands for (`appointmentById()`): the calendar has no route that
-     reads one appointment, so the server calls the code of `GET /calendar/appointments` for the
+     reads one appointment, so the server calls the code of `GET /calendars/{calendarId}/appointments` for the
      person's appointments that have not ended, cancelled ones included, and looks for the id in
      the answer. It finds the appointment, booked. It starts at 04:00, not at 06:00, so there is
      something to move;
-   - the slot it would go to (`freeSlotAt()`): through the code of `GET /calendar` for the day,
+   - the slot it would go to (`freeSlotAt()`): through the code of `GET /calendars/{calendarId}/view` for the day,
      the free slot that starts at 06:00, with its end, 07:00, and the name of its type.
 5. It saves Claude's request and the proposal in one write. What the proposal stores to run later
    is the request for the change route, with the new start as its whole body: no end and no
@@ -135,7 +136,7 @@ The test checks:
   of `shared/` the server uses (`assistantTexts('en').changes.changeAppointment`), so it checks
   the facts in it, not its wording. It gives that function `person` `null`: a User's proposal
   does not say whose the appointment is, since it is their own (`summaryOf()`);
-- nothing is moved: `GET /calendar/appointments?upcoming=true` as `chat-move` still answers
+- nothing is moved: `GET /calendars/{calendarId}/appointments?upcoming=true` as `chat-move` still answers
   exactly one appointment, with the id `oldId` (`appointmentsOf()`).
 
 The test keeps the `proposalId`.
@@ -145,7 +146,7 @@ The test keeps the `proposalId`.
 `chat-move` calls `POST /assistant/proposals/{proposalId}/confirm` with the id of test 1.
 
 1. The server takes the proposal, so no other request can run it.
-2. It calls the code of `POST /calendar/appointments/{appointmentId}/change` with the stored
+2. It calls the code of `POST /calendars/{calendarId}/appointments/{appointmentId}/change` with the stored
    request, as `chat-move`. The route checks everything again, the old appointment as a
    cancellation and the new time as a booking, and then
    [cancels one appointment and books another](../concepts.md#a-change-cancels-one-appointment-and-books-another)
@@ -182,11 +183,11 @@ it stands in place of. The test keeps the new id from that text as `newId`.
 `chat-move` reads their appointments twice, through the calendar's route and without the
 assistant.
 
-First `GET /calendar/appointments?upcoming=true`: the server lists a User's own booked
+First `GET /calendars/{calendarId}/appointments?upcoming=true`: the server lists a User's own booked
 appointments that have not ended. The test checks exactly one, with the id `newId`, `typeName`
 `assistant moving journey`, `status` `booked` and `note` `keep this note`.
 
-Then `GET /calendar/appointments` from the day to the day with `status=all`, which adds the
+Then `GET /calendars/{calendarId}/appointments` from the day to the day with `status=all`, which adds the
 cancelled ones. The server lists a User's appointments by the `sub` of the token, sorted by
 start. `chat-move` is a new account with a new `sub`, so the list holds only what this run made,
 whatever earlier runs left on the day. The test checks the id, the `status` and the
@@ -249,7 +250,7 @@ message came after the confirmation; its seven entries; and one item of daily us
   of this file open these early hours on other days, and the file's `beforeAll` has removed what
   an interrupted run of theirs left.
 - The `beforeAll` also fails when `chat-move` may not book the day: `bookSlots()` reads the
-  slots as the User, and `GET /calendar` gives a User only the slots they may book. The day is
+  slots as the User, and `GET /calendars/{calendarId}/view` gives a User only the slots they may book. The day is
   23 days ahead; the calendar's journeys leave bookings open 30 days ahead
   (`bookingHorizonDays`), but a lower value set by hand, or left by a calendar journey that
   stopped while it had lowered it, leaves no slot to book.
@@ -284,6 +285,6 @@ message came after the confirmation; its seven entries; and one item of daily us
 | The calendar's routes | `backend/src/handlers/listAppointments.ts`, `backend/src/handlers/getCalendar.ts` and `backend/src/handlers/changeAppointment.ts`, called inside the assistant's functions; the write of a change: `changeAppointment()` in `backend/src/lib/calendarDb.ts` |
 | The fake's answers | the sentence, `tool-list-appointments-day23`, `tool-change-first-day23-0600` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the mark `{{appointment-id-1}}`: `appointmentId()` in `backend/docker/fake-claude.mjs` |
 | Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
-| Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as the Administrator; `GET /calendar` and `POST /calendar/appointments`, as `chat-move` (`bookSlots()`) |
+| Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/windows`, `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel`, `DELETE /calendars/{calendarId}/windows/{windowId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator; `GET /calendars/{calendarId}/view` and `POST /calendars/{calendarId}/appointments`, as `chat-move` (`bookSlots()`) |
 | Test helpers | in the file: `newUser()`, `say()`, `goOn()`, `askForChange()`, `confirm()`, `appointmentsOf()`, `proposalOf()`, `storedEntries()`, `bookSlots()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
 | Constants | the block's `TYPE` and `ASK`; `JOURNEY_TYPES`, `LIMIT` |

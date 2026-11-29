@@ -14,7 +14,8 @@ Ideas used here, explained once for all journeys:
 [the fake Claude](../concepts.md#the-fake-claude),
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
-[the `assistant` table](../concepts.md#the-assistant-table).
+[the `assistant` table](../concepts.md#the-assistant-table),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -22,7 +23,7 @@ Ideas used here, explained once for all journeys:
   nothing, and the proposal, worded by the server, shows the two dates and the person's address
   masked (`docs/EMAIL_ARCHITECTURE.md` section 7, `docs/CONVERSATIONAL_ARCHITECTURE.md` section
   5.5).
-- Confirm runs the code of `POST /mail/calendar` with the person's identity, and the mail goes to
+- Confirm runs the code of `POST /calendars/{calendarId}/mail` with the person's identity, and the mail goes to
   the account's own address; Don't sends nothing.
 - The address is the one the account signs in with, which the server reads through the code of
   `GET /me`: every account has one, so the proposal never lacks it.
@@ -92,7 +93,7 @@ The test checks:
 ## Test 2: Confirm, and the mail
 
 1. The test reads the conversation for the proposal's id and confirms it.
-2. The server takes the proposal and runs the code of `POST /mail/calendar` with `chat-mail`'s
+2. The server takes the proposal and runs the code of `POST /calendars/{calendarId}/mail` with `chat-mail`'s
    identity: the stage, the body, the address, the count of the day (now 1 of 5), then the mailer
    started in the background.
 3. It saves the outcome and asks the fake Claude for its closing words, which are the result the
@@ -137,7 +138,7 @@ new `sub`.
 
 | What | Where |
 |---|---|
-| The tool | `backend/src/assistant/tools/sendCalendarMail.ts`: its schema is `MailCalendarBody` of `shared/src/mail/schemas.ts`; its `confirmation.read` checks `MAIL_STAGE`, reads `GET /me` (`backend/src/handlers/getMe.ts`), and proposes the call `POST /mail/calendar`; its sentence is `sendCalendarMail` of `shared/src/assistant/texts.en.ts` and `texts.it.ts`, with `maskAddress()` of `shared/src/mail/mask.ts` |
+| The tool | `backend/src/assistant/tools/sendCalendarMail.ts`: its schema is `MailCalendarBody` of `shared/src/mail/schemas.ts`; its `confirmation.read` checks `MAIL_STAGE`, reads `GET /me` (`backend/src/handlers/getMe.ts`), and proposes the call `POST /calendars/{calendarId}/mail`; its sentence is `sendCalendarMail` of `shared/src/assistant/texts.en.ts` and `texts.it.ts`, with `maskAddress()` of `shared/src/mail/mask.ts` |
 | The confirmation | `backend/src/assistant/confirm.ts`, which reaches the route's handler `backend/src/handlers/sendCalendarMail.ts` through `backend/src/assistant/tools/changeHandlers.ts` |
 | The fake's answers | `backend/tests/integration/fake-claude/answers.json`: the sentence `ASK`, the answers `tool-send-mail-week` and `text-last-tool-result` |
 | Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `confirm()`, `decline()`, `proposalOf()`, `storedToolRequests()`, `dayOfJourney()`; in `backend/tests/integration/setup.ts`: `addressOf()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `mailsTo()`, `waitForMails()`, `forgetMailsTo()` |

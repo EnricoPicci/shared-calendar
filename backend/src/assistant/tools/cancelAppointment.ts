@@ -1,15 +1,16 @@
 import { Ulid, type Appointment, type AppointmentSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { appointmentById, appointmentSubject, summaryOf } from './facts';
 import { appointmentForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for POST /calendar/appointments/{appointmentId}/cancel
+// The tool for POST /calendars/{calendarId}/appointments/{appointmentId}/cancel
 // (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): a User cancels an appointment of their own, the
 // Administrator anybody's. It is a change: asked for by Claude it is never run, it becomes a
 // proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). This file reads
-// the appointment through the handler of GET /calendar/appointments (`facts.ts`); the handler of
-// the cancel route is not imported here.
+// the appointment through the handler of GET /calendars/{calendarId}/appointments (`facts.ts`); the
+// handler of the cancel route is not imported here.
 
 const Input = z
   .object({
@@ -41,7 +42,7 @@ const parts: ChangeTool<Input, AppointmentSummary> = {
       if (!found.ok) return found;
       return {
         ok: true,
-        call: { routeKey: 'POST /calendar/appointments/{appointmentId}/cancel', path: `/calendar/appointments/${appointmentId}/cancel`, pathParameters: { appointmentId } },
+        call: calendarCall('POST', '/appointments/{appointmentId}/cancel', { pathParameters: { appointmentId } }),
         subjects: [appointmentSubject(appointmentId)],
         facts: summaryOf(found.appointment, context),
       };

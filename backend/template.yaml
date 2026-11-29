@@ -1495,7 +1495,7 @@ Resources:
   # route needs.
   # ---------------------------------------------------------------------------
 
-  # GET /calendar/settings (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 1): the settings, or
+  # GET /calendars/{calendarId}/settings (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 1): the settings, or
   # the defaults until the first save.
   GetCalendarSettingsFunction:
     Type: AWS::Serverless::Function
@@ -1515,7 +1515,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: GET
-            Path: /calendar/settings
+            Path: /calendars/{calendarId}/settings
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1560,7 +1560,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${GetCalendarSettingsLogGroup}:log-stream:*
 
-  # PUT /calendar/settings (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 2, Administrator only):
+  # PUT /calendars/{calendarId}/settings (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 2, Administrator only):
   # replaces the settings under the lock.
   UpdateCalendarSettingsFunction:
     Type: AWS::Serverless::Function
@@ -1580,7 +1580,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: PUT
-            Path: /calendar/settings
+            Path: /calendars/{calendarId}/settings
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1626,7 +1626,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdateCalendarSettingsLogGroup}:log-stream:*
 
-  # GET /calendar/types (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 3): every availability
+  # GET /calendars/{calendarId}/types (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 3): every availability
   # type, sorted by name.
   ListAvailabilityTypesFunction:
     Type: AWS::Serverless::Function
@@ -1646,7 +1646,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: GET
-            Path: /calendar/types
+            Path: /calendars/{calendarId}/types
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1691,7 +1691,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListAvailabilityTypesLogGroup}:log-stream:*
 
-  # POST /calendar/types (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 4, Administrator only):
+  # POST /calendars/{calendarId}/types (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 4, Administrator only):
   # creates a type under the lock.
   CreateAvailabilityTypeFunction:
     Type: AWS::Serverless::Function
@@ -1711,7 +1711,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
-            Path: /calendar/types
+            Path: /calendars/{calendarId}/types
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1757,7 +1757,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CreateAvailabilityTypeLogGroup}:log-stream:*
 
-  # PUT /calendar/types/{typeId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 5, Administrator
+  # PUT /calendars/{calendarId}/types/{typeId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 5, Administrator
   # only): renames a type under the lock.
   RenameAvailabilityTypeFunction:
     Type: AWS::Serverless::Function
@@ -1777,7 +1777,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: PUT
-            Path: /calendar/types/{typeId}
+            Path: /calendars/{calendarId}/types/{typeId}
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1823,7 +1823,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RenameAvailabilityTypeLogGroup}:log-stream:*
 
-  # DELETE /calendar/types/{typeId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 6,
+  # DELETE /calendars/{calendarId}/types/{typeId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 6,
   # Administrator only): deletes a type nothing current refers to, under the lock.
   DeleteAvailabilityTypeFunction:
     Type: AWS::Serverless::Function
@@ -1843,7 +1843,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: DELETE
-            Path: /calendar/types/{typeId}
+            Path: /calendars/{calendarId}/types/{typeId}
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1889,7 +1889,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeleteAvailabilityTypeLogGroup}:log-stream:*
 
-  # GET /calendar/patterns (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 7, Administrator only):
+  # GET /calendars/{calendarId}/patterns (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 7, Administrator only):
   # every weekly pattern, by weekday and start.
   ListPatternsFunction:
     Type: AWS::Serverless::Function
@@ -1909,7 +1909,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: GET
-            Path: /calendar/patterns
+            Path: /calendars/{calendarId}/patterns
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1954,7 +1954,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListPatternsLogGroup}:log-stream:*
 
-  # POST /calendar/patterns (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 8, Administrator
+  # POST /calendars/{calendarId}/patterns (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 8, Administrator
   # only): creates a weekly pattern under the lock, checked for overlaps and for appointments it
   # would leave outside the availability.
   CreatePatternFunction:
@@ -1975,7 +1975,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
-            Path: /calendar/patterns
+            Path: /calendars/{calendarId}/patterns
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2021,7 +2021,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CreatePatternLogGroup}:log-stream:*
 
-  # PUT /calendar/patterns/{patternId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 9,
+  # PUT /calendars/{calendarId}/patterns/{patternId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 9,
   # Administrator only): replaces a weekly pattern under the lock, with the same checks.
   UpdatePatternFunction:
     Type: AWS::Serverless::Function
@@ -2041,7 +2041,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: PUT
-            Path: /calendar/patterns/{patternId}
+            Path: /calendars/{calendarId}/patterns/{patternId}
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2087,7 +2087,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdatePatternLogGroup}:log-stream:*
 
-  # DELETE /calendar/patterns/{patternId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 10,
+  # DELETE /calendars/{calendarId}/patterns/{patternId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 10,
   # Administrator only): deletes a weekly pattern under the lock, unless an appointment would fall
   # outside the availability.
   DeletePatternFunction:
@@ -2108,7 +2108,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: DELETE
-            Path: /calendar/patterns/{patternId}
+            Path: /calendars/{calendarId}/patterns/{patternId}
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2154,7 +2154,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeletePatternLogGroup}:log-stream:*
 
-  # GET /calendar (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 15, Administrator and Users):
+  # GET /calendars/{calendarId}/view (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 15, Administrator and Users):
   # the calendar view of a date range (at most 31 days): windows, free slots, busy intervals and
   # appointments. A read: no lock, no write. For the Administrator the appointments name their
   # Users by first and last name: the calendar's links name the Users, and each one's account is
@@ -2180,7 +2180,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: GET
-            Path: /calendar
+            Path: /calendars/{calendarId}/view
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2233,7 +2233,7 @@ Resources:
                   - cognito-idp:AdminGetUser
                 Resource: !GetAtt PeoplePool.Arn
 
-  # PUT /calendar/overrides/{date} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 11,
+  # PUT /calendars/{calendarId}/overrides/{date} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 11,
   # Administrator only): sets or replaces the override of a date under the lock, checked for
   # overlaps and for appointments it would leave outside the availability.
   SetOverrideFunction:
@@ -2254,7 +2254,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: PUT
-            Path: /calendar/overrides/{date}
+            Path: /calendars/{calendarId}/overrides/{date}
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2300,7 +2300,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${SetOverrideLogGroup}:log-stream:*
 
-  # DELETE /calendar/overrides/{date} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 12,
+  # DELETE /calendars/{calendarId}/overrides/{date} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 12,
   # Administrator only): removes the override of a date under the lock, so the weekly patterns apply
   # again, with the same checks.
   DeleteOverrideFunction:
@@ -2321,7 +2321,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: DELETE
-            Path: /calendar/overrides/{date}
+            Path: /calendars/{calendarId}/overrides/{date}
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2367,7 +2367,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeleteOverrideLogGroup}:log-stream:*
 
-  # POST /calendar/windows (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 13, Administrator
+  # POST /calendars/{calendarId}/windows (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 13, Administrator
   # only): adds a one-off window on a date under the lock, checked for overlaps and the limit of 10
   # per date.
   CreateOneOffWindowFunction:
@@ -2388,7 +2388,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
-            Path: /calendar/windows
+            Path: /calendars/{calendarId}/windows
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2434,7 +2434,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CreateOneOffWindowLogGroup}:log-stream:*
 
-  # DELETE /calendar/windows/{windowId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 14,
+  # DELETE /calendars/{calendarId}/windows/{windowId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 14,
   # Administrator only): removes a one-off window under the lock, unless an appointment would fall
   # outside the availability.
   DeleteOneOffWindowFunction:
@@ -2455,7 +2455,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: DELETE
-            Path: /calendar/windows/{windowId}
+            Path: /calendars/{calendarId}/windows/{windowId}
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2501,7 +2501,7 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeleteOneOffWindowLogGroup}:log-stream:*
 
-  # POST /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 17, Administrator
+  # POST /calendars/{calendarId}/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 17, Administrator
   # and Users): books an appointment under the lock, with its event (docs/SHARED_CALENDAR_SPEC.md
   # section 15.2) in the same transaction. The Administrator books for a User named in the body by
   # identifier, who must hold an accepted link to the calendar, and is answered the appointment with
@@ -2527,7 +2527,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
-            Path: /calendar/appointments
+            Path: /calendars/{calendarId}/appointments
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2582,7 +2582,7 @@ Resources:
                   - cognito-idp:AdminGetUser
                 Resource: !GetAtt PeoplePool.Arn
 
-  # GET /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16, Administrator
+  # GET /calendars/{calendarId}/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16, Administrator
   # and Users): the appointments of a date range (at most 92 days) or the upcoming ones, filtered by
   # status; a User's own only. A read: no lock, no write. The Administrator's answer names each
   # appointment's User by first and last name, which no appointment stores: the function reads
@@ -2608,7 +2608,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: GET
-            Path: /calendar/appointments
+            Path: /calendars/{calendarId}/appointments
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2661,7 +2661,7 @@ Resources:
                   - cognito-idp:AdminGetUser
                 Resource: !GetAtt PeoplePool.Arn
 
-  # PATCH /calendar/appointments/{appointmentId} (docs/SHARED_CALENDAR_SPEC.md section 11.1,
+  # PATCH /calendars/{calendarId}/appointments/{appointmentId} (docs/SHARED_CALENDAR_SPEC.md section 11.1,
   # route 18, Administrator and the appointment's User): sets or clears the note of an active appointment
   # not yet ended, under the lock, with its event. The Administrator's answer names the User by
   # first and last name, read in Cognito (USER_POOL_ID, AdminGetUser on the pool of people, read-only).
@@ -2685,7 +2685,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: PATCH
-            Path: /calendar/appointments/{appointmentId}
+            Path: /calendars/{calendarId}/appointments/{appointmentId}
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2739,7 +2739,7 @@ Resources:
                   - cognito-idp:AdminGetUser
                 Resource: !GetAtt PeoplePool.Arn
 
-  # POST /calendar/appointments/{appointmentId}/cancel (docs/SHARED_CALENDAR_SPEC.md section 11.1,
+  # POST /calendars/{calendarId}/appointments/{appointmentId}/cancel (docs/SHARED_CALENDAR_SPEC.md section 11.1,
   # route 19, Administrator and the appointment's User): cancels an active appointment not yet ended
   # (a User only with enough notice), under the lock, with its event. The appointment is kept as
   # cancelled, never deleted. The Administrator's answer names the User by first and last name,
@@ -2764,7 +2764,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
-            Path: /calendar/appointments/{appointmentId}/cancel
+            Path: /calendars/{calendarId}/appointments/{appointmentId}/cancel
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2818,7 +2818,7 @@ Resources:
                   - cognito-idp:AdminGetUser
                 Resource: !GetAtt PeoplePool.Arn
 
-  # POST /calendar/appointments/{appointmentId}/change (docs/SHARED_CALENDAR_SPEC.md section 11.1,
+  # POST /calendars/{calendarId}/appointments/{appointmentId}/change (docs/SHARED_CALENDAR_SPEC.md section 11.1,
   # route 20, Administrator and the appointment's User): cancels the old appointment (cancelReason
   # changed) and books the new one for the same User in one transaction under the lock, with one
   # appointment.changed event. Like booking it checks the deleted-user marker (CalendarBookPolicy).
@@ -2844,7 +2844,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
-            Path: /calendar/appointments/{appointmentId}/change
+            Path: /calendars/{calendarId}/appointments/{appointmentId}/change
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -3278,7 +3278,7 @@ Resources:
   # - reading one account of the pool of people (AdminGetUser, which the function has already):
   #   the mail route reads the caller's address with it, and the appointment routes the names of
   #   the calendar's Users. It only reads. The function cannot create, change or delete an account;
-  # - for a confirmed mail, the code of POST /mail/calendar (docs/EMAIL_ARCHITECTURE.md section 7):
+  # - for a confirmed mail, the code of POST /calendars/{calendarId}/mail (docs/EMAIL_ARCHITECTURE.md section 7):
   #   adding one to the person's count of the day in the mail table (UpdateItem, on that table
   #   only) and starting the mailer in the background (lambda:InvokeFunction, on the mailer only).
   #   It sends no mail itself: the mailer does. MAIL_STAGE, MAIL_TABLE and MAILER_FUNCTION are what
@@ -3619,7 +3619,7 @@ Resources:
                   StringEquals:
                     ses:FromAddress: !Sub ${MailFromLocalPart}@${MailDomain}
 
-  # POST /mail/calendar (docs/EMAIL_ARCHITECTURE.md section 9.1; the Administrator and Users): asks
+  # POST /calendars/{calendarId}/mail (docs/EMAIL_ARCHITECTURE.md section 9.1; the Administrator and Users): asks
   # for a mail of the calendar between two dates, sent to the asker's own address. It checks the
   # request, counts it in the mail table and starts the mailer in the background; it sends nothing
   # itself. MAIL_STAGE is the stack's stage: anything but 'on' answers 503. MAILER_FUNCTION names the
@@ -3649,7 +3649,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
-            Path: /mail/calendar
+            Path: /calendars/{calendarId}/mail
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -3725,7 +3725,7 @@ Resources:
                   Resource: !GetAtt MailerFunction.Arn
           - !Ref AWS::NoValue
 
-  # GET /mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1, the Administrator only): the daily
+  # GET /calendars/{calendarId}/mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1, the Administrator only): the daily
   # mail's settings, or the defaults until the first save. MAIL_STAGE is the stack's stage:
   # anything but 'on' answers 503. CALENDAR_TIME_ZONE is read with the table's name, as the other
   # mail functions do. DYNAMODB_ENDPOINT is empty in the cloud: only the local stack fills it.
@@ -3749,7 +3749,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: GET
-            Path: /mail/settings
+            Path: /calendars/{calendarId}/mail/settings
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -3803,8 +3803,8 @@ Resources:
                   - dynamodb:GetItem
                 Resource: !GetAtt MailTable.Arn
 
-  # PUT /mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1, the Administrator only): saves the
-  # daily mail's settings, on or off and the hour. The variables are those of GET /mail/settings.
+  # PUT /calendars/{calendarId}/mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1, the Administrator only): saves the
+  # daily mail's settings, on or off and the hour. The variables are those of GET /calendars/{calendarId}/mail/settings.
   UpdateMailSettingsFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -3825,7 +3825,7 @@ Resources:
           Properties:
             ApiId: !Ref HttpApi
             Method: PUT
-            Path: /mail/settings
+            Path: /calendars/{calendarId}/mail/settings
     Metadata:
       BuildMethod: esbuild
       BuildProperties:

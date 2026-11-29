@@ -81,7 +81,7 @@ export type CalendarState = {
  * The key two type names are compared by (docs/SHARED_CALENDAR_SPEC.md section 6.1, "compared
  * case-insensitively"): the name, already trimmed by the TypeName schema, lower-cased without a
  * locale. Stored as `nameKey` (docs/SHARED_CALENDAR_SPEC.md section 13.2), and the order of
- * GET /calendar/types.
+ * GET /calendars/{calendarId}/types.
  */
 export function typeNameKey(name: string): string {
   return name.toLowerCase();

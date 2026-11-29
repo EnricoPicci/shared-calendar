@@ -3,7 +3,34 @@ import calendarGate from './scripts/eslint-calendar-gate.mjs';
 import docReferences from './scripts/eslint-doc-references.mjs';
 
 // The handlers of the routes that name a calendar in their path (the rule local/calendar-gate below).
-const GATED_HANDLERS = ['listCalendarUsers', 'inviteUser', 'resendInvitation'].map((name) => `backend/src/handlers/${name}.ts`);
+export const GATED_HANDLERS = [
+  'bookAppointment',
+  'cancelAppointment',
+  'changeAppointment',
+  'createAvailabilityType',
+  'createOneOffWindow',
+  'createPattern',
+  'deleteAvailabilityType',
+  'deleteOneOffWindow',
+  'deleteOverride',
+  'deletePattern',
+  'getCalendar',
+  'getCalendarSettings',
+  'getMailSettings',
+  'inviteUser',
+  'listAppointments',
+  'listAvailabilityTypes',
+  'listCalendarUsers',
+  'listPatterns',
+  'renameAvailabilityType',
+  'resendInvitation',
+  'sendCalendarMail',
+  'setOverride',
+  'updateAppointmentNote',
+  'updateCalendarSettings',
+  'updateMailSettings',
+  'updatePattern',
+].map((name) => `backend/src/handlers/${name}.ts`);
 
 const NODE_GLOBALS = ['process', 'Buffer', 'global', 'require', '__dirname', '__filename'].map((name) => ({
   name,

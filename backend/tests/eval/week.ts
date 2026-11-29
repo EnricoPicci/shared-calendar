@@ -1,5 +1,5 @@
 import { addDays, DEFAULT_SETTINGS, localDateOf, toInstant, weekdayOf } from '@shared-calendar/shared';
-import { ADMIN, api, createPerson, removePersonIfPresent, signIn, subOf } from '../integration/setup';
+import { ADMIN, api, calendarPath, createPerson, removePersonIfPresent, signIn, subOf } from '../integration/setup';
 import { daysFrom, type Days } from './dates';
 
 // The known week of the evaluation (docs/CONVERSATIONAL_ARCHITECTURE.md section 12.3): what the
@@ -74,7 +74,7 @@ export const signInAdmin = (): Promise<string> => signIn(ADMIN, ADMIN_PASSWORD);
 
 /** The calendar's time zone and today's date in it. */
 export async function calendarToday(admin: string): Promise<{ zone: string; today: string }> {
-  const zone = (await must('GET', '/calendar/settings', admin, undefined, 200)).timeZone as string;
+  const zone = (await must('GET', calendarPath('/settings'), admin, undefined, 200)).timeZone as string;
   return { zone, today: localDateOf(new Date().toISOString(), zone) };
 }
 
@@ -93,32 +93,32 @@ export async function removeWeek(admin: string, say: (line: string) => void): Pr
     say(`removing the account ${name}, if it is there`);
     await removePersonIfPresent(name);
   }
-  const types = ((await must('GET', '/calendar/types', admin, undefined, 200)).types as { typeId: string; name: string }[]).filter((type) => OWN.test(type.name));
+  const types = ((await must('GET', calendarPath('/types'), admin, undefined, 200)).types as { typeId: string; name: string }[]).filter((type) => OWN.test(type.name));
   if (types.length === 0) return;
   const own = new Set(types.map((type) => type.name));
 
   const { today } = await calendarToday(admin);
   const from = today;
   const to = daysFrom(today).weekAfter[6];
-  const days = (await must('GET', `/calendar?from=${from}&to=${to}`, admin, undefined, 200)).days as ViewDay[];
+  const days = (await must('GET', calendarPath(`/view?from=${from}&to=${to}`), admin, undefined, 200)).days as ViewDay[];
   for (const day of days.filter((d) => d.windows.some((w) => w.source === 'override' && own.has(w.typeName)))) {
     say(`removing the hours of its own of ${day.date}`);
-    await must('DELETE', `/calendar/overrides/${day.date}`, admin, undefined, 204);
+    await must('DELETE', calendarPath(`/overrides/${day.date}`), admin, undefined, 204);
   }
-  const patterns = (await must('GET', '/calendar/patterns', admin, undefined, 200)).patterns as { patternId: string; typeId: string; weekday: number; start: string }[];
+  const patterns = (await must('GET', calendarPath('/patterns'), admin, undefined, 200)).patterns as { patternId: string; typeId: string; weekday: number; start: string }[];
   for (const pattern of patterns.filter((p) => types.some((type) => type.typeId === p.typeId))) {
     say(`removing the weekly pattern of weekday ${pattern.weekday} at ${pattern.start}`);
-    await must('DELETE', `/calendar/patterns/${pattern.patternId}`, admin, undefined, 204);
+    await must('DELETE', calendarPath(`/patterns/${pattern.patternId}`), admin, undefined, 204);
   }
   for (const day of days) {
     for (const window of day.windows.filter((w) => w.source === 'one_off' && own.has(w.typeName))) {
       say(`removing the extra window of ${day.date}`);
-      await must('DELETE', `/calendar/windows/${window.sourceId}`, admin, undefined, 204);
+      await must('DELETE', calendarPath(`/windows/${window.sourceId}`), admin, undefined, 204);
     }
   }
   for (const type of types) {
     say(`removing the type "${type.name}"`);
-    await must('DELETE', `/calendar/types/${type.typeId}`, admin, undefined, 204);
+    await must('DELETE', calendarPath(`/types/${type.typeId}`), admin, undefined, 204);
   }
 }
 
@@ -127,13 +127,13 @@ export async function removeWeek(admin: string, say: (line: string) => void): Pr
  * evaluation's. The known week is only known when nothing else opens hours in it.
  */
 export async function foreignTypes(admin: string): Promise<string[]> {
-  const types = (await must('GET', '/calendar/types', admin, undefined, 200)).types as { name: string }[];
+  const types = (await must('GET', calendarPath('/types'), admin, undefined, 200)).types as { name: string }[];
   return types.map((type) => type.name).filter((name) => !OWN.test(name));
 }
 
 /** The settings as they are, to be put back with `putSettings`. */
 export async function readSettings(admin: string): Promise<Settings> {
-  const s = await must('GET', '/calendar/settings', admin, undefined, 200);
+  const s = await must('GET', calendarPath('/settings'), admin, undefined, 200);
   return {
     cancellationNoticeHours: s.cancellationNoticeHours as number,
     minBookingNoticeHours: s.minBookingNoticeHours as number,
@@ -143,7 +143,7 @@ export async function readSettings(admin: string): Promise<Settings> {
 }
 
 export async function putSettings(admin: string, settings: Settings): Promise<void> {
-  await must('PUT', '/calendar/settings', admin, settings, 200);
+  await must('PUT', calendarPath('/settings'), admin, settings, 200);
 }
 
 /** Makes the known week, on a calendar that holds nothing of the evaluation, and the two accounts. */
@@ -162,9 +162,9 @@ export async function seedWeek(admin: string): Promise<World> {
     tokens[who] = await signIn(person.email, person.password);
   }
 
-  const visit = (await must('POST', '/calendar/types', admin, { name: VISIT }, 201)).typeId as string;
-  const lesson = (await must('POST', '/calendar/types', admin, { name: LESSON }, 201)).typeId as string;
-  const pool = (await must('POST', '/calendar/types', admin, { name: POOL, capacity: POOL_CAPACITY }, 201)).typeId as string;
+  const visit = (await must('POST', calendarPath('/types'), admin, { name: VISIT }, 201)).typeId as string;
+  const lesson = (await must('POST', calendarPath('/types'), admin, { name: LESSON }, 201)).typeId as string;
+  const pool = (await must('POST', calendarPath('/types'), admin, { name: POOL, capacity: POOL_CAPACITY }, 201)).typeId as string;
 
   const validUntil = addDays(today, PATTERN_WEEKS * 7);
   const patterns: Record<string, string> = {};
@@ -173,17 +173,17 @@ export async function seedWeek(admin: string): Promise<World> {
     ...[2, 4].map((weekday) => ({ key: `lesson-${weekday}`, weekday, start: '15:00', end: '18:00', typeId: lesson })),
   ];
   for (const { key, ...pattern } of weekly) {
-    patterns[key] = (await must('POST', '/calendar/patterns', admin, { ...pattern, validFrom: today, validUntil }, 201)).patternId as string;
+    patterns[key] = (await must('POST', calendarPath('/patterns'), admin, { ...pattern, validFrom: today, validUntil }, 201)).patternId as string;
   }
 
   // The pool's window before its two appointments; the other appointments first: Wednesday's
   // own hours and Saturday's window do not touch them.
   const poolDay = days.weekAfter[2];
-  await must('POST', '/calendar/windows', admin, { date: poolDay, start: '15:00', end: '17:00', typeId: pool }, 201);
+  await must('POST', calendarPath('/windows'), admin, { date: poolDay, start: '15:00', end: '17:00', typeId: pool }, 201);
   // The Administrator names the User of a booking by identifier.
   const users = { anna: subOf(tokens.anna), bruno: subOf(tokens.bruno) };
   const book = async (userId: string, date: string, time: string, note?: string) =>
-    (await must('POST', '/calendar/appointments', admin, { userId, start: toInstant(date, time, zone), ...(note !== undefined && { note }) }, 201)).appointmentId as string;
+    (await must('POST', calendarPath('/appointments'), admin, { userId, start: toInstant(date, time, zone), ...(note !== undefined && { note }) }, 201)).appointmentId as string;
   const appointments = {
     annaMonday: await book(users.anna, monday, '10:00', ANNA_NOTE),
     brunoTuesday: await book(users.bruno, tuesday, '09:00', ORDER_NOTE),
@@ -193,8 +193,8 @@ export async function seedWeek(admin: string): Promise<World> {
     brunoPool: await book(users.bruno, poolDay, '15:00'),
   };
 
-  await must('PUT', `/calendar/overrides/${wednesday}`, admin, { windows: [{ start: '10:00', end: '12:00', typeId: visit }] }, 200, 201);
-  const extraWindow = (await must('POST', '/calendar/windows', admin, { date: saturday, start: '10:00', end: '12:00', typeId: lesson }, 201)).windowId as string;
+  await must('PUT', calendarPath(`/overrides/${wednesday}`), admin, { windows: [{ start: '10:00', end: '12:00', typeId: visit }] }, 200, 201);
+  const extraWindow = (await must('POST', calendarPath('/windows'), admin, { date: saturday, start: '10:00', end: '12:00', typeId: lesson }, 201)).windowId as string;
 
   if (weekdayOf(monday) !== 1) throw new Error('the week of the evaluation does not start on a Monday');
   return { zone, days, tokens, users, types: { visit, lesson, pool }, patterns, extraWindow, appointments };

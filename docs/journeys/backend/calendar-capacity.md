@@ -16,7 +16,8 @@ Ideas used here, explained once for all journeys: [the settings](../concepts.md#
 [`busy` and `appointments`](../concepts.md#busy-and-appointments-in-the-calendar-view),
 [a change cancels one appointment and books another](../concepts.md#a-change-cancels-one-appointment-and-books-another),
 [the `calendar` table and its items](../concepts.md#the-calendar-table-and-its-items),
-[the event log](../concepts.md#the-event-log).
+[the event log](../concepts.md#the-event-log),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -137,7 +138,7 @@ The test counts the `APPT` items first. Then:
   'forbidden', message: 'Only the Administrator can book over the capacity' }`. The hour has
   places: the refusal comes from the flag alone, before any calendar rule.
 - `cap-alice` asks to change their 14:00 appointment to 15:00 with `overbook: true`
-  (`POST /calendar/appointments/{id}/change`). The test checks `403 forbidden`.
+  (`POST /calendars/{calendarId}/appointments/{id}/change`). The test checks `403 forbidden`.
 
 In the table, the test checks that the number of `APPT` items is unchanged.
 
@@ -215,7 +216,7 @@ The day after test 8, as the Administrator lists it:
 | 09:00–10:00 | `cap-dan` | Pair |
 | 14:00–15:00 | `cap-alice`, `cap-bob`, `cap-carol` | Pool |
 
-1. The Administrator lists the booked appointments of `S` (`GET /calendar/appointments`, which
+1. The Administrator lists the booked appointments of `S` (`GET /calendars/{calendarId}/appointments`, which
    lists `booked` ones when no `status` is given). The test checks there are 7, and cancels each:
    `200` (the Administrator has no notice to respect).
 2. It deletes both patterns and both types: `204` each. Nothing uses the types any more.
@@ -246,10 +247,10 @@ and need them empty of windows; this block leaves its Saturday so.
 
 | What | Where |
 |---|---|
-| The types | `POST /calendar/types`, `PUT /calendar/types/{typeId}`: `createAvailabilityType.ts`, `renameAvailabilityType.ts`; `createType()`, `renameType()` in `backend/src/lib/calendarDb.ts` (an item without `capacity` reads as 1) |
-| Booking | `POST /calendar/appointments`: `backend/src/handlers/bookAppointment.ts` (a User's `overbook: true` is `403` before the lock); `checkBooking()` in `backend/src/lib/calendarRules.ts` (R-BOOK-12, then R-BOOK-07 with `peopleIn()`) |
-| Change | `POST /calendar/appointments/{appointmentId}/change`: `backend/src/handlers/changeAppointment.ts`; `checkChange()` |
-| The view | `GET /calendar`: `calendarView()` in `backend/src/lib/calendarRules.ts` (`capacity`, `placesLeft`, the full slots for the Administrator, `busy`) |
+| The types | `POST /calendars/{calendarId}/types`, `PUT /calendars/{calendarId}/types/{typeId}`: `createAvailabilityType.ts`, `renameAvailabilityType.ts`; `createType()`, `renameType()` in `backend/src/lib/calendarDb.ts` (an item without `capacity` reads as 1) |
+| Booking | `POST /calendars/{calendarId}/appointments`: `backend/src/handlers/bookAppointment.ts` (a User's `overbook: true` is `403` before the lock); `checkBooking()` in `backend/src/lib/calendarRules.ts` (R-BOOK-12, then R-BOOK-07 with `peopleIn()`) |
+| Change | `POST /calendars/{calendarId}/appointments/{appointmentId}/change`: `backend/src/handlers/changeAppointment.ts`; `checkChange()` |
+| The view | `GET /calendars/{calendarId}/view`: `calendarView()` in `backend/src/lib/calendarRules.ts` (`capacity`, `placesLeft`, the full slots for the Administrator, `busy`) |
 | People at their peak | `peopleIn()` in `shared/src/calendar/rules.ts` |
 | Test helpers | in the block: `S()`, `at()`, `book()`, `idOf()`, `whose()`, `dayOf()`, `slotAt()`, `bookedAt()`; at the top of the file: `adminActor()`, `person()`, `freshUser()`; in `backend/tests/integration/setup.ts`: `subOf()`, `api()`, `createPerson()`, `signIn()`, `removePersonIfPresent()`, `getCalendarItem()`, `queryCalendarPartition()` |
 | Constants | `ZONE` (`Europe/Rome`), `SETTINGS`, `PEOPLE`; the state `tokens`, `types`, `patterns`, `appts`, `leftover` |

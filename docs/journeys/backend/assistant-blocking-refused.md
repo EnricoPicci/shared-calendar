@@ -28,7 +28,8 @@ Ideas used here, explained once for all journeys:
 [the opening hours through the assistant](../concepts.md#the-opening-hours-through-the-assistant),
 [the Administrator's conversation in the journeys](../concepts.md#the-administrators-conversation-in-the-journeys),
 [the `assistant` table](../concepts.md#the-assistant-table),
-[the daily limit](../concepts.md#the-daily-limit).
+[the daily limit](../concepts.md#the-daily-limit),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -36,7 +37,7 @@ Ideas used here, explained once for all journeys:
   window (`docs/SHARED_CALENDAR_SPEC.md` R-AV-03). Asked to block an hour somebody booked, the
   server proposes the change all the same; the route refuses it at the confirmation, as it
   does from the web page (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 3).
-- Confirming skips no check: the code of `PUT /calendar/overrides/{date}` runs every check of
+- Confirming skips no check: the code of `PUT /calendars/{calendarId}/overrides/{date}` runs every check of
   its route at that moment, and a refusal is the change's outcome, shown on the proposal with
   the route's error code (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.4, and section 5.5,
   rule 3).
@@ -79,7 +80,7 @@ of `JOURNEY_TYPES`). The block's `beforeAll`:
 4. creates the type `assistant blocked journey` and a weekly pattern of it, 04:00–07:00, on
    the weekday of the day, valid from the day to the day (`openPattern()`), and checks `201`
    for both;
-5. books, as `chat-in-the-way` and through `POST /calendar/appointments`, the second of the
+5. books, as `chat-in-the-way` and through `POST /calendars/{calendarId}/appointments`, the second of the
    day's free slots of the type (`bookSlots()`), checks `201` and keeps the appointment's id.
    The slots of the type are 04:00, 05:00 and 06:00, so the appointment is 05:00–06:00;
 6. builds the sentence the proposal must show (`summary`), with the same function of `shared/`
@@ -145,7 +146,7 @@ sequenceDiagram
     end
     A->>K: POST …/confirm
     Note over K: takes the proposal
-    K->>H: PUT /calendar/overrides/{date}, as admin
+    K->>H: PUT …/overrides/{date}, as admin
     H->>T: under the lock, read the calendar
     Note over H,T: 05:00–06:00 would be outside the new hours
     H-->>K: 409 availability_conflict, conflicts
@@ -156,7 +157,7 @@ sequenceDiagram
 ```
 
 1. The server takes the proposal, so no other request can run it.
-2. It calls the code of `PUT /calendar/overrides/{date}` with the stored body, as the Administrator. The
+2. It calls the code of `PUT /calendars/{calendarId}/overrides/{date}` with the stored body, as the Administrator. The
    route works out the day as it would be with the new hours: the appointment 05:00–06:00
    would lie in no window. It answers `409 availability_conflict` with the appointment in
    `conflicts`, and writes nothing.
@@ -182,9 +183,9 @@ Administrator ever sees, and only the Administrator can cause this refusal.
 
 ## Test 3: the calendar's own route
 
-`admin` reads the day with `GET /calendar` (`hoursOfDay()`). The test checks that the day has
+`admin` reads the day with `GET /calendars/{calendarId}/view` (`hoursOfDay()`). The test checks that the day has
 `hasOverride` `false` and that its hours still hold 04:00–07:00 of the type, from a pattern.
-Then `chat-in-the-way` lists their appointments with `GET /calendar/appointments?upcoming=true`
+Then `chat-in-the-way` lists their appointments with `GET /calendars/{calendarId}/appointments?upcoming=true`
 (`appointmentsOf()`): the server lists a User's own booked appointments that have not ended,
 by the `sub` of the token, and `chat-in-the-way` is a new account. The test checks exactly
 one, with the id kept in the `beforeAll` and `status` `booked`. Nothing was changed.
@@ -246,9 +247,9 @@ use with `messages` 1, which stays until a block next calls `forgetDailyUse()`.
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`; the handler of the change, `set_date_override` in `CHANGE_HANDLERS`, `backend/src/assistant/tools/changeHandlers.ts` |
 | What Claude is told | `refusalForModel()` in `backend/src/assistant/tools/result.ts`, after `refusalOf()` of `backend/src/assistant/tools/run.ts` |
 | The calendar's rule | `backend/src/handlers/setOverride.ts`, with `checkAvailabilityWrite()` in `backend/src/lib/calendarRules.ts` and `setOverride()` in `backend/src/lib/calendarDb.ts` |
-| The calendar's routes | `backend/src/handlers/getCalendar.ts`, `backend/src/handlers/listAvailabilityTypes.ts` and `backend/src/handlers/setOverride.ts`, called inside the assistant's functions; `GET /calendar` and `GET /calendar/appointments` (`backend/src/handlers/listAppointments.ts`) by the test |
+| The calendar's routes | `backend/src/handlers/getCalendar.ts`, `backend/src/handlers/listAvailabilityTypes.ts` and `backend/src/handlers/setOverride.ts`, called inside the assistant's functions; `GET /calendars/{calendarId}/view` and `GET /calendars/{calendarId}/appointments` (`backend/src/handlers/listAppointments.ts`) by the test |
 | The fake's answers | the sentence, `tool-get-calendar-saturday19`, `tool-list-types`, `tool-override-saturday19-block-0500` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks `{{saturday+N}}` and `{{id:LIST:NAME}}` in `backend/docker/fake-claude.mjs` |
 | Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
-| Preparing the calendar | as the Administrator: `POST /calendar/types`, `POST /calendar/patterns`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/patterns/{patternId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/patterns`, `GET /calendar/appointments`, `GET /calendar/settings`; as `chat-in-the-way`: `GET /calendar`, `POST /calendar/appointments` (`bookSlots()`) |
+| Preparing the calendar | as the Administrator: `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/patterns`, `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel`, `DELETE /calendars/{calendarId}/patterns/{patternId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/patterns`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`; as `chat-in-the-way`: `GET /calendars/{calendarId}/view`, `POST /calendars/{calendarId}/appointments` (`bookSlots()`) |
 | Test helpers | in the file: `newUser()`, `sayAndRead()`, `say()`, `goOn()`, `confirm()`, `startAgain()`, `appointmentsOf()`, `proposalOf()`, `bookSlots()`, `saturdayOfJourney()`, `dayOfJourney()`, `openPattern()`, `hoursOfDay()`, `dayOfCalendar()`, `expectHoursAsBefore()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `forgetDailyUse()`, `subOf()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `localTimeOf()`, `weekdayOf()`, `assistantTexts()` |
 | Constants | the block's `TYPE`, `ASK` and `USER`; `JOURNEY_TYPES`, `LIMIT` |

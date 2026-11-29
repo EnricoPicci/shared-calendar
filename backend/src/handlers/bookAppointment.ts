@@ -1,4 +1,4 @@
-import { BookBody, localDateOf } from '@shared-calendar/shared';
+import { CalendarIdParam, BookBody, localDateOf } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { ulid } from 'ulid';
 import { enterCalendar } from '../lib/access';
@@ -9,13 +9,15 @@ import { cancellableUntilFor, checkBooking, checkBookingTimes, toResponse } from
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
-import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
-// POST /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 17): the
-// calendar's Administrator and Users, and a super-user. The checks run in the order of docs/SHARED_CALENDAR_SPEC.md section 8.2,
-// after the claims, configuration and gate, and the first failure decides:
-//   1. claims, the calendar's configuration (500), the gate (404 for a caller with no access to the
-//      calendar);
+// POST /calendars/{calendarId}/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route
+// 17): the Administrator and the Users of the calendar the path names, and a super-user. The
+// checks run in the order of docs/SHARED_CALENDAR_SPEC.md section 8.2, after the identity, the
+// configuration, the path's calendar and the gate, and the first failure decides:
+//   1. the identity (401), the calendar's configuration (500), the calendar of the path (400 when
+//      it is missing or is not a calendar's identifier), the gate
+//      (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1: 404 calendar_not_found for a caller with
+//      no access to that calendar, before anything else of the request is read);
 //   2. the body: JSON, BookBody with the note (docs/SHARED_CALENDAR_SPEC.md R-BOOK-11) and the
 //      exact instant form (400);
 //   3. docs/SHARED_CALENDAR_SPEC.md R-BOOK-01 from the body: a User naming someone else (403), the
@@ -23,18 +25,19 @@ import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 //      sending `overbook: true` (403);
 //   4. docs/SHARED_CALENDAR_SPEC.md R-BOOK-02, the times for the role (400);
 //   5. the Administrator's target, before the lock: the person must hold an accepted link to the
-//      calendar with the role `user` (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5), else 404
-//      user_not_found. A User books for themself, on the `sub` of their token, whose link the gate
-//      has just read;
-//   6. under the lock, on the data read inside the attempt: docs/SHARED_CALENDAR_SPEC.md
-//      R-BOOK-03 to R-BOOK-06, R-BOOK-12, R-BOOK-07 (which the Administrator's `overbook` lifts)
-//      and R-BOOK-09 (409);
+//      path's calendar with the role `user` (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5),
+//      else 404 user_not_found, also for a User of another calendar only. A User books for
+//      themself, on the `sub` of their token, whose link the gate has just read;
+//   6. under the calendar's lock, on the data read inside the attempt:
+//      docs/SHARED_CALENDAR_SPEC.md R-BOOK-03 to R-BOOK-06, R-BOOK-12, R-BOOK-07 (which the
+//      Administrator's `overbook` lifts) and R-BOOK-09 (409);
 //   7. docs/SHARED_CALENDAR_SPEC.md R-BOOK-10 in the transaction: a deleted-user marker for the
 //      `sub` (404).
-// One log line with the appointmentId on success, the lock attempts and, for the Administrator,
-// the identifier of the User the appointment is for. Never the note, the body or a name
-// (docs/SHARED_CALENDAR_SPEC.md section 14.5 and AC-36). The Administrator's answer names the User
-// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5): the names are read once, after the booking.
+// One log line with the calendar, the appointmentId on success, the lock attempts and, for the
+// Administrator, the identifier of the User the appointment is for. Never the note, the body or a
+// name (docs/SHARED_CALENDAR_SPEC.md section 14.5 and AC-36). The Administrator's answer names the
+// User (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5): the names of the calendar's Users are
+// read once, before the booking is written.
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
   // "Now" is read once per request; "today" is its local date in the calendar's zone
@@ -50,7 +53,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+  const person = { userId: claims.value.sub };
 
   // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
@@ -58,13 +61,19 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   try {
     config = calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...person, reason: err });
   }
   const { timeZone } = config;
   const today = localDateOf(now, timeZone);
 
+  // The calendar is the one the path names (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.4).
+  const inPath = validate(CalendarIdParam, { calendarId: event.pathParameters?.calendarId });
+  if (!inPath.ok) return done('invalid_request', inPath.response, person);
+  const { calendarId } = inPath.value;
+  const asker = { ...person, calendarId };
+
   // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
-  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  const entered = await enterCalendar(calendarId, claims.value);
   if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
   // The role the calendar's rules check the caller by: a super-user as the Administrator.
   const { role } = entered;
@@ -102,7 +111,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const targetField = role === 'admin' ? { target: named } : {};
   if (role === 'admin') {
     try {
-      const link = await readLink(INTERIM_CALENDAR_ID, target.sub);
+      const link = await readLink(calendarId, target.sub);
       if (link?.state !== 'accepted' || link.role !== 'user') {
         return done('not_found', error(404, 'user_not_found', 'No user with this identifier'), { ...caller, ...targetField });
       }
@@ -124,8 +133,8 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   try {
     // The names of the Administrator's answer are read before the write: a failure of the
     // directory then refuses the request with nothing stored, never after the change is made.
-    const names = role === 'admin' ? await usersOfCalendar(INTERIM_CALENDAR_ID) : null;
-    const { result, attempts } = await bookAppointment(INTERIM_CALENDAR_ID, booking, today, now, (state, settings) =>
+    const names = role === 'admin' ? await usersOfCalendar(calendarId) : null;
+    const { result, attempts } = await bookAppointment(calendarId, booking, today, now, (state, settings) =>
       checkBooking({ start: times.start, end: times.end, role, userId: target.sub, overbook, settings, state, now, today, zone: timeZone }),
     );
     const fields = { ...caller, ...targetField, lockAttempts: attempts };

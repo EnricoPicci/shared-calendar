@@ -2,13 +2,15 @@ import type { ListPatternsResponse, ListTypesResponse } from '@shared-calendar/s
 import { z } from 'zod';
 import { handler as listTypes } from '../../handlers/listAvailabilityTypes';
 import { handler } from '../../handlers/listPatterns';
+import { calendarCall } from './calendarPath';
 import { WEEKDAY_NAMES } from './result';
 import type { ReadTool, ToolDefinition } from './tool';
 
-// The tool for GET /calendar/patterns (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the weekly
-// patterns, which give the hours open for appointments week after week. The Administrator only;
-// the route refuses anybody else. A pattern holds the id of its type, not its name, so the types
-// are read too, through GET /calendar/types, and each pattern is given with the name.
+// The tool for GET /calendars/{calendarId}/patterns (docs/CONVERSATIONAL_ARCHITECTURE.md section
+// 3): the weekly patterns, which give the hours open for appointments week after week. The
+// Administrator only; the route refuses anybody else. A pattern holds the id of its type, not its
+// name, so the types are read too, through GET /calendars/{calendarId}/types, and each pattern is
+// given with the name.
 
 const Input = z.object({}).strict();
 
@@ -28,8 +30,8 @@ const parts: ReadTool<z.infer<typeof Input>> = {
   definition: listPatternsDefinition,
   toHandler: {
     handler,
-    request: () => ({ routeKey: 'GET /calendar/patterns', path: '/calendar/patterns' }),
-    also: { handler: listTypes, call: { routeKey: 'GET /calendar/types', path: '/calendar/types' } },
+    request: () => calendarCall('GET', '/patterns'),
+    also: { handler: listTypes, call: calendarCall('GET', '/types') },
   },
   // A pattern's times are wall-clock times already. When it was created and updated stays out.
   toModel: (body, _context, also) => {

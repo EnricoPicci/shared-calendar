@@ -1,9 +1,9 @@
-# The "POST /mail/calendar (6.5, 9.1)" journey, in simple words
+# The "POST /calendars/{calendarId}/mail (6.5, 9.1)" journey, in simple words
 
 | | |
 |---|---|
 | Test file | `backend/tests/integration/mail.test.ts` |
-| `describe` | `POST /mail/calendar (6.5, 9.1)` |
+| `describe` | `POST /calendars/{calendarId}/mail (6.5, 9.1)` |
 | Tests | 1. "the Administrator: 202 queued, then the whole calendar of the dates in a mail to their own address"<br>2. "the super-user: 202 queued, then the whole calendar too, in a mail to their own address"<br>3. "a User: 202 queued, then their own appointments only, here none: the new account booked nothing"<br>4. "a range of 367 days is 400, and counts nothing"<br>5. "the sixth request of the day is 429 mail_limit_reached, and sends nothing"<br>6. "a person with no link to the calendar is 404 calendar_not_found, and gets no mail" |
 | Runs against | the local stack: the API on port 3000 (`sam local start-api`), the functions' invoke on port 3001 (`npm run local:lambda`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025 (`RUN_INTEGRATION=1`) |
 
@@ -11,11 +11,12 @@ Ideas used here, explained once for all journeys:
 [the people of the local stack](../concepts.md#the-people-of-the-local-stack),
 [the gate of a calendar](../concepts.md#the-gate-of-a-calendar),
 [one local calendar, shared](../concepts.md#one-local-calendar-shared),
-[mail in the journeys](../concepts.md#mail-in-the-journeys).
+[mail in the journeys](../concepts.md#mail-in-the-journeys),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
-- `POST /mail/calendar` answers `202 { status: "queued" }` to the calendar's Administrator, to
+- `POST /calendars/{calendarId}/mail` answers `202 { status: "queued" }` to the calendar's Administrator, to
   a super-user and to a User, and the mail follows; what the caller is on the calendar decides
   what it holds, never the body (`docs/EMAIL_ARCHITECTURE.md` section 9.1,
   `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
@@ -26,7 +27,7 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-The route works on the first seeded calendar.
+The route is asked on the first seeded calendar: `ask()` builds its path with `calendarPath()`.
 
 - **The Administrator** (the seeded `admin@example.com`, `ADMIN`) and **the super-user** (the
   seeded `superuser@example.com`, `SUPERUSER`): each asks once. Their identifiers are the same
@@ -67,7 +68,7 @@ sequenceDiagram
   participant L as local:lambda, the mailer
   participant F as the fake mail
   end
-  T->>A: 1 POST /mail/calendar
+  T->>A: 1 POST …/mail
   Note over A: 2 the checks, the count
   A->>L: 3 invoke in the background
   A-->>T: 4 202 queued
@@ -158,7 +159,7 @@ and so a fresh count, and deletes the two seeded people's counts before it asks.
 
 | What | Where |
 |---|---|
-| The route | `POST /mail/calendar`: `backend/src/handlers/sendCalendarMail.ts`, its checks in this order: the token, the gate (`enterCalendar()` of `backend/src/lib/access.ts`), the stage (`MAIL_STAGE`, `on` locally), the body (`MailCalendarBody` of `shared/src/mail/schemas.ts`), the account (`getPerson()`), the count (`countMailRequest()` of `backend/src/lib/mailDb.ts`), the start (`startMailer()` of `backend/src/lib/lambdaInvoke.ts`) |
+| The route | `POST /calendars/{calendarId}/mail`: `backend/src/handlers/sendCalendarMail.ts`, its checks in this order: the token, the calendar of the path (`CalendarIdParam`), the gate (`enterCalendar()` of `backend/src/lib/access.ts`), the stage (`MAIL_STAGE`, `on` locally), the body (`MailCalendarBody` of `shared/src/mail/schemas.ts`), the account (`getPerson()`), the count (`countMailRequest()` of `backend/src/lib/mailDb.ts`), the start (`startMailer()` of `backend/src/lib/lambdaInvoke.ts`) |
 | The kind | `kindFor()` in `backend/src/lib/mailerEvent.ts`: `calendar` for the Administrator and a super-user, `mine` for a User |
 | The limits | `MAIL_LIMITS` in `shared/src/mail/` |
 | The mailer and the fake mail | as in [the page of the block before](mail-mailer.md) |

@@ -4,6 +4,7 @@ import type { Proposal } from '../../../src/assistant/proposal';
 import { toolsForClaude, type ReadTool, type RouteHandler, type Tool } from '../../../src/assistant/tools/tool';
 import type { Conversation, StoredMessage } from '../../../src/lib/assistantDb';
 import { getClaims } from '../../../src/lib/auth';
+import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../src/lib/interimCalendar';
 
 // Claude and the table are replaced, and so is every route of the calendar: the tools given to
 // the core are stand-ins whose handlers are mocks. Nothing reaches a network. The core reads its
@@ -1212,10 +1213,20 @@ describe('the log lines of a proposal (10.1)', () => {
     const note = vi.fn(() => routeAnswer({ ...appointment(THIRD, 26), note: SECRET }));
     const confirmed = await confirm.confirmProposal(ALICE, stored.proposalId, NOW, REQUEST, undefined, { cancel_appointment: cancel, change_appointment: move, set_appointment_note: note });
 
+    // The proposal stored each request with its calendar: the route, the address and the path
+    // parameter the handler reads the calendar from.
+    expect(stored.changes.map((change) => change.call)).toMatchObject([
+      { routeKey: 'POST /calendars/{calendarId}/appointments/{appointmentId}/cancel', path: `/calendars/${CALENDAR}/appointments/${FIRST}/cancel`, pathParameters: { appointmentId: FIRST, calendarId: CALENDAR } },
+      { routeKey: 'POST /calendars/{calendarId}/appointments/{appointmentId}/change', path: `/calendars/${CALENDAR}/appointments/${SECOND}/change`, pathParameters: { appointmentId: SECOND, calendarId: CALENDAR } },
+      { routeKey: 'PATCH /calendars/{calendarId}/appointments/{appointmentId}', path: `/calendars/${CALENDAR}/appointments/${THIRD}`, pathParameters: { appointmentId: THIRD, calendarId: CALENDAR } },
+    ]);
+
     // Each route was sent exactly what the proposal stored.
-    expect(cancel.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendar/appointments/{appointmentId}/cancel', pathParameters: { appointmentId: FIRST } }]);
+    expect(cancel.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendars/{calendarId}/appointments/{appointmentId}/cancel', pathParameters: { appointmentId: FIRST, calendarId: CALENDAR } }]);
     expect(move.mock.calls[0]).toMatchObject([{ pathParameters: { appointmentId: SECOND }, body: JSON.stringify({ start: '2026-11-27T08:00:00.000Z' }) }]);
-    expect(note.mock.calls[0]).toMatchObject([{ routeKey: 'PATCH /calendar/appointments/{appointmentId}', pathParameters: { appointmentId: THIRD }, body: JSON.stringify({ note: SECRET }) }]);
+    expect(note.mock.calls[0]).toMatchObject([{ routeKey: 'PATCH /calendars/{calendarId}/appointments/{appointmentId}', pathParameters: { appointmentId: THIRD, calendarId: CALENDAR }, body: JSON.stringify({ note: SECRET }) }]);
+    // The handler of each gets the event of that request, the calendar in its path parameters.
+    expect(move.mock.calls[0]).toMatchObject([{ rawPath: `/calendars/${CALENDAR}/appointments/${SECOND}/change`, pathParameters: { appointmentId: SECOND, calendarId: CALENDAR } }]);
     expect(confirmed.log).toMatchObject({
       proposalId: stored.proposalId,
       changes: [
@@ -1294,13 +1305,13 @@ describe('the log lines of a proposal (10.1)', () => {
     const confirmed = await confirm.confirmProposal(ADMIN, stored.proposalId, NOW, REQUEST, undefined, { create_type: create, update_settings: save, book_appointment: book, delete_type: remove, edit_type: rename });
 
     // Each route was sent exactly what the proposal stored, with the Administrator's identity.
-    expect(create.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendar/types', body: JSON.stringify({ name: 'Telefonata' }) }]);
+    expect(create.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendars/{calendarId}/types', body: JSON.stringify({ name: 'Telefonata' }) }]);
     expect(save.mock.calls[0]).toMatchObject([
-      { routeKey: 'PUT /calendar/settings', body: JSON.stringify({ cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 317, maxFutureAppointmentsPerUser: null }) },
+      { routeKey: 'PUT /calendars/{calendarId}/settings', body: JSON.stringify({ cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 317, maxFutureAppointmentsPerUser: null }) },
     ]);
-    expect(book.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendar/appointments', body: JSON.stringify({ start: '2026-11-27T08:00:00.000Z', userId: ROBERTA }) }]);
-    expect(remove.mock.calls[0]).toMatchObject([{ routeKey: 'DELETE /calendar/types/{typeId}', pathParameters: { typeId: VISIT } }]);
-    expect(rename.mock.calls[0]).toMatchObject([{ routeKey: 'PUT /calendar/types/{typeId}', pathParameters: { typeId: CHECKUP }, body: JSON.stringify({ name: 'Controllo' }) }]);
+    expect(book.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendars/{calendarId}/appointments', body: JSON.stringify({ start: '2026-11-27T08:00:00.000Z', userId: ROBERTA }) }]);
+    expect(remove.mock.calls[0]).toMatchObject([{ routeKey: 'DELETE /calendars/{calendarId}/types/{typeId}', pathParameters: { typeId: VISIT, calendarId: CALENDAR } }]);
+    expect(rename.mock.calls[0]).toMatchObject([{ routeKey: 'PUT /calendars/{calendarId}/types/{typeId}', pathParameters: { typeId: CHECKUP, calendarId: CALENDAR }, body: JSON.stringify({ name: 'Controllo' }) }]);
     expect(getClaims((book.mock.calls[0] as unknown[])[0] as Parameters<typeof getClaims>[0])).toEqual({ ok: true, value: { sub: 'sub-admin', groups: [] } });
 
     // One change refused does not stop the others: each has its own outcome.
@@ -1418,9 +1429,9 @@ describe('the log lines of a proposal (10.1)', () => {
       const confirmed = await confirm.confirmProposal(ADMIN, stored.proposalId, NOW, REQUEST, undefined, { set_date_override: set, delete_one_off_window: remove, create_one_off_window: create });
 
       // Each route was sent exactly what the proposal stored, in the order asked.
-      expect(set.mock.calls[0]).toMatchObject([{ routeKey: 'PUT /calendar/overrides/{date}', pathParameters: { date: DAY }, body: JSON.stringify({ windows: LEFT }) }]);
-      expect(remove.mock.calls[0]).toMatchObject([{ routeKey: 'DELETE /calendar/windows/{windowId}', pathParameters: { windowId: EXTRA } }]);
-      expect(create.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendar/windows', body: JSON.stringify({ date: DAY, start: '14:00', end: '15:00', typeId: VISIT }) }]);
+      expect(set.mock.calls[0]).toMatchObject([{ routeKey: 'PUT /calendars/{calendarId}/overrides/{date}', pathParameters: { date: DAY, calendarId: CALENDAR }, body: JSON.stringify({ windows: LEFT }) }]);
+      expect(remove.mock.calls[0]).toMatchObject([{ routeKey: 'DELETE /calendars/{calendarId}/windows/{windowId}', pathParameters: { windowId: EXTRA, calendarId: CALENDAR } }]);
+      expect(create.mock.calls[0]).toMatchObject([{ routeKey: 'POST /calendars/{calendarId}/windows', body: JSON.stringify({ date: DAY, start: '14:00', end: '15:00', typeId: VISIT }) }]);
 
       const settled = steps().at(1)!;
       expect((settled.proposal as Proposal).changes.map((change) => [change.tool, change.outcome, change.error])).toEqual([

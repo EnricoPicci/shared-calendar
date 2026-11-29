@@ -13,7 +13,8 @@ Ideas used here, explained once for all journeys: [the settings](../concepts.md#
 [where a window comes from](../concepts.md#where-a-window-comes-from),
 [windows and slots](../concepts.md#windows-and-slots),
 [places in a slot](../concepts.md#places-in-a-slot),
-[the `calendar` table and its items](../concepts.md#the-calendar-table-and-its-items).
+[the `calendar` table and its items](../concepts.md#the-calendar-table-and-its-items),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -81,7 +82,7 @@ Then it asks three times for a Saturday pattern of that type, valid on `S` only:
 
 ## Test 2 (AC-45): the slots counted from 08:05
 
-`step-alice` asks for the day `S` (`GET /calendar`). The test checks that:
+`step-alice` asks for the day `S` (`GET /calendars/{calendarId}/view`). The test checks that:
 
 - the day has one window, from 08:05 to 12:05, as instants;
 - the slots are exactly 08:05–09:05, 09:05–10:05, 10:05–11:05 and 11:05–12:05.
@@ -95,8 +96,8 @@ Four requests of the Administrator, each refused by a shared schema before the d
 
 | Asks for | `message` of the `400 invalid_request` |
 |---|---|
-| a one-off window 13:05–14:10 (`POST /calendar/windows`) | exactly "Invalid input: end" |
-| hours of its own for `S`, one window 08:05–10:30 (`PUT /calendar/overrides/{date}`) | exactly "Invalid input: windows.0.end" |
+| a one-off window 13:05–14:10 (`POST /calendars/{calendarId}/windows`) | exactly "Invalid input: end" |
+| hours of its own for `S`, one window 08:05–10:30 (`PUT /calendars/{calendarId}/overrides/{date}`) | exactly "Invalid input: windows.0.end" |
 | a one-off window 15:00–16:02 | the code only is checked |
 | hours of its own for `S`, one window 08:05–12:03 | the code only is checked |
 
@@ -121,7 +122,7 @@ the slots see them joined.
 
 ## Test 5 (AC-46): a custom appointment from 10:10 to 10:35
 
-The Administrator books `step-alice` from 10:10 to 10:35 (`POST /calendar/appointments` with
+The Administrator books `step-alice` from 10:10 to 10:35 (`POST /calendars/{calendarId}/appointments` with
 `userId`, the `sub` of `step-alice`'s token, `start` and `end`). The test checks `201` and that the
 answer has `user` `{ userId: step-alice's sub, givenName: 'Throw', familyName: 'Away step-alice' }`
 with those two instants. In the table, the test checks that the `APPT` item holds them too.
@@ -179,7 +180,7 @@ table, the test checks that `step-alice` still has three booked appointments.
 
 ## Test 9: `S` left empty
 
-1. The Administrator lists the booked appointments of `S` (`GET /calendar/appointments`, which
+1. The Administrator lists the booked appointments of `S` (`GET /calendars/{calendarId}/appointments`, which
    lists `booked` ones when no `status` is given). The test checks there are 3, and cancels each:
    `200` (the Administrator has no notice to respect).
 2. It deletes the two one-off windows, the pattern and the type: `204` each.
@@ -192,6 +193,8 @@ table, the test checks that `step-alice` still has three booked appointments.
 appointments of `step-alice` and their events. The settings are what the blocks above left. The
 `afterAll` removes `step-alice`, with its link, straight in the table and in cognito-local. The assistant's journeys use
 Saturdays of their own and need them empty of windows; this block leaves its Saturday so.
+[The block after](calendar-two-calendars.md) needs nothing of it: it works in the evening of a
+date 50 days ahead, in both seeded calendars, and looks only for its own types.
 
 ## If the block fails halfway
 
@@ -211,8 +214,8 @@ Saturdays of their own and need them empty of windows; this block leaves its Sat
 | What | Where |
 |---|---|
 | The step | `TIME_STEP_MINUTES` in `shared/src/calendar/defaults.ts` |
-| A window's times | `LocalTime` and `LocalEndTime` in `shared/src/calendar/schemas.ts`, and the whole hours of `WindowBody`, `PatternBody` and `OneOffWindowBody` there, through `lastsWholeHours()` of `shared/src/calendar/rules.ts`; the bodies of `POST /calendar/patterns`, `POST /calendar/windows` and `PUT /calendar/overrides/{date}` are checked with them; `validate()` in `backend/src/lib/validation.ts` names the refused field |
-| A booking's times | `POST /calendar/appointments`: `backend/src/handlers/bookAppointment.ts`; `checkBookingTimes()` (the step, before the lock) and `checkBooking()` (a User's start among the window's slots, under it) in `backend/src/lib/calendarRules.ts`, with `isOnTimeStep()` of `shared/src/calendar/rules.ts` |
-| The slots | `effectiveWindows()` and `slotsOf()` in `shared/src/calendar/rules.ts`; `GET /calendar`: `calendarView()` in `backend/src/lib/calendarRules.ts` |
+| A window's times | `LocalTime` and `LocalEndTime` in `shared/src/calendar/schemas.ts`, and the whole hours of `WindowBody`, `PatternBody` and `OneOffWindowBody` there, through `lastsWholeHours()` of `shared/src/calendar/rules.ts`; the bodies of `POST /calendars/{calendarId}/patterns`, `POST /calendars/{calendarId}/windows` and `PUT /calendars/{calendarId}/overrides/{date}` are checked with them; `validate()` in `backend/src/lib/validation.ts` names the refused field |
+| A booking's times | `POST /calendars/{calendarId}/appointments`: `backend/src/handlers/bookAppointment.ts`; `checkBookingTimes()` (the step, before the lock) and `checkBooking()` (a User's start among the window's slots, under it) in `backend/src/lib/calendarRules.ts`, with `isOnTimeStep()` of `shared/src/calendar/rules.ts` |
+| The slots | `effectiveWindows()` and `slotsOf()` in `shared/src/calendar/rules.ts`; `GET /calendars/{calendarId}/view`: `calendarView()` in `backend/src/lib/calendarRules.ts` |
 | Test helpers | in the block: `S()`, `at()`, `book()`, `dayOf()`, `bookedOnS()`; at the top of the file: `person()`, `freshUser()`; in `backend/tests/integration/setup.ts`: `subOf()`, `api()`, `createPerson()`, `detailsOf()`, `signIn()`, `removePersonIfPresent()`, `getCalendarItem()`, `queryCalendarPartition()` |
 | Constants | `ZONE` (`Europe/Rome`), `SETTINGS`, `USER`; the state `userToken`, `typeId`, `patternId`, `windowId`, `joinedId`, `leftover` |

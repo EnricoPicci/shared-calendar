@@ -1,4 +1,4 @@
-import { localDateOf, WindowIdParam } from '@shared-calendar/shared';
+import { CalendarIdParam, localDateOf, WindowIdParam } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { enterCalendar } from '../lib/access';
 import { getClaims } from '../lib/auth';
@@ -7,7 +7,6 @@ import { checkAvailabilityWrite } from '../lib/calendarRules';
 import { error, noContent, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
-import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status and default text of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3). A
 // delete brings in no type, adds no window and cannot create an overlap: only window_not_found,
@@ -22,12 +21,19 @@ const REFUSALS = {
   availability_conflict: [409, 'Appointments would fall outside the availability'],
 } as const;
 
-// DELETE /calendar/windows/{windowId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 14): the
-// calendar's Administrator or a super-user only. Removes a one-off window under the calendar lock unless an appointment that
-// has not ended would fall outside the availability (docs/SHARED_CALENDAR_SPEC.md R-AV-03). The path
-// names only the id, so date_in_past (a window dated before today) is known only once the window is
-// found, inside the locked attempt. One log line with the windowId and the lock attempts, never the
-// conflicts (docs/SHARED_CALENDAR_SPEC.md section 14.5).
+// DELETE /calendars/{calendarId}/windows/{windowId} (docs/SHARED_CALENDAR_SPEC.md section 11.1,
+// route 14): the Administrator of the calendar the path names, or a super-user, only. Removes a
+// one-off window under that calendar's lock unless an appointment that has not ended would fall
+// outside the availability (docs/SHARED_CALENDAR_SPEC.md R-AV-03). The path names only the
+// window's id, so date_in_past (a window dated before today) is known only once the window is
+// found, inside the locked attempt. The checks run in this order, the first failure deciding: the
+// identity (401); the calendar's configuration (500); the calendar of the path, `400
+// invalid_request` when it is missing or is not a calendar's identifier; the gate
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1), `404 calendar_not_found` for a caller with no
+// access to that calendar, before anything else of the request is read; `403 forbidden` for a
+// User of it; the window's id (400); then the checks under the lock (404, 409). One log line with
+// the calendar, the windowId and the lock attempts, never the conflicts
+// (docs/SHARED_CALENDAR_SPEC.md section 14.5).
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
   // "Now" is read once per request; "today" is its local date in the calendar's zone
@@ -43,7 +49,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+  const person = { userId: claims.value.sub };
 
   // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
@@ -51,13 +57,19 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   try {
     config = calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...person, reason: err });
   }
   const { timeZone } = config;
   const today = localDateOf(now, timeZone);
 
+  // The calendar is the one the path names (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.4).
+  const inPath = validate(CalendarIdParam, { calendarId: event.pathParameters?.calendarId });
+  if (!inPath.ok) return done('invalid_request', inPath.response, person);
+  const { calendarId } = inPath.value;
+  const asker = { ...person, calendarId };
+
   // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
-  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  const entered = await enterCalendar(calendarId, claims.value);
   if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
   const caller = { ...asker, role: entered.access.role };
 
@@ -68,7 +80,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const { windowId } = param.value;
 
   try {
-    const { result, attempts } = await deleteOneOffWindow(INTERIM_CALENDAR_ID, windowId, today, now, (state) =>
+    const { result, attempts } = await deleteOneOffWindow(calendarId, windowId, today, now, (state) =>
       checkAvailabilityWrite({ kind: 'one_off', windowId, window: null }, state, today, now, timeZone),
     );
     const fields = { ...caller, windowId, lockAttempts: attempts };

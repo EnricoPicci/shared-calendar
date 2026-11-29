@@ -1,4 +1,4 @@
-import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import {
   AC20_NOW,
   AC21_NOW,
@@ -29,6 +29,7 @@ import {
   SUPERUSER,
 } from './appointmentFixtures';
 import { ALICE_USER, directory } from './peopleFixtures';
+import { CALENDAR_ID, calendarItem, linkItem, type TestLink } from './accessFixtures';
 
 type Handler = typeof import('../../../src/handlers/cancelAppointment').handler;
 let handler: Handler;
@@ -36,8 +37,45 @@ let handler: Handler;
 // Cancelling an appointment (docs/SHARED_CALENDAR_SPEC.md section 8.3; docs/SHARED_CALENDAR_SPEC.md
 // section 11.1, route 19): the scenarios docs/SHARED_CALENDAR_SPEC.md AC-20, AC-21, AC-30 and AC-31
 // on the exact instants of docs/SHARED_CALENDAR_SPEC.md section 18.3.
-const ROUTE = 'POST /calendar/appointments/{appointmentId}/cancel';
+const ROUTE = 'POST /calendars/{calendarId}/appointments/{appointmentId}/cancel';
 const { ddb, reset, logLines, transactions, output } = harness();
+
+// The event as API Gateway delivers it for this route: the calendar of the path beside the route's
+// own path parameters (`calendarId` null: a path that names no calendar), and the path itself.
+function event(claims: Record<string, string> | undefined, params: Record<string, string> = {}, body?: string, calendarId: string | null = CALENDAR_ID) {
+  const pathParameters: Record<string, string> = { ...(calendarId !== null && { calendarId }), ...params };
+  const rawPath = ROUTE.split(' ')[1]!.replace(/\{(\w+)\}/g, (_, name: string) => pathParameters[name] ?? '');
+  return { ...eventAt(ROUTE, claims, pathParameters, body), rawPath };
+}
+
+// A second calendar beside the one of ./accessFixtures, with people of its own: what the gate
+// reads there, and what a request sent to the table.
+const OTHER = '01M6DMBE008N3QKX5R2D7W9VT4';
+const other = (kind: string) => `CAL#${OTHER}#${kind}`;
+function stubOther(links: Record<string, TestLink>) {
+  const items = Object.entries(links).map(([personId, link]) => ({ ...linkItem(personId, link), PK: other('LINK'), calendarId: OTHER }));
+  ddb.on(GetCommand, { Key: { PK: 'CALENDARS', SK: OTHER } }).resolves({ Item: calendarItem({ SK: OTHER, name: 'Studio Bruno', nameKey: 'studio bruno', administratorId: 'sub-bruno' }) });
+  for (const item of items) ddb.on(GetCommand, { Key: { PK: other('LINK'), SK: item.SK } }).resolves({ Item: item });
+  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': other('LINK') } }).resolves({ Items: items });
+}
+/** The gate's two reads in the second calendar, for a caller who is no super-user. */
+const otherGate = (personId: string) => [{ PK: 'CALENDARS', SK: OTHER }, { PK: other('LINK'), SK: personId }];
+/** The key of every call a request made, in order; a call that is not a read by key gives none. */
+const keysRead = () => ddb.calls().map((call) => (call.args[0].input as { Key?: unknown }).Key);
+type Sent = { Key?: { PK?: unknown }; Item?: { PK?: unknown }; ExpressionAttributeValues?: Record<string, unknown> };
+/**
+ * The partition keys a request sent (of a key, of an item, of a query, of each item of a
+ * transaction) that belong neither to the second calendar nor to the list of the calendars.
+ */
+const strayPartitions = () =>
+  ddb
+    .calls()
+    .flatMap((call) => {
+      const input = call.args[0].input as unknown as Sent & { TransactItems?: Record<string, Sent>[] };
+      return [input, ...(input.TransactItems ?? []).flatMap((item) => Object.values(item))];
+    })
+    .flatMap((sent) => [sent.Key?.PK, sent.Item?.PK, sent.ExpressionAttributeValues?.[':pk']])
+    .filter((pk) => typeof pk === 'string' && pk !== 'CALENDARS' && !pk.startsWith(`CAL#${OTHER}#`));
 const people = directory();
 const alice = claimsOf('alice');
 const bob = claimsOf('bob');
@@ -48,9 +86,9 @@ async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
   vi.resetModules();
   return (await import('../../../src/handlers/cancelAppointment')).handler;
 }
-// `appointmentId` null: no path parameters at all.
-const cancel = (claims: Record<string, string> | undefined = alice, appointmentId: string | null = APPT_ID) =>
-  handler(eventAt(ROUTE, claims, appointmentId === null ? undefined : { appointmentId }));
+// `appointmentId` null: a path without the appointment's id.
+const cancel = (claims: Record<string, string> | undefined = alice, appointmentId: string | null = APPT_ID, calendarId: string | null = CALENDAR_ID) =>
+  handler(event(claims, appointmentId === null ? undefined : { appointmentId }, undefined, calendarId));
 const at = (instant: string) => vi.setSystemTime(new Date(instant));
 
 beforeEach(async () => {
@@ -238,7 +276,7 @@ describe('cancelAppointment handler', () => {
     expect(logLines()[0]).toMatchObject({ userId: 'sub-carol', calendarId: '00000000000000000000000000', outcome: 'not_found', status: 404 });
     expect(logLines()[0]).not.toHaveProperty('role');
     ddb.resetHistory();
-    expect((await handler(eventAt(ROUTE, undefined, { appointmentId: APPT_ID }))).statusCode).toBe(401);
+    expect((await handler(event(undefined, { appointmentId: APPT_ID }))).statusCode).toBe(401);
     expect(ddb.calls()).toHaveLength(0);
   });
 
@@ -287,5 +325,61 @@ describe('cancelAppointment handler', () => {
     expect(response.statusCode).toBe(500);
     expect(bodyOf(response)).toEqual({ error: 'internal_error', message: 'Could not cancel the appointment' });
     expect(logLines()[0]).toMatchObject({ level: 'error', outcome: 'error', appointmentId: APPT_ID });
+  });
+});
+
+describe('cancelAppointment handler, the calendar of the path', () => {
+  // The second calendar: bruno its Administrator, carla its User, who holds there an appointment
+  // with the identifier of alice's in the first calendar. Alice is a User of both.
+  const carla = claimsOf('carla');
+  const carlas = storedItem({ userId: 'sub-carla', createdBy: { id: 'sub-carla', role: 'user' }, updatedBy: { id: 'sub-carla', role: 'user' } });
+  beforeEach(() => {
+    stubOther({ 'sub-bruno': { role: 'admin' }, 'sub-carla': { role: 'user' }, 'sub-alice': { role: 'user' } });
+    ddb.on(GetCommand, { Key: { PK: other(`APPTID#${APPT_ID}`), SK: 'APPTID' } }).resolves({ Item: { PK: other(`APPTID#${APPT_ID}`), SK: 'APPTID', sk: carlas.SK } });
+    ddb.on(GetCommand, { Key: { PK: other('APPT'), SK: carlas.SK } }).resolves({ Item: { ...carlas, PK: other('APPT') } });
+    ddb.on(GetCommand, { Key: { PK: other('TYPE'), SK: STUDIO } }).resolves({ Item: { PK: other('TYPE'), SK: STUDIO, name: 'Studio', nameKey: 'studio' } });
+  });
+
+  it.each([
+    ['a path that names no calendar', null],
+    ['a calendar that is not an identifier', 'not-a-calendar'],
+  ])('answers 400 invalid_request for %s, reading nothing', async (_case, calendarId) => {
+    const response = await cancel(alice, APPT_ID, calendarId);
+    expect(response.statusCode).toBe(400);
+    expect(bodyOf(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: calendarId' });
+    expect(ddb.calls()).toHaveLength(0);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: 'sub-alice', outcome: 'invalid_request', status: 400 })]);
+    expect(logLines()[0]).not.toHaveProperty('calendarId');
+  });
+
+  it('asks the gate for the calendar of the path: 404 calendar_not_found to a User of another calendar, before the appointment’s id is read', async () => {
+    const response = await cancel(bob, 'not-an-id', OTHER);
+    expect(response.statusCode).toBe(404);
+    expect(bodyOf(response)).toEqual(NO_CALENDAR);
+    expect(keysRead()).toEqual(otherGate('sub-bob'));
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-bob', calendarId: OTHER, outcome: 'not_found', status: 404 })]);
+
+    ddb.resetHistory();
+    expect(bodyOf(await cancel(carla, 'not-an-id'))).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it('a User cancels the appointment of the calendar of the path: only its partitions are read and written, and the log line names it', async () => {
+    const response = await cancel(carla, APPT_ID, OTHER);
+    expect(response.statusCode).toBe(200);
+    const items = transactions()[0]!.TransactItems!;
+    expect(items[1]!.Update!.Key).toEqual({ PK: other('APPT'), SK: carlas.SK });
+    expect(items[2]!.Put!.Item).toMatchObject({ PK: other('EVENT'), type: 'appointment.cancelled', actor: { id: 'sub-carla', role: 'user' } });
+    expect(strayPartitions()).toEqual([]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-carla', calendarId: OTHER, role: 'user', appointmentId: APPT_ID, outcome: 'cancelled', status: 200 })]);
+  });
+
+  it('an appointment is looked for in the calendar of the path alone: alice, a User of both, does not reach there her appointment of the other calendar', async () => {
+    const response = await cancel(alice, APPT_ID, OTHER);
+    expect(response.statusCode).toBe(404);
+    expect(bodyOf(response).error).toBe('appointment_not_found');
+    expect(transactions()).toHaveLength(0);
+    expect(strayPartitions()).toEqual([]);
   });
 });

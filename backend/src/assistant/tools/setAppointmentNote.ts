@@ -1,16 +1,17 @@
 import { Note, Ulid, type Appointment, type NoteSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { appointmentById, appointmentSubject, summaryOf } from './facts';
 import { appointmentForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for PATCH /calendar/appointments/{appointmentId}
-// (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the note of an appointment is set or removed,
-// on a User's own appointment or, for the Administrator, on anybody's. It is a change: asked for
-// by Claude it is never run, it becomes a proposal the person confirms
+// The tool for PATCH /calendars/{calendarId}/appointments/{appointmentId}
+// (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the note of an appointment is set or removed, on
+// a User's own appointment or, for the Administrator, on anybody's. It is a change: asked for by
+// Claude it is never run, it becomes a proposal the person confirms
 // (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). This file reads the appointment through the
-// handler of GET /calendar/appointments (`facts.ts`); the handler of the note's route is not
-// imported here.
+// handler of GET /calendars/{calendarId}/appointments (`facts.ts`); the handler of the note's route
+// is not imported here.
 
 // `note` is always given: a text sets the note, null removes it. A field left out could not tell
 // "remove" from "leave", and a text of spaces alone would remove the note without saying so, so
@@ -59,7 +60,7 @@ const parts: ChangeTool<Input, NoteSummary> = {
       }
       return {
         ok: true,
-        call: { routeKey: 'PATCH /calendar/appointments/{appointmentId}', path: `/calendar/appointments/${appointmentId}`, pathParameters: { appointmentId }, body: { note: note.data } },
+        call: calendarCall('PATCH', '/appointments/{appointmentId}', { pathParameters: { appointmentId }, body: { note: note.data } }),
         subjects: [appointmentSubject(appointmentId)],
         facts: { appointment: summaryOf(found.appointment, context), note: note.data, previous },
       };

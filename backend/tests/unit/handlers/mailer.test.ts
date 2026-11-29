@@ -13,12 +13,14 @@ let handler: Handler;
 // The mailer, kinds `calendar` and `mine` (docs/EMAIL_ARCHITECTURE.md sections 6.1, 6.3 and 16).
 // Alice's appointment of the fixtures, 2026-11-16 09:00–10:00 local, and bob's, cancelled. The
 // calendar's Administrator is `sub-admin`; alice is a User of it, carol is invited and has not
-// accepted, and bob is not linked to it (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2).
+// accepted, and bob is not linked to it (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2). The
+// event names the calendar whose appointments the mail holds: the calendar of these fixtures unless
+// a test says otherwise.
 const ddb = mockClient(DynamoDBDocumentClient);
 const cognito = mockClient(CognitoIdentityProviderClient);
 const ses = mockClient(SESv2Client);
 
-const MINE = { kind: 'mine', sub: 'sub-alice', role: 'user', from: '2026-11-16', to: '2026-11-22', requestId: 'req-route' };
+const MINE = { kind: 'mine', calendarId: INTERIM, sub: 'sub-alice', role: 'user', from: '2026-11-16', to: '2026-11-22', requestId: 'req-route' };
 const CALENDAR = { ...MINE, kind: 'calendar', sub: 'sub-admin', role: 'admin' };
 const ADMIN_LINK = { PK: `CAL#${INTERIM}#LINK`, SK: 'sub-admin' };
 const ALICE_APPT = storedItem();
@@ -33,6 +35,11 @@ const person = (id: string, email: string, givenName: string, familyName: string
 const admin = (locale?: string) => person('sub-admin', 'ada@example.com', 'Ada', 'Admin', locale);
 const alice = (locale?: string) => person('sub-alice', 'alice@example.com', 'Alice', 'Liddell', locale);
 const accountReads = () => cognito.commandCalls(AdminGetUserCommand).map((call) => call.args[0].input.Username);
+// The partition of every item the run read in the table, a read by key or a listing, in order.
+const partitionsRead = () => [
+  ...ddb.commandCalls(GetCommand).map((call) => String((call.args[0].input.Key as { PK: string }).PK)),
+  ...ddb.commandCalls(QueryCommand).map((call) => String(call.args[0].input.ExpressionAttributeValues![':pk'])),
+];
 const sent = () => ses.commandCalls(SendEmailCommand)[0]!.args[0].input;
 const rowsOfSent = async () => (await readXlsxFile(Buffer.from(sent().Content!.Simple!.Attachments![0]!.RawContent!)))[0]!.data;
 
@@ -108,11 +115,11 @@ describe('mailer handler', () => {
     expect(appt.ExpressionAttributeValues).toMatchObject({ ':from': '2026-11-15T23:00:00.000Z', ':to': '2026-11-22T23:00:00.000Z' });
   });
 
-  it('writes one log line with the kind, the identifier, the range, the count and the message id, no address, no name, no text', async () => {
+  it('writes one log line with the kind, the calendar, the identifier, the range, the count and the message id, no address, no name, no text', async () => {
     await handler(CALENDAR, { awsRequestId: 'inv-1' });
 
     expect(logLines()).toEqual([
-      expect.objectContaining({ level: 'info', requestId: 'req-route', invocationId: 'inv-1', kind: 'calendar', userId: 'sub-admin', role: 'admin', from: '2026-11-16', to: '2026-11-22', appointmentCount: 2, sesMessageId: 'ses-1', outcome: 'sent' }),
+      expect.objectContaining({ level: 'info', requestId: 'req-route', invocationId: 'inv-1', kind: 'calendar', calendarId: INTERIM, userId: 'sub-admin', role: 'admin', from: '2026-11-16', to: '2026-11-22', appointmentCount: 2, sesMessageId: 'ses-1', outcome: 'sent' }),
     ]);
     const all = output.join('');
     for (const secret of ['ada@example.com', 'alice@example.com', 'Ada', 'Liddell', 'username', 'private note', 'Calendar, Mon']) expect(all).not.toContain(secret);
@@ -168,11 +175,107 @@ describe('mailer handler', () => {
     expect(output.join('')).not.toContain('someone@example.com');
   });
 
+  it.each([
+    ['mine', MINE],
+    ['calendar', CALENDAR],
+  ])('%s: an event that names no calendar, or one that is no identifier of a calendar, is not an event: nothing read, nothing sent', async (_kind, event) => {
+    const without = Object.fromEntries(Object.entries(event).filter(([field]) => field !== 'calendarId'));
+    await expect(handler(without)).resolves.toEqual({ outcome: 'invalid_event' });
+    for (const wrong of ['', 'studio', INTERIM.slice(1), `${INTERIM}0`, 7, null]) await expect(handler({ ...event, calendarId: wrong })).resolves.toEqual({ outcome: 'invalid_event' });
+
+    expect([...ddb.calls(), ...cognito.calls(), ...ses.calls()]).toHaveLength(0);
+    expect(logLines()).toHaveLength(7);
+    for (const line of logLines()) {
+      expect(line).toMatchObject({ level: 'error', requestId: 'unknown', outcome: 'invalid_event', problems: ['calendarId'] });
+      expect(line).not.toHaveProperty('calendarId');
+    }
+    expect(output.join('')).not.toContain('studio');
+  });
+
+  // A second calendar beside the one of the fixtures: bea is its Administrator, dora and alice its
+  // Users. Dora holds 2026-11-17 10:00–11:00 local there and alice 2026-11-18 15:00–16:00, at a
+  // type with the identifier of the first calendar's Studio and another name. The first calendar
+  // keeps alice's and bob's appointments of 2026-11-16 in the same range.
+  describe('a mail for one calendar of two', () => {
+    const B = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
+    const IN_B = { ...MINE, calendarId: B };
+    const DORA_APPT = storedItem({ PK: `CAL#${B}#APPT`, SK: '2026-11-17T09:00:00.000Z#DORA', userId: 'sub-dora', start: '2026-11-17T09:00:00.000Z', end: '2026-11-17T10:00:00.000Z', date: '2026-11-17', note: 'note of dora' });
+    const ALICE_IN_B = storedItem({ PK: `CAL#${B}#APPT`, SK: '2026-11-18T14:00:00.000Z#ALICEB', start: '2026-11-18T14:00:00.000Z', end: '2026-11-18T15:00:00.000Z', date: '2026-11-18', note: 'note of the second calendar' });
+
+    beforeEach(() => {
+      ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': `CAL#${B}#TYPE` } }).resolves({ Items: [{ PK: `CAL#${B}#TYPE`, SK: ALICE_APPT.typeId, name: 'Sala', nameKey: 'sala' }] });
+      ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': `CAL#${B}#APPT` } }).resolves({ Items: [DORA_APPT, ALICE_IN_B] });
+      ddb.on(GetCommand, { Key: { PK: 'CALENDARS', SK: B } }).resolves({ Item: calendarItem(B, 'Other', 'sub-bea') });
+      ddb
+        .on(QueryCommand, { ExpressionAttributeValues: { ':pk': `CAL#${B}#LINK` } })
+        .resolves({ Items: [linkItems(B, 'sub-alice', 'user', 'accepted')[0]!, linkItems(B, 'sub-bea', 'admin', 'accepted')[0]!, linkItems(B, 'sub-dora', 'user', 'accepted')[0]!] });
+      person('sub-bea', 'bea@example.com', 'Bea', 'Bianchi');
+      person('sub-dora', 'dora@example.com', 'Dora', 'Verdi');
+    });
+
+    it('calendar: the appointments, the type names and the Users of the calendar the event names, read in its partitions alone; nothing of the other calendar', async () => {
+      await expect(handler({ ...IN_B, kind: 'calendar', sub: 'sub-bea', role: 'admin' }, { awsRequestId: 'inv-1' })).resolves.toEqual({ outcome: 'sent', appointmentCount: 2 });
+
+      expect(sent().Destination).toEqual({ ToAddresses: ['bea@example.com'] });
+      const rows = await rowsOfSent();
+      expect(rows.slice(1).map((r) => [r[0], r[1], r[3], r[4], r[5], r[6], r[7]])).toEqual([
+        ['2026-11-17', '10:00', 'Sala', 'dora@example.com', 'Dora', 'Verdi', 'booked'],
+        ['2026-11-18', '15:00', 'Sala', 'alice@example.com', 'Alice', 'Liddell', 'booked'],
+      ]);
+      // Nothing of the first calendar: not its day, its type's name, its cancelled appointment or its note.
+      const file = JSON.stringify(rows);
+      for (const other of ['2026-11-16', 'Studio', 'cancelled', 'private note']) expect(file).not.toContain(other);
+      expect(sent().Content!.Simple!.Body!.Text!.Data).toContain('2 appointments');
+
+      expect(new Set(partitionsRead())).toEqual(new Set([`CAL#${B}#SETTINGS`, `CAL#${B}#APPT`, `CAL#${B}#TYPE`, `CAL#${B}#LINK`]));
+      // The recipient, then the accepted Users of that calendar: nobody of the other one alone.
+      expect(accountReads()).toEqual(['sub-bea', 'sub-alice', 'sub-dora']);
+      expect(logLines()).toEqual([expect.objectContaining({ kind: 'calendar', calendarId: B, userId: 'sub-bea', appointmentCount: 2, outcome: 'sent' })]);
+    });
+
+    it('calendar: the same range asked for the first calendar holds its two appointments and none of the second', async () => {
+      await expect(handler(CALENDAR)).resolves.toEqual({ outcome: 'sent', appointmentCount: 2 });
+
+      const rows = await rowsOfSent();
+      expect(rows.slice(1).map((r) => [r[0], r[3], r[4], r[7]])).toEqual([
+        ['2026-11-16', 'Studio', 'alice@example.com', 'booked'],
+        ['2026-11-16', 'Studio', null, 'cancelled'],
+      ]);
+      for (const other of ['2026-11-17', '2026-11-18', 'Sala', 'dora', 'Dora', 'note of']) expect(JSON.stringify(rows)).not.toContain(other);
+      expect(new Set(partitionsRead())).toEqual(new Set([`CAL#${INTERIM}#SETTINGS`, `CAL#${INTERIM}#APPT`, `CAL#${INTERIM}#TYPE`, `CAL#${INTERIM}#LINK`]));
+      expect(accountReads()).toEqual(['sub-admin', 'sub-alice']);
+    });
+
+    it("mine: a User of both calendars gets their appointment of the calendar the event names, read in its partitions alone; not theirs of the other, nor anybody else's", async () => {
+      await expect(handler(IN_B, { awsRequestId: 'inv-1' })).resolves.toEqual({ outcome: 'sent', appointmentCount: 1 });
+
+      const text = sent().Content!.Simple!.Body!.Text!.Data!;
+      expect(text).toContain('- Wed 18 Nov 2026, 15:00–16:00, Sala, booked');
+      for (const other of ['- Mon 16 Nov', '17 Nov', 'Studio']) expect(text).not.toContain(other);
+      const rows = await rowsOfSent();
+      expect(rows.slice(1).map((r) => [r[0], r[1], r[3], r[4], r[6]])).toEqual([['2026-11-18', '15:00', 'Sala', 'booked', 'note of the second calendar']]);
+      for (const other of ['2026-11-16', '2026-11-17', 'Studio', 'private note', 'note of dora']) expect(JSON.stringify(rows)).not.toContain(other);
+
+      expect(new Set(partitionsRead())).toEqual(new Set([`CAL#${B}#SETTINGS`, `CAL#${B}#APPT`, `CAL#${B}#TYPE`]));
+      expect(accountReads()).toEqual(['sub-alice']);
+      expect(logLines()).toEqual([expect.objectContaining({ kind: 'mine', calendarId: B, userId: 'sub-alice', appointmentCount: 1, outcome: 'sent' })]);
+    });
+
+    it('mine: the same range asked for the first calendar holds the appointment of the first alone', async () => {
+      await expect(handler(MINE)).resolves.toEqual({ outcome: 'sent', appointmentCount: 1 });
+
+      const text = sent().Content!.Simple!.Body!.Text!.Data!;
+      expect(text).toContain('- Mon 16 Nov 2026, 09:00–10:00, Studio, booked');
+      for (const other of ['18 Nov', 'Sala']) expect(text).not.toContain(other);
+      expect(new Set(partitionsRead())).toEqual(new Set([`CAL#${INTERIM}#SETTINGS`, `CAL#${INTERIM}#APPT`, `CAL#${INTERIM}#TYPE`]));
+    });
+  });
+
   it('an account deleted since the request is a logged failure, not a mail, and not tried again', async () => {
     cognito.on(AdminGetUserCommand, { Username: 'sub-alice' }).rejects(notFound());
     await expect(handler(MINE)).resolves.toEqual({ outcome: 'user_not_found' });
     expect(ses.calls()).toHaveLength(0);
-    expect(logLines()[0]).toMatchObject({ level: 'error', outcome: 'user_not_found', userId: 'sub-alice' });
+    expect(logLines()[0]).toMatchObject({ level: 'error', outcome: 'user_not_found', calendarId: INTERIM, userId: 'sub-alice' });
   });
 
   it('an account without an address is a broken directory: thrown, with nothing sent', async () => {
@@ -186,7 +289,7 @@ describe('mailer handler', () => {
 
     await expect(handler(MINE)).rejects.toThrow(new Error('The mail was not sent: MessageRejected'));
 
-    expect(logLines()[0]).toMatchObject({ level: 'error', outcome: 'error', reason: 'MessageRejected', requestId: 'req-route' });
+    expect(logLines()[0]).toMatchObject({ level: 'error', outcome: 'error', reason: 'MessageRejected', requestId: 'req-route', calendarId: INTERIM });
     expect(output.join('')).not.toContain('example.com');
   });
 

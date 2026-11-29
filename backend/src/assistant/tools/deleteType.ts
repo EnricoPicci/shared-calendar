@@ -1,13 +1,14 @@
 import { Ulid } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { presentTypes, typeById, typeSubject } from './facts';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for DELETE /calendar/types/{typeId} (docs/CONVERSATIONAL_ARCHITECTURE.md section 3):
-// the Administrator deletes an appointment type. It is a change: asked for by Claude it is never
-// run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section
-// 5.5). This file reads the types through the handler of GET /calendar/types (`facts.ts`); the
-// handler of the route that deletes is not imported here.
+// The tool for DELETE /calendars/{calendarId}/types/{typeId} (docs/CONVERSATIONAL_ARCHITECTURE.md
+// section 3): the Administrator deletes an appointment type. It is a change: asked for by Claude it
+// is never run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md
+// section 5.5). This file reads the types through the handler of GET /calendars/{calendarId}/types
+// (`facts.ts`); the handler of the route that deletes is not imported here.
 //
 // Whether the type is still in use (docs/SHARED_CALENDAR_SPEC.md R-TYPE-03) is not looked at
 // here: no route that only reads says it, and the route that deletes checks it under the
@@ -40,7 +41,7 @@ const parts: ChangeTool<Input, { name: string }> = {
       if (!found.ok) return found;
       return {
         ok: true,
-        call: { routeKey: 'DELETE /calendar/types/{typeId}', path: `/calendar/types/${typeId}`, pathParameters: { typeId } },
+        call: calendarCall('DELETE', '/types/{typeId}', { pathParameters: { typeId } }),
         subjects: [typeSubject(typeId)],
         facts: { name: found.type.name },
       };

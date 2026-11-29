@@ -24,7 +24,8 @@ Ideas used here, explained once for all journeys:
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the `assistant` table](../concepts.md#the-assistant-table),
-[the daily limit](../concepts.md#the-daily-limit).
+[the daily limit](../concepts.md#the-daily-limit),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -71,9 +72,9 @@ uses the calendar left on a day still to come (`removeFromCalendar()` for each n
    that name;
 4. creates the type `assistant cancelling journey` and, on the day, a one-off window 04:00–07:00
    of that type (`openWindow()`), and checks `201` for both;
-5. books two appointments as `chat-cancel`, through `POST /calendar/appointments`, without the
+5. books two appointments as `chat-cancel`, through `POST /calendars/{calendarId}/appointments`, without the
    assistant (`bookSlots()` with the places 0 and 2). The helper reads the day through
-   `GET /calendar` as `chat-cancel`, keeps the free slots of the block's type in order of time,
+   `GET /calendars/{calendarId}/view` as `chat-cancel`, keeps the free slots of the block's type in order of time,
    and books the first and the third. It checks `201` for each.
 
 The window gives the day three slots of one hour. After the `beforeAll`:
@@ -100,7 +101,7 @@ takes two requests (`askForChange()`).
 2. `POST /assistant/continue`. The server asks Claude again. The fake answers with two requests
    for `cancel_appointment`, with the ids of the first and the second appointment of that list.
 3. The server cancels nothing. For each request it looks for the id among the appointments of
-   `chat-cancel` that have not ended, through the code of `GET /calendar/appointments`
+   `chat-cancel` that have not ended, through the code of `GET /calendars/{calendarId}/appointments`
    (`appointmentById()`), and words the cancellation from what it finds. The two requests ask
    that route the same thing, so its code is called once for both. Both can be proposed, so the
    server saves Claude's answer and one proposal with the two changes, in one write.
@@ -154,12 +155,12 @@ setting's range of 0 to 720, since 24 days and a few hours are less than 600 hou
 
 The steps:
 
-1. As `admin`, the test reads the settings (`GET /calendar/settings`) and keeps the four values.
+1. As `admin`, the test reads the settings (`GET /calendars/{calendarId}/settings`) and keeps the four values.
 2. As `admin`, it writes them back with the new `cancellationNoticeHours`
-   (`PUT /calendar/settings`).
+   (`PUT /calendars/{calendarId}/settings`).
 3. `chat-cancel` calls `POST /assistant/proposals/{proposalId}/confirm` with the id of test 1.
    The server takes the proposal, then runs the two changes in order, each by calling the code
-   of `POST /calendar/appointments/{appointmentId}/cancel` as `chat-cancel`. The route reads the
+   of `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel` as `chat-cancel`. The route reads the
    settings at that moment. For `early` it answers `403 cancellation_notice_too_short`, and the
    server goes on to the next change. For `late` it answers `200` with the cancelled appointment.
    The server saves the two outcomes and the two results, then asks Claude for the closing
@@ -179,7 +180,7 @@ sequenceDiagram
         participant C as fake Claude
     end
 
-    A->>R: PUT /calendar/settings, the notice raised
+    A->>R: PUT …/settings, the notice raised
     U->>S: POST …/confirm
     S->>R: cancel early, as chat-cancel
     R-->>S: 403 cancellation_notice_too_short
@@ -188,7 +189,7 @@ sequenceDiagram
     S->>C: the conversation, with the two results
     C-->>S: the closing words
     S-->>U: 200, the proposal with its two outcomes
-    A->>R: PUT /calendar/settings, the values as before
+    A->>R: PUT …/settings, the values as before
 ```
 
 Arrows 1 and 10 go to the settings route of the calendar, not to the cancel route: the diagram
@@ -196,7 +197,7 @@ draws the calendar's routes as one participant.
 
 The test checks:
 
-- `200` for the two `PUT /calendar/settings`;
+- `200` for the two `PUT /calendars/{calendarId}/settings`;
 - `200` for the confirmation, and `status` `idle`;
 - the same proposal, same id, same question, labels and summaries, its first action now with
   `outcome` `refused` and `error` `cancellation_notice_too_short`, its second with `outcome`
@@ -220,7 +221,7 @@ changes. So Claude is told which cancellation was refused and why, and that the 
 
 ## Test 4: the calendar's own route
 
-`chat-cancel` lists the day with `GET /calendar/appointments?from=<the day>&to=<the day>&status=all`.
+`chat-cancel` lists the day with `GET /calendars/{calendarId}/appointments?from=<the day>&to=<the day>&status=all`.
 The server lists a User's own appointments dated in the range, by the `sub` of the token;
 `status=all` adds the cancelled ones; the list is in order of start. `chat-cancel` is a new
 account, so the list is this block's two appointments. The test checks exactly two, in this
@@ -261,7 +262,7 @@ one item of daily use with `messages` 1.
   the process stopped, the machine switched off. The local calendar then keeps a notice for
   cancelling of between 555 and 585 hours, about 24 days. Nothing in this file puts it back: the
   next run of this block reads that value as "the values before" and restores it at its end.
-  Until someone writes the setting again (`PUT /calendar/settings` as the Administrator), a local User
+  Until someone writes the setting again (`PUT /calendars/{calendarId}/settings` as the Administrator), a local User
   can cancel or change no appointment of their own that starts sooner than that. The back end's
   calendar journeys end it too: they empty the `calendar` table, the settings item with it.
 - The `afterAll` cancels, deletes and removes whatever happened. If the run is stopped before
@@ -286,9 +287,9 @@ one item of daily use with `messages` 1.
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`: each change in order, with its own outcome; the handler of the change in `backend/src/assistant/tools/changeHandlers.ts` |
 | What Claude is told | `DONE` and `settlement()` in `backend/src/assistant/proposal.ts`; the refusal: `errorResult()` in `backend/src/assistant/tools/run.ts`; the appointment: `appointmentForModel()` in `backend/src/assistant/tools/result.ts` |
 | The notice | `checkCancel()` in `backend/src/lib/calendarRules.ts`, called by `backend/src/handlers/cancelAppointment.ts` |
-| The calendar's routes | `backend/src/handlers/listAppointments.ts` and `backend/src/handlers/cancelAppointment.ts`, called inside the assistant's functions; `PUT /calendar/settings`: `backend/src/handlers/updateCalendarSettings.ts` |
+| The calendar's routes | `backend/src/handlers/listAppointments.ts` and `backend/src/handlers/cancelAppointment.ts`, called inside the assistant's functions; `PUT /calendars/{calendarId}/settings`: `backend/src/handlers/updateCalendarSettings.ts` |
 | The fake's answers | the sentence, `tool-list-appointments-day24`, `tool-cancel-first-and-second` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks in `backend/docker/fake-claude.mjs` |
 | Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
-| Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as the Administrator; `GET /calendar` and `POST /calendar/appointments`, as `chat-cancel` (`bookSlots()`) |
+| Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/windows`, `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel`, `DELETE /calendars/{calendarId}/windows/{windowId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator; `GET /calendars/{calendarId}/view` and `POST /calendars/{calendarId}/appointments`, as `chat-cancel` (`bookSlots()`) |
 | Test helpers | in the file: `newUser()`, `say()`, `goOn()`, `askForChange()`, `confirm()`, `appointmentsOf()`, `proposalOf()`, `bookSlots()`, `storedEntries()`, `storedToolResults()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
 | Constants | the block's `TYPE` and `ASK`; `JOURNEY_TYPES`, `LIMIT` |

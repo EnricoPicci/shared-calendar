@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Being built, `docs/EMAIL_PLAN.md`. The decisions of sections 2.2 and 2.3 and every open point (section 21) are confirmed by the Product Owner (2026-11-25); the plan's decisions F1 to F5, F13 and F15 (its section 3), and the deletion of the existing Users moved to step 9, are written in here (2026-11-25); step m5's decisions on the daily mail's retry and on several administrators are in section 6.2; the languages of `docs/MULTILANGUAGE_ARCHITECTURE.md` (English and Italian, built in `docs/MULTILANGUAGE_PLAN.md` steps l6 and l7, not deployed yet) replace decision M17 and are written in sections 2.3, 3.1, 4, 5.1, 6, 12, 13.1 and 21 (2026-11-27); `docs/MULTI_CALENDAR_PLAN.md` step cal6 (built, not deployed) removes the five routes under `/users` and moves the accounts to a pool where a person signs in with their e-mail address and is named by identifier, their role read from their link to the calendar: sections 1, 2.1, 4, 5, 6.1, 6.2, 6.5, 7, 9.1, 12.2, 12.4, 13.2, 13.3 and 16 say what holds in that state, and the invitation's successor is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9 (2026-11-29); step cal7 of that plan (built, not deployed) builds that successor: the invitation of a person to a calendar by e-mail address and its resend, the mailer's kind `invitation` for a person who has an account, Cognito's invitation in new words, the calendar's 20 invitations a day in the table `mail`, and a person's own three details through `PUT /me`: sections 1, 2.1, 4.2, 5.1, 5.3, 5.4, 6.1, 6.5, 6.6, 9.1, 10.1, 12.1, 12.2, 12.4, 13.2, 14.1 and 16 say what holds (2026-11-29) |
+| Status | Being built, `docs/EMAIL_PLAN.md`. The decisions of sections 2.2 and 2.3 and every open point (section 21) are confirmed by the Product Owner (2026-11-25); the plan's decisions F1 to F5, F13 and F15 (its section 3), and the deletion of the existing Users moved to step 9, are written in here (2026-11-25); step m5's decisions on the daily mail's retry and on several administrators are in section 6.2; the languages of `docs/MULTILANGUAGE_ARCHITECTURE.md` (English and Italian, built in `docs/MULTILANGUAGE_PLAN.md` steps l6 and l7, not deployed yet) replace decision M17 and are written in sections 2.3, 3.1, 4, 5.1, 6, 12, 13.1 and 21 (2026-11-27); `docs/MULTI_CALENDAR_PLAN.md` step cal6 (built, not deployed) removes the five routes under `/users` and moves the accounts to a pool where a person signs in with their e-mail address and is named by identifier, their role read from their link to the calendar: sections 1, 2.1, 4, 5, 6.1, 6.2, 6.5, 7, 9.1, 12.2, 12.4, 13.2, 13.3 and 16 say what holds in that state, and the invitation's successor is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9 (2026-11-29); step cal7 of that plan (built, not deployed) builds that successor: the invitation of a person to a calendar by e-mail address and its resend, the mailer's kind `invitation` for a person who has an account, Cognito's invitation in new words, the calendar's 20 invitations a day in the table `mail`, and a person's own three details through `PUT /me`: sections 1, 2.1, 4.2, 5.1, 5.3, 5.4, 6.1, 6.5, 6.6, 9.1, 10.1, 12.1, 12.2, 12.4, 13.2, 14.1 and 16 say what holds (2026-11-29); step cal8 of that plan (built, not deployed) puts the three e-mail routes under their calendar, `GET` and `PUT /calendars/{calendarId}/mail/settings` and `POST /calendars/{calendarId}/mail`, and the calendar into the mailer's event of a mail on demand, while the daily run still works on one calendar: sections 6.1, 6.2, 6.4, 7, 9.1, 12.4, 14.2 and 16 say what holds (2026-11-29) |
 | Date | 2026-11-25; the languages 2026-11-27 |
 | Brief | `prompts/mail-m01-integrate-mail-idea.md`, with the answers of the clarification round (section 2.2) |
 | Builds on | `docs/ARCHITECTURE.md` (sections 4, 5, 6.3, 7, 9, 10), `docs/SHARED_CALENDAR_SPEC.md` section 15 (e-mail notifications prepared), `docs/CONVERSATIONAL_ARCHITECTURE.md` sections 5.4 and 8 (proposals and tools) |
@@ -394,18 +394,23 @@ for person P, range R"; the fourth, the invitation, has a person and nothing els
 | Kind | Started by | Recipient | Content |
 |---|---|---|---|
 | `daily` | the hourly timer | the calendar's one Administrator, while their link to the calendar is accepted | two Excel files (section 6.3) |
-| `calendar` | `POST /mail/calendar` by the Administrator, or the assistant's confirmed proposal | the Administrator who asked | one Excel file, every appointment in the range |
-| `mine` | `POST /mail/calendar` by a User, or the assistant's confirmed proposal | the User who asked | the list in the body, and one Excel file, their appointments in the range |
+| `calendar` | `POST /calendars/{calendarId}/mail` by the Administrator, or the assistant's confirmed proposal | the Administrator who asked | one Excel file, every appointment in the range |
+| `mine` | `POST /calendars/{calendarId}/mail` by a User, or the assistant's confirmed proposal | the User who asked | the list in the body, and one Excel file, their appointments in the range |
 | `invitation` | `POST /calendars/{calendarId}/users` for an address that has an account, and its resend for a person who has signed in before (`docs/ARCHITECTURE.md` section 6.3) | the invited person | one sentence and the page's address; no file, no calendar's name, no inviter's name (section 6.6) |
 
-What the mailer receives in its event: `{ kind, sub, role, from, to, requestId }`, the kind, the
-person's `sub` and role (`admin` or `user`, a super-user as `admin`), the
-range, the request's id. **Never an address**: the mailer looks the address up in Cognito
+What the mailer receives in its event: `{ kind, calendarId, sub, role, from, to, requestId }`,
+the kind, the calendar of the route that asked, the person's `sub` and their role on that
+calendar (`admin` or `user`, a super-user as `admin`), the range, the request's id. The mail on
+demand holds the appointments of that calendar and of no other: the whole calendar for the kind
+`calendar`, the person's own in it for the kind `mine`. **Never an address**: the mailer looks the address up in Cognito
 itself, by the `sub`, so a mail can only go to the account's own address (decision M10). It reads the
 recipient's language in the same call, and writes the mail and its files in it (section 6.6);
 the event carries no language either. The daily run's event is `{ kind: "daily" }` and names
-nobody: the mailer reads the calendar's Administrator in the table, and the mail goes to them in
-their own language.
+nobody and no calendar: the run works on one calendar, whose fixed identifier is in
+`backend/src/lib/interimCalendar.ts` (`docs/MULTI_CALENDAR_PLAN.md` decision D2), reads that
+calendar's Administrator in the table, and the mail goes to them in their own language. A
+calendar with another identifier gets no daily mail; the daily mail of every calendar is designed
+in `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2.
 
 **The kind `invitation`.** Its event is `{ kind: "invitation", sub, requestId }`: the invited
 person's identifier and the id of the request that started it, checked by its own schema
@@ -427,7 +432,8 @@ on its way": that is the honest promise, since SES itself delivers later.
 
 ### 6.2 The daily mail, exactly once
 
-Every hour, at minute 0, the scheduler starts the mailer with `kind: daily`. The mailer:
+Every hour, at minute 0, the scheduler starts the mailer with `kind: daily`. The mailer, for the
+one calendar the daily run works on (section 6.1):
 
 1. reads the mail settings: off → stops. The hour in the calendar's time zone
    (`CalendarTimeZone`) is not the chosen one → stops;
@@ -519,8 +525,9 @@ one module today.
 ### 6.4 The appointments are read through the calendar's own code
 
 The mailer is a back-end function like the handlers, so it reads with
-`calendarDb.listAppointments` (the same range read as `GET /calendar/appointments`), with the
-calendar's read-only permission set. It never writes the calendar.
+`calendarDb.listAppointments` (the same range read as `GET /calendars/{calendarId}/appointments`), with the
+calendar's read-only permission set. For a mail on demand it reads the calendar its event names;
+for the daily mail, the one calendar of section 6.1. It never writes the calendar.
 
 ### 6.5 Limits
 
@@ -598,7 +605,10 @@ a•••@example.com?" (the Administrator: "Send the calendar from … to … 
 **Confirm** and **Don't**.
 
 On Confirm, `confirmProposal` runs the route's own handler, `sendCalendarMail`, with the
-caller's identity, exactly as it runs a booking. The handler checks, counts and starts the
+caller's identity, exactly as it runs a booking. The request is the one of
+`POST /calendars/{calendarId}/mail`, built by `calendarCall` of
+`backend/src/assistant/tools/calendarPath.ts` for the one calendar the assistant works on
+(`docs/ARCHITECTURE.md` section 3), so the mail holds that calendar's appointments. The handler checks, counts and starts the
 mailer; the outcome ("on its way", or the reason it was refused) goes back to Claude, which
 words the answer.
 
@@ -716,9 +726,9 @@ production access the Administrator creates no User, and asks no mail, for any o
 | Method & path | Role | Request | Success | New errors |
 |---|---|---|---|---|
 | `GET /me` | every person | | `200 { id, email, givenName, familyName, address, superuser, calendars, invitations }`, a detail not held yet `null` (`docs/ARCHITECTURE.md` section 4) | 404 `user_not_found` |
-| `GET /mail/settings` (new) | admin | | `200 { dailyEnabled, dailyHour }` (defaults `true`, `7`) | 404 `calendar_not_found` · 503 `mail_unavailable` |
-| `PUT /mail/settings` (new) | admin | `{ dailyEnabled: boolean, dailyHour: 0–23 }` | `200` the settings | 404 `calendar_not_found` · 503 `mail_unavailable` |
-| `POST /mail/calendar` (new) | admin or user | `{ from, to }`, local dates | `202 { status: "queued" }` | 404 `calendar_not_found` · 503 `mail_unavailable` · 404 `user_not_found` · 429 `mail_limit_reached` |
+| `GET /calendars/{calendarId}/mail/settings` (new) | admin | | `200 { dailyEnabled, dailyHour }` (defaults `true`, `7`) | 400 `invalid_request` (the `calendarId`) · 404 `calendar_not_found` · 503 `mail_unavailable` |
+| `PUT /calendars/{calendarId}/mail/settings` (new) | admin | `{ dailyEnabled: boolean, dailyHour: 0–23 }` | `200` the settings | 400 `invalid_request` (the `calendarId`) · 404 `calendar_not_found` · 503 `mail_unavailable` |
+| `POST /calendars/{calendarId}/mail` (new) | admin or user | `{ from, to }`, local dates | `202 { status: "queued" }` | 400 `invalid_request` (the `calendarId`) · 404 `calendar_not_found` · 503 `mail_unavailable` · 404 `user_not_found` · 429 `mail_limit_reached` |
 
 **The four routes under `/users` that this section held are removed**: `POST /users` (the
 creation, with a username), `GET /users`, `PUT /users/{username}` and
@@ -742,8 +752,16 @@ other than `on` (section 13.2), before anything is counted or sent. The new code
 The page and the API are released together, as v3.0.0 (the project's rule on versions: a
 change that breaks a client takes the next major).
 
-Why `POST /mail/calendar` serves both roles with one shape: the role decides the content
-(`calendar` or `mine`), never the body, so a User cannot ask for the whole calendar.
+Why `POST /calendars/{calendarId}/mail` serves both roles with one shape: the caller's role on
+the calendar of the path decides the content (`calendar` or `mine`), never the body, so a User
+cannot ask for the whole calendar.
+
+The three routes take their calendar from the path. Each handler reads it right after the token
+(`400 invalid_request` when it is not a calendar's identifier), then asks the gate for that
+calendar (`404 calendar_not_found` for a person who is nothing on it, `403 forbidden` for a User
+on the two routes of the settings), and only then looks at the stage, the body and the rest.
+The mail settings are the path's calendar's own. The settings saved for a calendar other than
+the one the daily run works on (section 6.1) are kept and send nothing.
 
 ### 9.2 The authorizer, and the profile in the token
 
@@ -851,8 +869,8 @@ configuration set's ARNs.
 A new logging rule, added to the root `CLAUDE.md` (section 17): **logs never contain an e-mail
 address, a name, a postal address, a mail's text or an attachment**. The mailer logs the kind,
 the recipient's identifier (`userId`, the `sub`), the range, the number of appointments, the SES
-message id, the outcome, and the language's code (`language`); the daily line also carries the
-calendar (`calendarId`). Its line of the kind `invitation` has the invited person's `userId`,
+message id, the outcome, and the language's code (`language`); the line of a mail on demand and
+the daily line also carry the calendar (`calendarId`). Its line of the kind `invitation` has the invited person's `userId`,
 the language's code, the SES message id and the outcome, and no range, count or calendar. The
 invitation function logs the kind of Cognito message, the language's code and the outcome,
 nothing of the person. The mail routes log the caller's `userId`, the `calendarId` and the role.
@@ -1000,7 +1018,8 @@ routes' Lambda client takes its endpoint from `LAMBDA_ENDPOINT` (empty in the cl
 The hourly timer does not run locally; a script starts the mailer's daily run by hand through
 the same endpoint, and the journeys call it with a fixed "now" in the event, which the mailer
 honours only when `MAIL_ALLOW_NOW` is `true`, set by `env.local.json` alone (as
-`SKIP_GLOBAL_SIGN_OUT` is).
+`SKIP_GLOBAL_SIGN_OUT` is). Another script, `npm run mail:send -w backend`, starts a mail on
+demand by hand: its event names the first local calendar.
 
 ### 14.3 Tests
 
@@ -1034,7 +1053,7 @@ AWS changes SES's prices: the plan's first step reads the pricing page again.
 ## 16. Observability
 
 - One log line per mailer run: kind, the recipient's `userId`, range, appointment count, outcome,
-  SES message id, duration, and on the daily line the `calendarId`. The line of the kind
+  SES message id, duration, and the `calendarId` on the line of a mail on demand and on the daily one. The line of the kind
   `invitation` has no range and no count. No address, no content (section 12.4).
 - A new alarm: the mailer's `Errors` > 0 in an hour, to `AlertEmail`, like the authorizer's.
 - Bounces and complaints by e-mail to the Reply-To address, `AlertEmail` (section 8.4).

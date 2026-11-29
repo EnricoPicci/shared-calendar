@@ -1,5 +1,4 @@
 import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
-import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 
 // Shared by the pattern write handlers' tests (createPattern, updatePattern, deletePattern).
 // The scenario of docs/SHARED_CALENDAR_SPEC.md AC-04: now 2026-11-10T09:00Z (Tuesday), Europe/Rome.
@@ -48,20 +47,6 @@ export const aliceItem = {
   note: 'secret note',
 };
 
-export function eventWith(
-  route: string,
-  lambda: Record<string, string> | undefined,
-  patternId: string | undefined,
-  body?: string,
-): APIGatewayProxyEventV2 {
-  return {
-    routeKey: route,
-    requestContext: { requestId: 'req-1', ...(lambda && { authorizer: { lambda } }) },
-    pathParameters: patternId === undefined ? undefined : { patternId },
-    body,
-    isBase64Encoded: false,
-  } as unknown as APIGatewayProxyEventV2;
-}
 export const lockBusy = () =>
   new TransactionCanceledException({
     message: 'Transaction cancelled [ConditionalCheckFailed, None]',

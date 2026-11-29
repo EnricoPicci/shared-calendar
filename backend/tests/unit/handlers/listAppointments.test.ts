@@ -1,4 +1,4 @@
-import { QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import {
   AC20_NOW,
   accessReads,
@@ -21,6 +21,7 @@ import {
   type TestLink,
 } from './appointmentFixtures';
 import { account, directory } from './peopleFixtures';
+import { CALENDAR_ID, calendarItem, linkItem } from './accessFixtures';
 
 type Handler = typeof import('../../../src/handlers/listAppointments').handler;
 let handler: Handler;
@@ -29,8 +30,44 @@ let handler: Handler;
 // (docs/SHARED_CALENDAR_SPEC.md section 11.2), who sees what (docs/SHARED_CALENDAR_SPEC.md section
 // 8.6) and the reads (docs/SHARED_CALENDAR_SPEC.md section 13.2). Now is the now of
 // docs/SHARED_CALENDAR_SPEC.md AC-20, 2026-11-15T08:00Z (09:00 local).
-const ROUTE = 'GET /calendar/appointments';
+const ROUTE = 'GET /calendars/{calendarId}/appointments';
 const { ddb, reset, onPartition, logLines, output } = harness();
+
+// The event as API Gateway delivers it for this route: the calendar of the path (`calendarId`
+// null: a path that names no calendar), the path itself and the query string.
+function event(claims: Record<string, string> | undefined, query?: Record<string, string>, calendarId: string | null = CALENDAR_ID) {
+  return { ...queryEvent(ROUTE, claims, query), pathParameters: calendarId === null ? undefined : { calendarId }, rawPath: `/calendars/${calendarId ?? ''}/appointments` };
+}
+
+// A second calendar beside the one of ./accessFixtures, with people of its own: what the gate
+// reads there, items moved into its partitions, and what a request sent to the table.
+const OTHER = '01M6DMBE008N3QKX5R2D7W9VT4';
+const other = (kind: string) => `CAL#${OTHER}#${kind}`;
+const inOther = (kind: string, items: object[]) => items.map((item) => ({ ...item, PK: other(kind) }));
+function stubOther(links: Record<string, TestLink>) {
+  const items = Object.entries(links).map(([personId, link]) => ({ ...linkItem(personId, link), PK: other('LINK'), calendarId: OTHER }));
+  ddb.on(GetCommand, { Key: { PK: 'CALENDARS', SK: OTHER } }).resolves({ Item: calendarItem({ SK: OTHER, name: 'Studio Bruno', nameKey: 'studio bruno', administratorId: 'sub-bruno' }) });
+  for (const item of items) ddb.on(GetCommand, { Key: { PK: other('LINK'), SK: item.SK } }).resolves({ Item: item });
+  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': other('LINK') } }).resolves({ Items: items });
+}
+/** The gate's two reads in the second calendar, for a caller who is no super-user. */
+const otherGate = (personId: string) => [{ PK: 'CALENDARS', SK: OTHER }, { PK: other('LINK'), SK: personId }];
+/** The key of every call a request made, in order; a call that is not a read by key gives none. */
+const keysRead = () => ddb.calls().map((call) => (call.args[0].input as { Key?: unknown }).Key);
+type Sent = { Key?: { PK?: unknown }; Item?: { PK?: unknown }; ExpressionAttributeValues?: Record<string, unknown> };
+/**
+ * The partition keys a request sent (of a key, of an item, of a query, of each item of a
+ * transaction) that belong neither to the second calendar nor to the list of the calendars.
+ */
+const strayPartitions = () =>
+  ddb
+    .calls()
+    .flatMap((call) => {
+      const input = call.args[0].input as unknown as Sent & { TransactItems?: Record<string, Sent>[] };
+      return [input, ...(input.TransactItems ?? []).flatMap((item) => Object.values(item))];
+    })
+    .flatMap((sent) => [sent.Key?.PK, sent.Item?.PK, sent.ExpressionAttributeValues?.[':pk']])
+    .filter((pk) => typeof pk === 'string' && pk !== 'CALENDARS' && !pk.startsWith(`CAL#${OTHER}#`));
 const people = directory();
 // The identifiers a query names are checked as lower-case UUIDs, so alice and bob have one each.
 const ALICE_ID = '11111111-1111-4111-8111-111111111111';
@@ -50,7 +87,7 @@ async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
   vi.resetModules();
   return (await import('../../../src/handlers/listAppointments')).handler;
 }
-const list = (query: Record<string, string> | undefined, claims: Record<string, string> | undefined = alice) => handler(queryEvent(ROUTE, claims, query));
+const list = (query: Record<string, string> | undefined, claims: Record<string, string> | undefined = alice, calendarId: string | null = CALENDAR_ID) => handler(event(claims, query, calendarId));
 const RANGE = { from: '2026-11-14', to: '2026-11-16' };
 
 // One APPT item per case, each an hour long.
@@ -213,7 +250,7 @@ describe('listAppointments handler', () => {
       expect(logLines()[0]).toMatchObject({ userId: 'sub-carol', calendarId: '00000000000000000000000000', outcome: 'not_found', status: 404 });
       expect(logLines()[0]).not.toHaveProperty('role');
       ddb.resetHistory();
-      expect((await handler(queryEvent(ROUTE, undefined, RANGE))).statusCode).toBe(401);
+      expect((await handler(event(undefined, RANGE))).statusCode).toBe(401);
       expect(ddb.calls()).toHaveLength(0);
     });
 
@@ -284,5 +321,57 @@ describe('listAppointments handler', () => {
       const all = output.join('');
       for (const secret of ['Bob', 'Bianchi', '@example.com', 'bob private']) expect(all).not.toContain(secret);
     });
+  });
+});
+
+describe('listAppointments handler, the calendar of the path', () => {
+  // The second calendar: bruno its Administrator, carla its User, with one appointment. Alice and
+  // bob are Users of the first calendar only.
+  const CARLA_ID = '33333333-3333-4333-8333-333333333333';
+  const bruno = claimsOf('bruno');
+  const carla = { ...claimsOf('carla'), sub: CARLA_ID };
+  beforeEach(() => {
+    stubOther({ 'sub-bruno': { role: 'admin' }, [CARLA_ID]: { role: 'user' } });
+    people.reset([account(ALICE_ID, 'Alice', 'Rossi', 'alice@example.com'), account(CARLA_ID, 'Carla', 'Neri', 'carla@example.com')]);
+    onPartition(other('APPT'), inOther('APPT', [appt('C1', '2026-11-16T08:00:00.000Z', { userId: CARLA_ID })]));
+  });
+
+  it.each([
+    ['a path that names no calendar', null],
+    ['a calendar that is not an identifier', 'not-a-calendar'],
+  ])('answers 400 invalid_request for %s, reading nothing', async (_case, calendarId) => {
+    const response = await list(RANGE, alice, calendarId);
+    expect(response.statusCode).toBe(400);
+    expect(bodyOf(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: calendarId' });
+    expect(ddb.calls()).toHaveLength(0);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: ALICE_ID, outcome: 'invalid_request', status: 400 })]);
+    expect(logLines()[0]).not.toHaveProperty('calendarId');
+  });
+
+  it('asks the gate for the calendar of the path: 404 calendar_not_found to a User of another calendar, before the query is read', async () => {
+    const response = await list({ from: 'someday' }, alice, OTHER);
+    expect(response.statusCode).toBe(404);
+    expect(bodyOf(response)).toEqual(NO_CALENDAR);
+    expect(keysRead()).toEqual(otherGate(ALICE_ID));
+    expect(logLines()).toEqual([expect.objectContaining({ userId: ALICE_ID, calendarId: OTHER, outcome: 'not_found', status: 404 })]);
+
+    ddb.resetHistory();
+    expect(bodyOf(await list({ from: 'someday' }, carla))).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it('a User lists on the calendar of the path: only its partitions are read, and the log line names it', async () => {
+    expect(idsOf(await list({ ...RANGE, status: 'all' }, carla, OTHER))).toEqual(['C1']);
+    expect(strayPartitions()).toEqual([]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: CARLA_ID, calendarId: OTHER, role: 'user', count: 1, outcome: 'ok', status: 200 })]);
+  });
+
+  it('the Administrator gets the appointments of the calendar of the path alone, and the names of its Users alone', async () => {
+    const response = await list({ ...RANGE, status: 'all' }, bruno, OTHER);
+    expect(bodyOf(response).appointments).toEqual([expect.objectContaining({ appointmentId: 'C1', user: { userId: CARLA_ID, givenName: 'Carla', familyName: 'Neri' } })]);
+    expect(people.reads()).toEqual([CARLA_ID]);
+    expect(strayPartitions()).toEqual([]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-bruno', calendarId: OTHER, role: 'admin', count: 1 })]);
   });
 });

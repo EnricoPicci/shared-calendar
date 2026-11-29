@@ -1,14 +1,14 @@
-import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
-import { accessReads, CALENDAR_KEY, calendarItem, callsPastTheGate, claimsOf, failAccess, LINK_PARTITION, LINKS, NO_CALENDAR, stubAccess } from './accessFixtures';
+import { accessReads, CALENDAR_ID, CALENDAR_KEY, calendarItem, callsPastTheGate, claimsOf, failAccess, LINK_PARTITION, linkItem, LINKS, NO_CALENDAR, stubAccess } from './accessFixtures';
 
 // calendarDb reads its configuration once per container: each test loads a fresh handler.
 type Handler = typeof import('../../../src/handlers/listAvailabilityTypes').handler;
 let handler: Handler;
 
 const ddb = mockClient(DynamoDBDocumentClient);
-const ROUTE = 'GET /calendar/types';
+const ROUTE = 'GET /calendars/{calendarId}/types';
 const AT = '2026-11-01T08:00:00.000Z';
 
 async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
@@ -22,12 +22,33 @@ function eventWith(lambda?: Record<string, string>): APIGatewayProxyEventV2 {
   return {
     routeKey: ROUTE,
     requestContext: { requestId: 'req-1', ...(lambda && { authorizer: { lambda } }) },
+    pathParameters: { calendarId: CALENDAR_ID },
   } as unknown as APIGatewayProxyEventV2;
 }
 const caller = (who: string) =>
   eventWith(claimsOf(who));
 
 const item = (typeId: string, name: string) => ({ PK: 'CAL#00000000000000000000000000#TYPE', SK: typeId, name, nameKey: name.toLowerCase(), createdAt: AT, updatedAt: AT });
+
+// A second calendar, for the tests of the path: `sub-olga` is its Administrator and `sub-ugo` a
+// User of it, and nobody of the first calendar has a link to it.
+const OTHER_ID = '01M6DMBE008N3QKX5R2D7W9VT4';
+const OTHER_KEY = { PK: 'CALENDARS', SK: OTHER_ID };
+const OTHER_LINKS = `CAL#${OTHER_ID}#LINK`;
+function stubOtherCalendar(): void {
+  ddb.on(GetCommand, { Key: OTHER_KEY }).resolves({ Item: calendarItem({ ...OTHER_KEY, administratorId: 'sub-olga' }) });
+  ddb.on(GetCommand, { Key: { PK: OTHER_LINKS } }).resolves({});
+  for (const [personId, role] of [['sub-olga', 'admin'], ['sub-ugo', 'user']] as const) {
+    ddb.on(GetCommand, { Key: { PK: OTHER_LINKS, SK: personId } }).resolves({ Item: { ...linkItem(personId, { role }), PK: OTHER_LINKS, calendarId: OTHER_ID } });
+  }
+}
+// The same request with another calendar in its path, or with none (`undefined`).
+const inCalendar = (event: APIGatewayProxyEventV2, calendarId: string | undefined): APIGatewayProxyEventV2 => ({ ...event, pathParameters: { ...event.pathParameters, calendarId } });
+// The key of every call of the table a request made, in order: a read of one item has one, any
+// other call stands as `undefined`.
+const keysRead = () => ddb.calls().map((call) => (call.args[0].input as { Key?: unknown }).Key);
+// The calendars whose partitions (`CAL#<calendarId>#…`) a request read or wrote.
+const calendarsTouched = () => [...new Set(Array.from(JSON.stringify(ddb.calls().map((call) => call.args[0].input)).matchAll(/CAL#([^#"]+)#/g), (match) => match[1]))];
 
 let output: string[];
 beforeEach(async () => {
@@ -169,5 +190,49 @@ describe('listAvailabilityTypes handler logging', () => {
     expect(logLines()).toEqual([
       expect.objectContaining({ level: 'error', outcome: 'error', status: 500, reason: { name: 'Error', message: 'network down' } }),
     ]);
+  });
+});
+
+// The calendar is the one the path names, and the gate is asked for that one
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 8.1 and 9.4).
+describe('listAvailabilityTypes handler, the calendar of the path', () => {
+  beforeEach(() => stubOtherCalendar());
+
+  it.each([
+    { name: 'no calendarId in the path', event: () => inCalendar(caller('admin'), undefined) },
+    { name: 'no path parameter at all', event: () => ({ ...caller('admin'), pathParameters: undefined }) },
+    { name: 'a calendarId that is not a calendar’s identifier', event: () => inCalendar(caller('admin'), 'studio-rossi') },
+    { name: 'a calendarId in lower case', event: () => inCalendar(caller('admin'), OTHER_ID.toLowerCase()) },
+  ])('answers 400 invalid_request and reads nothing for $name', async ({ event }) => {
+    const response = await handler(event());
+    expect(response.statusCode).toBe(400);
+    expect(body(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: calendarId' });
+    expect(ddb.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: 'sub-admin', outcome: 'invalid_request', status: 400 })]);
+    expect(logLines()[0]).not.toHaveProperty('calendarId');
+    expect(logLines()[0]).not.toHaveProperty('role');
+  });
+
+  it('asks the gate for the calendar of the path: 404 calendar_not_found to the Administrator of another calendar, reading no type', async () => {
+    const response = await handler(inCalendar(caller('admin'), OTHER_ID));
+    expect(response.statusCode).toBe(404);
+    expect(body(response)).toEqual(NO_CALENDAR);
+    // The gate's two reads, of the path's calendar and of the caller's link to it, and no call past them.
+    expect(keysRead()).toEqual([OTHER_KEY, { PK: OTHER_LINKS, SK: 'sub-admin' }]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: 'sub-admin', calendarId: OTHER_ID, outcome: 'not_found', status: 404 })]);
+    expect(logLines()[0]).not.toHaveProperty('role');
+    // The other way round: the second calendar's Administrator is nobody on the first.
+    ddb.resetHistory();
+    expect((await handler(caller('olga'))).statusCode).toBe(404);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it('reads the types of the calendar of the path', async () => {
+    const response = await handler(inCalendar(caller('olga'), OTHER_ID));
+    expect(response.statusCode).toBe(200);
+    expect(keysRead().slice(0, 2)).toEqual([OTHER_KEY, { PK: OTHER_LINKS, SK: 'sub-olga' }]);
+    expect(calendarsTouched()).toEqual([OTHER_ID]);
+    expect(ddb.commandCalls(QueryCommand).map((call) => call.args[0].input.ExpressionAttributeValues![':pk'])).toEqual([`CAL#${OTHER_ID}#TYPE`]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-olga', calendarId: OTHER_ID, role: 'admin', status: 200 })]);
   });
 });

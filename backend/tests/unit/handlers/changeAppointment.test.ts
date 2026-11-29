@@ -1,5 +1,5 @@
 import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
-import { GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
+import { GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import {
   AC21_NOW,
   accessReads,
@@ -34,6 +34,7 @@ import {
 } from './appointmentFixtures';
 import { typeItems } from './patternFixtures';
 import { ALICE_USER, directory } from './peopleFixtures';
+import { CALENDAR_ID, calendarItem, linkItem, type TestLink } from './accessFixtures';
 
 type Handler = typeof import('../../../src/handlers/changeAppointment').handler;
 let handler: Handler;
@@ -44,8 +45,46 @@ let handler: Handler;
 // docs/SHARED_CALENDAR_SPEC.md AC-04 (Mon 08:00–12:00 Studio), alice holds Monday 2026-11-16
 // 09:00–10:00 local (08:00Z–09:00Z). Now is 2026-11-10T09:00Z (enough notice) unless a test says
 // otherwise; the notice tests use the now of docs/SHARED_CALENDAR_SPEC.md AC-21.
-const ROUTE = 'POST /calendar/appointments/{appointmentId}/change';
+const ROUTE = 'POST /calendars/{calendarId}/appointments/{appointmentId}/change';
 const { ddb, reset, onPartition, logLines, transactions, output } = harness();
+
+// The event as API Gateway delivers it for this route: the calendar of the path beside the route's
+// own path parameters (`calendarId` null: a path that names no calendar), and the path itself.
+function event(claims: Record<string, string> | undefined, params: Record<string, string> = {}, body?: string, calendarId: string | null = CALENDAR_ID) {
+  const pathParameters: Record<string, string> = { ...(calendarId !== null && { calendarId }), ...params };
+  const rawPath = ROUTE.split(' ')[1]!.replace(/\{(\w+)\}/g, (_, name: string) => pathParameters[name] ?? '');
+  return { ...eventAt(ROUTE, claims, pathParameters, body), rawPath };
+}
+
+// A second calendar beside the one of ./accessFixtures, with people of its own: what the gate
+// reads there, items moved into its partitions, and what a request sent to the table.
+const OTHER = '01M6DMBE008N3QKX5R2D7W9VT4';
+const other = (kind: string) => `CAL#${OTHER}#${kind}`;
+const inOther = (kind: string, items: object[]) => items.map((item) => ({ ...item, PK: other(kind) }));
+function stubOther(links: Record<string, TestLink>) {
+  const items = Object.entries(links).map(([personId, link]) => ({ ...linkItem(personId, link), PK: other('LINK'), calendarId: OTHER }));
+  ddb.on(GetCommand, { Key: { PK: 'CALENDARS', SK: OTHER } }).resolves({ Item: calendarItem({ SK: OTHER, name: 'Studio Bruno', nameKey: 'studio bruno', administratorId: 'sub-bruno' }) });
+  for (const item of items) ddb.on(GetCommand, { Key: { PK: other('LINK'), SK: item.SK } }).resolves({ Item: item });
+  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': other('LINK') } }).resolves({ Items: items });
+}
+/** The gate's two reads in the second calendar, for a caller who is no super-user. */
+const otherGate = (personId: string) => [{ PK: 'CALENDARS', SK: OTHER }, { PK: other('LINK'), SK: personId }];
+/** The key of every call a request made, in order; a call that is not a read by key gives none. */
+const keysRead = () => ddb.calls().map((call) => (call.args[0].input as { Key?: unknown }).Key);
+type Sent = { Key?: { PK?: unknown }; Item?: { PK?: unknown }; ExpressionAttributeValues?: Record<string, unknown> };
+/**
+ * The partition keys a request sent (of a key, of an item, of a query, of each item of a
+ * transaction) that belong neither to the second calendar nor to the list of the calendars.
+ */
+const strayPartitions = () =>
+  ddb
+    .calls()
+    .flatMap((call) => {
+      const input = call.args[0].input as unknown as Sent & { TransactItems?: Record<string, Sent>[] };
+      return [input, ...(input.TransactItems ?? []).flatMap((item) => Object.values(item))];
+    })
+    .flatMap((sent) => [sent.Key?.PK, sent.Item?.PK, sent.ExpressionAttributeValues?.[':pk']])
+    .filter((pk) => typeof pk === 'string' && pk !== 'CALENDARS' && !pk.startsWith(`CAL#${OTHER}#`));
 const people = directory();
 const alice = claimsOf('alice');
 const bob = claimsOf('bob');
@@ -61,9 +100,9 @@ async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
   vi.resetModules();
   return (await import('../../../src/handlers/changeAppointment')).handler;
 }
-// `appointmentId` null: no path parameters at all.
-const post = (body: unknown, claims: Record<string, string> | undefined = alice, appointmentId: string | null = APPT_ID) =>
-  handler(eventAt(ROUTE, claims, appointmentId === null ? undefined : { appointmentId }, typeof body === 'string' ? body : JSON.stringify(body)));
+// `appointmentId` null: a path without the appointment's id.
+const post = (body: unknown, claims: Record<string, string> | undefined = alice, appointmentId: string | null = APPT_ID, calendarId: string | null = CALENDAR_ID) =>
+  handler(event(claims, appointmentId === null ? undefined : { appointmentId }, typeof body === 'string' ? body : JSON.stringify(body), calendarId));
 const at = (instant: string) => vi.setSystemTime(new Date(instant));
 const settingsItem = (more: object) => ({
   Item: { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: BOOKED_AT, updatedBy: ADMIN_ACTOR, ...more },
@@ -374,7 +413,7 @@ describe('changeAppointment handler', () => {
       expect(logLines()[0]).toMatchObject({ userId: 'sub-carol', calendarId: '00000000000000000000000000', outcome: 'not_found', status: 404 });
       expect(logLines()[0]).not.toHaveProperty('role');
       ddb.resetHistory();
-      expect((await handler(eventAt(ROUTE, undefined, { appointmentId: APPT_ID }, JSON.stringify({ start: H1000 })))).statusCode).toBe(401);
+      expect((await handler(event(undefined, { appointmentId: APPT_ID }, JSON.stringify({ start: H1000 })))).statusCode).toBe(401);
       expect(ddb.calls()).toHaveLength(0);
     });
 
@@ -472,5 +511,66 @@ describe('changeAppointment handler: the capacity (R-CHG-01, R-BOOK-07, R-BOOK-1
 
   it('R-BOOK-13 after the body: a body with an unknown field and overbook: true is 400', async () => {
     expect((await post({ start: H1000, overbook: true, extra: 1 })).statusCode).toBe(400);
+  });
+});
+
+describe('changeAppointment handler, the calendar of the path', () => {
+  // The second calendar: bruno its Administrator, carla its User, who holds there an appointment
+  // with the identifier of alice's in the first calendar. Alice is a User of both.
+  const carla = claimsOf('carla');
+  const carlas = storedItem({ userId: 'sub-carla', createdBy: { id: 'sub-carla', role: 'user' }, updatedBy: { id: 'sub-carla', role: 'user' } });
+  beforeEach(() => {
+    stubOther({ 'sub-bruno': { role: 'admin' }, 'sub-carla': { role: 'user' }, 'sub-alice': { role: 'user' } });
+    ddb.on(GetCommand, { Key: { PK: other(`APPTID#${APPT_ID}`), SK: 'APPTID' } }).resolves({ Item: { PK: other(`APPTID#${APPT_ID}`), SK: 'APPTID', sk: carlas.SK } });
+    ddb.on(GetCommand, { Key: { PK: other('APPT'), SK: carlas.SK } }).resolves({ Item: { ...carlas, PK: other('APPT') } });
+    ddb.on(GetCommand, { Key: { PK: other('TYPE'), SK: STUDIO } }).resolves({ Item: { PK: other('TYPE'), SK: STUDIO, name: 'Studio', nameKey: 'studio' } });
+    onPartition(other('TYPE'), inOther('TYPE', typeItems));
+    onPartition(other('PATTERN'), inOther('PATTERN', [patternItem(P1)]));
+    onPartition(other('APPT'), inOther('APPT', [carlas]));
+  });
+
+  it.each([
+    ['a path that names no calendar', null],
+    ['a calendar that is not an identifier', 'not-a-calendar'],
+  ])('answers 400 invalid_request for %s, reading nothing', async (_case, calendarId) => {
+    const response = await post({ start: H1000 }, alice, APPT_ID, calendarId);
+    expect(response.statusCode).toBe(400);
+    expect(bodyOf(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: calendarId' });
+    expect(ddb.calls()).toHaveLength(0);
+    expect(people.cognito.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', userId: 'sub-alice', outcome: 'invalid_request', status: 400 })]);
+    expect(logLines()[0]).not.toHaveProperty('calendarId');
+  });
+
+  it('asks the gate for the calendar of the path: 404 calendar_not_found to a User of another calendar, before the appointment’s id and the body are read', async () => {
+    const response = await post('not json', bob, 'not-an-id', OTHER);
+    expect(response.statusCode).toBe(404);
+    expect(bodyOf(response)).toEqual(NO_CALENDAR);
+    expect(keysRead()).toEqual(otherGate('sub-bob'));
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-bob', calendarId: OTHER, outcome: 'not_found', status: 404 })]);
+
+    ddb.resetHistory();
+    expect(bodyOf(await post('not json', carla, 'not-an-id'))).toEqual(NO_CALENDAR);
+    expect(callsPastTheGate(ddb)).toHaveLength(0);
+  });
+
+  it('a User changes the appointment of the calendar of the path: only its partitions are read and written, and the log line names it', async () => {
+    const response = await post({ start: H1000 }, carla, APPT_ID, OTHER);
+    expect(response.statusCode).toBe(201);
+    const newId = String((bodyOf(response).booked as Record<string, unknown>).appointmentId);
+    const items = transactions()[0]!.TransactItems!;
+    expect(items[1]!.Update!.Key).toEqual({ PK: other('APPT'), SK: carlas.SK });
+    expect(items[2]!.Put!.Item).toMatchObject({ PK: other('APPT'), SK: `${H1000}#${newId}`, userId: 'sub-carla' });
+    expect(items[3]!.Put!.Item).toMatchObject({ PK: other(`APPTID#${newId}`) });
+    expect(strayPartitions()).toEqual([]);
+    expect(logLines()).toEqual([expect.objectContaining({ userId: 'sub-carla', calendarId: OTHER, role: 'user', appointmentId: APPT_ID, outcome: 'changed', status: 201 })]);
+  });
+
+  it('an appointment is looked for in the calendar of the path alone: alice, a User of both, does not reach there her appointment of the other calendar', async () => {
+    const response = await post({ start: H1000 }, alice, APPT_ID, OTHER);
+    expect(response.statusCode).toBe(404);
+    expect(bodyOf(response).error).toBe('appointment_not_found');
+    expect(transactions()).toHaveLength(0);
+    expect(strayPartitions()).toEqual([]);
   });
 });

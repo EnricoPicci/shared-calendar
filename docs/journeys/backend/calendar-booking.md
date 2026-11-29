@@ -18,11 +18,12 @@ Ideas used here, explained once for all journeys: [the settings](../concepts.md#
 [`busy` and `appointments`](../concepts.md#busy-and-appointments-in-the-calendar-view),
 [the `calendar` table and its items](../concepts.md#the-calendar-table-and-its-items),
 [the calendar lock](../concepts.md#the-calendar-lock),
-[the event log](../concepts.md#the-event-log).
+[the event log](../concepts.md#the-event-log),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
-- Booking (`POST /calendar/appointments`) applies the rules R-BOOK-01, 02, 04 to 07, 09, 10 and 12
+- Booking (`POST /calendars/{calendarId}/appointments`) applies the rules R-BOOK-01, 02, 04 to 07, 09, 10 and 12
   of `docs/SHARED_CALENDAR_SPEC.md` section 8.2, for a User and for the Administrator, with the error
   code of each (scenarios AC-10 to AC-19 of `docs/SHARED_CALENDAR_SPEC.md` section 18.3).
 - A successful booking stores three items, in the same transaction as the lock update and the
@@ -41,7 +42,7 @@ The scenarios of `docs/SHARED_CALENDAR_SPEC.md` section 18.3 speak of `alice` an
 (`docs/SHARED_CALENDAR_SPEC.md` section 18.2): **`dave` plays `alice`**, **`erin` plays `bob`**.
 
 - **The Administrator** (the seeded `admin@example.com`, the Administrator of the first seeded
-  calendar, the one every route of this file works on): saves the settings, makes the types and the pattern, books for
+  calendar, the one every route of this block is called on): saves the settings, makes the types and the pattern, books for
   `dave` where a User may not, and tries the availability changes.
 - **`dave`**: a User of the calendar. Books for themself, gets most of the refusals, and owns most of the
   appointments.
@@ -111,7 +112,7 @@ sequenceDiagram
     participant API as API (local)
     participant T as calendar table
     participant J as the test
-    D->>API: POST /calendar/appointments { start: W 09:00, note: "  First lesson " }
+    D->>API: POST …/appointments { start: W 09:00, note: "  First lesson " }
     API->>T: read LOCK, SETTINGS, types, patterns, overrides, windows, appointments
     API->>T: one transaction: LOCK +1, Put APPT, Put APPTID, Put EVENT, check no DELETEDUSER
     API-->>D: 201 the appointment
@@ -431,13 +432,13 @@ answers them with `user: null`.
 
 | What | Where |
 |---|---|
-| The route | `POST /calendar/appointments`: `backend/src/handlers/bookAppointment.ts`. The checks in the order of `docs/SHARED_CALENDAR_SPEC.md` section 8.2: the gate (the caller's own link to the calendar), the body, who books for whom, the times, the link of the Administrator's target, then under the lock the calendar rules, and last the marker |
+| The route | `POST /calendars/{calendarId}/appointments`: `backend/src/handlers/bookAppointment.ts`. The checks in the order of `docs/SHARED_CALENDAR_SPEC.md` section 8.2: the gate (the caller's own link to the calendar), the body, who books for whom, the times, the link of the Administrator's target, then under the lock the calendar rules, and last the marker |
 | Times, before the lock | `checkBookingTimes()` in `backend/src/lib/calendarRules.ts` (tests 5, 6: both pass it) |
 | Rules under the lock | `checkBooking()` in `backend/src/lib/calendarRules.ts` (tests 3, 5, 7–11, 15) |
 | `cancellableUntil` | `cancellableUntilFor()` in `backend/src/lib/calendarRules.ts` (tests 2, 6) |
 | The transaction | `bookAppointment()` and `withCalendarLock()` in `backend/src/lib/calendarDb.ts`; the event item from `appointmentEvent()` in `backend/src/lib/calendarEvents.ts` |
 | The Administrator's target, and the names in the Administrator's answer | `readLink()` in `backend/src/lib/calendarDb.ts` and `usersOfCalendar()` in `backend/src/lib/calendarPeople.ts` (tests 6, 12); `toResponse()` in `backend/src/lib/calendarRules.ts` puts `user` in the answer |
-| Availability writes | `PUT /calendar/overrides/{date}`, `PUT /calendar/patterns/{patternId}`, checked by `checkAvailabilityWrite()` (tests 13, 14) |
+| Availability writes | `PUT /calendars/{calendarId}/overrides/{date}`, `PUT /calendars/{calendarId}/patterns/{patternId}`, checked by `checkAvailabilityWrite()` (tests 13, 14) |
 | Test helpers | in the block: `W()`, `W2()`, `at()`, `plus()`, `book()`, `setSettings()`, `pattern()`; at the top of the file: `actor()`, `adminActor()`, `person()`, `freshUser()` and `NOBODY`; in `backend/tests/integration/setup.ts`: `subOf()`, `detailsOf()`, `api()`, `createPerson()`, `signIn()`, `removePersonIfPresent()`, `resetCalendarTable()`, `getCalendarItem()`, `queryCalendarPartition()`, `putCalendarItem()`, `deleteCalendarItem()` |
 | Constants | `BOOKING_SETTINGS`, `ZONE` (`Europe/Rome`), `ULID` (the id pattern); the state `room`, `booked`, `patternId`, `leftover` |
 

@@ -89,8 +89,8 @@ address; no item of the `calendar` table holds an address, and no name either.
   link to the calendar is gone. A User's own answers have no
   `user` at all: they are the User's, and name nobody.
 - **The Administrator names a User by `userId`**: in the body of a booking
-  (`POST /calendar/appointments`) and in the filter of the list
-  (`GET /calendar/appointments?userId=…`). `GET /calendars/{calendarId}/users` gives each User's
+  (`POST /calendars/{calendarId}/appointments`) and in the filter of the list
+  (`GET /calendars/{calendarId}/appointments?userId=…`). `GET /calendars/{calendarId}/users` gives each User's
   `userId` beside the address. The person a booking names must be a User of the calendar, or the
   answer is `404 user_not_found`. A `username` in either place is an unknown field, a `400`. A User who sends a `userId`
   that is not their own gets `403`.
@@ -127,8 +127,38 @@ role (`admin` or `user`) and a state (`pending` after the invitation, then `acce
 | accepted link, role `user` | let in as a User; an Administrator's route then answers `403 forbidden` |
 | a pending or declined link, or none | `404 calendar_not_found`, the same answer as for a calendar that does not exist (`docs/MULTI_CALENDAR_ARCHITECTURE.md` decision K17) |
 
-The calendar routes of the journeys name no calendar in their path: they all work on the first
-calendar (`INTERIM_CALENDAR_ID` in `backend/src/lib/interimCalendar.ts`).
+### The calendar in the path
+
+Every route of a calendar, and of its e-mail, names the calendar in its path:
+`/calendars/{calendarId}/…` (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.4). It answers that
+calendar's data and writes that calendar's items, and no other's
+([the `calendar` table and its items](#the-calendar-table-and-its-items): every key holds its
+calendar). Two things come before anything else of the request is read:
+
+1. **the identifier itself** (`CalendarIdParam` in `shared/src/calendar/calendars.ts`): a
+   `calendarId` that is not a calendar's identifier is
+   `400 { error: 'invalid_request', message: 'Invalid input: calendarId' }`;
+2. **the gate**, for that calendar: a well-formed identifier that no calendar has is
+   `404 calendar_not_found`, the very answer of a calendar that is not the caller's.
+
+An identifier of another calendar further down the path (an appointment, a type, a window) is
+looked for under the keys of the path's calendar, so it is not found: the route answers its own
+plain not-found, as for an identifier nobody has.
+
+The journeys of the back end build every such path with one function, `calendarPath(rest,
+calendar)` of `backend/tests/integration/setup.ts`: `rest` is what follows the calendar
+(`'/settings'`, `'/view?from=…&to=…'`), and the calendar is the first one (`FIRST_CALENDAR`)
+unless another is given. On a page, a route written `GET /calendars/{calendarId}/settings` is
+called on the first calendar unless the page says otherwise.
+
+Two parts of the back end are given no calendar, and work on the first one
+(`INTERIM_CALENDAR_ID` in `backend/src/lib/interimCalendar.ts`): the assistant, whose routes
+under `/assistant` name none (`assistantCalendar()` and `calendarCall()` in
+`backend/src/assistant/tools/calendarPath.ts`), and the mailer's daily run.
+
+A path that no route has (`/calendar/settings`, with no calendar) reaches no function: the local
+API (`sam local`) answers it `403 { message: 'Missing Authentication Token' }`, with a valid
+token too.
 
 **Throw-away people.** But for the journeys of the invitations
 ([invitations in the journeys](#invitations-in-the-journeys)), a journey makes its people
@@ -547,8 +577,8 @@ can be done to it any more.
 
 | What happens | Who may | Route | The appointment after it | Event |
 |---|---|---|---|---|
-| book | a User for themself; the Administrator for any User of the calendar | `POST /calendar/appointments` | `booked`, `createdBy` the caller | `appointment.booked` |
-| edit the note | its User or the Administrator, until its end | `PATCH /calendar/appointments/{appointmentId}` | still `booked`, with the new `note` | `appointment.note_updated` |
+| book | a User for themself; the Administrator for any User of the calendar | `POST /calendars/{calendarId}/appointments` | `booked`, `createdBy` the caller | `appointment.booked` |
+| edit the note | its User or the Administrator, until its end | `PATCH /calendars/{calendarId}/appointments/{appointmentId}` | still `booked`, with the new `note` | `appointment.note_updated` |
 | cancel | its User until `cancellableUntil`; the Administrator until its end | `POST …/{appointmentId}/cancel` | `cancelled`, `cancelReason: 'cancelled'`, `cancelledBy` the caller | `appointment.cancelled` |
 | change | as cancel | `POST …/{appointmentId}/change` | `cancelled`, `cancelReason: 'changed'`, and a new appointment ([below](#a-change-cancels-one-appointment-and-books-another)) | `appointment.changed` |
 
@@ -587,7 +617,7 @@ follows them.
 
 ## `busy` and `appointments` in the calendar view
 
-The calendar view (`GET /calendar`) has two places that hold appointments
+The calendar view (`GET /calendars/{calendarId}/view`) has two places that hold appointments
 (`docs/SHARED_CALENDAR_SPEC.md` section 11.6): a `busy` list on each day, and one `appointments`
 list for the whole range.
 
@@ -625,13 +655,13 @@ The local stack sends no real mail. Two pieces stand in for the cloud
 - **`npm run local:lambda -w backend`** (`sam local start-lambda`, port 3001) runs the functions
   when they are invoked as Lambda functions, not as routes. The mailer (`MailerFunction`) is one:
   `runMailer()` invokes it and waits for its result, as `npm run mail:send` does; the route
-  `POST /mail/calendar` invokes it in the background (an `Event` invocation) and answers at once,
+  `POST /calendars/{calendarId}/mail` invokes it in the background (an `Event` invocation) and answers at once,
   which is why a journey waits for the mail with `waitForMails()`. The routes of the invitations
 start it the same way, with an event of the kind `invitation`
 ([invitations in the journeys](#invitations-in-the-journeys)).
 
 The mailer's event never holds an address, nor a name (`docs/EMAIL_ARCHITECTURE.md` section
-6.1): it names the asker by [their identifier](#a-person-is-named-by-their-identifier), the mailer
+6.1): it names the calendar of the route that asked (`calendarId`) and the asker by [their identifier](#a-person-is-named-by-their-identifier), the mailer
 reads that account's e-mail address in Cognito, and sends only there. It answers
 `{ outcome, appointmentCount }`: `sent`, or the reason it sent nothing (`invalid_event`,
 `user_not_found`).
@@ -883,16 +913,16 @@ asks for a tool that changes something (`book_appointment`, `cancel_appointment`
 `create_type`, `edit_type` and `delete_type`, offered to the Administrator only, like the
 seven tools of the opening hours, which have a section of their own below),
 the server changes nothing. It reads the facts itself, with the person's identity. For a
-booking, through the code of `GET /calendar`: the free slot at the time asked for, its end, the
-name of its type. For the other three, through the code of `GET /calendar/appointments`: the
+booking, through the code of `GET /calendars/{calendarId}/view`: the free slot at the time asked for, its end, the
+name of its type. For the other three, through the code of `GET /calendars/{calendarId}/appointments`: the
 appointment the id stands for, among the person's appointments that have not ended. For the
 Administrator's booking for a User, first through the code of `GET /calendars/{calendarId}/users`: the `userId` must
-be in the list, with an accepted link. For a change of settings, through the code of `GET /calendar/settings`: the
+be in the list, with an accepted link. For a change of settings, through the code of `GET /calendars/{calendarId}/settings`: the
 values as they are. One more change tool, `send_calendar_mail`, offered to everybody, changes
 nothing in the calendar but sends a mail, an act with an effect outside the application, so it
 takes the same path: its facts are the person's own details, read through the code of `GET /me`,
 and its sentence shows the two dates and the address masked; on Confirm the server runs the code
-of `POST /mail/calendar`. Several
+of `POST /calendars/{calendarId}/mail`. Several
 changes asked for in one answer of Claude make one proposal, with one line in `actions` for
 each, five at most; if one of them cannot be proposed, none is. Then
 it saves a **proposal** and answers `status` `awaiting_confirmation`, with:
@@ -909,7 +939,7 @@ proposal waits, `outcome` and `error` are `null`. What happens next is the perso
 
 - **`POST /assistant/proposals/{proposalId}/confirm`** is the only way the change is made. The
   server takes the proposal, so that a second confirmation finds none, and calls the code of the
-  change's own route (`POST /calendar/appointments` for a booking, and the cancel, change and
+  change's own route (`POST /calendars/{calendarId}/appointments` for a booking, and the cancel, change and
   note routes of an appointment for the other three) with the identity of the request: every
   rule of the calendar is checked again at that moment. The changes of a proposal are run in
   order, each with its own outcome: one refused does not stop the others. It saves the outcome (`done`; `refused`
@@ -959,8 +989,8 @@ the Administrator, `user` (that name, or "a former user" when the account is gon
 `userId`; for a User it carries neither.
 
 `update_settings` takes only the settings to change. The server reads the four values through
-the code of `GET /calendar/settings`, shows in the proposal those that would change, each as it
-is and as it would become, and at the confirmation sends all four to `PUT /calendar/settings`,
+the code of `GET /calendars/{calendarId}/settings`, shows in the proposal those that would change, each as it
+is and as it would become, and at the confirmation sends all four to `PUT /calendars/{calendarId}/settings`,
 the others as it read them (`docs/SHARED_CALENDAR_SPEC.md` R-SET-02). Asked for the values the
 settings already have, it proposes nothing.
 
@@ -992,9 +1022,9 @@ a proposal, and only the confirmation runs its route.
 
 | Tool | Route | What it does, in the words of the application |
 |---|---|---|
-| `create_pattern`, `update_pattern`, `delete_pattern` | `POST /calendar/patterns`, `PUT` and `DELETE /calendar/patterns/{patternId}` | a **weekly pattern** created, changed, deleted |
-| `set_date_override`, `delete_date_override` | `PUT` and `DELETE /calendar/overrides/{date}` | **this day's own hours** set, or the day sent back to the weekly patterns |
-| `create_one_off_window`, `delete_one_off_window` | `POST /calendar/windows`, `DELETE /calendar/windows/{windowId}` | an **extra window** added to a date, or deleted |
+| `create_pattern`, `update_pattern`, `delete_pattern` | `POST /calendars/{calendarId}/patterns`, `PUT` and `DELETE /calendars/{calendarId}/patterns/{patternId}` | a **weekly pattern** created, changed, deleted |
+| `set_date_override`, `delete_date_override` | `PUT` and `DELETE /calendars/{calendarId}/overrides/{date}` | **this day's own hours** set, or the day sent back to the weekly patterns |
+| `create_one_off_window`, `delete_one_off_window` | `POST /calendars/{calendarId}/windows`, `DELETE /calendars/{calendarId}/windows/{windowId}` | an **extra window** added to a date, or deleted |
 
 The three sources are those of [where a window comes from](#where-a-window-comes-from): a date
 override is what the proposals call "this day's own hours", a one-off window an "extra window".
@@ -1010,8 +1040,8 @@ override is what the proposals call "this day's own hours", a one-off window an 
   (`docs/SHARED_CALENDAR_SPEC.md` R-OVR-01). To block an hour, Claude reads the day, takes the
   hour out of its hours and asks `set_date_override` for what is left. The extra windows of the
   date are not touched (`docs/SHARED_CALENDAR_SPEC.md` R-OVR-03).
-- **What the proposal shows.** For a day's hours the server calls the code of `GET /calendar`
-  for that date and of `GET /calendar/types`, as the Administrator, and words the day as it is
+- **What the proposal shows.** For a day's hours the server calls the code of `GET /calendars/{calendarId}/view`
+  for that date and of `GET /calendars/{calendarId}/types`, as the Administrator, and words the day as it is
   and as it would become: "Set the hours of Saturday 5 December 2026, for this day only. As it
   is now (from the weekly patterns): 09:00–12:00 (Visit). As it would become: 09:00–10:00
   (Visit), 11:00–12:00 (Visit)." For a pattern it reads the types (and, to change or delete

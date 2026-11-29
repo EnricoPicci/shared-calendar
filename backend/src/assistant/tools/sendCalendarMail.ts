@@ -1,15 +1,16 @@
 import { MailCalendarBody, maskAddress, type MailSummary, type PersonResponse } from '@shared-calendar/shared';
 import { handler as getMe } from '../../handlers/getMe';
+import { calendarCall } from './calendarPath';
 import { refusalOf, succeeded } from './run';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for POST /mail/calendar (docs/EMAIL_ARCHITECTURE.md section 7): a mail with the
-// appointments of a range of dates, sent to the e-mail address of the person's own account, by the
-// Administrator or a User. A mail changes nothing in the calendar, but it is an act with an effect
-// outside the application, so it is a change like the others: asked for by Claude it is never
-// sent, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section
-// 5.5). This file reads the person's own details through the handler of GET /me; the handler of
-// the mail route is not imported here.
+// The tool for POST /calendars/{calendarId}/mail (docs/EMAIL_ARCHITECTURE.md section 7): a mail
+// with the appointments of a range of dates, sent to the e-mail address of the person's own
+// account, by the Administrator or a User. A mail changes nothing in the calendar, but it is an act
+// with an effect outside the application, so it is a change like the others: asked for by Claude it
+// is never sent, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md
+// section 5.5). This file reads the person's own details through the handler of GET /me; the
+// handler of the mail route is not imported here.
 
 // The two local dates, checked by the route's own schema: `from` not after `to`, at most
 // MAIL_LIMITS.rangeDays dates. No address: a mail only ever goes to the account's own.
@@ -48,7 +49,7 @@ const parts: ChangeTool<Input, MailSummary> = {
       const { email } = me.body as PersonResponse;
       return {
         ok: true,
-        call: { routeKey: 'POST /mail/calendar', path: '/mail/calendar', body: { from, to } },
+        call: calendarCall('POST', '/mail', { body: { from, to } }),
         // One mail per answer of Claude: a second mail in the same answer is not proposed.
         subjects: ['mail'],
         facts: { from, to, kind: context.role === 'admin' ? 'calendar' : 'mine', address: maskAddress(email) },

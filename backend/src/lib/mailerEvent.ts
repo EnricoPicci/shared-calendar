@@ -1,10 +1,12 @@
-import { Instant, MailCalendarBody } from '@shared-calendar/shared';
+import { CalendarId, Instant, MailCalendarBody } from '@shared-calendar/shared';
 import { z } from 'zod';
 
-// What the mailer is started with (docs/EMAIL_ARCHITECTURE.md section 6.1): the kind, the person
-// who asked (their identifier, the `sub` of their token, and the role the calendar's rules check
-// them by, a super-user as `admin`), the range of local dates, and the id of the request that
-// started it, for the log line. Never an address and no name: the mailer reads the person's
+// What the mailer is started with (docs/EMAIL_ARCHITECTURE.md section 6.1): the kind, the calendar
+// whose appointments the mail holds (an event without one, or with one that is not a calendar's
+// identifier, is refused), the person who asked (their identifier, the `sub` of their token, and
+// the role the calendar's rules check them by, a super-user as `admin`), the range of local dates,
+// and the id of the request that started it, for the log line. Never an address and no name: the
+// mailer reads the person's
 // address in Cognito itself, by the identifier, so a mail goes only to the account's own address
 // (docs/EMAIL_ARCHITECTURE.md decision M10). The kind follows the role: `calendar`, the whole
 // calendar, for the Administrator; `mine`, their own appointments, for a User. The range obeys the
@@ -12,6 +14,8 @@ import { z } from 'zod';
 export const MailerEvent = z
   .object({
     kind: z.enum(['calendar', 'mine']),
+    // The calendar of the route that asked: the mail holds its appointments and no other's.
+    calendarId: CalendarId,
     sub: z.string().min(1),
     role: z.enum(['admin', 'user']),
     from: z.string(),

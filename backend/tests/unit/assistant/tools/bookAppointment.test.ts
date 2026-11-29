@@ -5,7 +5,7 @@ import { handler as listUsers } from '../../../../src/handlers/listCalendarUsers
 import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 import { forClaude, isChange, type ChangeTool, type RouteAnswer } from '../../../../src/assistant/tools/tool';
 
-// The route GET /calendar is replaced by `route`, the function a confirmation is given to call a
+// The route GET /calendars/{calendarId}/view is replaced by `route`, the function a confirmation is given to call a
 // route with: no handler runs and nothing is read. The calendar's zone is Europe/Rome.
 const USER = { timeZone: 'Europe/Rome', role: 'user' as const };
 const ADMIN = { timeZone: 'Europe/Rome', role: 'admin' as const };
@@ -38,7 +38,7 @@ const tool = bookAppointment as ChangeTool<Record<string, unknown>, BookingSumma
 const route = vi.fn<(handler: unknown, call: unknown) => Promise<RouteAnswer>>();
 
 const TYPE = '01JD00000000000000000TYPE1';
-// One day as GET /calendar answers a User: a window of the type "Visit" and its free slots.
+// One day as GET /calendars/{calendarId}/view answers a User: a window of the type "Visit" and its free slots.
 const view = (date: string, windowStart: string, windowEnd: string, slotStarts: string[]) => ({
   status: 200,
   body: {
@@ -149,14 +149,14 @@ describe('book_appointment: what Claude is given (3, 8.2)', () => {
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('book_appointment: the facts of the confirmation (5.5 rule 2)', () => {
-  it('reads the day through the handler of GET /calendar, and gives what the route will be sent and what the proposal shows', async () => {
+  it('reads the day through the handler of GET /calendars/{calendarId}/view, and gives what the route will be sent and what the proposal shows', async () => {
     const result = await read({ date: '2026-11-24', time: '10:00' });
 
     expect(route).toHaveBeenCalledTimes(1);
-    expect(route).toHaveBeenCalledWith(getCalendar, { routeKey: 'GET /calendar', path: '/calendar', query: { from: '2026-11-24', to: '2026-11-24' } });
+    expect(route).toHaveBeenCalledWith(getCalendar, { routeKey: 'GET /calendars/{calendarId}/view', path: `/calendars/${CALENDAR}/view`, pathParameters: { calendarId: CALENDAR }, query: { from: '2026-11-24', to: '2026-11-24' } });
     expect(result).toEqual({
       ok: true,
-      call: { routeKey: 'POST /calendar/appointments', path: '/calendar/appointments', body: { start: '2026-11-24T09:00:00.000Z' } },
+      call: { routeKey: 'POST /calendars/{calendarId}/appointments', path: `/calendars/${CALENDAR}/appointments`, pathParameters: { calendarId: CALENDAR }, body: { start: '2026-11-24T09:00:00.000Z' } },
       // The place it takes, which the exchange counts against the other changes of the answer.
       place: { slot: 'slot 2026-11-24T09:00:00.000Z', left: 1, who: '', overbook: false },
       facts: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', note: null, secondTime: false, person: null, over: null },
@@ -189,7 +189,7 @@ describe('book_appointment: the facts of the confirmation (5.5 rule 2)', () => {
     expect(result).toMatchObject({ ok: false, error: 'no_free_slot' });
     expect(result.ok === false && result.message).toContain('get_calendar');
     // Only the day was read: nothing that changes the calendar was called.
-    expect(route.mock.calls.map(([, call]) => (call as { routeKey: string }).routeKey)).toEqual(['GET /calendar']);
+    expect(route.mock.calls.map(([, call]) => (call as { routeKey: string }).routeKey)).toEqual(['GET /calendars/{calendarId}/view']);
   });
 
   it('no proposal for a full slot the Administrator is given with no place left (D30 of docs/SHARED_CALENDAR_SPEC.md)', async () => {
@@ -224,14 +224,14 @@ describe('book_appointment: the facts of the confirmation (5.5 rule 2)', () => {
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('book_appointment for a User, by the Administrator (5.4, 5.5 rule 2)', () => {
   const asAdmin = (input: Record<string, unknown>) => tool.confirmation.read(input, ADMIN, route);
-  // The list of the calendar's Users, and the day for GET /calendar.
+  // The list of the calendar's Users, and the day for GET /calendars/{calendarId}/view.
   const routes = (users: RouteAnswer = USERS) => route.mockImplementation((_handler, call) => Promise.resolve((call as { routeKey: string }).routeKey === USERS_ROUTE ? users : TUESDAY));
 
   it('the Administrator asking for 10:10, on the 5-minute step but no whole hour, gets no proposal: a custom time stays in the web pages', async () => {
     routes();
     expect(bookAppointmentDefinition.input('admin').safeParse({ userId: ALICE_ID, date: '2026-11-24', time: '10:10' }).success).toBe(true);
     expect(await asAdmin({ userId: ALICE_ID, date: '2026-11-24', time: '10:10' })).toMatchObject({ ok: false, error: 'no_free_slot' });
-    expect(route.mock.calls.map(([, call]) => (call as { routeKey: string }).routeKey)).toEqual([USERS_ROUTE, 'GET /calendar']);
+    expect(route.mock.calls.map(([, call]) => (call as { routeKey: string }).routeKey)).toEqual([USERS_ROUTE, 'GET /calendars/{calendarId}/view']);
   });
 
   it("reads the users through the handler of the calendar's Users list, then the day, and sends the route the identifier, the proposal the name", async () => {
@@ -240,11 +240,11 @@ describe('book_appointment for a User, by the Administrator (5.4, 5.5 rule 2)', 
 
     expect(route.mock.calls).toEqual([
       [listUsers, { routeKey: USERS_ROUTE, path: `/calendars/${CALENDAR}/users`, pathParameters: { calendarId: CALENDAR } }],
-      [getCalendar, { routeKey: 'GET /calendar', path: '/calendar', query: { from: '2026-11-24', to: '2026-11-24' } }],
+      [getCalendar, { routeKey: 'GET /calendars/{calendarId}/view', path: `/calendars/${CALENDAR}/view`, pathParameters: { calendarId: CALENDAR }, query: { from: '2026-11-24', to: '2026-11-24' } }],
     ]);
     expect(result).toEqual({
       ok: true,
-      call: { routeKey: 'POST /calendar/appointments', path: '/calendar/appointments', body: { start: '2026-11-24T09:00:00.000Z', userId: ALICE_ID, note: 'First visit' } },
+      call: { routeKey: 'POST /calendars/{calendarId}/appointments', path: `/calendars/${CALENDAR}/appointments`, pathParameters: { calendarId: CALENDAR }, body: { start: '2026-11-24T09:00:00.000Z', userId: ALICE_ID, note: 'First visit' } },
       place: { slot: 'slot 2026-11-24T09:00:00.000Z', left: 1, who: ALICE_ID, overbook: false },
       facts: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', note: 'First visit', secondTime: false, person: 'Alice Rossi', over: null },
     });

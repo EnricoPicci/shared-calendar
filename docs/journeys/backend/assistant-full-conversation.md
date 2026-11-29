@@ -17,7 +17,8 @@ Ideas used here, explained once for all journeys:
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit),
-[a full conversation](../concepts.md#a-full-conversation).
+[a full conversation](../concepts.md#a-full-conversation),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -76,7 +77,7 @@ calls `POST /assistant/continue` for as long as the answer says `working`.
 2. The server asks Claude for the step. The fake answers with six requests for `get_calendar`,
    from the first day of the month to the last.
 3. The server looks at the first five (`runStep()` in `backend/src/assistant/exchange.ts`): it
-   runs each by calling the code of `GET /calendar` as `chat-full`, and cuts each result at
+   runs each by calling the code of `GET /calendars/{calendarId}/view` as `chat-full`, and cuts each result at
    6 000 bytes (`cappedJson()`). The sixth is not run: its result is an error, `too_many_reads`,
    with a sentence that tells Claude to ask again in its next answer.
 4. The server looks at the size: what was stored before plus what this step adds. Under
@@ -210,7 +211,7 @@ below.
 | The stored size | `messageItems()`, `startConversation()` and `saveStep()` in `backend/src/lib/assistantDb.ts`: the bytes of each `content` as the JSON text it is stored as, added up in `storedBytes` |
 | The fixed sentence | `conversationFull` in `shared/src/assistant/texts.en.ts` |
 | The fake's answers | the sentence and `tool-get-calendar-month-six-times` in `backend/tests/integration/fake-claude/answers.json`; the marks in `backend/docker/fake-claude.mjs` |
-| Preparing the calendar | `POST /calendar/types`, `POST /calendar/patterns`, `DELETE /calendar/patterns/{patternId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/patterns`, `GET /calendar/appointments`, `GET /calendar/settings`, as the Administrator |
+| Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/patterns`, `DELETE /calendars/{calendarId}/patterns/{patternId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/patterns`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator |
 | Test helpers | in the block: `measured()`; in the file: `newUser()`, `say()`, `goOn()`, `conversation()`, `startAgain()`, `storedEntries()`, `none()`, `dayOfJourney()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `weighAssistant()`, `assistantStepCost()`, `reportAssistantCosts()`, `itemBytes()`, `localDailyMessageLimit()` |
 | Constants | the block's `TYPE`, `USER`, `ASK`, `FULL`, `RESULT_CAP`; `JOURNEY_TYPES`, `HELLO`, `HELLO_ANSWER`, `LIMIT` |
 

@@ -168,10 +168,18 @@ export const CARLA_PASSWORD = 'Carla-Local-Pass-1!';
 export const DARIO = 'dario@example.com';
 export const DARIO_PASSWORD = 'Dario-Local-Pass-1!';
 
-/** The first calendar, the one every route without a calendar in its path works on. */
+/** The first calendar, the one the assistant's tools and the daily mail work on. */
 export const FIRST_CALENDAR = { id: '00000000000000000000000000', name: 'Studio Ada' };
 /** The second calendar. */
 export const SECOND_CALENDAR = { id: '00000000000000000000000001', name: 'Studio Bruno' };
+
+/**
+ * The path of a route of a calendar: `rest` is what follows the calendar, starting with a slash
+ * ("/settings", "/view?from=…"), and the calendar is the first one unless another is given.
+ */
+export function calendarPath(rest: string, calendar: { id: string } | string = FIRST_CALENDAR): string {
+  return `/calendars/${typeof calendar === 'string' ? calendar : calendar.id}${rest}`;
+}
 const SEEDED_AT = '2026-01-01T00:00:00.000Z';
 
 // Returns the access token. Throws if Cognito answers with a challenge instead of tokens.
@@ -683,7 +691,7 @@ export async function waitForMails(address: string, count: number, timeoutMs = 4
 }
 
 /** The mailer's event (backend/src/lib/mailerEvent.ts): never an address. */
-export type MailerEventInput = { kind: 'calendar' | 'mine'; sub: string; role: 'admin' | 'user'; from: string; to: string; requestId: string };
+export type MailerEventInput = { kind: 'calendar' | 'mine'; calendarId: string; sub: string; role: 'admin' | 'user'; from: string; to: string; requestId: string };
 
 // Runs the mailer once through `npm run local:lambda`, synchronously, as `npm run mail:send` does,
 // and gives its result: the mail is in the fake when this returns.

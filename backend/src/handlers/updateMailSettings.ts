@@ -1,4 +1,4 @@
-import { MailSettingsBody } from '@shared-calendar/shared';
+import { CalendarIdParam, MailSettingsBody } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { enterCalendar } from '../lib/access';
 import { getClaims } from '../lib/auth';
@@ -6,16 +6,18 @@ import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { mailConfig, putMailSettings } from '../lib/mailDb';
 import { validate } from '../lib/validation';
-import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
-// PUT /mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1): the calendar's Administrator or a
-// super-user only. Saves the daily mail's settings, both values together: whether it is sent, and
-// the whole hour, 0 to 23, in the calendar's time zone. The checks run in this order, the first
-// failure deciding: the identity; the gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1), `404
-// calendar_not_found` for a person who is nothing on the calendar, then `403 forbidden` for a User
-// of it; the stage, `503 mail_unavailable` unless MAIL_STAGE is `on`, before anything of the mail
-// is read or written; the table's configuration; the body. One log line per request
-// (docs/ARCHITECTURE.md section 11), with the two values saved: they are no personal data.
+// PUT /calendars/{calendarId}/mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1): the
+// Administrator of the calendar the path names, or a super-user, only. Saves that calendar's
+// settings of the daily mail, both values together: whether it is sent, and the whole hour, 0 to
+// 23, in the calendar's time zone. The checks run in this order, the first failure deciding: the
+// identity (401); the calendar of the path, `400 invalid_request` when it is missing or is not a
+// calendar's identifier; the gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1), `404
+// calendar_not_found` for a person who is nothing on that calendar, then `403 forbidden` for a
+// User of it; the stage, `503 mail_unavailable` unless MAIL_STAGE is `on`, before anything of the
+// mail is read or written; the table's configuration (500); the body (400). One log line per
+// request (docs/ARCHITECTURE.md section 11), with the calendar and the two values saved: they are
+// no personal data.
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
   const now = new Date(started).toISOString();
@@ -29,10 +31,16 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+  const person = { userId: claims.value.sub };
+
+  // The calendar is the one the path names (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.4).
+  const inPath = validate(CalendarIdParam, { calendarId: event.pathParameters?.calendarId });
+  if (!inPath.ok) return done('invalid_request', inPath.response, person);
+  const { calendarId } = inPath.value;
+  const asker = { ...person, calendarId };
 
   // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
-  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  const entered = await enterCalendar(calendarId, claims.value);
   if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
   const caller = { ...asker, role: entered.access.role };
 
@@ -52,7 +60,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   if (!body.ok) return done('invalid_request', body.response, caller);
 
   try {
-    const saved = await putMailSettings(INTERIM_CALENDAR_ID, body.value, caller.userId, now);
+    const saved = await putMailSettings(calendarId, body.value, caller.userId, now);
     return done('updated', ok(200, saved), { ...caller, ...saved });
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not save the mail settings'), { ...caller, reason: err });

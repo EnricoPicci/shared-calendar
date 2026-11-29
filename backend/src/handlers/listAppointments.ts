@@ -1,4 +1,4 @@
-import { AppointmentsQuery, type ListAppointmentsResponse } from '@shared-calendar/shared';
+import { CalendarIdParam, AppointmentsQuery, type ListAppointmentsResponse } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { enterCalendar } from '../lib/access';
 import { getClaims } from '../lib/auth';
@@ -8,16 +8,22 @@ import { cancellableUntilFor, toResponse } from '../lib/calendarRules';
 import { error, ok, parseQuery, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
-import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
-// GET /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16, and section
-// 8.6): the calendar's Administrator and Users, and a super-user. Exactly one selection, `from` and `to` (at most 92 days, by
-// the local date of the start) or `upcoming=true` (`end > now`), then `status` (default `booked`)
-// filters it. A User gets their own appointments only, by the `sub` of their token; a `userId`
-// other than their own is 403, their own changes nothing. The Administrator's `userId` filters on
-// the stored identifier: that one account's appointments. The Administrator's answer names each
-// appointment's User, read in Cognito once for the whole answer. A read: no lock, no write. One log line with the selection, the status, the Administrator's filter and the
-// count; never an appointment, a note or the identifier of an appointment's User (docs/SHARED_CALENDAR_SPEC.md section 14.5).
+// GET /calendars/{calendarId}/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16,
+// and section 8.6): the Administrator and the Users of the calendar the path names, and a
+// super-user. Exactly one selection, `from` and `to` (at most 92 days, by the local date of the
+// start) or `upcoming=true` (`end > now`), then `status` (default `booked`) filters it. A User
+// gets their own appointments only, by the `sub` of their token; a `userId` other than their own
+// is 403, their own changes nothing. The Administrator's `userId` filters on the stored
+// identifier: that one account's appointments. The Administrator's answer names each
+// appointment's User, read in Cognito once for the whole answer. A read: no lock, no write.
+// The checks run in this order, the first failure deciding: the identity (401); the calendar's
+// configuration (500); the calendar of the path, `400 invalid_request` when it is missing or is
+// not a calendar's identifier; the gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1), `404
+// calendar_not_found` for a caller with no access to that calendar, before the query is read; the
+// query (400); a User naming someone else (403). One log line with the calendar, the selection,
+// the status, the Administrator's filter and the count; never an appointment, a note or the
+// identifier of an appointment's User (docs/SHARED_CALENDAR_SPEC.md section 14.5).
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
   // "Now" is read once per request (docs/SHARED_CALENDAR_SPEC.md R-TIME-04): what `upcoming`
@@ -33,18 +39,24 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+  const person = { userId: claims.value.sub };
 
   // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
   try {
     calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...person, reason: err });
   }
 
+  // The calendar is the one the path names (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.4).
+  const inPath = validate(CalendarIdParam, { calendarId: event.pathParameters?.calendarId });
+  if (!inPath.ok) return done('invalid_request', inPath.response, person);
+  const { calendarId } = inPath.value;
+  const asker = { ...person, calendarId };
+
   // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
-  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  const entered = await enterCalendar(calendarId, claims.value);
   if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
   // The role the calendar's rules check the caller by: a super-user as the Administrator.
   const { role } = entered;
@@ -68,8 +80,8 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   let body: ListAppointmentsResponse;
   try {
     const [{ appointments, settings }, names] = await Promise.all([
-      listAppointments(INTERIM_CALENDAR_ID, selection, filter, now),
-      role === 'admin' ? usersOfCalendar(INTERIM_CALENDAR_ID) : null,
+      listAppointments(calendarId, selection, filter, now),
+      role === 'admin' ? usersOfCalendar(calendarId) : null,
     ]);
     body = { appointments: appointments.map((a) => toResponse(a.appointment, cancellableUntilFor(a.appointment, role, settings), names)) };
   } catch (err) {

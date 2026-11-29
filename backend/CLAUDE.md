@@ -50,12 +50,14 @@ Paths in this file are relative to `backend/`.
   route that names no calendar. **A handler of a calendar's route calls the gate before any
   function of `calendarDb.ts`, `mailDb.ts` or `calendarPeople.ts`**: the lint rule
   `local/calendar-gate` (`scripts/eslint-calendar-gate.mjs`, its test
-  `tests/unit/lint/calendarGate.test.ts`) refuses the others once the handler is in
-  `GATED_HANDLERS` of `eslint.config.js`.
+  `tests/unit/lint/calendarGate.test.ts`) refuses the others, and any import of
+  `interimCalendar.ts`, once the handler is in `GATED_HANDLERS` of `eslint.config.js`.
 - `auth.ts`: `getClaims(event)` gives `Claims`, `{ sub, groups }`, as the authorizer attached
   them. The token carries no role, no name and no address.
-- `interimCalendar.ts`: `INTERIM_CALENDAR_ID`, the one calendar a handler passes while its
-  route does not name a calendar (`docs/MULTI_CALENDAR_PLAN.md` decision D2).
+- `interimCalendar.ts`: `INTERIM_CALENDAR_ID`, the one calendar of the two parts that are
+  given none (`docs/MULTI_CALENDAR_PLAN.md` decision D2): the assistant, through
+  `src/assistant/tools/calendarPath.ts`, and the daily run of `mailer.ts`. Nothing else
+  imports it: a handler takes its calendar from its path.
   - Its locked writes take the rule check as a callback (`check`), run on the data read inside
     the locked attempt; the writes that compare themselves with the rest of the calendar get
     the availability state (`CalendarState`: types, patterns, overrides and one-off windows
@@ -143,12 +145,15 @@ Paths in this file are relative to `backend/`.
   `countInvitation`, the mail settings, the daily mark, each write one conditional write but
   the settings'; "now" passed in); `excel.ts`, the only file that imports
   `write-excel-file` (`npm run lint`); `ses.ts`, one mail through SESv2; `lambdaInvoke.ts`, the
-  mailer started with an `Event` invoke; `mailerEvent.ts`, the mailer's events (the `sub` and the
-  role, never an address or a name; `InvitationEvent`, the `sub` alone, no calendar) and the
-  role's kind. Their handlers: `sendCalendarMail.ts` (`POST /mail/calendar`),
-  `getMailSettings.ts` and `updateMailSettings.ts` (`/mail/settings`, admin), and `mailer.ts` (no
-  route; kinds `calendar`, `mine`, `daily`, the hourly timer's, which goes to the calendar's
-  one Administrator, and `invitation`, one mail with no file to a person who has an account,
+  mailer started with an `Event` invoke; `mailerEvent.ts`, the mailer's events (`MailerEvent`: the
+  `calendarId` of the route that asked, the `sub` and the role, never an address or a name;
+  `DailyEvent`, no person and no calendar; `InvitationEvent`, the `sub` alone, no calendar) and
+  the role's kind. Their handlers: `sendCalendarMail.ts` (`POST /calendars/{calendarId}/mail`),
+  `getMailSettings.ts` and `updateMailSettings.ts` (`/calendars/{calendarId}/mail/settings`,
+  admin), all three through the gate as the calendar's handlers, and `mailer.ts` (no route;
+  kinds `calendar` and `mine`, the appointments of the event's calendar; `daily`, the hourly
+  timer's, which works on `INTERIM_CALENDAR_ID` alone and goes to that calendar's one
+  Administrator; and `invitation`, one mail with no file to a person who has an account,
   with the page's address from `PAGE_ADDRESS`; the error's name only in its log, an SES message
   can quote an address).
 - `http.ts`: `parseJsonBody` for bodies, `parseQuery` for query strings (the object a
@@ -173,8 +178,11 @@ the line.
   the handlers, `TOOLS` with them), `event.ts`, `result.ts`, `run.ts`, `changeHandlers.ts`.
   `event.ts` builds the event a handler is called with: the `sub`, and the group `superuser`
   for a super-user; the role is not passed on, the handler asks its own gate.
-  `calendarPath.ts` (`calendarCall`) is the one file of the assistant that puts a calendar into
-  a path, and the only one that imports `lib/interimCalendar.ts`.
+  `calendarPath.ts` is the one file of the assistant that puts a calendar into a path, and
+  the only one that imports `lib/interimCalendar.ts`: `calendarCall(method, rest, parts)`
+  builds a tool's request of a route under `/calendars/{calendarId}` (the route's name, the
+  address, the path parameters with `calendarId`), and `assistantCalendar()` is the calendar
+  the assistant's five gated handlers ask the gate about.
 - **A change tool** is a file with its definition (`kind: 'change'`), its `confirmation` (`read`
   gets the facts through a read handler and answers them with the request to run; `summary`
   words them with a function of `shared/src/assistant/`, both languages) and `toModel`; then one
@@ -192,21 +200,25 @@ the line.
 ## `src/handlers/`, the calendar
 
 `getCalendarSettings.ts` and `updateCalendarSettings.ts` are the pattern the other calendar
-handlers copy: claims → configuration check → `enterCalendar` (its refusal answered at once) →
-role (`entered.role`; `403 forbidden` for a User on an Administrator's route) → path → body →
+handlers copy: claims → configuration check → the path's `calendarId` (`CalendarIdParam`; `400
+invalid_request` when it is not a calendar's identifier) → `enterCalendar` for that calendar
+(its refusal answered at once, before anything else of the request is read) →
+role (`entered.role`; `403 forbidden` for a User on an Administrator's route) → the other path
+parameters → body →
 `calendarDb` with the `calendarRules` check, storing `entered.actor` → one log line with
 `userId`, `calendarId` and, once the gate has answered, `role` (`entered.access.role`). Section numbers below are those of
 `docs/SHARED_CALENDAR_SPEC.md`.
 
 - Admin only, `date_in_past` from the path or body before the lock (not the window delete):
   the handlers of the types, weekly patterns, date overrides and one-off windows.
-- The view: `getCalendar.ts` (`GET /calendar`, both roles).
-- Booking: `bookAppointment.ts` (`POST /calendar/appointments`, both roles; the checks in the
+- Every route is under `/calendars/{calendarId}`; the paths below are what follows it.
+- The view: `getCalendar.ts` (`GET …/view`, both roles).
+- Booking: `bookAppointment.ts` (`POST …/appointments`, both roles; the checks in the
   order of its section 8.2; the Administrator's target, a `userId`, must hold an accepted link
   with the role `user`, read with `readLink` before the lock: `404 user_not_found` otherwise).
 - Every handler that answers an appointment reads the names for the Administrator's answer
   with `usersOfCalendar()`, once, and passes `null` for a User.
-- Appointments: `listAppointments.ts` (`GET /calendar/appointments`, both roles, read-only), `updateAppointmentNote.ts` (`PATCH …/{appointmentId}`) and `cancelAppointment.ts`
+- Appointments: `listAppointments.ts` (`GET …/appointments`, both roles, read-only), `updateAppointmentNote.ts` (`PATCH …/{appointmentId}`) and `cancelAppointment.ts`
   (`POST …/{appointmentId}/cancel`), admin or owner (someone else's is 404).
 - Change: `changeAppointment.ts` (`POST …/{appointmentId}/change`, admin or owner:
   the User is the old appointment's; `checkBookingTimes` before the lock; the order of its
@@ -218,8 +230,9 @@ role (`entered.role`; `403 forbidden` for a User on an Administrator's route) �
   accepted link, while a declined one is made pending anew; logs `invitedId`, never the address) and
   `resendInvitation.ts` (`POST …/users/{userId}/invitation`; Cognito's invitation again for a
   person who has never signed in, the mailer's for any other). Both count in the calendar's 20
-  a day and answer `503 mail_unavailable` unless `MAIL_STAGE` is `on`. These three are
-  `GATED_HANDLERS` of `eslint.config.js`: a new handler whose path names its calendar is added
+  a day and answer `503 mail_unavailable` unless `MAIL_STAGE` is `on`.
+- `GATED_HANDLERS` of `eslint.config.js` lists every handler whose path names its calendar and
+  that asks the gate: the calendar's, the three of e-mail and these three. A new one is added
   there.
 - No calendar and no gate, a valid token only: `hello.ts`, `getMe.ts` (the caller's own account
   and links), `updateMe.ts` (`PUT /me`, the caller's own three details) and
@@ -268,6 +281,8 @@ role (`entered.role`; `403 forbidden` for a User on an Administrator's route) �
 - Tests of the contract itself (what a schema accepts, `resolveRole`) live in `shared/`; the
   back end tests what it does with it (the 400 answer, the handlers).
 - Integration files run one at a time and in no fixed order: every file prepares its own state.
+- A journey builds the path of a calendar's route with `calendarPath(rest, calendar?)` of
+  `tests/integration/setup.ts`: the first local calendar unless another is given.
 - When a journey changes, its page under `docs/journeys/` changes in the same commit, written
   and checked with the project skill `explain-journey` (format, pointer comment and list of
   pages: `docs/journeys/README.md`).

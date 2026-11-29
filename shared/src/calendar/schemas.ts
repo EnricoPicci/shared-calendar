@@ -127,7 +127,7 @@ function setting(range: { min: number; max: number }) {
 }
 
 /**
- * PUT /calendar/settings: the four editable settings, all required
+ * PUT /calendars/{calendarId}/settings: the four editable settings, all required
  * (docs/SHARED_CALENDAR_SPEC.md R-SET-02).
  */
 export const UpdateSettingsBody = z
@@ -141,7 +141,7 @@ export const UpdateSettingsBody = z
 export type UpdateSettingsBody = z.infer<typeof UpdateSettingsBody>;
 
 /**
- * POST /calendar/types, PUT /calendar/types/{typeId}: the name, and the capacity, an integer 1–100
+ * POST /calendars/{calendarId}/types, PUT /calendars/{calendarId}/types/{typeId}: the name, and the capacity, an integer 1–100
  * (docs/SHARED_CALENDAR_SPEC.md R-TYPE-05). The capacity is optional and has no default here:
  * absent means 1 at creation and "keep the stored capacity" at an edit
  * (docs/SHARED_CALENDAR_SPEC.md section 11.4), which only the handler can tell apart.
@@ -165,7 +165,7 @@ export const WindowBody = z
 export type WindowBody = z.infer<typeof WindowBody>;
 
 /**
- * POST /calendar/patterns, PUT /calendar/patterns/{patternId}: one window per week
+ * POST /calendars/{calendarId}/patterns, PUT /calendars/{calendarId}/patterns/{patternId}: one window per week
  * (docs/SHARED_CALENDAR_SPEC.md R-PAT-02).
  */
 export const PatternBody = z
@@ -177,7 +177,7 @@ export const PatternBody = z
 export type PatternBody = z.infer<typeof PatternBody>;
 
 /**
- * PUT /calendar/overrides/{date}: 0–10 windows; an empty list means "no pattern availability"
+ * PUT /calendars/{calendarId}/overrides/{date}: 0–10 windows; an empty list means "no pattern availability"
  * (docs/SHARED_CALENDAR_SPEC.md R-OVR-01).
  */
 export const OverrideBody = z
@@ -185,7 +185,7 @@ export const OverrideBody = z
   .strict();
 export type OverrideBody = z.infer<typeof OverrideBody>;
 
-/** POST /calendar/windows: a one-off window on a date, of whole hours as WindowBody. */
+/** POST /calendars/{calendarId}/windows: a one-off window on a date, of whole hours as WindowBody. */
 export const OneOffWindowBody = z
   .object({ ...windowFields, date: LocalDate })
   .strict()
@@ -199,7 +199,7 @@ export type OneOffWindowBody = z.infer<typeof OneOffWindowBody>;
 // send true, which the handler checks, not the schema (docs/SHARED_CALENDAR_SPEC.md R-BOOK-13).
 const appointmentFields = { start: Instant, end: Instant.optional(), note: Note.optional(), overbook: z.boolean().optional() };
 
-/** POST /calendar/appointments. Whether `userId` and a custom `end` are allowed depends on the role. */
+/** POST /calendars/{calendarId}/appointments. Whether `userId` and a custom `end` are allowed depends on the role. */
 export const BookBody = z
   .object({ ...appointmentFields, userId: PersonId.optional() })
   .strict()
@@ -207,13 +207,13 @@ export const BookBody = z
 export type BookBody = z.infer<typeof BookBody>;
 
 /**
- * POST /calendar/appointments/{appointmentId}/change: the User stays the same
+ * POST /calendars/{calendarId}/appointments/{appointmentId}/change: the User stays the same
  * (docs/SHARED_CALENDAR_SPEC.md section 8.4).
  */
 export const ChangeBody = z.object(appointmentFields).strict().refine(endAfterStart, onField('end', END_AFTER_START));
 export type ChangeBody = z.infer<typeof ChangeBody>;
 
-/** PATCH /calendar/appointments/{appointmentId}: the note, or null to clear it. */
+/** PATCH /calendars/{calendarId}/appointments/{appointmentId}: the note, or null to clear it. */
 export const NoteBody = z.object({ note: Note }).strict();
 export type NoteBody = z.infer<typeof NoteBody>;
 
@@ -242,7 +242,7 @@ function tooLong(days: number) {
   return `the range spans more than ${days} days`;
 }
 
-/** GET /calendar?from&to: both required, at most 31 days. */
+/** GET /calendars/{calendarId}/view?from&to: both required, at most 31 days. */
 export const CalendarQuery = z
   .object({ from: LocalDate, to: LocalDate })
   .strict()
@@ -251,7 +251,7 @@ export const CalendarQuery = z
 export type CalendarQuery = z.infer<typeof CalendarQuery>;
 
 /**
- * GET /calendar/appointments: either `from` and `to` (at most 92 days) or `upcoming=true`, not
+ * GET /calendars/{calendarId}/appointments: either `from` and `to` (at most 92 days) or `upcoming=true`, not
  * both and not neither. `userId` is a person's identifier; whether the caller may pass it is a
  * role check (403), not a schema rule. `status` defaults to `booked`.
  */

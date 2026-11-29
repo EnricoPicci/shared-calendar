@@ -1,4 +1,4 @@
-import { AppointmentIdParam, ChangeBody, localDateOf } from '@shared-calendar/shared';
+import { CalendarIdParam, AppointmentIdParam, ChangeBody, localDateOf } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { ulid } from 'ulid';
 import { enterCalendar } from '../lib/access';
@@ -9,7 +9,6 @@ import { cancellableUntilFor, checkBookingTimes, checkChange, toResponse } from 
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
-import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3); the message is the
 // check's.
@@ -28,28 +27,33 @@ const STATUS = {
 } as const;
 const OUTCOME = { 404: 'not_found', 409: 'conflict', 403: 'too_late' } as const;
 
-// POST /calendar/appointments/{appointmentId}/change (docs/SHARED_CALENDAR_SPEC.md section 11.1,
-// route 20): the calendar's Administrator, a super-user and the appointment's User. The checks run in the order of
-// docs/SHARED_CALENDAR_SPEC.md section 8.4, after the claims, configuration and gate, and the first
-// failure decides:
-//   1. claims, the calendar's configuration (500), the gate (404 for a caller with no access to the
-//      calendar);
-//   2. the path id, a ULID (400);
+// POST /calendars/{calendarId}/appointments/{appointmentId}/change (docs/SHARED_CALENDAR_SPEC.md
+// section 11.1, route 20): the Administrator of the calendar the path names, a super-user and the
+// appointment's User. The checks run in the order of docs/SHARED_CALENDAR_SPEC.md section 8.4,
+// after the identity, the configuration, the path's calendar and the gate, and the first failure
+// decides:
+//   1. the identity (401), the calendar's configuration (500), the calendar of the path (400 when
+//      it is missing or is not a calendar's identifier), the gate
+//      (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1: 404 calendar_not_found for a caller with
+//      no access to that calendar, before anything else of the request is read);
+//   2. the appointment's id in the path, a ULID (400);
 //   3. the body: JSON, ChangeBody with the note (docs/SHARED_CALENDAR_SPEC.md R-BOOK-11) and the
 //      exact instant form (400);
 //   4. docs/SHARED_CALENDAR_SPEC.md R-BOOK-13, a User sending `overbook: true` (403);
 //   5. docs/SHARED_CALENDAR_SPEC.md R-BOOK-02, the new times for the role (400), before the lock;
-//   6. under the lock, on the data read inside the attempt (checkChange): the old appointment as a
-//      cancel (404, 409, 403 for a User), then the new one as a booking for the old one's User
-//      (409), the old appointment left out of the User's own times, the places and the limit
-//      (docs/SHARED_CALENDAR_SPEC.md R-CHG-01), the Administrator's `overbook` passed on;
+//   6. under the calendar's lock, on the data read inside the attempt, in the path's calendar
+//      (checkChange): the old appointment as a cancel (404, 409, 403 for a User), then the new one
+//      as a booking for the old one's User (409), the old appointment left out of the User's own
+//      times, the places and the limit (docs/SHARED_CALENDAR_SPEC.md R-CHG-01), the
+//      Administrator's `overbook` passed on;
 //   7. docs/SHARED_CALENDAR_SPEC.md R-BOOK-10 in the transaction: a deleted-user marker for the old
 //      appointment's `sub` (404).
-// No Cognito call: the User is the old appointment's (docs/SHARED_CALENDAR_SPEC.md section 8.4).
+// The User is not looked up: it is the old appointment's (docs/SHARED_CALENDAR_SPEC.md section
+// 8.4); Cognito is read only for the names of the Administrator's answer, once, before the write.
 // The note: absent keeps the old one, null clears it (docs/SHARED_CALENDAR_SPEC.md R-CHG-03). One
-// log line with `appointmentId` (the old one, from the path), `newAppointmentId` on success, the
-// outcome and the lock attempts. Never the note, the body or a `sub` (docs/SHARED_CALENDAR_SPEC.md
-// section 14.5 and AC-36).
+// log line with the calendar, `appointmentId` (the old one, from the path), `newAppointmentId` on
+// success, the outcome and the lock attempts. Never the note, the body or the identifier of the
+// appointment's User (docs/SHARED_CALENDAR_SPEC.md section 14.5 and AC-36).
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
   // "Now" is read once per request; "today" is its local date in the calendar's zone
@@ -65,7 +69,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+  const person = { userId: claims.value.sub };
 
   // A broken CalendarTimeZone answers 500 to every request, whoever asks
   // (docs/SHARED_CALENDAR_SPEC.md R-TIME-01).
@@ -73,13 +77,19 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   try {
     config = calendarConfig();
   } catch (err) {
-    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...asker, reason: err });
+    return done('error', error(500, 'internal_error', 'The calendar is not configured'), { ...person, reason: err });
   }
   const { timeZone } = config;
   const today = localDateOf(now, timeZone);
 
+  // The calendar is the one the path names (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.4).
+  const inPath = validate(CalendarIdParam, { calendarId: event.pathParameters?.calendarId });
+  if (!inPath.ok) return done('invalid_request', inPath.response, person);
+  const { calendarId } = inPath.value;
+  const asker = { ...person, calendarId };
+
   // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on this calendar.
-  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  const entered = await enterCalendar(calendarId, claims.value);
   if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
   // The role the calendar's rules check the caller by: a super-user as the Administrator.
   const { role } = entered;
@@ -121,8 +131,8 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   try {
     // The names of the Administrator's answer are read before the write: a failure of the
     // directory then refuses the request with nothing stored, never after the change is made.
-    const names = role === 'admin' ? await usersOfCalendar(INTERIM_CALENDAR_ID) : null;
-    const { result, attempts } = await changeAppointment(INTERIM_CALENDAR_ID, change, today, now, (appointment, state, settings) =>
+    const names = role === 'admin' ? await usersOfCalendar(calendarId) : null;
+    const { result, attempts } = await changeAppointment(calendarId, change, today, now, (appointment, state, settings) =>
       checkChange({ appointment, caller: who, start: times.start, end: times.end, overbook, settings, state, now, today, zone: timeZone }),
     );
     const logged = { ...fields, lockAttempts: attempts };

@@ -15,7 +15,8 @@ Ideas used here, explained once for all journeys:
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the Administrator's tools](../concepts.md#the-administrators-tools),
 [places through the assistant](../concepts.md#places-through-the-assistant),
-[the Administrator's conversation in the journeys](../concepts.md#the-administrators-conversation-in-the-journeys).
+[the Administrator's conversation in the journeys](../concepts.md#the-administrators-conversation-in-the-journeys),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -47,7 +48,7 @@ and a capacity of 4: "Create the appointment type "assistant type capacity journ
 people at the same time." `admin` then sends
 `fake: create the type of the capacity journey for four people` (`sayAndRead()`). The test
 checks the conversation waits for a confirmation with a proposal of that one sentence, confirms
-it, and checks `idle` with the action `done`. `GET /calendar/types` then holds the type with
+it, and checks `idle` with the action `done`. `GET /calendars/{calendarId}/types` then holds the type with
 `capacity` 4.
 
 ## Test 2: the capacity edited
@@ -57,7 +58,7 @@ The sentence of `changes.editType`, with the capacity going from 4 to 2 and no n
 sends `fake: let the type of the capacity journey hold two people`. The fake's `list_types` is a
 read, run by the server; `sayAndRead()` drives it with `continue`. Then `edit_type` is proposed:
 the server read the type's present name and capacity itself, and sends to
-`PUT /calendar/types/{typeId}` at the confirmation the present name and the new capacity. The
+`PUT /calendars/{calendarId}/types/{typeId}` at the confirmation the present name and the new capacity. The
 test checks the proposal and its `done` outcome, as in test 1, then that the type has its name
 and `capacity` 2. In the table, the test checks that the conversation's requests for a tool were
 `create_type`, `list_types` and `edit_type`, in that order.
@@ -83,7 +84,7 @@ the Administrator's ended conversation stays, with one item of daily use countin
 |---|---|
 | The tools | `backend/src/assistant/tools/createType.ts` (`CAPACITY`), `backend/src/assistant/tools/editType.ts` (what changes, `type_unchanged`, `bookedAbove()`), `backend/src/assistant/tools/listTypes.ts` |
 | The sentences | `changes.createType`, `changes.editType` in `shared/src/assistant/texts.en.ts` |
-| The routes run at the confirmation | `POST /calendar/types`: `backend/src/handlers/createAvailabilityType.ts`; `PUT /calendar/types/{typeId}`: `backend/src/handlers/renameAvailabilityType.ts`, through `CHANGE_HANDLERS` in `backend/src/assistant/tools/changeHandlers.ts` |
+| The routes run at the confirmation | `POST /calendars/{calendarId}/types`: `backend/src/handlers/createAvailabilityType.ts`; `PUT /calendars/{calendarId}/types/{typeId}`: `backend/src/handlers/renameAvailabilityType.ts`, through `CHANGE_HANDLERS` in `backend/src/assistant/tools/changeHandlers.ts` |
 | The fake's answers | the two sentences, `tool-create-type-with-capacity`, `tool-list-types`, `tool-edit-type-capacity` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the mark `{{id:types:NAME}}` in `backend/docker/fake-claude.mjs` |
 | Test helpers | in the file: `sayAndRead()`, `confirm()`, `startAgain()`, `proposalOf()`, `storedToolRequests()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `forgetDailyUse()`, `subOf()` |
 | Constants | the block's `TYPE`; `JOURNEY_TYPES` |

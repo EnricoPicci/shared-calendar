@@ -1,7 +1,8 @@
 import { DailyEvent, InvitationEvent, isDailyEvent, isInvitationEvent, kindFor, MailerEvent } from '../../../src/lib/mailerEvent';
 
 // The mailer's event (docs/EMAIL_ARCHITECTURE.md section 6.1).
-const MINE = { kind: 'mine', sub: 'sub-alice', role: 'user', from: '2026-12-01', to: '2026-12-07', requestId: 'req-1' };
+const CALENDAR_ID = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
+const MINE = { kind: 'mine', calendarId: CALENDAR_ID, sub: 'sub-alice', role: 'user', from: '2026-12-01', to: '2026-12-07', requestId: 'req-1' };
 const issues = (value: unknown) => {
   const parsed = MailerEvent.safeParse(value);
   return parsed.success ? [] : parsed.error.issues.map((issue) => issue.path.join('.'));
@@ -16,6 +17,15 @@ describe('MailerEvent', () => {
   it('refuses a kind that does not follow the role', () => {
     expect(issues({ ...MINE, kind: 'calendar' })).toEqual(['kind']);
     expect(issues({ ...MINE, role: 'admin' })).toEqual(['kind']);
+  });
+
+  it('refuses an event that names no calendar, or one that is no identifier of a calendar, of either kind', () => {
+    for (const event of [MINE, { ...MINE, kind: 'calendar', role: 'admin' }]) {
+      const without = Object.fromEntries(Object.entries(event).filter(([field]) => field !== 'calendarId'));
+      expect(issues(without)).toEqual(['calendarId']);
+      for (const wrong of ['', 'studio', CALENDAR_ID.toLowerCase(), `${CALENDAR_ID}0`, CALENDAR_ID.slice(1), 7, null]) expect(issues({ ...event, calendarId: wrong })).toEqual(['calendarId']);
+    }
+    expect(issues({ ...MINE, calendarId: '00000000000000000000000000' })).toEqual([]);
   });
 
   it('refuses a range the route would refuse: reversed, longer than 366 days, not dates', () => {

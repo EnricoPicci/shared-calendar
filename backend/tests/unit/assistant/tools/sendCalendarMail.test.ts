@@ -1,4 +1,5 @@
 import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, MAIL_LIMITS, addDays, type MailSummary, type PersonResponse } from '@shared-calendar/shared';
+import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 import { CHANGE_HANDLERS } from '../../../../src/assistant/tools/changeHandlers';
 import { sendCalendarMail, sendCalendarMailDefinition } from '../../../../src/assistant/tools/sendCalendarMail';
 import { forClaude, isChange, type ChangeTool, type RouteAnswer, type ToolCall, type ToolContext } from '../../../../src/assistant/tools/tool';
@@ -84,7 +85,7 @@ describe('send_calendar_mail: the proposal (5.4, 5.5)', () => {
     expect(route).toHaveBeenCalledWith(getMe, { routeKey: 'GET /me', path: '/me' });
     expect(read).toEqual({
       ok: true,
-      call: { routeKey: 'POST /mail/calendar', path: '/mail/calendar', body: WEEK },
+      call: { routeKey: 'POST /calendars/{calendarId}/mail', path: `/calendars/${CALENDAR}/mail`, pathParameters: { calendarId: CALENDAR }, body: WEEK },
       subjects: ['mail'],
       facts: { ...WEEK, kind: 'mine', address: 'a•••@example.com' },
     });

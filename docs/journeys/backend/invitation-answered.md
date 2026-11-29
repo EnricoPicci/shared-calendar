@@ -13,7 +13,8 @@ Ideas used here, explained once for all journeys:
 [a person is named by their identifier](../concepts.md#a-person-is-named-by-their-identifier),
 [the gate of a calendar](../concepts.md#the-gate-of-a-calendar),
 [invitations in the journeys](../concepts.md#invitations-in-the-journeys),
-[mail in the journeys](../concepts.md#mail-in-the-journeys).
+[mail in the journeys](../concepts.md#mail-in-the-journeys),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -50,7 +51,7 @@ Ideas used here, explained once for all journeys:
 ## Before the block starts
 
 The file's `beforeAll` made `hello-new`, read the calendar's time zone from
-`GET /calendar/settings` to work out today's local date (`today`), and deleted the count of
+`GET /calendars/{calendarId}/settings` to work out today's local date (`today`), and deleted the count of
 today's invitations of both seeded calendars. The file's test 1 signed in `alice@example.com`,
 `admin@example.com`, the super-user and `hello-new`; the block uses those four tokens. The
 blocks before, `profiles` and `the users of a calendar`, removed their throw-away people and left
@@ -149,7 +150,7 @@ today's invitations is what it was when the test started, and, in the table, tha
    `null` for the first name, the last name and the postal address, `superuser: false`,
    `calendars` empty, and `invitations` one entry: the first calendar with its name, the role
    `user` and the `invitedAt` of the link.
-4. The test checks that `GET /calendar/settings` and `GET /calendars/<first calendar>/users` are
+4. The test checks that `GET /calendars/{calendarId}/settings` and `GET /calendars/<first calendar>/users` are
    both exactly `404 calendar_not_found`: a pending link does not pass the gate.
 5. `POST /me/invitations/<first calendar>/accept`. The test checks that the answer is exactly
    `409 { error: 'details_required', message: 'Type your first name, last name and postal address
@@ -183,7 +184,7 @@ The test checks that:
 
 - the answer is `200` and exactly the person with their details, `calendars` the first calendar
   with the role `user`, and `invitations` empty; `GET /me` then answers the same;
-- with the same token, `GET /calendar/settings` is `200`, and
+- with the same token, `GET /calendars/{calendarId}/settings` is `200`, and
   `GET /calendars/<first calendar>/users` is exactly `403 forbidden`: the person is a User of
   the calendar from this request on, with no new sign-in;
 - the row of the person in the Administrator's list is exactly `userId`, `email`, the
@@ -213,7 +214,7 @@ The test checks that:
 - the row of the person in the Administrator's list is exactly
   `{ userId, email, invitedAt, status: 'declined' }`: no detail, although the account holds all
   three;
-- `GET /calendar/settings` with the person's token is exactly `404 calendar_not_found`;
+- `GET /calendars/{calendarId}/settings` with the person's token is exactly `404 calendar_not_found`;
 - accepting and declining again are both exactly `404 invitation_not_found`.
 
 In the table, the test checks that both items of the link hold the role `user`, the state
@@ -246,7 +247,7 @@ The test checks that:
 - `GET /me` with the person's token is `200` and exactly the person with their details,
   `calendars` empty, and `invitations` one entry: the first calendar with its name, the role
   `user` and the new `invitedAt`;
-- `GET /calendar/settings` with the person's token is exactly `404 calendar_not_found`: the
+- `GET /calendars/{calendarId}/settings` with the person's token is exactly `404 calendar_not_found`: the
   link is pending.
 
 In the table, the test checks that both items of the link hold the first calendar, the person's
@@ -264,7 +265,7 @@ The test checks that:
 
 - the answer is `200` and exactly the person with their details, `calendars` the first calendar
   with the role `user`, and `invitations` empty;
-- `GET /calendar/settings` with the same token is `200`;
+- `GET /calendars/{calendarId}/settings` with the same token is `200`;
 - one more invitation of the address is exactly `409 already_invited`, as for any accepted User.
 
 In the table, the test checks that both items of the link hold the state `accepted`, the

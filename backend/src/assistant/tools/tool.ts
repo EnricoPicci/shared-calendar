@@ -41,8 +41,8 @@ export type ToolDefinition = {
 export type ToolContext = { timeZone: string; role: Role };
 
 // The route's request as a tool asks for it; `event.ts` makes of it the event API Gateway would
-// have built. `routeKey` is the route as the template names it ("GET /calendar"), `path` the
-// address with its parameters filled in.
+// have built. `routeKey` is the route as the template names it
+// ("GET /calendars/{calendarId}/view"), `path` the address with its parameters filled in.
 export type ToolCall = {
   routeKey: string;
   path: string;

@@ -20,7 +20,8 @@ Ideas used here, explained once for all journeys:
 [the Administrator's tools](../concepts.md#the-administrators-tools),
 [places through the assistant](../concepts.md#places-through-the-assistant),
 [the Administrator's conversation in the journeys](../concepts.md#the-administrators-conversation-in-the-journeys),
-[the daily limit](../concepts.md#the-daily-limit).
+[the daily limit](../concepts.md#the-daily-limit),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -58,7 +59,7 @@ Every message of the block is sent with `sayAndRead()`: it sends the message, th
 has no proposal, and checks `200` for the reply the conversation stops at.
 
 The tests read what the day holds with the block's `bookedThere()`: `admin` calls
-`GET /calendar/appointments` for the day, keeps the booked appointments of the block's type,
+`GET /calendars/{calendarId}/appointments` for the day, keeps the booked appointments of the block's type,
 and takes from each the `familyName` of its `user` without the leading "Away ", which is the
 short name of the User.
 
@@ -144,7 +145,7 @@ the six requests for `book_appointment` the conversation stores, only the last h
 
 `admin` sends `fake: book the first User of the capacity journey again`: after `list_users`,
 the `userId` of `chat-cap-one` at 05:00, without `overbook`. The tool finds, in the day's
-appointments of `GET /calendar`, the one whose `user` has that `userId`, which `chat-cap-one`
+appointments of `GET /calendars/{calendarId}/view`, the one whose `user` has that `userId`, which `chat-cap-one`
 holds from test 3, and refuses at the proposal with `user_busy`, naming the person by first and
 last name (`personForModel()`). The test checks `idle`, no proposal, and a message holding
 "Throw Away chat-cap-one already has an appointment at this time: on <the day> from 05:00 to

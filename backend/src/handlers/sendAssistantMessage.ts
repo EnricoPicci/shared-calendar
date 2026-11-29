@@ -2,10 +2,10 @@ import { AssistantMessageBody } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import { REFUSALS } from '../assistant/conversation';
 import { sendMessage } from '../assistant/exchange';
+import { assistantCalendar } from '../assistant/tools/calendarPath';
 import { enterCalendar, isSuperuser } from '../lib/access';
 import { getClaims } from '../lib/auth';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
-import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
 
@@ -29,11 +29,12 @@ export const handler = async (event: APIGatewayProxyEventV2, context?: Context):
 
   const claims = getClaims(event);
   if (!claims.ok) return done('unauthorized', claims.response);
-  const asker = { userId: claims.value.sub, calendarId: INTERIM_CALENDAR_ID };
+  // The route names no calendar: the conversation runs on the calendar the assistant works on.
+  const asker = { userId: claims.value.sub, calendarId: assistantCalendar() };
 
   // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what the caller is on the calendar.
   // Somebody with no accepted link to it is answered as for a calendar that does not exist.
-  const entered = await enterCalendar(INTERIM_CALENDAR_ID, claims.value);
+  const entered = await enterCalendar(asker.calendarId, claims.value);
   if (!entered.ok) return done(entered.outcome, entered.response, { ...asker, ...entered.fields });
   const caller = { ...asker, role: entered.access.role };
   // Who the core works for: a super-user converses as the Administrator.

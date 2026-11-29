@@ -1,18 +1,20 @@
 import { LocalDate, Ulid, type PatternSummary, type WeeklyPattern } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { patternInput, UNTIL_NOT_BEFORE_FROM, untilNotBeforeFrom } from './createPattern';
 import { END_AFTER_START, endsAfterStart, lastsWholeHoursOf, WHOLE_HOURS, patternById, patternSubject, patternSummaryOf, presentPatterns, presentTypes } from './facts';
 import { patternForModel, WEEKDAY_NAMES } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for PUT /calendar/patterns/{patternId} (docs/CONVERSATIONAL_ARCHITECTURE.md section 3):
-// the Administrator changes a weekly pattern. The route replaces the whole pattern
-// (docs/SHARED_CALENDAR_SPEC.md R-PAT-03), so the tool takes the whole pattern as it would become.
-// It is a change: asked for by Claude it is never run, it becomes a proposal the person confirms
-// (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). This file reads the patterns and the types
-// through the handlers of GET /calendar/patterns and GET /calendar/types (`facts.ts`); the handler
-// of the route that changes is not imported here. An overlap and appointments left outside the
-// open hours are the route's to find, under the calendar's lock, when the person confirms.
+// The tool for PUT /calendars/{calendarId}/patterns/{patternId}
+// (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the Administrator changes a weekly pattern. The
+// route replaces the whole pattern (docs/SHARED_CALENDAR_SPEC.md R-PAT-03), so the tool takes the
+// whole pattern as it would become. It is a change: asked for by Claude it is never run, it becomes
+// a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). This file reads
+// the patterns and the types through the handlers of GET /calendars/{calendarId}/patterns and GET
+// /calendars/{calendarId}/types (`facts.ts`); the handler of the route that changes is not imported
+// here. An overlap and appointments left outside the open hours are the route's to find, under the
+// calendar's lock, when the person confirms.
 
 const Input = z
   .object({
@@ -66,7 +68,7 @@ const parts: ChangeTool<Input, { from: PatternSummary; to: PatternSummary }> = {
       if (!to.ok) return to;
       return {
         ok: true,
-        call: { routeKey: 'PUT /calendar/patterns/{patternId}', path: `/calendar/patterns/${patternId}`, pathParameters: { patternId }, body },
+        call: calendarCall('PUT', '/patterns/{patternId}', { pathParameters: { patternId }, body }),
         subjects: [patternSubject(patternId)],
         facts: { from: from.summary, to: to.summary },
       };

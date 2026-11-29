@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/mail.test.ts` |
 | `describe` | `the daily mail (6.2, 6.3, 9.1)` |
-| Tests | 1. "GET and PUT /mail/settings: the Administrator and the super-user read and save, a User is refused, a person with no link finds no calendar, an hour out of range is 400"<br>2. "at the chosen hour: one mail to the Administrator's address with two files, the booked of the next 7 days and the backup of every status"<br>3. "a day whose next 7 days end before the journey's day: its rows only in the backup"<br>4. "the same hour twice sends once"<br>5. "an earlier hour, a later hour with no mark, or the mail switched off, send none"<br>6. "a mark left failed is taken again and sends, at the chosen hour and at a later hour of the same day"<br>7. "a mark sending younger than 10 minutes is not taken; older, at a later hour, it is"<br>8. "while the Administrator's link is not accepted: no_recipient, no mail, and the day's mark finished, so a later run sends none either" |
+| Tests | 1. "GET and PUT /calendars/{calendarId}/mail/settings: the Administrator and the super-user read and save, a User is refused, a person with no link finds no calendar, an hour out of range is 400"<br>2. "at the chosen hour: one mail to the Administrator's address with two files, the booked of the next 7 days and the backup of every status"<br>3. "a day whose next 7 days end before the journey's day: its rows only in the backup"<br>4. "the same hour twice sends once"<br>5. "an earlier hour, a later hour with no mark, or the mail switched off, send none"<br>6. "a mark left failed is taken again and sends, at the chosen hour and at a later hour of the same day"<br>7. "a mark sending younger than 10 minutes is not taken; older, at a later hour, it is"<br>8. "while the Administrator's link is not accepted: no_recipient, no mail, and the day's mark finished, so a later run sends none either" |
 | Runs against | the local stack: the API on port 3000 (`sam local start-api`), the functions' invoke on port 3001 (`npm run local:lambda`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025 (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
@@ -13,7 +13,8 @@ Ideas used here, explained once for all journeys:
 [one local calendar, shared](../concepts.md#one-local-calendar-shared),
 [the life of an appointment](../concepts.md#the-life-of-an-appointment),
 [mail in the journeys](../concepts.md#mail-in-the-journeys),
-[the daily mail in the journeys](../concepts.md#the-daily-mail-in-the-journeys).
+[the daily mail in the journeys](../concepts.md#the-daily-mail-in-the-journeys),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -56,7 +57,7 @@ type `mail journey`, each with the note `MARK` of this run:
 | 21:00–22:00 | `mail-bob` | booked |
 | 22:00–23:00 | `alice` | cancelled |
 
-The block before (`POST /mail/calendar`) made a new `mail-bob`, with a new identifier; the old
+The block before (`POST /calendars/{calendarId}/mail`) made a new `mail-bob`, with a new identifier; the old
 one's appointment stays on `D`, still booked, under the old identifier, which is no User of the
 calendar any more. An appointment holds only that identifier of its User, so the files of this
 block have nothing to say about whose it is: its `E-mail`, `First name` and `Last name` are empty
@@ -64,7 +65,7 @@ block have nothing to say about whose it is: its `E-mail`, `First name` and `Las
 
 The block's own `beforeAll`:
 
-1. Reads the settings (`GET /mail/settings`) and keeps them as `found`, to write them back at the
+1. Reads the settings (`GET /calendars/{calendarId}/mail/settings`) and keeps them as `found`, to write them back at the
    end.
 2. Saves `{ dailyEnabled: true, dailyHour: 7 }` (`HOUR`).
 3. Removes the daily marks of the eight dates before `D` (`removeMarks()`, straight in DynamoDB
@@ -87,7 +88,7 @@ passes when it is run alone, with the first `mail-bob` still there.
 
 The test checks, in this order, that:
 
-- `GET /mail/settings` as the Administrator answers exactly `200 { dailyEnabled: true,
+- `GET /calendars/{calendarId}/mail/settings` as the Administrator answers exactly `200 { dailyEnabled: true,
   dailyHour: 7 }`, the values the `beforeAll` saved;
 - the super-user, who signs in here, is answered the same by `GET`, and by a `PUT` of those same
   values;
@@ -207,7 +208,7 @@ route of this file can make that state, so the test writes it.
 4. A run on `D − 8` at 8, with the Administrator linked again: the test checks it is exactly
    `{ outcome: already_sent, date, hour: 8 }`. The day is done; its mail is not sent late.
 5. After a second's wait, the test checks that `admin@example.com` holds no mail, and that
-   `GET /mail/settings` as the Administrator answers `200`: the link works again.
+   `GET /calendars/{calendarId}/mail/settings` as the Administrator answers `200`: the link works again.
 
 In the table, the test checks, after step 3, that the mark of `D − 8` is `sent`, with
 `startedAt` the first run's now and an empty list of SES message ids (`sesMessageIds`).
@@ -224,6 +225,9 @@ Administrator `404 calendar_not_found`; the test calls none then.
 - **The calendar**: unchanged by this block; the Administrator's link is `accepted`, as the seed
   wrote it (test 8 rewrote it, with the seed's values). The file's `afterAll` then removes its
   type, window and appointments.
+
+[The block after](mail-two-calendars.md) counts on the three appointments of `D` and reads the
+mail settings this block wrote back.
 
 ## If the block fails halfway
 

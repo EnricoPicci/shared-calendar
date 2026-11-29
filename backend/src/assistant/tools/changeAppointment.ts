@@ -1,10 +1,11 @@
 import { LocalDate, LocalTime, Ulid, type ChangeAppointmentResponse, type MoveSummary, type Role } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { appointmentById, appointmentSubject, freeSlotAt, instantOf, OVERBOOK, slotKey, summaryOf } from './facts';
 import { appointmentForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for POST /calendar/appointments/{appointmentId}/change
+// The tool for POST /calendars/{calendarId}/appointments/{appointmentId}/change
 // (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): an appointment is moved to another free slot,
 // a User's own or, for the Administrator, anybody's. It moves and does nothing else: its input has
 // no note, and the route keeps the note of an appointment whose change names none
@@ -73,12 +74,10 @@ const parts: ChangeTool<Input, MoveSummary> = {
       if (!slot.ok) return slot;
       return {
         ok: true,
-        call: {
-          routeKey: 'POST /calendar/appointments/{appointmentId}/change',
-          path: `/calendar/appointments/${appointmentId}/change`,
+        call: calendarCall('POST', '/appointments/{appointmentId}/change', {
           pathParameters: { appointmentId },
           body: { start: when.start, ...(forced && { overbook: true }) },
-        },
+        }),
         subjects: [appointmentSubject(appointmentId)],
         place: { slot: slotKey(when.start), left: slot.placesLeft, who: admin ? (found.appointment.user?.userId ?? '') : '', overbook: forced },
         facts: { appointment: summaryOf(found.appointment, context), to: { date, start: time, end: slot.end, type: slot.type, secondTime: when.secondTime, over: slot.over } },

@@ -22,7 +22,7 @@ export type AppointmentUser = { userId: string; givenName: string; familyName: s
 // ── Settings and availability ───────────────────────────────────────────────────────────────
 
 /**
- * 200 of GET and PUT /calendar/settings. Until the first save: the defaults, `updatedAt: null`
+ * 200 of GET and PUT /calendars/{calendarId}/settings. Until the first save: the defaults, `updatedAt: null`
  * (docs/SHARED_CALENDAR_SPEC.md R-SET-01).
  */
 export type CalendarSettings = {
@@ -41,11 +41,11 @@ export type CalendarSettings = {
  * capacity existed answers 1 (docs/SHARED_CALENDAR_SPEC.md section 13.2).
  */
 export type AvailabilityType = { typeId: string; name: string; capacity: number; createdAt: string; updatedAt: string };
-/** 200 of GET /calendar/types, sorted by name. */
+/** 200 of GET /calendars/{calendarId}/types, sorted by name. */
 export type ListTypesResponse = { types: AvailabilityType[] };
 
 export type WeeklyPattern = PatternBody & { patternId: string; createdAt: string; updatedAt: string };
-/** 200 of GET /calendar/patterns, sorted by weekday, then start. */
+/** 200 of GET /calendars/{calendarId}/patterns, sorted by weekday, then start. */
 export type ListPatternsResponse = { patterns: WeeklyPattern[] };
 
 export type DateOverride = { date: string; windows: WindowBody[]; updatedAt: string };
@@ -86,12 +86,12 @@ export type Appointment = {
   cancellableUntil: string | null;
 };
 
-/** 200 of GET /calendar/appointments, sorted by start. */
+/** 200 of GET /calendars/{calendarId}/appointments, sorted by start. */
 export type ListAppointmentsResponse = { appointments: Appointment[] };
-/** 201 of POST /calendar/appointments/{appointmentId}/change. */
+/** 201 of POST /calendars/{calendarId}/appointments/{appointmentId}/change. */
 export type ChangeAppointmentResponse = { cancelled: Appointment; booked: Appointment };
 
-// ── The calendar view (GET /calendar) ───────────────────────────────────────────────────────
+// ── The calendar view (GET /calendars/{calendarId}/view) ───────────────────────────────────────────────────────
 
 /** Where a defined window comes from. `sourceId` is the patternId, the override's date, or the windowId. */
 export type WindowSource = 'pattern' | 'override' | 'one_off';

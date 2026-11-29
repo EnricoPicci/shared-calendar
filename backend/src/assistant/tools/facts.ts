@@ -98,21 +98,21 @@ const PLAIN_ASK: SlotAsked = { overbook: false, userId: null, leaveOut: null };
 export type SlotFound = { ok: true; end: string; type: string; placesLeft: number; over: OverCapacity | null };
 
 /**
- * The slot that starts at an instant, as GET /calendar answers the person for that day: its end
- * as a wall-clock time, the name of the type of the hours it lies in, and its places left. The
- * route gives a person only the slots that person may book, so a time outside the open hours, full,
- * in the past or, for a User, outside the period open to bookings or over one of the User's own
- * appointments has no slot. The Administrator also gets the full slots
+ * The slot that starts at an instant, as GET /calendars/{calendarId}/view answers the person for
+ * that day: its end as a wall-clock time, the name of the type of the hours it lies in, and its
+ * places left. The route gives a person only the slots that person may book, so a time outside the
+ * open hours, full, in the past or, for a User, outside the period open to bookings or over one of
+ * the User's own appointments has no slot. The Administrator also gets the full slots
  * (docs/SHARED_CALENDAR_SPEC.md decision D30), with no place left: one is refused unless the
  * Administrator asked to go over the capacity, and then the proposal says how many people the time
- * will hold, counted at their peak with the appointments of that day
- * (docs/SHARED_CALENDAR_SPEC.md R-SLOT-02), plus the one booked. Before the places, as the route
- * checks them, one person holds one place at a time (docs/SHARED_CALENDAR_SPEC.md R-BOOK-12): when
- * the Administrator books for a User, or moves a User's appointment, an active appointment of that
- * User over the time is refused with the route's code.
+ * will hold, counted at their peak with the appointments of that day (docs/SHARED_CALENDAR_SPEC.md
+ * R-SLOT-02), plus the one booked. Before the places, as the route checks them, one person holds
+ * one place at a time (docs/SHARED_CALENDAR_SPEC.md R-BOOK-12): when the Administrator books for a
+ * User, or moves a User's appointment, an active appointment of that User over the time is refused
+ * with the route's code.
  */
 export async function freeSlotAt(route: CallRoute, date: string, time: string, start: string, timeZone: string, asked: SlotAsked = PLAIN_ASK): Promise<SlotFound | NotPossible> {
-  const answer = await route(getCalendar, { routeKey: 'GET /calendar', path: '/calendar', query: { from: date, to: date } });
+  const answer = await route(getCalendar, calendarCall('GET', '/view', { query: { from: date, to: date } }));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The calendar could not be read.') };
   const view = answer.body as CalendarView;
   const day = view.days.find((candidate) => candidate.date === date);
@@ -159,15 +159,15 @@ export async function freeSlotAt(route: CallRoute, date: string, time: string, s
 
 /**
  * The appointment an id stands for, among those the person may still act on. The calendar has no
- * route that reads one appointment, so the list of GET /calendar/appointments is asked for the
- * appointments that have not ended, cancelled ones included, and the id is looked for in it. A
- * User's list holds their own appointments only: another person's id is not found, as the
- * calendar's routes answer for it (docs/SHARED_CALENDAR_SPEC.md R-PERM-01). An appointment that
- * has ended is not in the list either. A cancelled one is found and refused with the code its
- * routes answer (docs/SHARED_CALENDAR_SPEC.md R-CAN-02).
+ * route that reads one appointment, so the list of GET /calendars/{calendarId}/appointments is
+ * asked for the appointments that have not ended, cancelled ones included, and the id is looked for
+ * in it. A User's list holds their own appointments only: another person's id is not found, as the
+ * calendar's routes answer for it (docs/SHARED_CALENDAR_SPEC.md R-PERM-01). An appointment that has
+ * ended is not in the list either. A cancelled one is found and refused with the code its routes
+ * answer (docs/SHARED_CALENDAR_SPEC.md R-CAN-02).
  */
 export async function appointmentById(route: CallRoute, appointmentId: string): Promise<{ ok: true; appointment: Appointment } | NotPossible> {
-  const answer = await route(listAppointments, { routeKey: 'GET /calendar/appointments', path: '/calendar/appointments', query: { upcoming: 'true', status: 'all' } });
+  const answer = await route(listAppointments, calendarCall('GET', '/appointments', { query: { upcoming: 'true', status: 'all' } }));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The appointments could not be read.') };
   const appointment = (answer.body as ListAppointmentsResponse).appointments.find((candidate) => candidate.appointmentId === appointmentId);
   if (!appointment) {
@@ -217,16 +217,16 @@ export async function plainUser(route: CallRoute, userId: string): Promise<{ ok:
   return { ok: true, name: personName(user) };
 }
 
-/** The settings as they are, as GET /calendar/settings answers. */
+/** The settings as they are, as GET /calendars/{calendarId}/settings answers. */
 export async function presentSettings(route: CallRoute): Promise<{ ok: true; settings: CalendarSettings } | NotPossible> {
-  const answer = await route(getSettings, { routeKey: 'GET /calendar/settings', path: '/calendar/settings' });
+  const answer = await route(getSettings, calendarCall('GET', '/settings'));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The settings could not be read.') };
   return { ok: true, settings: answer.body as CalendarSettings };
 }
 
-/** The appointment types, as GET /calendar/types answers. */
+/** The appointment types, as GET /calendars/{calendarId}/types answers. */
 export async function presentTypes(route: CallRoute): Promise<{ ok: true; types: AvailabilityType[] } | NotPossible> {
-  const answer = await route(listTypes, { routeKey: 'GET /calendar/types', path: '/calendar/types' });
+  const answer = await route(listTypes, calendarCall('GET', '/types'));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The appointment types could not be read.') };
   return { ok: true, types: (answer.body as ListTypesResponse).types };
 }
@@ -286,9 +286,9 @@ export const WHOLE_HOURS = {
   when: (payload: { issues: readonly unknown[] }) => payload.issues.length === 0,
 };
 
-/** The weekly patterns, as GET /calendar/patterns answers the Administrator. */
+/** The weekly patterns, as GET /calendars/{calendarId}/patterns answers the Administrator. */
 export async function presentPatterns(route: CallRoute): Promise<{ ok: true; patterns: WeeklyPattern[] } | NotPossible> {
-  const answer = await route(listPatterns, { routeKey: 'GET /calendar/patterns', path: '/calendar/patterns' });
+  const answer = await route(listPatterns, calendarCall('GET', '/patterns'));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The weekly patterns could not be read.') };
   return { ok: true, patterns: (answer.body as ListPatternsResponse).patterns };
 }
@@ -327,13 +327,14 @@ export function patternSummaryOf(
 export type DayWindow = HoursSummary & { typeId: string; source: WindowSource | undefined; sourceId: string | undefined };
 
 /**
- * One date as GET /calendar answers the Administrator for it: whether it has hours of its own, and
- * its windows in wall-clock times, each with where it comes from. A date before today is the
- * refusal the routes that change a date's hours answer (docs/SHARED_CALENDAR_SPEC.md R-AV-02):
- * "today" is the local date of the moment the route built its answer at.
+ * One date as GET /calendars/{calendarId}/view answers the Administrator for it: whether it has
+ * hours of its own, and its windows in wall-clock times, each with where it comes from. A date
+ * before today is the refusal the routes that change a date's hours answer
+ * (docs/SHARED_CALENDAR_SPEC.md R-AV-02): "today" is the local date of the moment the route built
+ * its answer at.
  */
 export async function presentDay(route: CallRoute, date: string, timeZone: string): Promise<{ ok: true; hasOverride: boolean; windows: DayWindow[] } | NotPossible> {
-  const answer = await route(getCalendar, { routeKey: 'GET /calendar', path: '/calendar', query: { from: date, to: date } });
+  const answer = await route(getCalendar, calendarCall('GET', '/view', { query: { from: date, to: date } }));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The calendar could not be read.') };
   const view = answer.body as CalendarView;
   if (date < localDateOf(view.generatedAt, timeZone)) {

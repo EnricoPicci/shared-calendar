@@ -8,7 +8,10 @@ import { mockClient } from 'aws-sdk-client-mock';
 // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2).
 
 export const USER_POOL = 'eu-west-1_TEST';
-/** The calendar every route without a calendar in its path works on. */
+/**
+ * The first calendar of these tests; the same identifier as `INTERIM_CALENDAR_ID` of
+ * src/lib/interimCalendar.ts, the calendar of the mailer's daily run.
+ */
 export const INTERIM = '00000000000000000000000000';
 export const ADA = '11111111-1111-4111-8111-111111111111';
 export const BOB = '22222222-2222-4222-8222-222222222222';

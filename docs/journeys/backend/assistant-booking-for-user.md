@@ -26,7 +26,8 @@ Ideas used here, explained once for all journeys:
 [the Administrator's tools](../concepts.md#the-administrators-tools),
 [the Administrator's conversation in the journeys](../concepts.md#the-administrators-conversation-in-the-journeys),
 [the `assistant` table](../concepts.md#the-assistant-table),
-[the daily limit](../concepts.md#the-daily-limit).
+[the daily limit](../concepts.md#the-daily-limit),
+[the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
 
@@ -39,7 +40,7 @@ Ideas used here, explained once for all journeys:
   facts it read itself, and for the Administrator the sentence says whose appointment it would
   be, by first and last name (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.5, rules 1 and 2).
 - The appointment exists only after `POST /assistant/proposals/{proposalId}/confirm`, which
-  runs the code of `POST /calendar/appointments` with the identity of the Administrator
+  runs the code of `POST /calendars/{calendarId}/appointments` with the identity of the Administrator
   (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.4). It is the User's appointment, booked by
   the Administrator.
 
@@ -113,7 +114,7 @@ that only read, with `POST /assistant/continue`, until the conversation waits fo
      the route that lists the Users of the calendar, and looks for the `userId` among those whose
      link is accepted.
      `chat-booked` is there, and the server takes their first and last name for the sentence;
-   - **the slot** (`freeSlotAt()`): it calls the code of `GET /calendar` for the day, finds the
+   - **the slot** (`freeSlotAt()`): it calls the code of `GET /calendars/{calendarId}/view` for the day, finds the
      free slot that starts at 05:00, and takes its end and the name of its type.
 5. It saves Claude's request and the proposal.
 
@@ -129,7 +130,7 @@ The test checks:
 - that this sentence holds "Book an appointment for Throw Away chat-booked on ": the
   Administrator reads whose appointment they are about to make, by first and last name. A
   User's own booking has no "for …";
-- nothing is booked: `GET /calendar/appointments?upcoming=true`, as `chat-booked`, answers an
+- nothing is booked: `GET /calendars/{calendarId}/appointments?upcoming=true`, as `chat-booked`, answers an
   empty list (`appointmentsOf()`).
 
 The test keeps the `proposalId`.
@@ -139,7 +140,7 @@ The test keeps the `proposalId`.
 `admin` calls `POST /assistant/proposals/{proposalId}/confirm` with the id of test 1.
 
 1. The server takes the proposal, so no other request can run it.
-2. It calls the code of `POST /calendar/appointments` with the stored request, the body
+2. It calls the code of `POST /calendars/{calendarId}/appointments` with the stored request, the body
    `{ start, userId: <the sub of chat-booked> }`, as the Administrator. The route checks everything again, the
    account of `chat-booked` among it, and books on that account.
 3. It saves the outcome and the result Claude will read, then asks Claude for the closing
@@ -161,7 +162,7 @@ and last name of the User it belongs to and the identifier a later request names
 
 ## Test 3: the User's own list
 
-`chat-booked` lists their appointments with `GET /calendar/appointments?upcoming=true`
+`chat-booked` lists their appointments with `GET /calendars/{calendarId}/appointments?upcoming=true`
 (`appointmentsOf()`). The server lists a User's own booked appointments that have not ended,
 by the `sub` of the token; `chat-booked` is a new account, so the list holds what this block
 made and nothing else. The test checks exactly one, with the id Claude was given, `typeName`
@@ -210,7 +211,7 @@ no item there: they never talked to the assistant.
 - The settings cannot stand in the way of test 1, unlike in the blocks where a User books: the
   Administrator is exempt from the booking horizon, the minimum notice and the limit of future
   appointments (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-04, R-BOOK-05, R-BOOK-09), and
-  `GET /calendar` gives them every free slot that is still to come.
+  `GET /calendars/{calendarId}/view` gives them every free slot that is still to come.
 - Test 1 gets no proposal when the name in the fake's script is not the name of a User in the
   list: for example when the block's `USER` and the script of the fake do not agree. The fake
   then leaves its mark as it is, which is not an identifier: Claude gets the error
@@ -236,9 +237,9 @@ no item there: they never talked to the assistant.
 | The summary | `changes.bookAppointment` in `shared/src/assistant/texts.en.ts` |
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`; the handler of the change, `book_appointment` in `CHANGE_HANDLERS`, `backend/src/assistant/tools/changeHandlers.ts` |
 | What Claude is told | `DONE` in `backend/src/assistant/proposal.ts`; `appointmentForModel()` in `backend/src/assistant/tools/result.ts` |
-| The calendar's routes | `backend/src/handlers/listCalendarUsers.ts`, `backend/src/handlers/getCalendar.ts` and `backend/src/handlers/bookAppointment.ts`, called inside the assistant's functions; `GET /calendar/appointments`: `backend/src/handlers/listAppointments.ts` |
+| The calendar's routes | `backend/src/handlers/listCalendarUsers.ts`, `backend/src/handlers/getCalendar.ts` and `backend/src/handlers/bookAppointment.ts`, called inside the assistant's functions; `GET /calendars/{calendarId}/appointments`: `backend/src/handlers/listAppointments.ts` |
 | The fake's answers | the sentence, `tool-list-users`, `tool-book-for-user-day21-0500` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks `{{date+N}}` and `{{id:LIST:NAME}}` in `backend/docker/fake-claude.mjs` |
 | Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
-| Preparing the calendar | `POST /calendar/types`, `POST /calendar/windows`, `POST /calendar/appointments/{appointmentId}/cancel`, `DELETE /calendar/windows/{windowId}`, `DELETE /calendar/types/{typeId}`, `GET /calendar`, `GET /calendar/types`, `GET /calendar/appointments`, `GET /calendar/settings`, as the Administrator |
+| Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/windows`, `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel`, `DELETE /calendars/{calendarId}/windows/{windowId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator |
 | Test helpers | in the file: `newUser()`, `sayAndRead()`, `say()`, `goOn()`, `confirm()`, `startAgain()`, `appointmentsOf()`, `proposalOf()`, `storedToolRequests()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `withFacts()`, `factsOf()`, `forgetDailyUse()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
 | Constants | the block's `TYPE`, `ASK`, `USER` and `NAME`; `JOURNEY_TYPES`, `LIMIT` |

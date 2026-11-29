@@ -5,13 +5,17 @@ import {
   ADMIN_PASSWORD,
   ALICE,
   ALICE_PASSWORD,
+  BRUNO,
+  BRUNO_PASSWORD,
   DARIO,
   DARIO_PASSWORD,
   FIRST_CALENDAR,
+  SECOND_CALENDAR,
   SUPERUSER,
   SUPERUSER_PASSWORD,
   addressOf,
   api,
+  calendarPath,
   createPerson,
   deleteMailItem,
   detailsOf,
@@ -29,7 +33,7 @@ import {
 } from './setup';
 
 // The e-mail journeys (docs/EMAIL_ARCHITECTURE.md sections 6 and 9.1), end to end through sam
-// local: the mailer started through `npm run local:lambda`, by hand or by POST /mail/calendar, and
+// local: the mailer started through `npm run local:lambda`, by hand or by POST /calendars/{calendarId}/mail, and
 // each mail read back from the fake mail of the Docker stack (docs/EMAIL_ARCHITECTURE.md section
 // 14.2).
 //
@@ -99,37 +103,39 @@ let bookerOfSecond: string;
 // the calendar who has the identifier it was booked under, as the Administrator's list of the
 // calendar's Users names them, or nobody once that account is gone.
 async function whoseSecond(): Promise<Whose> {
-  const list = await api('GET', `/calendars/${FIRST_CALENDAR.id}/users`, adminToken);
+  const list = await api('GET', calendarPath('/users'), adminToken);
   expect(list.status).toBe(200);
   const users = list.body?.users as { userId: string; email: string; status: string; givenName?: string; familyName?: string }[];
   const user = users.find((u) => u.userId === bookerOfSecond && u.status === 'accepted');
   return user ? { 'E-mail': user.email, 'First name': user.givenName ?? null, 'Last name': user.familyName ?? null } : NOBODY;
 }
 
-// Removes what the journey made in the calendar, when it is there: the appointments of its type
+// Removes what the journey made in a calendar, when it is there: the appointments of its type
 // still booked are cancelled, then its extra windows and its type deleted. It looks from today to
 // the end of the booking horizon, so that what a run interrupted on an earlier date left goes too.
-async function removeFromCalendar(): Promise<void> {
+// The first calendar, as its Administrator, and the file's type, unless another calendar is given
+// with its Administrator's token and the name of the type made in it.
+async function removeFromCalendar(calendar: { id: string } = FIRST_CALENDAR, token = adminToken, typeName = TYPE): Promise<void> {
   const from = localDateOf(new Date().toISOString(), zone);
   const to = addDays(from, 56);
-  const list = await api('GET', `/calendar/appointments?from=${from}&to=${to}`, adminToken);
+  const list = await api('GET', calendarPath(`/appointments?from=${from}&to=${to}`, calendar), token);
   expect(list.status).toBe(200);
-  for (const a of (list.body?.appointments as Booked[]).filter((a) => a.typeName === TYPE)) {
-    expect((await api('POST', `/calendar/appointments/${a.appointmentId}/cancel`, adminToken, {})).status).toBe(200);
+  for (const a of (list.body?.appointments as Booked[]).filter((a) => a.typeName === typeName)) {
+    expect((await api('POST', calendarPath(`/appointments/${a.appointmentId}/cancel`, calendar), token, {})).status).toBe(200);
   }
   // The view gives at most 31 days at a time: the horizon is read in two parts.
   const windows: { typeName: string; source?: string; sourceId?: string }[] = [];
   for (const [start, end] of [[from, addDays(from, 28)], [addDays(from, 29), to]] as const) {
-    const view = await api('GET', `/calendar?from=${start}&to=${end}`, adminToken);
+    const view = await api('GET', calendarPath(`/view?from=${start}&to=${end}`, calendar), token);
     expect(view.status).toBe(200);
     windows.push(...(view.body?.days as { windows: typeof windows }[]).flatMap((d) => d.windows));
   }
-  for (const w of windows.filter((w) => w.typeName === TYPE && w.source === 'one_off')) {
-    expect((await api('DELETE', `/calendar/windows/${w.sourceId}`, adminToken)).status).toBe(204);
+  for (const w of windows.filter((w) => w.typeName === typeName && w.source === 'one_off')) {
+    expect((await api('DELETE', calendarPath(`/windows/${w.sourceId}`, calendar), token)).status).toBe(204);
   }
-  const types = (await api('GET', '/calendar/types', adminToken)).body?.types as { typeId: string; name: string }[];
-  for (const t of types.filter((t) => t.name === TYPE)) {
-    expect((await api('DELETE', `/calendar/types/${t.typeId}`, adminToken)).status).toBe(204);
+  const types = (await api('GET', calendarPath('/types', calendar), token)).body?.types as { typeId: string; name: string }[];
+  for (const t of types.filter((t) => t.name === typeName)) {
+    expect((await api('DELETE', calendarPath(`/types/${t.typeId}`, calendar), token)).status).toBe(204);
   }
 }
 
@@ -143,9 +149,9 @@ async function newUser(name: string): Promise<string> {
 
 // Books, as the person, the free slot of the journey's type at a place of the day (0 is the first).
 async function bookSlot(token: string, place: number): Promise<Booked> {
-  const days = (await api('GET', `/calendar?from=${day}&to=${day}`, token)).body?.days as { slots: { start: string; typeId: string }[] }[];
+  const days = (await api('GET', calendarPath(`/view?from=${day}&to=${day}`), token)).body?.days as { slots: { start: string; typeId: string }[] }[];
   const slot = days[0]!.slots.filter((s) => s.typeId === typeId)[place]!;
-  const res = await api('POST', '/calendar/appointments', token, { start: slot.start, note: MARK });
+  const res = await api('POST', calendarPath('/appointments'), token, { start: slot.start, note: MARK });
   expect(res.status).toBe(201);
   return res.body as unknown as Booked;
 }
@@ -182,18 +188,18 @@ function rowOf(a: Booked, whose: Partial<Whose> = {}): Record<string, string | n
 beforeAll(async () => {
   adminToken = await signIn(ADMIN, ADMIN_PASSWORD);
   aliceToken = await signIn(ALICE, ALICE_PASSWORD);
-  const found = (await api('GET', '/calendar/settings', adminToken)).body!;
+  const found = (await api('GET', calendarPath('/settings'), adminToken)).body!;
   zone = found.timeZone as string;
   const { cancellationNoticeHours, minBookingNoticeHours, bookingHorizonDays, maxFutureAppointmentsPerUser } = found;
   leftover = { cancellationNoticeHours, minBookingNoticeHours, bookingHorizonDays, maxFutureAppointmentsPerUser };
-  expect((await api('PUT', '/calendar/settings', adminToken, SETTINGS)).status).toBe(200);
+  expect((await api('PUT', calendarPath('/settings'), adminToken, SETTINGS)).status).toBe(200);
   day = addDays(localDateOf(new Date().toISOString(), zone), DAYS_AHEAD);
   await removeFromCalendar();
 
-  const type = await api('POST', '/calendar/types', adminToken, { name: TYPE });
+  const type = await api('POST', calendarPath('/types'), adminToken, { name: TYPE });
   expect(type.status).toBe(201);
   typeId = type.body?.typeId as string;
-  const window = await api('POST', '/calendar/windows', adminToken, { date: day, start: '20:00', end: '23:00', typeId });
+  const window = await api('POST', calendarPath('/windows'), adminToken, { date: day, start: '20:00', end: '23:00', typeId });
   expect(window.status).toBe(201);
 
   const bobToken = await newUser(BOB);
@@ -201,7 +207,7 @@ beforeAll(async () => {
   const aliceBooked = await bookSlot(aliceToken, 0);
   const bobBooked = await bookSlot(bobToken, 0);
   const aliceCancelled = await bookSlot(aliceToken, 0);
-  const cancel = await api('POST', `/calendar/appointments/${aliceCancelled.appointmentId}/cancel`, aliceToken, {});
+  const cancel = await api('POST', calendarPath(`/appointments/${aliceCancelled.appointmentId}/cancel`), aliceToken, {});
   expect(cancel.status).toBe(200);
   booked = [aliceBooked, bobBooked, cancel.body as unknown as Booked];
 });
@@ -209,7 +215,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await removeFromCalendar();
   await removePersonIfPresent(BOB);
-  if (leftover) expect((await api('PUT', '/calendar/settings', adminToken, leftover)).status).toBe(200);
+  if (leftover) expect((await api('PUT', calendarPath('/settings'), adminToken, leftover)).status).toBe(200);
 });
 
 // Explained in simple words in docs/journeys/backend/mail-mailer.md.
@@ -217,6 +223,7 @@ afterAll(async () => {
 describe('the mailer run by hand (6.1, 6.3)', () => {
   const event = (kind: 'calendar' | 'mine', sub: string) => ({
     kind,
+    calendarId: FIRST_CALENDAR.id,
     sub,
     role: kind === 'calendar' ? 'admin' : 'user',
     from: day,
@@ -312,10 +319,10 @@ describe('the mailer run by hand (6.1, 6.3)', () => {
 
 // Explained in simple words in docs/journeys/backend/mail-route.md.
 // Test names: section numbers are those of docs/EMAIL_ARCHITECTURE.md.
-describe('POST /mail/calendar (6.5, 9.1)', () => {
+describe('POST /calendars/{calendarId}/mail (6.5, 9.1)', () => {
   let bobToken: string;
   let superuserToken: string;
-  const ask = (token: string, body: unknown = { from: day, to: day }) => api('POST', '/mail/calendar', token, body);
+  const ask = (token: string, body: unknown = { from: day, to: day }) => api('POST', calendarPath('/mail'), token, body);
   // Deletes the count of today's mails on demand of a seeded person, straight in DynamoDB Local:
   // their identifier is the same at every run, so the five of the day would run out.
   const forgetCountOf = (sub: string) => deleteMailItem(`QUOTA#${sub}`, localDateOf(new Date().toISOString(), zone));
@@ -410,7 +417,7 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
   const removeMarks = async () => {
     for (const date of dates()) await deleteMailItem(MARKS, date);
   };
-  const putSettings = (body: unknown) => api('PUT', '/mail/settings', adminToken, body);
+  const putSettings = (body: unknown) => api('PUT', calendarPath('/mail/settings'), adminToken, body);
   // A file of a mail, read back as this run's rows: the date, the start, the person's e-mail
   // address and first name, the status.
   const fileRows = async (mail: FakeMail, file: number) => {
@@ -429,7 +436,7 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
   const byStart = (rows: unknown[][]) => [...rows].sort((a, b) => ((a[1] as string) < (b[1] as string) ? -1 : 1));
 
   beforeAll(async () => {
-    const res = await api('GET', '/mail/settings', adminToken);
+    const res = await api('GET', calendarPath('/mail/settings'), adminToken);
     expect(res.status).toBe(200);
     found = res.body as typeof found;
     expect((await putSettings({ dailyEnabled: true, dailyHour: HOUR })).status).toBe(200);
@@ -446,21 +453,21 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
     await forgetMailsTo(ADMIN);
   });
 
-  it('GET and PUT /mail/settings: the Administrator and the super-user read and save, a User is refused, a person with no link finds no calendar, an hour out of range is 400', async () => {
+  it('GET and PUT /calendars/{calendarId}/mail/settings: the Administrator and the super-user read and save, a User is refused, a person with no link finds no calendar, an hour out of range is 400', async () => {
     const saved = { status: 200, body: { dailyEnabled: true, dailyHour: HOUR } };
-    expect(await api('GET', '/mail/settings', adminToken)).toEqual(saved);
+    expect(await api('GET', calendarPath('/mail/settings'), adminToken)).toEqual(saved);
     const superuserToken = await signIn(SUPERUSER, SUPERUSER_PASSWORD);
-    expect(await api('GET', '/mail/settings', superuserToken)).toEqual(saved);
-    expect(await api('PUT', '/mail/settings', superuserToken, saved.body)).toEqual(saved);
-    expect((await api('GET', '/mail/settings', aliceToken)).status).toBe(403);
-    expect((await api('PUT', '/mail/settings', aliceToken, { dailyEnabled: false, dailyHour: HOUR })).status).toBe(403);
+    expect(await api('GET', calendarPath('/mail/settings'), superuserToken)).toEqual(saved);
+    expect(await api('PUT', calendarPath('/mail/settings'), superuserToken, saved.body)).toEqual(saved);
+    expect((await api('GET', calendarPath('/mail/settings'), aliceToken)).status).toBe(403);
+    expect((await api('PUT', calendarPath('/mail/settings'), aliceToken, { dailyEnabled: false, dailyHour: HOUR })).status).toBe(403);
     // dario is a User of the second calendar only: nothing on this one, whatever the body.
     const darioToken = await signIn(DARIO, DARIO_PASSWORD);
     const notFound = { status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } };
-    expect(await api('GET', '/mail/settings', darioToken)).toEqual(notFound);
-    expect(await api('PUT', '/mail/settings', darioToken, { dailyEnabled: false, dailyHour: 24 })).toEqual(notFound);
+    expect(await api('GET', calendarPath('/mail/settings'), darioToken)).toEqual(notFound);
+    expect(await api('PUT', calendarPath('/mail/settings'), darioToken, { dailyEnabled: false, dailyHour: 24 })).toEqual(notFound);
     expect(await putSettings({ dailyEnabled: true, dailyHour: 24 })).toEqual({ status: 400, body: { error: 'invalid_request', message: 'Invalid input: dailyHour' } });
-    expect(await api('GET', '/mail/settings', adminToken)).toEqual({ status: 200, body: { dailyEnabled: true, dailyHour: HOUR } });
+    expect(await api('GET', calendarPath('/mail/settings'), adminToken)).toEqual({ status: 200, body: { dailyEnabled: true, dailyHour: HOUR } });
   });
 
   it("at the chosen hour: one mail to the Administrator's address with two files, the booked of the next 7 days and the backup of every status", async () => {
@@ -546,6 +553,170 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
     expect(await runDaily(date, HOUR + 1)).toEqual({ outcome: 'already_sent', date, hour: HOUR + 1 });
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(await waitForMails(ADMIN, 0)).toEqual([]);
-    expect((await api('GET', '/mail/settings', adminToken)).status).toBe(200);
+    expect((await api('GET', calendarPath('/mail/settings'), adminToken)).status).toBe(200);
+  });
+});
+
+// Explained in simple words in docs/journeys/backend/mail-two-calendars.md.
+describe('two calendars: a mail and the daily settings are those of the calendar in the path', () => {
+  // The mail routes work on the calendar their path names (docs/MULTI_CALENDAR_ARCHITECTURE.md
+  // sections 9.4 and 11.2). The first calendar holds the file's three appointments, of the type
+  // `mail journey`, their notes the run's mark. Here the second calendar's Administrator, the
+  // seeded BRUNO, opens the same evening window on the same day under a type of the second
+  // calendar, and ALICE, a User of both, books its last hour, 22:00, with a note of its own: an
+  // hour at which she holds no booked appointment in the first calendar. Each mail asked for on a
+  // path must then hold that calendar's appointments and not one word of the other's: neither the
+  // type's name nor a note, of this run or of an earlier one. What the block made in the second
+  // calendar is removed at its end, as the file removes its own in the first, and so is what an
+  // interrupted run left, before it starts.
+  const SECOND_TYPE = 'second calendar journey';
+  const SECOND_MARK = `second calendar ${Date.now()}`;
+  // The words that only the first calendar's appointments carry, and only the second's: the start
+  // of each type's name and of each run's notes.
+  const OF_FIRST = 'mail journey';
+  const OF_SECOND = 'second calendar';
+  const NOT_FOUND = { status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } };
+  const QUEUED = { status: 202, body: { status: 'queued' } };
+  let brunoToken: string;
+  let darioToken: string;
+  // The second calendar's settings found before the block, written back at its end.
+  let secondLeftover: Record<string, unknown> | undefined;
+  // Alice's appointment in the second calendar.
+  let inSecond: Booked;
+
+  const ask = (token: string, calendar: { id: string }) => api('POST', calendarPath('/mail', calendar), token, { from: day, to: day });
+  // The seeded people keep their identifier from one run to the next: their count of today's mails
+  // on demand is deleted, straight in DynamoDB Local, so that a run repeated the same day has its five.
+  const forgetCounts = async () => {
+    for (const token of [adminToken, aliceToken, brunoToken]) await deleteMailItem(`QUOTA#${subOf(token)}`, localDateOf(new Date().toISOString(), zone));
+  };
+  const forgetMails = async () => {
+    for (const address of [ADMIN, ALICE, BRUNO, DARIO]) await forgetMailsTo(address);
+  };
+  // Everything a person reads in a mail, as one text: the subject, the two bodies, the file's
+  // name and every cell of the file.
+  const everyWordOf = async (mail: FakeMail) => JSON.stringify([mail.subject, mail.text, mail.html, mail.attachments[0]!.fileName, await rowsOf(mail)]);
+  // The rows of a file that are this run's appointment in the second calendar, as objects by heading.
+  const secondRows = (rows: (string | null)[][]) => {
+    const [headings, ...rest] = rows;
+    return rest.map((row) => Object.fromEntries(headings!.map((h, i) => [h as string, row[i] ?? null]))).filter((r) => r.Note === SECOND_MARK);
+  };
+  // Alice's appointment in the second calendar as a row of a file.
+  const secondRow = (whose: Partial<Whose> = {}) => ({ ...rowOf(inSecond, whose), Type: SECOND_TYPE, Note: SECOND_MARK });
+
+  beforeAll(async () => {
+    brunoToken = await signIn(BRUNO, BRUNO_PASSWORD);
+    darioToken = await signIn(DARIO, DARIO_PASSWORD);
+    const found = (await api('GET', calendarPath('/settings', SECOND_CALENDAR), brunoToken)).body!;
+    const { cancellationNoticeHours, minBookingNoticeHours, bookingHorizonDays, maxFutureAppointmentsPerUser } = found;
+    secondLeftover = { cancellationNoticeHours, minBookingNoticeHours, bookingHorizonDays, maxFutureAppointmentsPerUser };
+    expect((await api('PUT', calendarPath('/settings', SECOND_CALENDAR), brunoToken, SETTINGS)).status).toBe(200);
+    await removeFromCalendar(SECOND_CALENDAR, brunoToken, SECOND_TYPE);
+
+    const type = await api('POST', calendarPath('/types', SECOND_CALENDAR), brunoToken, { name: SECOND_TYPE });
+    expect(type.status).toBe(201);
+    const window = await api('POST', calendarPath('/windows', SECOND_CALENDAR), brunoToken, { date: day, start: '20:00', end: '23:00', typeId: type.body?.typeId });
+    expect(window.status).toBe(201);
+    const res = await api('POST', calendarPath('/appointments', SECOND_CALENDAR), aliceToken, { start: toInstant(day, '22:00', zone), note: SECOND_MARK });
+    expect(res.status).toBe(201);
+    inSecond = res.body as unknown as Booked;
+    await forgetCounts();
+    await forgetMails();
+  });
+
+  afterAll(async () => {
+    await removeFromCalendar(SECOND_CALENDAR, brunoToken, SECOND_TYPE);
+    if (secondLeftover) expect((await api('PUT', calendarPath('/settings', SECOND_CALENDAR), brunoToken, secondLeftover)).status).toBe(200);
+    await forgetCounts();
+    await forgetMails();
+  });
+
+  it("the second calendar's Administrator asks on its path: the file holds the second calendar's appointment with alice's name, and no word of the first calendar", async () => {
+    expect(await ask(brunoToken, SECOND_CALENDAR)).toEqual(QUEUED);
+
+    const [mail, ...more] = await waitForMails(BRUNO, 1);
+    expect(more).toEqual([]);
+    expect(mail!.to).toEqual([BRUNO]);
+    expect(mail!.subject).toMatch(/^Calendar, /);
+    expect(secondRows(await rowsOf(mail!))).toEqual([secondRow(OF_ALICE)]);
+    expect(journeyRows(await rowsOf(mail!))).toEqual([]);
+    expect(await everyWordOf(mail!)).not.toContain(OF_FIRST);
+    // The Administrator of the first calendar and its throw-away User are nobody here.
+    for (const word of [ADMIN, BOB_ADDRESS, BOB_DETAILS.familyName]) expect(await everyWordOf(mail!)).not.toContain(word);
+  });
+
+  it("the first calendar's Administrator asks on its path: the file holds the first calendar's three appointments, and no word of the second calendar", async () => {
+    expect(await ask(adminToken, FIRST_CALENDAR)).toEqual(QUEUED);
+
+    const [mail, ...more] = await waitForMails(ADMIN, 1);
+    expect(more).toEqual([]);
+    expect(mail!.to).toEqual([ADMIN]);
+    expect(journeyRows(await rowsOf(mail!))).toHaveLength(3);
+    expect(secondRows(await rowsOf(mail!))).toEqual([]);
+    expect(await everyWordOf(mail!)).not.toContain(OF_SECOND);
+    expect(await everyWordOf(mail!)).not.toContain(BRUNO);
+  });
+
+  it('alice, a User of both, asks on each path: her appointments in that calendar, listed and in the file, and none of the other', async () => {
+    expect(await ask(aliceToken, FIRST_CALENDAR)).toEqual(QUEUED);
+    const [ofFirst, ...more] = await waitForMails(ALICE, 1);
+    expect(more).toEqual([]);
+    expect(ofFirst!.subject).toMatch(/^Your appointments, /);
+    expect(journeyRows(await rowsOf(ofFirst!))).toEqual([rowOf(booked[0]!), rowOf(booked[2]!)].sort((a, b) => (a.Start! < b.Start! ? -1 : 1)));
+    expect(await everyWordOf(ofFirst!)).not.toContain(OF_SECOND);
+
+    expect(await ask(aliceToken, SECOND_CALENDAR)).toEqual(QUEUED);
+    const mails = await waitForMails(ALICE, 2);
+    expect(mails).toHaveLength(2);
+    const ofSecond = mails[1]!;
+    expect(ofSecond.to).toEqual([ALICE]);
+    expect(ofSecond.subject).toMatch(/^Your appointments, /);
+    expect(ofSecond.text).toContain(`${localTimeOf(inSecond.start, zone)}–${localTimeOf(inSecond.end, zone)}, ${SECOND_TYPE}, booked`);
+    expect(secondRows(await rowsOf(ofSecond))).toEqual([secondRow()]);
+    expect(await everyWordOf(ofSecond)).not.toContain(OF_FIRST);
+  });
+
+  it("the settings of the daily mail are each calendar's own: saved on one path, read unchanged on the other", async () => {
+    const settingsOf = (calendar: { id: string }, token: string) => api('GET', calendarPath('/mail/settings', calendar), token);
+    const save = (calendar: { id: string }, token: string, body: unknown) => api('PUT', calendarPath('/mail/settings', calendar), token, body);
+    const stored = (calendar: { id: string }) => getMailItem(`CAL#${calendar.id}#SETTINGS`, 'SETTINGS');
+    const foundFirst = await settingsOf(FIRST_CALENDAR, adminToken);
+    const foundSecond = await settingsOf(SECOND_CALENDAR, brunoToken);
+    expect(foundFirst.status).toBe(200);
+    expect(foundSecond.status).toBe(200);
+    // Two hours that differ from each other, and each from the hour found on its calendar.
+    const hourFirst = ((foundFirst.body?.dailyHour as number) + 1) % 24;
+    const hourSecond = (hourFirst + 5) % 24 === foundSecond.body?.dailyHour ? (hourFirst + 6) % 24 : (hourFirst + 5) % 24;
+    try {
+      const second = { dailyEnabled: false, dailyHour: hourSecond };
+      expect(await save(SECOND_CALENDAR, brunoToken, second)).toEqual({ status: 200, body: second });
+      expect(await settingsOf(FIRST_CALENDAR, adminToken)).toEqual(foundFirst);
+      const first = { dailyEnabled: false, dailyHour: hourFirst };
+      expect(await save(FIRST_CALENDAR, adminToken, first)).toEqual({ status: 200, body: first });
+      expect(await settingsOf(SECOND_CALENDAR, brunoToken)).toEqual({ status: 200, body: second });
+      expect(await settingsOf(FIRST_CALENDAR, adminToken)).toEqual({ status: 200, body: first });
+      // In the table, one item per calendar, each under its calendar's key.
+      expect(await stored(FIRST_CALENDAR)).toMatchObject(first);
+      expect(await stored(SECOND_CALENDAR)).toMatchObject(second);
+    } finally {
+      expect((await save(FIRST_CALENDAR, adminToken, foundFirst.body)).status).toBe(200);
+      expect((await save(SECOND_CALENDAR, brunoToken, foundSecond.body)).status).toBe(200);
+    }
+  });
+
+  it("the people of one calendar alone are 404 calendar_not_found on the other's mail routes: nothing is saved and no mail comes", async () => {
+    await forgetMails();
+    const settings = { dailyEnabled: true, dailyHour: 3 };
+    for (const [calendar, strangers, own] of [[FIRST_CALENDAR, [brunoToken, darioToken], adminToken], [SECOND_CALENDAR, [adminToken], brunoToken]] as const) {
+      const before = await api('GET', calendarPath('/mail/settings', calendar), own);
+      for (const token of strangers) {
+        expect(await api('GET', calendarPath('/mail/settings', calendar), token)).toEqual(NOT_FOUND);
+        expect(await api('PUT', calendarPath('/mail/settings', calendar), token, settings)).toEqual(NOT_FOUND);
+        expect(await ask(token, calendar)).toEqual(NOT_FOUND);
+      }
+      expect(await api('GET', calendarPath('/mail/settings', calendar), own)).toEqual(before);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    for (const address of [ADMIN, BRUNO, DARIO]) expect(await waitForMails(address, 0)).toEqual([]);
   });
 });

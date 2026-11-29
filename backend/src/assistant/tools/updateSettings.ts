@@ -1,16 +1,17 @@
 import { ASSISTANT_SETTING_NAMES, SETTINGS_RANGES, type CalendarSettings, type SettingChange, type SettingsSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { presentSettings, SETTINGS_SUBJECT } from './facts';
 import { settingsForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for PUT /calendar/settings (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the
-// Administrator changes the rules every booking and cancellation follows. It is a change: asked
-// for by Claude it is never run, it becomes a proposal the person confirms
+// The tool for PUT /calendars/{calendarId}/settings (docs/CONVERSATIONAL_ARCHITECTURE.md section
+// 3): the Administrator changes the rules every booking and cancellation follows. It is a change:
+// asked for by Claude it is never run, it becomes a proposal the person confirms
 // (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). The route takes the four settings together
-// (docs/SHARED_CALENDAR_SPEC.md R-SET-02); the tool takes only those to change, and this file
-// reads the others through the handler of GET /calendar/settings (`facts.ts`). The handler of the
-// route that saves is not imported here.
+// (docs/SHARED_CALENDAR_SPEC.md R-SET-02); the tool takes only those to change, and this file reads
+// the others through the handler of GET /calendars/{calendarId}/settings (`facts.ts`). The handler
+// of the route that saves is not imported here.
 
 // A whole number within the range the route accepts for the setting.
 const within = ({ min, max }: { min: number; max: number }) => z.number().int().min(min).max(max);
@@ -64,7 +65,7 @@ const parts: ChangeTool<Input, SettingsSummary> = {
         return { ok: false, error: 'settings_unchanged', message: 'The settings already have exactly these values: there is nothing to change.' };
       }
       const body = Object.fromEntries(ASSISTANT_SETTING_NAMES.map((setting) => [setting, input[setting] === undefined ? settings[setting] : input[setting]]));
-      return { ok: true, call: { routeKey: 'PUT /calendar/settings', path: '/calendar/settings', body }, subjects: [SETTINGS_SUBJECT], facts: { changes } };
+      return { ok: true, call: calendarCall('PUT', '/settings', { body }), subjects: [SETTINGS_SUBJECT], facts: { changes } };
     },
     summary: (texts, facts) => texts.changes.updateSettings(facts),
   },

@@ -7,6 +7,7 @@ import {
   assistantStepCost,
   BRUNO,
   BRUNO_PASSWORD,
+  calendarPath,
   createPerson,
   DARIO,
   DARIO_PASSWORD,
@@ -87,7 +88,7 @@ const none = (remainingToday: number) => ({
 // The date `days` after today's date in the calendar's zone: the date the fake's answer file
 // names as {{date+N}}.
 async function dayOfJourney(days: number): Promise<string> {
-  const settings = await api('GET', '/calendar/settings', adminToken);
+  const settings = await api('GET', calendarPath('/settings'), adminToken);
   return addDays(localDateOf(new Date().toISOString(), settings.body?.timeZone as string), days);
 }
 
@@ -132,36 +133,36 @@ const JOURNEY_TYPES = [
 async function removeFromCalendar(typeName: string): Promise<void> {
   const from = await dayOfJourney(0);
   const to = await dayOfJourney(28);
-  const booked = await api('GET', `/calendar/appointments?from=${from}&to=${to}`, adminToken);
+  const booked = await api('GET', calendarPath(`/appointments?from=${from}&to=${to}`), adminToken);
   expect(booked.status).toBe(200);
   for (const appointment of (booked.body?.appointments as Booked[]).filter((a) => a.typeName === typeName)) {
-    expect((await api('POST', `/calendar/appointments/${appointment.appointmentId}/cancel`, adminToken, {})).status).toBe(200);
+    expect((await api('POST', calendarPath(`/appointments/${appointment.appointmentId}/cancel`), adminToken, {})).status).toBe(200);
   }
-  const view = await api('GET', `/calendar?from=${from}&to=${to}`, adminToken);
+  const view = await api('GET', calendarPath(`/view?from=${from}&to=${to}`), adminToken);
   expect(view.status).toBe(200);
   const days = view.body?.days as JourneyDay[];
   for (const day of days.filter((d) => d.windows.some((w) => w.typeName === typeName && w.source === 'override'))) {
-    expect((await api('DELETE', `/calendar/overrides/${day.date}`, adminToken)).status).toBe(204);
+    expect((await api('DELETE', calendarPath(`/overrides/${day.date}`), adminToken)).status).toBe(204);
   }
-  const types = (await api('GET', '/calendar/types', adminToken)).body?.types as { typeId: string; name: string }[];
-  const patterns = (await api('GET', '/calendar/patterns', adminToken)).body?.patterns as { patternId: string; typeId: string }[];
+  const types = (await api('GET', calendarPath('/types'), adminToken)).body?.types as { typeId: string; name: string }[];
+  const patterns = (await api('GET', calendarPath('/patterns'), adminToken)).body?.patterns as { patternId: string; typeId: string }[];
   for (const pattern of patterns.filter((p) => types.some((t) => t.name === typeName && t.typeId === p.typeId))) {
-    expect((await api('DELETE', `/calendar/patterns/${pattern.patternId}`, adminToken)).status).toBe(204);
+    expect((await api('DELETE', calendarPath(`/patterns/${pattern.patternId}`), adminToken)).status).toBe(204);
   }
   for (const window of days.flatMap((d) => d.windows).filter((w) => w.typeName === typeName && w.source === 'one_off')) {
-    expect((await api('DELETE', `/calendar/windows/${window.sourceId}`, adminToken)).status).toBe(204);
+    expect((await api('DELETE', calendarPath(`/windows/${window.sourceId}`), adminToken)).status).toBe(204);
   }
   for (const type of types.filter((t) => t.name === typeName)) {
-    expect((await api('DELETE', `/calendar/types/${type.typeId}`, adminToken)).status).toBe(204);
+    expect((await api('DELETE', calendarPath(`/types/${type.typeId}`), adminToken)).status).toBe(204);
   }
 }
 
 // Opens the journey's window on its day under a new type of the journey's name.
 async function openWindow(day: string, typeName: string, start: string, end: string): Promise<{ typeId: string; windowId: string }> {
-  const type = await api('POST', '/calendar/types', adminToken, { name: typeName });
+  const type = await api('POST', calendarPath('/types'), adminToken, { name: typeName });
   expect(type.status).toBe(201);
   const typeId = type.body?.typeId as string;
-  const window = await api('POST', '/calendar/windows', adminToken, { date: day, start, end, typeId });
+  const window = await api('POST', calendarPath('/windows'), adminToken, { date: day, start, end, typeId });
   expect(window.status).toBe(201);
   return { typeId, windowId: window.body?.windowId as string };
 }
@@ -169,17 +170,17 @@ async function openWindow(day: string, typeName: string, start: string, end: str
 // Opens the journey's hours on its day alone with a weekly pattern, under a new type of the
 // journey's name: a pattern of that day's weekday whose first and last valid day are that day.
 async function openPattern(day: string, typeName: string, start: string, end: string): Promise<{ typeId: string; patternId: string }> {
-  const type = await api('POST', '/calendar/types', adminToken, { name: typeName });
+  const type = await api('POST', calendarPath('/types'), adminToken, { name: typeName });
   expect(type.status).toBe(201);
   const typeId = type.body?.typeId as string;
-  const pattern = await api('POST', '/calendar/patterns', adminToken, { weekday: weekdayOf(day), start, end, typeId, validFrom: day, validUntil: day });
+  const pattern = await api('POST', calendarPath('/patterns'), adminToken, { weekday: weekdayOf(day), start, end, typeId, validFrom: day, validUntil: day });
   expect(pattern.status).toBe(201);
   return { typeId, patternId: pattern.body?.patternId as string };
 }
 
 // One day as the calendar's own route gives it to the Administrator, and its time zone.
 async function dayOfCalendar(day: string): Promise<{ zone: string; view: JourneyDay }> {
-  const res = await api('GET', `/calendar?from=${day}&to=${day}`, adminToken);
+  const res = await api('GET', calendarPath(`/view?from=${day}&to=${day}`), adminToken);
   expect(res.status).toBe(200);
   return { zone: res.body?.timeZone as string, view: (res.body?.days as JourneyDay[])[0]! };
 }
@@ -199,7 +200,7 @@ async function hoursOfDay(day: string): Promise<{ hasOverride: boolean; hours: {
 // After a journey of the opening hours cleared up: no weekly pattern of its type is left, and its
 // day has no hours of its own.
 async function expectHoursAsBefore(day: string, typeId: string): Promise<void> {
-  const patterns = (await api('GET', '/calendar/patterns', adminToken)).body?.patterns as { typeId: string }[];
+  const patterns = (await api('GET', calendarPath('/patterns'), adminToken)).body?.patterns as { typeId: string }[];
   expect(patterns.filter((p) => p.typeId === typeId)).toEqual([]);
   expect((await dayOfCalendar(day)).view.hasOverride).toBe(false);
 }
@@ -229,7 +230,7 @@ async function sayAndRead(token: string, text: string): Promise<{ body: Record<s
 const confirm = (token: string, proposalId: string) => api('POST', `/assistant/proposals/${proposalId}/confirm`, token);
 const decline = (token: string, proposalId: string) => api('POST', `/assistant/proposals/${proposalId}/decline`, token);
 // The person's own appointments that have not ended, booked ones only, as the calendar's route gives them.
-const appointmentsOf = async (token: string) => (await api('GET', '/calendar/appointments?upcoming=true', token)).body?.appointments as Booked[];
+const appointmentsOf = async (token: string) => (await api('GET', calendarPath('/appointments?upcoming=true'), token)).body?.appointments as Booked[];
 
 // A proposal of one booking as the screen gets it: the question and the two labels are the fixed
 // texts of the conversation's language, the summary is the server's own sentence.
@@ -245,11 +246,11 @@ const bookingProposal = (day: string, start: string, end: string, type: string, 
 // starts at each of the given places among that day's free slots in order of time (0 is the
 // first). The appointment is the person's own, made without the assistant.
 async function bookSlots(token: string, day: string, typeId: string, places: number[], note?: string): Promise<Booked[]> {
-  const days = (await api('GET', `/calendar?from=${day}&to=${day}`, token)).body?.days as { slots: { start: string; typeId: string }[] }[];
+  const days = (await api('GET', calendarPath(`/view?from=${day}&to=${day}`), token)).body?.days as { slots: { start: string; typeId: string }[] }[];
   const slots = days[0]!.slots.filter((slot) => slot.typeId === typeId);
   const booked: Booked[] = [];
   for (const place of places) {
-    const res = await api('POST', '/calendar/appointments', token, { start: slots[place]!.start, ...(note !== undefined && { note }) });
+    const res = await api('POST', calendarPath('/appointments'), token, { start: slots[place]!.start, ...(note !== undefined && { note }) });
     expect(res.status).toBe(201);
     booked.push(res.body as unknown as Booked);
   }
@@ -793,9 +794,9 @@ describe('a confirmation that meets trouble (5.4, 7.4)', () => {
   it('the slot is taken between the proposal and the confirmation: the booking is refused by the calendar, shown as refused with its code, and Claude is told', async () => {
     const proposalId = await propose('fake: book me the slot somebody else takes');
     // Somebody else books the proposed hour through the calendar's own route.
-    const slots = ((await api('GET', `/calendar?from=${day}&to=${day}`, rivalToken)).body?.days as { slots: { start: string; typeId: string }[] }[])[0]!.slots;
+    const slots = ((await api('GET', calendarPath(`/view?from=${day}&to=${day}`), rivalToken)).body?.days as { slots: { start: string; typeId: string }[] }[])[0]!.slots;
     const first = slots.find((slot) => slot.typeId === typeId)!;
-    expect((await api('POST', '/calendar/appointments', rivalToken, { start: first.start })).status).toBe(201);
+    expect((await api('POST', calendarPath('/appointments'), rivalToken, { start: first.start })).status).toBe(201);
 
     const res = await confirm(token, proposalId);
     expect(res.status).toBe(200);
@@ -960,7 +961,7 @@ describe('an appointment moved through the assistant (5.4, 5.5)', () => {
     expect(booked).toHaveLength(1);
     expect(booked[0]).toMatchObject({ appointmentId: newId, typeName: TYPE, status: 'booked', note: 'keep this note' });
 
-    const all = (await api('GET', `/calendar/appointments?from=${day}&to=${day}&status=all`, token)).body?.appointments as (Booked & { cancelReason?: string })[];
+    const all = (await api('GET', calendarPath(`/appointments?from=${day}&to=${day}&status=all`), token)).body?.appointments as (Booked & { cancelReason?: string })[];
     expect(all.map((appointment) => [appointment.appointmentId, appointment.status, appointment.cancelReason ?? null])).toEqual([
       [oldId, 'cancelled', 'changed'],
       [newId, 'booked', null],
@@ -1023,7 +1024,7 @@ describe('two cancellations in one proposal (5.4, 5.5 rule 4)', () => {
     // The Administrator sets the notice to a number of whole hours that ends between the two
     // appointments: the first, two hours earlier, is inside it, the second is not. The setting
     // is put back whatever happens.
-    const before = (await api('GET', '/calendar/settings', adminToken)).body as Record<string, unknown>;
+    const before = (await api('GET', calendarPath('/settings'), adminToken)).body as Record<string, unknown>;
     const settings = {
       cancellationNoticeHours: before.cancellationNoticeHours,
       minBookingNoticeHours: before.minBookingNoticeHours,
@@ -1033,10 +1034,10 @@ describe('two cancellations in one proposal (5.4, 5.5 rule 4)', () => {
     const hoursToTheFirst = (Date.parse(early.start) - Date.now()) / 3_600_000;
     let res: Awaited<ReturnType<typeof confirm>>;
     try {
-      expect((await api('PUT', '/calendar/settings', adminToken, { ...settings, cancellationNoticeHours: Math.floor(hoursToTheFirst) + 1 })).status).toBe(200);
+      expect((await api('PUT', calendarPath('/settings'), adminToken, { ...settings, cancellationNoticeHours: Math.floor(hoursToTheFirst) + 1 })).status).toBe(200);
       res = await confirm(token, proposalId);
     } finally {
-      expect((await api('PUT', '/calendar/settings', adminToken, settings)).status).toBe(200);
+      expect((await api('PUT', calendarPath('/settings'), adminToken, settings)).status).toBe(200);
     }
 
     expect(res.status).toBe(200);
@@ -1061,7 +1062,7 @@ describe('two cancellations in one proposal (5.4, 5.5 rule 4)', () => {
   });
 
   it("the calendar's own route shows the first appointment still booked and the second cancelled", async () => {
-    const all = (await api('GET', `/calendar/appointments?from=${day}&to=${day}&status=all`, token)).body?.appointments as Booked[];
+    const all = (await api('GET', calendarPath(`/appointments?from=${day}&to=${day}&status=all`), token)).body?.appointments as Booked[];
     expect(all.map((appointment) => [appointment.appointmentId, appointment.status])).toEqual([
       [early.appointmentId, 'booked'],
       [late.appointmentId, 'cancelled'],
@@ -1299,7 +1300,7 @@ describe("a User is not offered the Administrator's tools (3, 7.4)", () => {
 
   beforeAll(async () => {
     token = await newUser('chat-notadmin');
-    before = (await api('GET', '/calendar/settings', adminToken)).body;
+    before = (await api('GET', calendarPath('/settings'), adminToken)).body;
   });
 
   afterAll(async () => {
@@ -1323,7 +1324,7 @@ describe("a User is not offered the Administrator's tools (3, 7.4)", () => {
   });
 
   it('the settings are as they were, and there is nothing to confirm', async () => {
-    expect((await api('GET', '/calendar/settings', adminToken)).body).toEqual(before);
+    expect((await api('GET', calendarPath('/settings'), adminToken)).body).toEqual(before);
     expect((await conversation(token)).body).toMatchObject({ status: 'idle', proposal: null });
     expect(await confirm(token, NO_PROPOSAL)).toMatchObject({ status: 404, body: { error: 'proposal_not_found' } });
   });
@@ -1342,7 +1343,7 @@ describe('a setting changed through the assistant (3, 5.4, 5.5)', () => {
     const { cancellationNoticeHours, minBookingNoticeHours, bookingHorizonDays, maxFutureAppointmentsPerUser } = body as Settings;
     return { cancellationNoticeHours, minBookingNoticeHours, bookingHorizonDays, maxFutureAppointmentsPerUser };
   };
-  const readSettings = async () => writable((await api('GET', '/calendar/settings', adminToken)).body);
+  const readSettings = async () => writable((await api('GET', calendarPath('/settings'), adminToken)).body);
   let before: Settings;
   let summary: string;
   let proposalId: string;
@@ -1352,7 +1353,7 @@ describe('a setting changed through the assistant (3, 5.4, 5.5)', () => {
     // A run stopped before the end left the asked value: there would be nothing to change.
     if (before.bookingHorizonDays === ASKED) {
       before = { ...before, bookingHorizonDays: 56 };
-      expect((await api('PUT', '/calendar/settings', adminToken, before)).status).toBe(200);
+      expect((await api('PUT', calendarPath('/settings'), adminToken, before)).status).toBe(200);
     }
     summary = assistantTexts('en').changes.updateSettings({ changes: [{ setting: 'bookingHorizonDays', from: before.bookingHorizonDays, to: ASKED }] });
     await forgetDailyUse(subOf(adminToken));
@@ -1361,7 +1362,7 @@ describe('a setting changed through the assistant (3, 5.4, 5.5)', () => {
 
   afterAll(async () => {
     // Whatever happened above, the settings go back to what they were.
-    expect((await api('PUT', '/calendar/settings', adminToken, before)).status).toBe(200);
+    expect((await api('PUT', calendarPath('/settings'), adminToken, before)).status).toBe(200);
     await startAgain(adminToken);
   });
 
@@ -1385,7 +1386,7 @@ describe('a setting changed through the assistant (3, 5.4, 5.5)', () => {
   });
 
   it("the calendar's own route gives the new value back, the other settings as they were, changed by the Administrator", async () => {
-    const read = (await api('GET', '/calendar/settings', adminToken)).body;
+    const read = (await api('GET', calendarPath('/settings'), adminToken)).body;
     expect(writable(read)).toEqual({ ...before, bookingHorizonDays: ASKED });
     expect(read?.updatedBy).toEqual({ id: subOf(adminToken), role: 'admin' });
   });
@@ -1397,7 +1398,7 @@ describe('a setting changed through the assistant (3, 5.4, 5.5)', () => {
   });
 
   it("put back through the calendar's own route, the settings are as before the journey", async () => {
-    expect((await api('PUT', '/calendar/settings', adminToken, before)).status).toBe(200);
+    expect((await api('PUT', calendarPath('/settings'), adminToken, before)).status).toBe(200);
     expect(await readSettings()).toEqual(before);
   });
 });
@@ -1643,14 +1644,14 @@ describe('a weekly pattern created and deleted through the assistant (3, 5.4, 5.
   let facts: { weekday: number; start: string; end: string; type: string; validFrom: string; validUntil: string };
   let proposalId: string;
   let patternId: string;
-  const patternsOfJourney = async () => ((await api('GET', '/calendar/patterns', adminToken)).body?.patterns as { patternId: string; typeId: string }[]).filter((p) => p.typeId === typeId);
+  const patternsOfJourney = async () => ((await api('GET', calendarPath('/patterns'), adminToken)).body?.patterns as { patternId: string; typeId: string }[]).filter((p) => p.typeId === typeId);
 
   beforeAll(async () => {
     from = await dayOfJourney(12);
     until = await dayOfJourney(18);
     sunday = [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(from, n)).find((date) => weekdayOf(date) === 7)!;
     await removeFromCalendar(TYPE);
-    const type = await api('POST', '/calendar/types', adminToken, { name: TYPE });
+    const type = await api('POST', calendarPath('/types'), adminToken, { name: TYPE });
     expect(type.status).toBe(201);
     typeId = type.body?.typeId as string;
     facts = { weekday: 7, start: '04:00', end: '06:00', type: TYPE, validFrom: from, validUntil: until };
@@ -1661,7 +1662,7 @@ describe('a weekly pattern created and deleted through the assistant (3, 5.4, 5.
   afterAll(async () => {
     await startAgain(adminToken);
     await removeFromCalendar(TYPE);
-    expect((await api('GET', '/calendar/types', adminToken)).body?.types).not.toContainEqual(expect.objectContaining({ name: TYPE }));
+    expect((await api('GET', calendarPath('/types'), adminToken)).body?.types).not.toContainEqual(expect.objectContaining({ name: TYPE }));
   });
 
   it('a request for a weekly pattern: Claude reads the types, then asks for the pattern, and the proposal names its weekday, hours, type and dates; nothing is created', async () => {
@@ -1753,12 +1754,12 @@ describe('a conversation filled to its bound (4.4, 9)', () => {
     // days weighs more than one result may, so each read comes back cut.
     const from = await dayOfJourney(1);
     const to = await dayOfJourney(31);
-    const type = await api('POST', '/calendar/types', adminToken, { name: TYPE });
+    const type = await api('POST', calendarPath('/types'), adminToken, { name: TYPE });
     expect(type.status).toBe(201);
     typeId = type.body?.typeId as string;
     for (let weekday = 1; weekday <= 7; weekday++) {
       for (const [start, end] of [['00:00', '02:00'], ['02:00', '04:00']]) {
-        expect((await api('POST', '/calendar/patterns', adminToken, { weekday, start, end, typeId, validFrom: from, validUntil: to })).status).toBe(201);
+        expect((await api('POST', calendarPath('/patterns'), adminToken, { weekday, start, end, typeId, validFrom: from, validUntil: to })).status).toBe(201);
       }
     }
   });
@@ -1766,7 +1767,7 @@ describe('a conversation filled to its bound (4.4, 9)', () => {
   afterAll(async () => {
     reportAssistantCosts(costs);
     await removeFromCalendar(TYPE);
-    const patterns = (await api('GET', '/calendar/patterns', adminToken)).body?.patterns as { typeId: string }[];
+    const patterns = (await api('GET', calendarPath('/patterns'), adminToken)).body?.patterns as { typeId: string }[];
     expect(patterns.filter((p) => p.typeId === typeId)).toEqual([]);
     await removePersonIfPresent(USER);
   });
@@ -1940,7 +1941,7 @@ describe('the places of a type through the assistant (3, 5.5 rule 4, 7.3)', () =
   const booking = (person: string, over: { people: number; capacity: number } | null = null) =>
     assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type: TYPE, note: null, secondTime: false, person: nameOf(person), over });
   const bookedThere = async () => {
-    const res = await api('GET', `/calendar/appointments?from=${day}&to=${day}`, adminToken);
+    const res = await api('GET', calendarPath(`/appointments?from=${day}&to=${day}`), adminToken);
     return (res.body?.appointments as Booked[]).filter((a) => a.typeName === TYPE && a.status === 'booked').map((a) => a.user?.familyName.replace('Away ', '')).sort();
   };
   const settle = async (summaries: string[]) => {
@@ -1955,9 +1956,9 @@ describe('the places of a type through the assistant (3, 5.5 rule 4, 7.3)', () =
     day = await dayOfJourney(20);
     for (const person of [ONE, TWO, THREE]) await newUser(person);
     await removeFromCalendar(TYPE);
-    const type = await api('POST', '/calendar/types', adminToken, { name: TYPE, capacity: 2 });
+    const type = await api('POST', calendarPath('/types'), adminToken, { name: TYPE, capacity: 2 });
     expect(type.status).toBe(201);
-    expect((await api('POST', '/calendar/windows', adminToken, { date: day, start: '05:00', end: '06:00', typeId: type.body?.typeId })).status).toBe(201);
+    expect((await api('POST', calendarPath('/windows'), adminToken, { date: day, start: '05:00', end: '06:00', typeId: type.body?.typeId })).status).toBe(201);
     await forgetDailyUse(subOf(adminToken));
     expect((await startAgain(adminToken)).status).toBe(204);
   });
@@ -2015,7 +2016,7 @@ describe('the places of a type through the assistant (3, 5.5 rule 4, 7.3)', () =
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('a type created with a capacity and edited through the assistant (3, 5.4)', () => {
   const TYPE = 'assistant type capacity journey';
-  const typeNamed = async () => ((await api('GET', '/calendar/types', adminToken)).body?.types as { name: string; capacity: number }[]).find((t) => t.name === TYPE);
+  const typeNamed = async () => ((await api('GET', calendarPath('/types'), adminToken)).body?.types as { name: string; capacity: number }[]).find((t) => t.name === TYPE);
   const proposeAndConfirm = async (text: string, summary: string) => {
     const { body } = await sayAndRead(adminToken, text);
     expect(body).toMatchObject({ status: 'awaiting_confirmation', proposal: proposalOf([summary]) });

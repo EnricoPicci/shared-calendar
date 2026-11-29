@@ -40,7 +40,7 @@ export AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local AWS_REGION=eu-west-1 
 unset AWS_PROFILE AWS_SESSION_TOKEN
 idp() { aws cognito-idp --endpoint-url http://localhost:9229 "$@"; }
 ddb() { aws dynamodb --endpoint-url "http://localhost:${DYNAMODB_PORT:-8000}" "$@"; }
-# The first calendar, the one the routes work on (INTERIM_CALENDAR_ID of src/lib/interimCalendar.ts).
+# The first calendar of the local stack: the mail is that calendar's.
 CALENDAR_ID="00000000000000000000000000"
 
 pool=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync("env.local.json", "utf8")).AuthorizerFunction.USER_POOL_ID)')
@@ -73,9 +73,9 @@ fi
 
 # The mailer's event (docs/EMAIL_ARCHITECTURE.md section 6.1), never an address, written by node so
 # that every value is quoted as JSON.
-event=$(node -e 'const [kind, sub, role, from, to] = process.argv.slice(1);
-  process.stdout.write(JSON.stringify({ kind, sub, role, from, to, requestId: `by-hand-${Date.now()}` }));' \
-  "$kind" "$sub" "$role" "$from" "$to")
+event=$(node -e 'const [kind, calendarId, sub, role, from, to] = process.argv.slice(1);
+  process.stdout.write(JSON.stringify({ kind, calendarId, sub, role, from, to, requestId: `by-hand-${Date.now()}` }));' \
+  "$kind" "$CALENDAR_ID" "$sub" "$role" "$from" "$to")
 
 # A synchronous invoke, so that the answer is the mailer's own result once the mail is in the fake.
 if ! result=$(curl -sS --fail-with-body -X POST -H 'content-type: application/json' --data "$event" \

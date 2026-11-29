@@ -1,4 +1,5 @@
 import type { Appointment, CalendarView } from '@shared-calendar/shared';
+import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 import { getCalendar } from '../../../../src/assistant/tools/getCalendar';
 import { getSettings } from '../../../../src/assistant/tools/getSettings';
 import { DEFINITIONS, TOOLS } from '../../../../src/assistant/tools/list';
@@ -16,7 +17,7 @@ import recorded from './recorded/routes.json';
 const ROME = 'Europe/Rome';
 const USER = { timeZone: ROME, role: 'user' as const };
 const ADMIN = { timeZone: ROME, role: 'admin' as const };
-// The types GET /calendar/types answers, which get_calendar asks after the calendar: one type, of
+// The types GET /calendars/{calendarId}/types answers, which get_calendar asks after the calendar: one type, of
 // capacity 1.
 const TYPES = recorded.user.types;
 // The identifiers of the two Users of the recording, as the Administrator's answers carry them.
@@ -93,8 +94,8 @@ describe('the list of tools (3, 8.2)', () => {
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('get_settings and list_types (3, 8.3)', () => {
   it('ask their route for nothing and take no input', () => {
-    expect(getSettings.toHandler.request({}, USER)).toEqual({ routeKey: 'GET /calendar/settings', path: '/calendar/settings' });
-    expect(listTypes.toHandler.request({}, USER)).toEqual({ routeKey: 'GET /calendar/types', path: '/calendar/types' });
+    expect(getSettings.toHandler.request({}, USER)).toEqual({ routeKey: 'GET /calendars/{calendarId}/settings', path: `/calendars/${CALENDAR}/settings`, pathParameters: { calendarId: CALENDAR } });
+    expect(listTypes.toHandler.request({}, USER)).toEqual({ routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } });
     expect(getSettings.definition.input('user').safeParse({ anything: 1 }).success).toBe(false);
     expect(listTypes.definition.input('admin').safeParse({}).success).toBe(true);
   });
@@ -115,8 +116,9 @@ describe('get_settings and list_types (3, 8.3)', () => {
 describe('get_calendar (3, 8.3)', () => {
   it('asks the route for the two local dates as given: nothing is converted on the way in', () => {
     expect(getCalendar.toHandler.request({ from: '2026-11-23', to: '2026-11-29' }, USER)).toEqual({
-      routeKey: 'GET /calendar',
-      path: '/calendar',
+      routeKey: 'GET /calendars/{calendarId}/view',
+      path: `/calendars/${CALENDAR}/view`,
+      pathParameters: { calendarId: CALENDAR },
       query: { from: '2026-11-23', to: '2026-11-29' },
     });
     // The two nights the clocks change in Rome, in 2026: the dates stay the dates.
@@ -302,8 +304,8 @@ describe('get_calendar and the capacity of a type (8.3, R-SLOT-02, D29, D30)', (
   const types = (capacity: number) => ({ types: [{ typeId: POOL, name: 'Swimming Pool', capacity, createdAt: '2026-11-01T10:00:00.000Z', updatedAt: '2026-11-01T10:00:00.000Z' }] });
   const POOL_DAY = view([slot('2026-11-24T08:00:00.000Z', 2), slot('2026-11-24T09:00:00.000Z', 3), slot('2026-11-24T10:00:00.000Z', 0)]);
 
-  it('asks GET /calendar/types after the calendar, for the capacities', () => {
-    expect(getCalendar.toHandler.also?.call).toEqual({ routeKey: 'GET /calendar/types', path: '/calendar/types' });
+  it('asks GET /calendars/{calendarId}/types after the calendar, for the capacities', () => {
+    expect(getCalendar.toHandler.also?.call).toEqual({ routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } });
   });
 
   it("a User: the window's capacity, each free slot with its places left, no full slot and nobody's name", () => {
@@ -356,7 +358,7 @@ describe('list_appointments (3, 8.3)', () => {
   const request = (input: object) => listAppointments.toHandler.request(input as never, ADMIN).query;
 
   it('asks for the upcoming ones when no period is given, for the period when it is', () => {
-    expect(listAppointments.toHandler.request({}, USER)).toEqual({ routeKey: 'GET /calendar/appointments', path: '/calendar/appointments', query: { upcoming: 'true' } });
+    expect(listAppointments.toHandler.request({}, USER)).toEqual({ routeKey: 'GET /calendars/{calendarId}/appointments', path: `/calendars/${CALENDAR}/appointments`, pathParameters: { calendarId: CALENDAR }, query: { upcoming: 'true' } });
     expect(request({ from: '2026-11-23', to: '2026-11-29' })).toEqual({ from: '2026-11-23', to: '2026-11-29' });
     expect(request({ status: 'all', userId: BOB_ID })).toEqual({ upcoming: 'true', status: 'all', userId: BOB_ID });
     expect(request({ from: '2026-03-29', to: '2026-10-25', status: 'cancelled' })).toEqual({ from: '2026-03-29', to: '2026-10-25', status: 'cancelled' });

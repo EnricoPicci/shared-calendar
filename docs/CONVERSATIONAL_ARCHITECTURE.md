@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v27: the role comes from the person's link to the calendar, and the users' list is the calendar's (`docs/MULTI_CALENDAR_PLAN.md` step cal6), built locally and not deployed, not evaluated with the real model. v26: a person is named by identifier (`docs/MULTI_CALENDAR_PLAN.md` step cal4), built locally and not deployed, not evaluated with the real model. v25: the calendar's one list of languages and each language's notes (`docs/MULTILANGUAGE_PLAN.md` step l8), evaluated in its phase B, 69 of 69 (section 12.3), built and not deployed. v24: the tool `send_calendar_mail` (`docs/EMAIL_PLAN.md` step m6), built locally and not deployed. v23: windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33), built in step w3 of `docs/WINDOW_HOURS_PLAN.md`, evaluated in its step w5, 61 of 61 (section 12.3), and deployed (sections 7.3, 8.2; `docs/RUNBOOK.md` section 5.10). v22: hours on 5-minute steps (`docs/SLOT_STEP_PLAN.md` step s3), evaluated in step s6, 59 of 59 (section 12.3), and deployed (`docs/RUNBOOK.md` section 5.9). v21, implemented, merged and deployed: steps c00 to c16 of `docs/CONVERSATIONAL_PLAN.md` done; the assistant runs in the stack `shared-calendar-api` (`docs/RUNBOOK.md` sections 5.6 and 5.8). Where this document is merged into `docs/ARCHITECTURE.md` (its change log, v13), `docs/FRONTEND_SERVICES.md` or `docs/FRONTEND_ARCHITECTURE.md`, those documents win. This one stays as the assistant's design and the home of what only it holds: the instructions, the tools' four parts, the evaluation, the alternatives, a second channel (section 16). |
+| Status | v28: every request a tool sends names its calendar in its path, built by one function for the one calendar the assistant works on (`docs/MULTI_CALENDAR_PLAN.md` step cal8), built locally and not deployed, not evaluated with the real model. v27: the role comes from the person's link to the calendar, and the users' list is the calendar's (`docs/MULTI_CALENDAR_PLAN.md` step cal6), built locally and not deployed, not evaluated with the real model. v26: a person is named by identifier (`docs/MULTI_CALENDAR_PLAN.md` step cal4), built locally and not deployed, not evaluated with the real model. v25: the calendar's one list of languages and each language's notes (`docs/MULTILANGUAGE_PLAN.md` step l8), evaluated in its phase B, 69 of 69 (section 12.3), built and not deployed. v24: the tool `send_calendar_mail` (`docs/EMAIL_PLAN.md` step m6), built locally and not deployed. v23: windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33), built in step w3 of `docs/WINDOW_HOURS_PLAN.md`, evaluated in its step w5, 61 of 61 (section 12.3), and deployed (sections 7.3, 8.2; `docs/RUNBOOK.md` section 5.10). v22: hours on 5-minute steps (`docs/SLOT_STEP_PLAN.md` step s3), evaluated in step s6, 59 of 59 (section 12.3), and deployed (`docs/RUNBOOK.md` section 5.9). v21, implemented, merged and deployed: steps c00 to c16 of `docs/CONVERSATIONAL_PLAN.md` done; the assistant runs in the stack `shared-calendar-api` (`docs/RUNBOOK.md` sections 5.6 and 5.8). Where this document is merged into `docs/ARCHITECTURE.md` (its change log, v13), `docs/FRONTEND_SERVICES.md` or `docs/FRONTEND_ARCHITECTURE.md`, those documents win. This one stays as the assistant's design and the home of what only it holds: the instructions, the tools' four parts, the evaluation, the alternatives, a second channel (section 16). |
 | Date | 2026-11-29 |
 | Brief | `prompts/a1-idea-for-conversational-interface.md` |
 | Adds to the stack | The Anthropic API (Claude), one DynamoDB table, one secret in AWS Systems Manager Parameter Store |
@@ -38,6 +38,7 @@
 | v25 | 2026-11-27 | `docs/MULTILANGUAGE_PLAN.md` step l8: **the languages** (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 9, decision L13 and open point O2). The assistant takes the calendar's one list, `SUPPORTED_LANGUAGES` of `shared/src/language/languages.ts`, and has no list of its own. Each language's texts hold its notes (its English name, how to address the person, the application's three words for the opening hours), which the line of the application after a conversation's first message carries; the fixed instructions name no language (sections 4.2, 7.2, 7.3). The language question answers a language of the list or `none`; a first message in none of them takes the page's language, sent in an optional field `language` of `POST /assistant/messages`, else English (sections 4.2, 5.6, 6). The panel's own sentences follow the conversation's language, else the page's (sections 6.1, 13). The fake Claude answers `none` for a German sentence (section 12.1). The evaluation has 69 requests, two of them a first message in German; its paid run, in the plan's phase B: 69 of 69 (section 12.3). Decisions 8 and 21 (section 18.1). The mark of the instructions changes, which ends the conversations in progress at the deploy. Built, not deployed |
 | v26 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal4: **a person is named by identifier** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.5). The block about the person holds the role and the time zone only (6.2, 7.3); `list_users` gives each User's `userId` and name; `book_appointment` and `list_appointments` take `userId` for the Administrator, and Claude reads the Users before it books for one (5.5, 8); an appointment is told to Claude with the person's first and last name, "a former user" when the account is gone; a proposal's sentence names the person by first and last name; the log lines carry `userId` (10). The fixed instructions changed, so the conversations in progress end at the deployment. Not evaluated with the real model: the evaluation's requests were brought in line by reading, and the paid run is the release's. |
 | v27 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal6: **the role comes from the person's link to the calendar** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 8.1 and 11.1; `docs/ARCHITECTURE.md` section 3). Five of the six routes ask the calendar's gate, and a person who is nothing on the calendar gets `404 calendar_not_found`; `DELETE /assistant/conversation` asks none (6). `list_users` reads `GET /calendars/{calendarId}/users` and gives the accepted Users only (3, 8.3); a booking for somebody who is not one is `user_not_found`, and `target_not_user` is answered nowhere (5.4); the proposal of a mail has no `no_email_address` (5.4). The core's identity is `{ sub, role, superuser }`, and a tool's event carries `{ sub, groups }`, the handler asking its own gate (8.1, 16). The Cognito permission of the three functions that run tools is `AdminGetUser` alone (11.3). The journeys and the evaluation make their people straight in the local stack (12). The instructions' text is unchanged. Not evaluated with the real model. |
+| v28 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal8: **a tool's request names its calendar** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.4; `docs/ARCHITECTURE.md` sections 3 and 4). The routes the tools call are under `/calendars/{calendarId}/…`, the view at `GET /calendars/{calendarId}/view` and the mail at `POST /calendars/{calendarId}/mail` (3, 5.4, 8.2). One file, `backend/src/assistant/tools/calendarPath.ts`, builds every such request (`calendarCall`) and names the calendar the assistant works on while no tool is given one (`assistantCalendar`), which is also the calendar the five gated routes ask the gate about (6, 8.1, 8.2). The six routes of the assistant keep their paths. No tool's input, no result and no text changes; the instructions' text is unchanged. Not evaluated with the real model. |
 
 ---
 
@@ -151,22 +152,22 @@ within their own rights as `docs/ARCHITECTURE.md` section 3 gives them.
 
 | Tool | Route it calls | Who | Kind |
 |---|---|---|---|
-| `get_settings` | `GET /calendar/settings` | both | read |
-| `list_types` | `GET /calendar/types` | both | read |
-| `get_calendar` | `GET /calendar` (windows, free slots, busy time, appointments of a period) | both | read |
-| `list_appointments` | `GET /calendar/appointments` (a period or the upcoming ones; cancelled ones on request) | both | read |
-| `book_appointment` | `POST /calendar/appointments` | both | change |
-| `cancel_appointment` | `POST /calendar/appointments/{id}/cancel` | both | change |
-| `change_appointment` | `POST /calendar/appointments/{id}/change` (move it) | both | change |
-| `set_appointment_note` | `PATCH /calendar/appointments/{id}` | both | change |
-| `send_calendar_mail` | `POST /mail/calendar` (a mail of a range of dates to the person's own address: their own appointments for a User, the whole calendar for the Administrator) | both | change |
+| `get_settings` | `GET /calendars/{calendarId}/settings` | both | read |
+| `list_types` | `GET /calendars/{calendarId}/types` | both | read |
+| `get_calendar` | `GET /calendars/{calendarId}/view` (windows, free slots, busy time, appointments of a period) | both | read |
+| `list_appointments` | `GET /calendars/{calendarId}/appointments` (a period or the upcoming ones; cancelled ones on request) | both | read |
+| `book_appointment` | `POST /calendars/{calendarId}/appointments` | both | change |
+| `cancel_appointment` | `POST /calendars/{calendarId}/appointments/{id}/cancel` | both | change |
+| `change_appointment` | `POST /calendars/{calendarId}/appointments/{id}/change` (move it) | both | change |
+| `set_appointment_note` | `PATCH /calendars/{calendarId}/appointments/{id}` | both | change |
+| `send_calendar_mail` | `POST /calendars/{calendarId}/mail` (a mail of a range of dates to the person's own address: their own appointments for a User, the whole calendar for the Administrator) | both | change |
 | `list_users` | `GET /calendars/{calendarId}/users` (to book for a User: the Users who have accepted only, each as `{ userId, name }`) | admin | read |
-| `list_patterns` | `GET /calendar/patterns` | admin | read |
-| `update_settings` | `PUT /calendar/settings` | admin | change |
-| `create_type`, `edit_type`, `delete_type` | the three writes of `/calendar/types` (`edit_type` calls `PUT /calendar/types/{typeId}`: the name, the capacity or both) | admin | change |
-| `create_pattern`, `update_pattern`, `delete_pattern` | the three writes of `/calendar/patterns` | admin | change |
-| `set_date_override`, `delete_date_override` | `PUT` and `DELETE /calendar/overrides/{date}` | admin | change |
-| `create_one_off_window`, `delete_one_off_window` | `POST /calendar/windows` and `DELETE /calendar/windows/{windowId}` | admin | change |
+| `list_patterns` | `GET /calendars/{calendarId}/patterns` | admin | read |
+| `update_settings` | `PUT /calendars/{calendarId}/settings` | admin | change |
+| `create_type`, `edit_type`, `delete_type` | the three writes of `/calendars/{calendarId}/types` (`edit_type` calls `PUT /calendars/{calendarId}/types/{typeId}`: the name, the capacity or both) | admin | change |
+| `create_pattern`, `update_pattern`, `delete_pattern` | the three writes of `/calendars/{calendarId}/patterns` | admin | change |
+| `set_date_override`, `delete_date_override` | `PUT` and `DELETE /calendars/{calendarId}/overrides/{date}` | admin | change |
+| `create_one_off_window`, `delete_one_off_window` | `POST /calendars/{calendarId}/windows` and `DELETE /calendars/{calendarId}/windows/{windowId}` | admin | change |
 
 The examples of the brief map as follows: listing the appointments of a period is
 `list_appointments`; the free slots of next week are `get_calendar`; book, cancel and move are
@@ -203,7 +204,7 @@ application, so `send_calendar_mail` is a change: a proposal the person confirms
 (`docs/EMAIL_ARCHITECTURE.md` section 7, decision M9). It never takes an address: the route sends
 only to the account's own.
 
-As built: every tool of the table exists. `list_patterns` calls `GET /calendar/types` too, to
+As built: every tool of the table exists. `list_patterns` calls `GET /calendars/{calendarId}/types` too, to
 give each pattern the name of its type. With the person the assistant uses the words of the
 web pages: "weekly pattern", "this day's own hours" (an override) and "extra window" (a one-off
 window), in Italian "orario settimanale", "orari propri del giorno" and "finestra aggiuntiva".
@@ -443,13 +444,13 @@ As built (`backend/src/assistant/`: `exchange.ts` makes the proposal, `confirm.t
   the proposal are saved in one write, and the status is `awaiting_confirmation`. It is one
   request to Claude like any other step, and counts among the eight of section 4.4.
 - **The facts are read through the route's handler.** For a booking the server calls the code
-  of `GET /calendar` for that day with the caller's identity, finds the free slot that starts
+  of `GET /calendars/{calendarId}/view` for that day with the caller's identity, finds the free slot that starts
   at the time asked for, and takes its end and the name of its type from the answer. No slot,
   or a time that the day does not have, is an error result and the step goes on as after a
   read: there is no proposal.
 - **The appointment an id stands for is read through the list.** The calendar has no route
   that reads one appointment. To cancel, move or annotate, the server calls the code of
-  `GET /calendar/appointments` with the caller's identity for the appointments that have not
+  `GET /calendars/{calendarId}/appointments` with the caller's identity for the appointments that have not
   ended, cancelled ones included, and looks for the id in the answer. That list is what the
   three routes can act on. A User's list holds their own appointments only, so another
   person's id is not found, with the code `appointment_not_found` that the routes answer for
@@ -482,21 +483,21 @@ As built (`backend/src/assistant/`: `exchange.ts` makes the proposal, `confirm.t
   Administrator, so none is looked at. The Administrator books a free hourly slot, as a User
   does.
 - **A change of settings** names only the settings to change. The server calls the code of
-  `GET /calendar/settings`, and the request it stores holds all four values: those asked for,
+  `GET /calendars/{calendarId}/settings`, and the request it stores holds all four values: those asked for,
   and the others as read. The sentence shows each setting that changes as it is and as it
   would become, and no other. Values out of range are refused by the schema, and a request
   that changes nothing gets no proposal. **Between the proposal and the confirmation** the
   stored request does not change: a setting it does not name, changed from the web page in
   that time, goes back to the value read at the proposal, as it would from the web form of
   an Administrator who had it open.
-- **A type** is named by its id, and the server calls the code of `GET /calendar/types` to
+- **A type** is named by its id, and the server calls the code of `GET /calendars/{calendarId}/types` to
   find its name for the sentence. Found at the proposal, with the routes' codes where they
   have one: an id that names no type, a name another type has, a name the route would refuse,
   and a rename to the name the type already has. **Left to the route at the confirmation**: a
   type still in use (`type_in_use`, shown as refused), because no route that reads says
   whether a type is in use, and the limit of 20 types.
 - **A weekly pattern** is named by its id, as `list_patterns` gives it. The server calls the
-  code of `GET /calendar/patterns` and of `GET /calendar/types`: the sentence of a creation or
+  code of `GET /calendars/{calendarId}/patterns` and of `GET /calendars/{calendarId}/types`: the sentence of a creation or
   a deletion names the pattern in full (weekday, hours, type, the dates it holds between), and
   the sentence of a change shows it as it is and as it would become. `update_pattern` takes
   the whole pattern, as its route does. Found at the proposal: an id that names no pattern
@@ -506,8 +507,8 @@ As built (`backend/src/assistant/`: `exchange.ts` makes the proposal, `confirm.t
   (`availability_conflict`) and the limit of patterns, because no read gives every future
   window and appointment, and because the answer is only true under the route's lock.
 - **The hours of one date** (`set_date_override`, `delete_date_override`). The server calls
-  the code of `GET /calendar` for that one day, as the Administrator sees it, and of
-  `GET /calendar/types`; taking the hours away reads the patterns too, to say what the day
+  the code of `GET /calendars/{calendarId}/view` for that one day, as the Administrator sees it, and of
+  `GET /calendars/{calendarId}/types`; taking the hours away reads the patterns too, to say what the day
   goes back to. The sentence shows the day as it is, saying whether its hours come from the
   weekly patterns or are its own, and as it would become; a day with no hours of its own is
   "not available"; the extra windows of the day are in neither picture and are named apart, as
@@ -744,7 +745,8 @@ How to read it:
 All under the existing API, with the existing authorizer: `Authorization: Bearer <access
 token>`. Open to both roles and to a super-user, who talks as the Administrator; a person who is
 nothing on the calendar answers `404 calendar_not_found`, as on the calendar's routes, before
-anything else is checked. `DELETE /assistant/conversation` asks no gate: it is open to every
+anything else is checked. These routes name no calendar: the calendar is the one the assistant
+works on (section 8.1), and the role the conversation runs with is the person's on it. `DELETE /assistant/conversation` asks no gate: it is open to every
 valid token, so that a person whose link is gone can still end the conversation they had. A
 person only ever reaches their own conversation: it is found by the `sub`
 of the token, and no route takes a conversation id.
@@ -1040,7 +1042,24 @@ For a tool it builds the event API Gateway would have built (the route, the path
 parameters, the body, and the identity the authorizer attaches, `{ sub, groups }`: the `sub`
 and, for a super-user, the group `superuser`, both
 taken from the verified token of the request in progress) and calls the route's `handler`
-function, imported like any module. The core's own `Identity` is `{ sub, role, superuser }`: the
+function, imported like any module.
+
+**The calendar of a request.** Every route a tool calls is under `/calendars/{calendarId}`, and
+its handler reads the calendar from the path parameters. No tool's input holds a calendar, so
+one file knows which it is, `backend/src/assistant/tools/calendarPath.ts`, with two functions.
+`assistantCalendar()` answers the calendar the assistant works on: one fixed calendar, the one
+of `backend/src/lib/interimCalendar.ts` (`docs/MULTI_CALENDAR_PLAN.md` decision D2). The five
+gated routes of the assistant ask the gate about it. `calendarCall(method, rest, parts)` makes
+the request of a route: `rest` is what follows the calendar in the route as the template names
+it (`/view`, `/appointments/{appointmentId}/cancel`), and `parts` holds the other path
+parameters, the query and the body. It answers the route's name
+(`POST /calendars/{calendarId}/appointments/{appointmentId}/cancel`), the address with the
+calendar and every other parameter filled in, the path parameters with `calendarId` first, and
+the query and the body when given. A parameter the route names and the tool does not give is a
+mistake of the tool's file, and throws. Every tool builds its requests with it, so no other file
+of the assistant writes a calendar into a path.
+
+The core's own `Identity` is `{ sub, role, superuser }`: the
 role, which the assistant's route read at its gate, chooses the tools offered and is not passed
 on. The handler asks its own gate what the person is on the calendar, validates, checks the role, applies the rules,
 takes the lock, writes its log line and answers a status and a body, as it always does.
@@ -1064,8 +1083,8 @@ it imports both: the handlers as tools, and `lib` for the table, the model and t
 | For the confirmation (changes only) | Reads the facts the proposal shows and names the fixed text that words it (section 5.5, rule 2) |
 
 As built (`backend/src/assistant/tools/`): `tool.ts` says what a tool is, each tool has its
-file, `list.ts` holds them in the order Claude is given them, `event.ts` builds the event of
-section 8.1 for every tool, `result.ts` makes a result small, `run.ts` runs one read and works
+file, `list.ts` holds them in the order Claude is given them, `calendarPath.ts` builds the request of
+a route under its calendar and `event.ts` makes of it the event of section 8.1, for every tool, `result.ts` makes a result small, `run.ts` runs one read and works
 out one proposed change, `changeHandlers.ts` names the handler of each change tool.
 
 - **A read tool and a change tool are two shapes.** A read tool has the first three parts. A
@@ -1098,7 +1117,7 @@ out one proposed change, `changeHandlers.ts` names the handler of each change to
   a place left it is sent and the sentence says nothing more. **For the Administrator, a User
   already busy** at that time (an active appointment of theirs that overlaps the slot, the
   moved one left out) is `user_busy` at the proposal, with that appointment's day, times and
-  type, read from the same `GET /calendar`. A User's input has no `overbook`.
+  type, read from the same `GET /calendars/{calendarId}/view`. A User's input has no `overbook`.
 - **`cancel_appointment`**, **`change_appointment`** and **`set_appointment_note`**, for both
   roles. Each takes the appointment's id and nothing that names it another way: no date, no
   person. `change_appointment` adds a day, a local start time and the optional
@@ -1187,7 +1206,7 @@ As built:
 |---|---|---|
 | `get_settings` | none | the time zone, the three notice and horizon values, the limit of future appointments; not who saved them |
 | `list_types` | none | `types`: each an id, a name and its `capacity` |
-| `get_calendar` | `from`, `to`: local dates, at most 31 days | `days`: each a date, its weekday in words, `windows` (start, end, type name), `freeSlots` (the start times the caller may book, "10:00 (2 of 3 places left)" when the type holds more than one; the time alone is what `book_appointment` takes) and the `appointments` that start that day. A window gives its type's `capacity` when above 1 (read through `GET /calendar/types`, the tool's second route); a User never learns who holds the other places. A day with no window and no appointment is left out. Not in it: the ids of types, other people's busy time. **For the Administrator only**: each window's `source` (`pattern`, `override`, `one_off`), the `id` of a window that is `one_off`, and per day `hasOverride` and, when there are, `fullSlots`, the times with no place left; a day closed by hours of its own is kept, since those hours can be taken away. A User's result has none of the four |
+| `get_calendar` | `from`, `to`: local dates, at most 31 days | `days`: each a date, its weekday in words, `windows` (start, end, type name), `freeSlots` (the start times the caller may book, "10:00 (2 of 3 places left)" when the type holds more than one; the time alone is what `book_appointment` takes) and the `appointments` that start that day. A window gives its type's `capacity` when above 1 (read through `GET /calendars/{calendarId}/types`, the tool's second route); a User never learns who holds the other places. A day with no window and no appointment is left out. Not in it: the ids of types, other people's busy time. **For the Administrator only**: each window's `source` (`pattern`, `override`, `one_off`), the `id` of a window that is `one_off`, and per day `hasOverride` and, when there are, `fullSlots`, the times with no place left; a day closed by hours of its own is kept, since those hours can be taken away. A User's result has none of the four |
 | `list_appointments` | `from` and `to` (at most 92 days) or neither, for the upcoming ones; `status`; for the Administrator `userId` | `appointments`: each its id, date, start, end, type name, note, status, for the Administrator `userId` and `user` (first and last name, or "a former user") and, for a User, `cancellableUntil` as a local date and time |
 | `list_users` | none | `users`: each User's `userId` and `name` (first and last name), nothing else of an account |
 | `list_patterns` | none | `patterns`: each its id, its weekday in words, start, end, type name, and the dates it holds from and until |

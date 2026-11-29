@@ -1,15 +1,17 @@
 import { LocalDate, type OneOffWindow, type WindowSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { END_AFTER_START, endsAfterStart, lastsWholeHoursOf, WHOLE_HOURS, hoursInput, hoursOf, newWindowSubject, presentDay, presentTypes } from './facts';
 import { windowForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for POST /calendar/windows (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the
-// Administrator adds an extra window, hours open on one date on top of whatever else that date
-// has (docs/SHARED_CALENDAR_SPEC.md R-ONE-01). It is a change: asked for by Claude it is never
-// run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section
-// 5.5). This file reads the day and the types through the handlers of GET /calendar and GET
-// /calendar/types (`facts.ts`); the handler of the route that creates is not imported here.
+// The tool for POST /calendars/{calendarId}/windows (docs/CONVERSATIONAL_ARCHITECTURE.md section
+// 3): the Administrator adds an extra window, hours open on one date on top of whatever else that
+// date has (docs/SHARED_CALENDAR_SPEC.md R-ONE-01). It is a change: asked for by Claude it is never
+// run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5).
+// This file reads the day and the types through the handlers of GET /calendars/{calendarId}/view
+// and GET /calendars/{calendarId}/types (`facts.ts`); the handler of the route that creates is not
+// imported here.
 //
 // Whether the window overlaps other hours of the date, and whether the date already has its ten
 // extra windows (docs/SHARED_CALENDAR_SPEC.md R-AV-01 and R-ONE-03), are the route's to find when
@@ -48,7 +50,7 @@ const parts: ChangeTool<Input, WindowSummary> = {
       if (!named.ok) return named;
       return {
         ok: true,
-        call: { routeKey: 'POST /calendar/windows', path: '/calendar/windows', body: { date, start, end, typeId } },
+        call: calendarCall('POST', '/windows', { body: { date, start, end, typeId } }),
         subjects: [newWindowSubject({ date, start, end })],
         facts: { date, ...named.hours },
       };

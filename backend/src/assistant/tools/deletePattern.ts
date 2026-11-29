@@ -1,16 +1,17 @@
 import { Ulid, type PatternSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { patternById, patternSubject, patternSummaryOf, presentPatterns, presentTypes } from './facts';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for DELETE /calendar/patterns/{patternId} (docs/CONVERSATIONAL_ARCHITECTURE.md section
-// 3): the Administrator deletes a weekly pattern. It is a change: asked for by Claude it is never
-// run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section
-// 5.5). This file reads the patterns and the types through the handlers of GET /calendar/patterns
-// and GET /calendar/types (`facts.ts`); the handler of the route that deletes is not imported
-// here. Appointments the deletion would leave outside the open hours
-// (docs/SHARED_CALENDAR_SPEC.md R-AV-03) are the route's to find, under the calendar's lock, when
-// the person confirms.
+// The tool for DELETE /calendars/{calendarId}/patterns/{patternId}
+// (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the Administrator deletes a weekly pattern. It
+// is a change: asked for by Claude it is never run, it becomes a proposal the person confirms
+// (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). This file reads the patterns and the types
+// through the handlers of GET /calendars/{calendarId}/patterns and GET
+// /calendars/{calendarId}/types (`facts.ts`); the handler of the route that deletes is not imported
+// here. Appointments the deletion would leave outside the open hours (docs/SHARED_CALENDAR_SPEC.md
+// R-AV-03) are the route's to find, under the calendar's lock, when the person confirms.
 
 const Input = z.object({ patternId: Ulid.describe('The id of the weekly pattern to delete, as list_patterns gave it. Never a guess.') }).strict();
 type Input = z.infer<typeof Input>;
@@ -44,7 +45,7 @@ const parts: ChangeTool<Input, PatternSummary> = {
       if (!named.ok) return named;
       return {
         ok: true,
-        call: { routeKey: 'DELETE /calendar/patterns/{patternId}', path: `/calendar/patterns/${patternId}`, pathParameters: { patternId } },
+        call: calendarCall('DELETE', '/patterns/{patternId}', { pathParameters: { patternId } }),
         subjects: [patternSubject(patternId)],
         facts: named.summary,
       };

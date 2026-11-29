@@ -84,8 +84,8 @@ the scripts themselves win, and this document is fixed.
 **The local accounts** (`backend/scripts/local-seed.sh`). A person signs in with their e-mail
 address; every address is invented, at `example.com`, and every link is accepted. The first
 calendar, "Studio Ada", has the identifier `00000000000000000000000000`: it is the one calendar
-every route works on until the calendar is in every path (`docs/MULTI_CALENDAR_PLAN.md` decision
-D2). The second, "Studio Bruno", is `00000000000000000000000001`.
+the assistant and the daily mail work on (`docs/MULTI_CALENDAR_PLAN.md` decision D2); every
+other route takes its calendar from its path, `/calendars/{calendarId}/…`. The second, "Studio Bruno", is `00000000000000000000000001`.
 
 | Address | Password | What they are |
 |---|---|---|
@@ -167,7 +167,7 @@ settings only the local stack makes (`docs/ARCHITECTURE.md` section 8):
   not remembered for ten minutes by the function.
 
 `env.local.json` sets, in `Parameters`, what e-mail's functions declare: `MAIL_STAGE` `on` (the
-template's default is `off`, which makes `POST /mail/calendar` answer `503 mail_unavailable`),
+template's default is `off`, which makes `POST /calendars/{calendarId}/mail` answer `503 mail_unavailable`),
 `MAIL_TABLE`, `SES_ENDPOINT` (the fake mail), `LAMBDA_ENDPOINT` and `MAILER_FUNCTION` (the
 mailer as `local:lambda` names it); and sections of their own for `MailerFunction` and
 `SendCalendarMailFunction`, which call Cognito. The five functions of the people of a calendar
@@ -309,7 +309,7 @@ the pool and the emulator's address.
   Mailpit uses by default: when another project's Mailpit holds it, `local:up` stops on it;
   stop that container first.
 - **`npm run local:lambda -w backend`** runs `sam local start-lambda` on 127.0.0.1:3001, from
-  the same build as `local:api` and with the same `env.local.json`. `POST /mail/calendar`
+  the same build as `local:api` and with the same `env.local.json`. `POST /calendars/{calendarId}/mail`
   reaches it from its container at `http://host.docker.internal:3001` and gets `202` at once;
   the mailer then runs there, and its log line is in this process's output. The invitation of
   a person who has an account, and its resend, start the mailer the same way: the mail "An
@@ -318,13 +318,13 @@ the pool and the emulator's address.
   Docker Desktop. **On Linux, a Codespace among them, it is not tried**: `host.docker.internal`
   needs the mapping `--add-host host.docker.internal:host-gateway` and the process a bind other
   than `127.0.0.1`, neither of which the scripts set.
-- **The mailer by hand**: `npm run mail:send -w backend -- <kind> <username> <from> <to>`, the
+- **The mailer by hand**: `npm run mail:send -w backend -- <kind> <email> <from> <to>`, the
   kind `calendar` for an administrator, `mine` for a User, the dates `YYYY-MM-DD`. It reads the
   account's `sub` and groups in cognito-local, refuses a kind that is not the role's, invokes
-  the mailer through `local:lambda` and waits, prints its result (`{"outcome": "sent",
+  the mailer through `local:lambda`, for the first calendar, and waits, prints its result (`{"outcome": "sent",
   "appointmentCount": N}` or why not) and the fake mail's page. It counts nothing: the five
   a day are the route's.
-- **The five a day.** `POST /mail/calendar` counts per account (`sub`) and local day in the
+- **The five a day.** `POST /calendars/{calendarId}/mail` counts per account (`sub`) and local day in the
   table `mail`. The seeded people keep their identifier across `local:up`, so after five requests
   of a day by hand, wait for tomorrow or run `local:down` and `local:up` (the table is in
   memory).

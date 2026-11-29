@@ -1,13 +1,14 @@
 import { LocalDate, PersonId, type ListAppointmentsResponse, type Role } from '@shared-calendar/shared';
 import { z } from 'zod';
 import { handler } from '../../handlers/listAppointments';
+import { calendarCall } from './calendarPath';
 import { appointmentForModel } from './result';
 import type { ReadTool, ToolDefinition } from './tool';
 
-// The tool for GET /calendar/appointments (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the
-// appointments of a period, or the upcoming ones. Both roles. A User only ever gets their own, by
-// the route's own check; the Administrator gets everybody's and may ask for one person's, so only
-// the Administrator's input has `userId`.
+// The tool for GET /calendars/{calendarId}/appointments (docs/CONVERSATIONAL_ARCHITECTURE.md
+// section 3): the appointments of a period, or the upcoming ones. Both roles. A User only ever gets
+// their own, by the route's own check; the Administrator gets everybody's and may ask for one
+// person's, so only the Administrator's input has `userId`.
 
 const fields = {
   from: LocalDate.optional().describe(
@@ -45,15 +46,14 @@ const parts: ReadTool<z.infer<typeof AdminInput>> = {
   definition: listAppointmentsDefinition,
   toHandler: {
     handler,
-    request: ({ from, to, status, userId }) => ({
-      routeKey: 'GET /calendar/appointments',
-      path: '/calendar/appointments',
-      query: {
-        ...(from !== undefined && to !== undefined ? { from, to } : { upcoming: 'true' }),
-        ...(status !== undefined && { status }),
-        ...(userId !== undefined && { userId }),
-      },
-    }),
+    request: ({ from, to, status, userId }) =>
+      calendarCall('GET', '/appointments', {
+        query: {
+          ...(from !== undefined && to !== undefined ? { from, to } : { upcoming: 'true' }),
+          ...(status !== undefined && { status }),
+          ...(userId !== undefined && { userId }),
+        },
+      }),
   },
   toModel: (body, { timeZone }) => ({
     fields: {},

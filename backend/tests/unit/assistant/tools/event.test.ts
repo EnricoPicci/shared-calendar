@@ -5,7 +5,8 @@ import recorded from './recorded/sam-local-events.json';
 
 // The events in `recorded/sam-local-events.json` are what `sam local start-api` gave a function
 // behind an HTTP API with a Lambda authorizer (simple responses, payload format 2.0), for
-// GET /calendar?from=…&to=… and for GET /calendar/settings, with the authorizer answering alice,
+// two routes with the paths /calendar?from=…&to=… and /calendar/settings, as the template named
+// them when the events were recorded, with the authorizer answering alice,
 // a person in no group. The event the assistant builds is compared with them where a handler reads it.
 
 const NOW = '2026-11-21T14:05:00.000Z';

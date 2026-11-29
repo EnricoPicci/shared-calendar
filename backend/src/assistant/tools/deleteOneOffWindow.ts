@@ -1,17 +1,19 @@
 import { LocalDate, Ulid, type WindowSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
+import { calendarCall } from './calendarPath';
 import { namedHours, presentDay, windowSubject } from './facts';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for DELETE /calendar/windows/{windowId} (docs/CONVERSATIONAL_ARCHITECTURE.md section
-// 3): the Administrator deletes an extra window. It is a change: asked for by Claude it is never
-// run, it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section
-// 5.5). The calendar has no route that reads one window or lists them all
-// (docs/SHARED_CALENDAR_SPEC.md section 11.1, the notes on the route design): the window is looked
-// for in the day it is on, read through the handler of GET /calendar (`facts.ts`), so the tool
-// takes the date beside the id. The handler of the route that deletes is not imported here.
-// Appointments the deletion would leave outside the open hours (docs/SHARED_CALENDAR_SPEC.md
-// R-AV-03) are the route's to find when the person confirms.
+// The tool for DELETE /calendars/{calendarId}/windows/{windowId}
+// (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the Administrator deletes an extra window. It is
+// a change: asked for by Claude it is never run, it becomes a proposal the person confirms
+// (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). The calendar has no route that reads one
+// window or lists them all (docs/SHARED_CALENDAR_SPEC.md section 11.1, the notes on the route
+// design): the window is looked for in the day it is on, read through the handler of GET
+// /calendars/{calendarId}/view (`facts.ts`), so the tool takes the date beside the id. The handler
+// of the route that deletes is not imported here. Appointments the deletion would leave outside the
+// open hours (docs/SHARED_CALENDAR_SPEC.md R-AV-03) are the route's to find when the person
+// confirms.
 
 const Input = z
   .object({
@@ -52,7 +54,7 @@ const parts: ChangeTool<Input, WindowSummary> = {
       }
       return {
         ok: true,
-        call: { routeKey: 'DELETE /calendar/windows/{windowId}', path: `/calendar/windows/${windowId}`, pathParameters: { windowId } },
+        call: calendarCall('DELETE', '/windows/{windowId}', { pathParameters: { windowId } }),
         subjects: [windowSubject(windowId)],
         facts: { date, ...namedHours(window) },
       };

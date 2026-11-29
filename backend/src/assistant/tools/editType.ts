@@ -1,19 +1,20 @@
 import { peopleIn, TYPE_CAPACITY, TypeName, Ulid, type AvailabilityType, type ListAppointmentsResponse, type TypeEditSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
 import { handler as listAppointments } from '../../handlers/listAppointments';
+import { calendarCall } from './calendarPath';
 import { CAPACITY, INVALID_TYPE_NAME } from './createType';
 import { nameTaken, presentTypes, typeById, typeNameKey, typeNameSubject, typeSubject } from './facts';
 import { typeForModel } from './result';
 import { refusalOf, succeeded } from './run';
 import type { CallRoute, ChangeTool, Tool, ToolDefinition } from './tool';
 
-// The tool for PUT /calendar/types/{typeId} (docs/CONVERSATIONAL_ARCHITECTURE.md section 3): the
-// Administrator edits an appointment type, its name, its capacity or both
-// (docs/SHARED_CALENDAR_SPEC.md R-TYPE-02). It is a change: asked for by Claude it is never run,
-// it becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5).
-// This file reads the types through the handler of GET /calendar/types (`facts.ts`), and the
-// appointments through that of GET /calendar/appointments when the capacity is lowered; the
-// handler of the route that edits is not imported here.
+// The tool for PUT /calendars/{calendarId}/types/{typeId} (docs/CONVERSATIONAL_ARCHITECTURE.md
+// section 3): the Administrator edits an appointment type, its name, its capacity or both
+// (docs/SHARED_CALENDAR_SPEC.md R-TYPE-02). It is a change: asked for by Claude it is never run, it
+// becomes a proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5). This
+// file reads the types through the handler of GET /calendars/{calendarId}/types (`facts.ts`), and
+// the appointments through that of GET /calendars/{calendarId}/appointments when the capacity is
+// lowered; the handler of the route that edits is not imported here.
 
 const Input = z
   .object({
@@ -41,14 +42,14 @@ export const editTypeDefinition: ToolDefinition = {
 };
 
 /**
- * Whether the type's appointments that have not ended put more people at one time than a
- * capacity: the most of them present at one instant (docs/SHARED_CALENDAR_SPEC.md R-SLOT-02),
- * among the appointments GET /calendar/appointments lists as upcoming. Two appointments of a type
- * that overlap lie in one window of it (docs/SHARED_CALENDAR_SPEC.md R-TYPE-05), so the peak of
- * the whole list is the most people any of its times holds.
+ * Whether the type's appointments that have not ended put more people at one time than a capacity:
+ * the most of them present at one instant (docs/SHARED_CALENDAR_SPEC.md R-SLOT-02), among the
+ * appointments GET /calendars/{calendarId}/appointments lists as upcoming. Two appointments of a
+ * type that overlap lie in one window of it (docs/SHARED_CALENDAR_SPEC.md R-TYPE-05), so the peak
+ * of the whole list is the most people any of its times holds.
  */
 async function bookedAbove(route: CallRoute, typeId: string, capacity: number): Promise<{ ok: true; above: boolean } | { ok: false; error: string; message: string }> {
-  const answer = await route(listAppointments, { routeKey: 'GET /calendar/appointments', path: '/calendar/appointments', query: { upcoming: 'true', status: 'all' } });
+  const answer = await route(listAppointments, calendarCall('GET', '/appointments', { query: { upcoming: 'true', status: 'all' } }));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The appointments could not be read.') };
   const booked = (answer.body as ListAppointmentsResponse).appointments.filter((appointment) => appointment.typeId === typeId && appointment.status === 'booked');
   if (booked.length === 0) return { ok: true, above: false };
@@ -92,12 +93,10 @@ const parts: ChangeTool<Input, TypeEditSummary> = {
       }
       return {
         ok: true,
-        call: {
-          routeKey: 'PUT /calendar/types/{typeId}',
-          path: `/calendar/types/${typeId}`,
+        call: calendarCall('PUT', '/types/{typeId}', {
           pathParameters: { typeId },
           body: { name: newName ?? type.name, ...(newCapacity !== null && { capacity: newCapacity }) },
-        },
+        }),
         subjects: [typeSubject(typeId), ...(newName === null ? [] : [typeNameSubject(newName)])],
         facts: { name: type.name, newName, capacity: newCapacity === null ? null : { from: type.capacity, to: newCapacity }, bookedAbove: above },
       };
