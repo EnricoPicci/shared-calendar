@@ -1,6 +1,7 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v10 (2026-11-29): step cal9 done, busy elsewhere, the removal of a User and the
+**Version:** v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
+(the note under step cal9); the design at v6; part C starts. v10 (2026-11-29): step cal9 done, busy elsewhere, the removal of a User and the
 leaving, and the journey of two Administrators green: Stop 2. v9 (2026-11-29): step cal8 done, every route of the calendar and of e-mail under
 its calendar. v8 (2026-11-29): step cal7 done, the invitations, accepting and declining, and a
 person's own details. v7 (2026-11-29): step cal6 done, the accounts in the pool of people and the roles
@@ -844,6 +845,13 @@ What differs from the plan and the design, or was decided in the step:
 - **The diagrams of `docs/ARCHITECTURE.md` sections 6.4 and 6.6 to 6.8** are redrawn by
   `.claude/rules/diagrams.md`.
 
+**Stop 2, decided by the Product Owner on 2026-11-29.** (1) Declining ends no account: the
+account goes when the declined link is removed. (2) Leaving answers `204` when the account was
+ended. (3) The design's wordings corrected, sections 5.1 and 10.3, and with (1) and (2) its
+sections 4.4 and 9.2: `docs/MULTI_CALENDAR_ARCHITECTURE.md` v6. (4) The Italian of the new
+invitation, the four lines of section 7, approved as written. (5) The branch pushed, and part C
+started, with the three permissions of section 2.2.
+
 ### Part C. The back end completed
 
 ### Step cal10 — E-mail per calendar
@@ -1113,10 +1121,10 @@ Each line: the text's key, the English, the Italian written, the doubt.
 | `html.login.email` (the page) | E-mail address | Indirizzo e-mail | The sign-in's first field; or only "E-mail" |
 | `failures.invalid_credentials` (the page) | The e-mail address or the password is not correct. | L’indirizzo e-mail o la password non sono corretti. | The verb in the plural after "o"; the singular "non è corretto" is also heard |
 | `failures.no_role` (the page) | Your account is in no calendar yet, so there is nothing to show. Please ask the Administrator of a calendar. | Il suo account non è ancora in nessun calendario, quindi non c’è nulla da mostrare. Si rivolga all’Amministratore di un calendario. | "account" is kept in English, as elsewhere in the page; the sentence is rewritten in step cal13, when a person with no calendar sees their invitations |
-| `MailTexts.invitation`, subject | Your invitation to the shared calendar | Il suo invito al calendario condiviso | Or "Invito al calendario condiviso", without the possessive |
-| `MailTexts.invitation`, first sentence | Hello, you have been invited to a shared calendar. | Buongiorno, ha ricevuto un invito a un calendario condiviso. | "ha ricevuto un invito" as in the waiting invitation; "è stato invitato" would need a gender |
-| `MailTexts.invitation`, the sign-in | Sign in at {page} with your e-mail address, {address}, and this temporary password: {password}. | Acceda da {page} con il suo indirizzo e-mail, {address}, e con questa password temporanea: {password}. | The full stop right after the password, in both languages, could be copied with it; "Acceda da" or "Acceda a" |
-| `MailTexts.invitation`, what follows | You will be asked to choose your own password, then you can accept or decline the invitation. The temporary password works once and expires in 7 days. | Le verrà chiesto di scegliere una password sua, poi potrà accettare o rifiutare l'invito. La password temporanea vale una sola volta e scade dopo 7 giorni. | "una password sua" or "una sua password"; "rifiutare" or "declinare" |
+| `MailTexts.invitation`, subject | Your invitation to the shared calendar | Il suo invito al calendario condiviso | Approved as written by the Product Owner, 2026-11-29 |
+| `MailTexts.invitation`, first sentence | Hello, you have been invited to a shared calendar. | Buongiorno, ha ricevuto un invito a un calendario condiviso. | Approved as written by the Product Owner, 2026-11-29 |
+| `MailTexts.invitation`, the sign-in | Sign in at {page} with your e-mail address, {address}, and this temporary password: {password}. | Acceda da {page} con il suo indirizzo e-mail, {address}, e con questa password temporanea: {password}. | Approved as written by the Product Owner, 2026-11-29 |
+| `MailTexts.invitation`, what follows | You will be asked to choose your own password, then you can accept or decline the invitation. The temporary password works once and expires in 7 days. | Le verrà chiesto di scegliere una password sua, poi potrà accettare o rifiutare l'invito. La password temporanea vale una sola volta e scade dopo 7 giorni. | Approved as written by the Product Owner, 2026-11-29 |
 
 ---
 

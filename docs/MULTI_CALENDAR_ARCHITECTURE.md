@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposal v5, agreed in its decisions; its facts tried (v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
+| Status | Proposal v6, agreed in its decisions; its facts tried (v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
 | Date | 2026-11-27, corrected on 2026-11-28, its facts tried on 2026-11-29 |
 | Brief | `prompts/cal-c01-plan-multiple-calendars.md`, with the answers of the clarification round (section 2.2); `prompts/cal-c02-revise-design-and-plan.md` for v4 |
 | Designed against | `main` at commit `491ca3c`, tag `v3.1.0`: e-mail at the stage `on` in SES's sandbox (part A of step m10 of `docs/EMAIL_PLAN.md`, released as `v3.0.0`) and the two languages (`docs/MULTILANGUAGE_PLAN.md`, released as `v3.1.0`), both deployed. Part B of step m10 is still to come |
@@ -340,11 +340,17 @@ as anyone's; until then a mail to them is in the default language.
 
 ### 4.4 An account with no link
 
-When a person's last link goes (they decline their only invitation, leave their only calendar,
-are removed from it, or its calendar is deleted), the code that removed the link deletes the
+When a person's last link goes (they leave their only calendar, are removed from it, their only
+invitation is withdrawn, or its calendar is deleted), the code that removed the link deletes the
 account: a global sign-out, then `AdminDeleteUser` (decision K23). A super-user's account is
 never deleted this way. If the person is invited again later, a new account is made, with a new
 identifier and a new invitation.
+
+**Declining ends no account.** A declined link stays, for the inviter to see (section 3.2), so
+the person still has a link: the account goes when the inviter removes that link, or the person
+drops it by leaving. Were the account deleted at the decline, the declined row would vanish from
+the Administrator's list for a person of one calendar and stay for a person of two, and the
+list would tell the two apart (section 12.3, check 3).
 
 A consequence to accept: between the removal of the last link and Cognito's deletion, a second
 Administrator's invitation may arrive. The order is therefore: the deletion re-reads the
@@ -382,8 +388,9 @@ sequenceDiagram
 ```
 
 1. The route checks the caller (the calendar's Administrator or a super-user), the stage of
-   e-mail (`on`, else `503 mail_unavailable`), the address, and that this calendar has no link
-   to it yet (`409 already_invited`, which reveals nothing: it is the caller's own calendar).
+   e-mail (`on`, else `503 mail_unavailable`), the address, and that this calendar has no
+   pending or accepted link to it (`409 already_invited`; a person who declined may be invited
+   again, section 3.2, which reveals nothing: it is the caller's own calendar).
 2. It counts the invitation in the calendar's 20 a day (`429 invitation_limit_reached`).
 3. It looks the address up in Cognito. **No account:** `AdminCreateUser` with the address,
    no password, no details; Cognito makes the temporary password and e-mails its invitation.
@@ -672,7 +679,7 @@ that may repeat, confuses a person who is a User of two calendars called the sam
 | `PUT /me` (new) | every person | `{ givenName, familyName, address }`, all three and no other field: an `email` or a `language` is refused | `200` as `GET /me` | 400 |
 | `POST /me/invitations/{calendarId}/accept` (new) | the invited person | | `200` as `GET /me` | 404 `invitation_not_found` · 409 `details_required` |
 | `POST /me/invitations/{calendarId}/decline` (new) | the invited person | | `200` as `GET /me` | 404 `invitation_not_found` |
-| `DELETE /me/calendars/{calendarId}` (new) | a User of the calendar | | `200` as `GET /me` | 404 `calendar_not_found` · 403 `forbidden` (its Administrator) · 409 `concurrent_update` |
+| `DELETE /me/calendars/{calendarId}` (new) | a User of the calendar | | `200` as `GET /me`, or `204` with no body when the account was ended with its last link (section 4.4) | 404 `calendar_not_found` · 403 `forbidden` (its Administrator) · 409 `concurrent_update` |
 | `POST /hello` (changed) | every person | | `201`, the message of section 11.4 | |
 
 `GET /me` is the page's first call after the sign-in: it says which calendars to offer and
@@ -870,7 +877,8 @@ calendar's lock; it frees time, so it needs no person's lock. A change does both
 locks. A removal of a User cancels in chunks of 30 appointments (three items each, inside
 DynamoDB's limit of 100 items a transaction), where today's deletion takes 40. Tried on
 DynamoDB Local (section 14.1): a chunk of 30 with the lock and the link, 92 items, is written;
-101 items are refused.
+101 items are refused. As built, the first chunk holds two locks and both items of the link, 94
+items at most, and each later chunk 91.
 
 ### 10.4 The person's lock
 
