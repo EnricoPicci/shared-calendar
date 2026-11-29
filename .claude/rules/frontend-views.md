@@ -16,7 +16,8 @@ sections 8 and 12.3). Paths are relative to `frontend/`.
 - A new class of the page is looked for in `style.css` first: the tests apply no style, and
   `dialog .noted` once hid a button that had taken that name.
 - No class may hold the word `admin`: the shell's test looks for that name in the whole
-  document.
+  document. What is an Administrator's in the page is named `keeper` (the row's `.keeper` and
+  the field `keeperEmail` of `#all-calendars`).
 - `tests/unit/views/page.test.ts` holds what a person without a mouse needs of `index.html`
   (its block "without a mouse"): every field inside a `<label>` with words of its own; every
   button with words or a name; every `.error` a `role="alert"` and nothing else an alert; every
@@ -117,11 +118,17 @@ What it cannot show is for the browser check.
   answers at once: a person with the three details, in one calendar, whose role is `admin` when
   the address signed in with starts with `admin`, unless a test brings its own answer or leaves
   it silent. The result streams of its three writes are subjects the test feeds, and its
-  `person$` gives the person of each success fed. An
-  address of a screen is `#/calendars/<calendarId>/<screen>` with the test's calendar; outside a
+  `person$` gives the person of each success fed.
+- The shell is also handed a fake of the `CalendarsService` of a person's stay (`allCalendars`),
+  which only a super-user's stay calls: its list answers at once with `everyCalendar`, the
+  calendars a test says exist (`summary(calendarId, name, over)`), with a failure, or never
+  (`'silent'`); its four writes are spies, and their result streams are fed through `board`, the
+  fake of the person who arrived last, whose `lists` counts the reads. A test of a super-user
+  sets `everyCalendar` before it mounts.
+- An address of a screen is `#/calendars/<calendarId>/<screen>` with the test's calendar; outside a
   calendar, `#/calendars`, `#/me` or `#/password`.
-- `page.test.ts` holds the order of the elements of `main.screen`: `#calendars` and `#details`,
-  the two that belong to no calendar, come first.
+- `page.test.ts` holds the order of the elements of `main.screen`: `#calendars`,
+  `#all-calendars` and `#details`, the three that belong to no calendar, come first.
 - It stubs the global `fetch` for the whole file (unanswered unless a test answers it):
   entering the frame creates the real `CalendarService`, which loads the week, and the real
   `AppointmentsService`, `UsersService`, `CalendarSettingsService`, `AvailabilityTypesService`

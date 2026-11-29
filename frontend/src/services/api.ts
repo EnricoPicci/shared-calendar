@@ -37,7 +37,9 @@ export type ApiFailure<C extends ApiErrorCode> = {
 // A 2xx. `body` is the parsed JSON, or undefined when the body is empty (the 204 of a delete).
 export type ApiOk = { status: 'ok'; httpStatus: number; body: unknown };
 
-// A union, so that the compiler refuses a body where fetch would (GET) or the API reads none (DELETE).
+// A union, so that the compiler refuses a body where fetch would (GET). A DELETE may carry one: the
+// deletion of a calendar sends the calendar's name as its confirmation (docs/ARCHITECTURE.md
+// section 4, "A calendar's life").
 type ApiRequestBase<C extends ApiErrorCode> = {
   path: string; // '/hello', '/me', '/calendars/<calendarId>/types/<encoded typeId>'
   // Encoded with URLSearchParams, keys in the order given; no '?' when absent or empty.
@@ -45,8 +47,8 @@ type ApiRequestBase<C extends ApiErrorCode> = {
   codes: readonly C[]; // the route's error codes, as listed in docs/ARCHITECTURE.md section 4
 };
 export type ApiRequest<C extends ApiErrorCode> =
-  | (ApiRequestBase<C> & { method: 'GET' | 'DELETE'; body?: never })
-  | (ApiRequestBase<C> & { method: 'POST' | 'PUT' | 'PATCH'; body?: unknown }); // body sent as JSON
+  | (ApiRequestBase<C> & { method: 'GET'; body?: never })
+  | (ApiRequestBase<C> & { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown }); // body sent as JSON
 
 // A failure with one of the route's codes (or, from a service, a check made before any request).
 export function apiFailure<C extends ApiErrorCode>(reason: C, message: string): ApiFailure<C> {

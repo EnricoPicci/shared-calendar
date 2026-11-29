@@ -186,12 +186,13 @@ describe('apiCall: methods, query string and conflicts', () => {
     expect(init.body === undefined ? undefined : JSON.parse(init.body as string)).toEqual(body);
   });
 
-  it('the compiler refuses a body on GET and DELETE', () => {
+  it('the compiler refuses a body on GET; a DELETE may carry one, sent as JSON', async () => {
     // @ts-expect-error GET takes no body
     const get: ApiRequest<never> = { method: 'GET', path: '/x', body: {}, codes: [] };
-    // @ts-expect-error DELETE takes no body
-    const del: ApiRequest<never> = { method: 'DELETE', path: '/x', body: {}, codes: [] };
-    expect([get.method, del.method]).toEqual(['GET', 'DELETE']);
+    const del: ApiRequest<never> = { method: 'DELETE', path: '/x', body: { name: 'Studio' }, codes: [] };
+    expect(get.method).toBe('GET');
+    await answer(json(202, {}), del);
+    expect(JSON.parse(call(fetchMock)[1].body as string)).toEqual({ name: 'Studio' });
   });
 
   it.each([

@@ -1,4 +1,5 @@
 import type { Subscription } from 'rxjs';
+import type { CalendarNameScreen, NameField } from '../logic/calendar-name.screen';
 import { dailyRange, type DailyFields } from '../logic/daily-mail.model';
 import type { DailyMailScreen } from '../logic/daily-mail.screen';
 import { SETTING_FIELDS, settingRange, type SettingsFields } from '../logic/settings.model';
@@ -191,6 +192,64 @@ export function mountDailyMail(root: HTMLElement, screen: DailyMailDeps, texts: 
     submit.disabled = false;
     hour.removeAttribute('aria-invalid');
     for (const text of [unavailable, unreadWhy, range, refusal, failure]) text.textContent = '';
+  });
+  return subscription;
+}
+
+// What the part of the calendar's name uses of the CalendarNameScreen: its stream, the save and the
+// notice of an edit.
+export type CalendarNameDeps = Pick<CalendarNameScreen, 'name$' | 'save' | 'edited'>;
+
+// The settings' "Calendar name" (docs/FRONTEND_ARCHITECTURE.md sections 3 and 4): wires the element
+// .calendar-name-part inside #settings, a part of its own with its own form, mounted beside the
+// settings view. It fills the field with the name the logic layer hands over, sends it back as
+// text at "Save name", and says under the field why it was refused.
+export function mountCalendarName(root: HTMLElement, screen: CalendarNameDeps): Subscription {
+  // 1. Find the elements, once, inside the part only: the settings form above has elements of the
+  // same classes.
+  const part = root.querySelector<HTMLElement>('.calendar-name-part')!;
+  const find = <T extends HTMLElement = HTMLElement>(selector: string) => part.querySelector<T>(selector)!;
+  const form = find<HTMLFormElement>('form.naming');
+  const name = find<HTMLInputElement>('[name="calendarName"]');
+  const refusal = find('.refusal');
+  const failure = find('.failure');
+  const saved = find('.saved');
+  const submit = find<HTMLButtonElement>('.submit');
+
+  // 2. The user's actions become calls. Without preventDefault the browser would send the form
+  // itself and load the page again. The name goes as typed: the logic layer checks it.
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    screen.save(name.value);
+  };
+  form.oninput = () => screen.edited();
+
+  // What the field was last filled with: filled again only when the stream brings another object,
+  // so that a name being typed is left alone by a notification that arrives meanwhile.
+  let filled: NameField | null = null;
+
+  // 3. The stream's notifications fill the elements.
+  const subscription = screen.name$.subscribe((state) => {
+    if (state.field !== filled) {
+      filled = state.field;
+      name.value = filled.name;
+    }
+    refusal.textContent = state.refusal ?? '';
+    if (state.refusal === null) name.removeAttribute('aria-invalid');
+    else name.setAttribute('aria-invalid', 'true');
+    failure.textContent = state.failure ?? '';
+    saved.hidden = !state.saved;
+    submit.disabled = state.saving;
+  });
+
+  // 4. Leaving the view: the element stays in the page, only hidden, so the name read or typed is
+  // removed before the next person signs in (docs/FRONTEND_ARCHITECTURE.md section 3, rule 9).
+  subscription.add(() => {
+    form.reset();
+    saved.hidden = true;
+    submit.disabled = false;
+    name.removeAttribute('aria-invalid');
+    for (const text of [refusal, failure]) text.textContent = '';
   });
   return subscription;
 }

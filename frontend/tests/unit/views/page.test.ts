@@ -30,10 +30,10 @@ describe('index.html', () => {
   it('every screen of the frame has an id and starts hidden; the navigation and the lists start empty', () => {
     loadPage();
     const screens = [...document.querySelectorAll<HTMLElement>('#app main.screen > :not(template)')];
-    expect(screens.map((element) => element.id)).toEqual(['calendars', 'details', 'week', 'appointments', 'settings', 'users', 'availability', 'password', 'me']);
+    expect(screens.map((element) => element.id)).toEqual(['calendars', 'all-calendars', 'details', 'week', 'appointments', 'settings', 'users', 'availability', 'password', 'me']);
     expect(screens.every((element) => element.hidden)).toBe(true);
     expect(document.querySelector('#app .nav')!.children).toHaveLength(0);
-    for (const list of document.querySelectorAll('#week .legend, #week .hours, #week .days, #calendars .list, #appointments .list, #users .list, #availability .list, #availability .groups, #availability .conflicts-list, #password .needs')) expect(list.children).toHaveLength(0);
+    for (const list of document.querySelectorAll('#week .legend, #week .hours, #week .days, #calendars .list, #all-calendars .list, #appointments .list, #users .list, #availability .list, #availability .groups, #availability .conflicts-list, #password .needs')) expect(list.children).toHaveLength(0);
   });
 
   it('every <template> has an id of its own and holds exactly one element', () => {
@@ -43,6 +43,7 @@ describe('index.html', () => {
       'tpl-nav-link',
       'tpl-calendar-row',
       'tpl-invitation-row',
+      'tpl-all-calendar-row',
       'tpl-legend-item',
       'tpl-hour',
       'tpl-day',
@@ -86,8 +87,10 @@ describe('index.html', () => {
     it('every field has its label: a <label> around it, with words of its own', () => {
       const fields = everywhere('input, select, textarea');
       // A start and an end are two lists each, an hour and a minute: five places, ten lists more.
-      // The choices of language of the sign-in screen and of "My details" are two of them.
-      expect(fields).toHaveLength(66);
+      // The choices of language of the sign-in screen and of "My details" are two of them. Five
+      // hold a calendar's name or its Administrator's address: the form and the two dialogs of
+      // "All calendars", and the settings' "Calendar name".
+      expect(fields).toHaveLength(71);
       for (const field of fields) {
         const label = field.closest('label');
         expect(label, field.getAttribute('name')!).not.toBeNull();
@@ -123,6 +126,7 @@ describe('index.html', () => {
       const named = everywhere('button[aria-label]').map((button) => [button.textContent, button.getAttribute('aria-label')]);
       expect(named).toEqual([
         ['Try again', 'Try again to read your calendars'],
+        ['Try again', 'Try again to read the calendars'],
         ['‹', 'Previous week'],
         ['›', 'Next week'],
         ['Try again', 'Try again to read the settings'],
@@ -133,13 +137,13 @@ describe('index.html', () => {
         ['Try again', 'Try again to read this date'],
         ['Try again', 'Try again to read your details'],
       ]);
-      expect(everywhere('.retry')).toHaveLength(8);
+      expect(everywhere('.retry')).toHaveLength(9);
     });
 
     it('a dialog that asks before an action is described by its question, which a screen reader says when it opens', () => {
       loadPage();
       const asking = [...document.querySelectorAll('dialog[aria-describedby]')];
-      expect(asking.map((dialog) => [dialog.parentElement!.id, dialog.className])).toEqual([['calendars', 'leave'], ['users', 'invite'], ['users', 'delete'], ['availability', 'delete']]);
+      expect(asking.map((dialog) => [dialog.parentElement!.id, dialog.className])).toEqual([['calendars', 'leave'], ['all-calendars', 'look'], ['all-calendars', 'delete'], ['users', 'invite'], ['users', 'delete'], ['availability', 'delete']]);
       for (const dialog of asking) expect(document.getElementById(dialog.getAttribute('aria-describedby')!)).toBe(dialog.querySelector('.question'));
     });
 
@@ -147,16 +151,17 @@ describe('index.html', () => {
       const place = (element: Element) => [...element.classList].join('.');
       const alerts = everywhere('[role="alert"]');
       const failures = everywhere('.error');
-      expect(failures).toHaveLength(71);
+      expect(failures).toHaveLength(80);
       expect(alerts).toEqual(failures);
       for (const alert of alerts) expect(['P', alert.textContent], place(alert)).toEqual(['P', '']);
       const loading = everywhere('.loading');
-      expect(loading.map((element) => [element.getAttribute('role'), element.textContent, element.hidden])).toEqual(Array.from({ length: 9 }, () => ['status', 'Loading…', true]));
+      expect(loading.map((element) => [element.getAttribute('role'), element.textContent, element.hidden])).toEqual(Array.from({ length: 10 }, () => ['status', 'Loading…', true]));
       // What else is news: "Password changed" at the login, the appointment being moved, the
       // list of Users being read for the book dialog, where a mail asked for goes,
-      // "Settings saved.", "E-mail is not available yet", "Daily e-mail saved.", where an
-      // invitation went, and what the assistant answers.
-      expect(everywhere('[role="status"]:not(.loading)').map((element) => place(element) || place(element.parentElement!))).toEqual(['notice', 'moving', 'users-message', 'mail-sent', 'saved', 'unavailable', 'saved', 'answer', 'news']);
+      // "Settings saved.", "E-mail is not available yet", "Daily e-mail saved.", "Name saved.",
+      // where an invitation went, of a calendar's Administrator or of a User, and what the
+      // assistant answers.
+      expect(everywhere('[role="status"]:not(.loading)').map((element) => place(element) || place(element.parentElement!))).toEqual(['notice', 'answer', 'moving', 'users-message', 'mail-sent', 'saved', 'unavailable', 'saved', 'saved', 'answer', 'news']);
     });
   });
 
@@ -180,15 +185,15 @@ describe('index.html', () => {
     for (const template of templates) expect(template.content.querySelectorAll('input, select, textarea'), template.id).toHaveLength(0);
   });
 
-  it('the page has eleven dialogs, closed, each named by its heading: one is of "Calendars"; the book dialog, the mail\'s and the list of a group are the week\'s, two are the users\', three the availability\'s and one is "My details", outside the regions that are redrawn; the detail belongs to no screen', () => {
+  it('the page has fourteen dialogs, closed, each named by its heading: one is of "Calendars", three of "All calendars"; the book dialog, the mail\'s and the list of a group are the week\'s, two are the users\', three the availability\'s and one is "My details", outside the regions that are redrawn; the detail belongs to no screen', () => {
     loadPage();
     const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog')];
-    expect(dialogs.map((dialog) => dialog.className)).toEqual(['leave', 'book', 'mail', 'group', 'invite', 'delete', 'rename', 'change', 'delete', 'edit', 'detail']);
+    expect(dialogs.map((dialog) => dialog.className)).toEqual(['leave', 'look', 'rename', 'delete', 'book', 'mail', 'group', 'invite', 'delete', 'rename', 'change', 'delete', 'edit', 'detail']);
     for (const dialog of dialogs) {
       expect(dialog.open, dialog.className).toBe(false);
       expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)!.tagName, dialog.className).toBe('H3');
     }
-    const [leave, book, mail, group, invite, remove, rename, change, removeAvailability, editMe, detail] = dialogs as HTMLDialogElement[] as [HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement];
+    const [leave, look, renameCalendar, removeCalendar, book, mail, group, invite, remove, rename, change, removeAvailability, editMe, detail] = dialogs as HTMLDialogElement[] as [HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement];
     for (const dialog of [book, group, mail]) {
       expect(dialog.parentElement!.id, dialog.className).toBe('week');
       expect(dialog.closest('.week'), dialog.className).toBeNull();
@@ -196,6 +201,10 @@ describe('index.html', () => {
     expect(editMe.parentElement!.id).toBe('me');
     expect(leave.parentElement!.id).toBe('calendars');
     expect(leave.closest('.list')).toBeNull();
+    for (const dialog of [look, renameCalendar, removeCalendar]) {
+      expect(dialog.parentElement!.id, dialog.className).toBe('all-calendars');
+      expect(dialog.closest('.list'), dialog.className).toBeNull();
+    }
     for (const dialog of [invite, remove]) {
       expect(dialog.parentElement!.id, dialog.className).toBe('users');
       expect(dialog.closest('.list'), dialog.className).toBeNull();

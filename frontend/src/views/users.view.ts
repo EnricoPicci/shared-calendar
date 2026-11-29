@@ -33,6 +33,7 @@ export function mountUsers(root: HTMLElement, { screen, users, texts }: UsersDep
   const list = find('.list');
   const rowTemplate = find<HTMLTemplateElement>('#tpl-user-row');
   const invite = find<HTMLDialogElement>('dialog.invite');
+  const inviteTitle = find('dialog.invite h3');
   const inviteQuestion = find('dialog.invite .question');
   const inviteAnswer = find('dialog.invite .answer');
   const inviteError = find('dialog.invite .error');
@@ -133,13 +134,14 @@ export function mountUsers(root: HTMLElement, { screen, users, texts }: UsersDep
     if (state.refusal === null) field.removeAttribute('aria-invalid');
     else field.setAttribute('aria-invalid', 'true');
     // The invitation's dialog: its texts, and which buttons it offers. "Confirm" is off while
-    // the call is under way; once it went, the answer takes the question's place and "Close"
-    // alone stays.
+    // the call is under way; once it went, the answer takes the place of the title and the
+    // question, which speak of an invitation still to send, and "Close" alone stays.
     const look = state.invite;
     inviteQuestion.textContent = look?.question ?? '';
     inviteAnswer.textContent = look?.answer ?? '';
     inviteError.textContent = look?.failure ?? '';
     const went = look?.answer != null;
+    inviteTitle.hidden = went;
     inviteQuestion.hidden = went;
     inviteBack.hidden = went;
     inviteSubmit.hidden = went;
@@ -176,7 +178,7 @@ export function mountUsers(root: HTMLElement, { screen, users, texts }: UsersDep
     field.removeAttribute('aria-invalid');
     for (const hidden of [loading, unread, empty]) hidden.hidden = true;
     for (const button of [submit, removeSubmit, inviteSubmit]) button.disabled = false;
-    for (const shown of [inviteQuestion, inviteBack, inviteSubmit]) shown.hidden = false;
+    for (const shown of [inviteTitle, inviteQuestion, inviteBack, inviteSubmit]) shown.hidden = false;
     inviteDone.hidden = true;
     for (const text of [refusal, unreadWhy, empty, question, removeError, inviteQuestion, inviteAnswer, inviteError]) text.textContent = '';
   });

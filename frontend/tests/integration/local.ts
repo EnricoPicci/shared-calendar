@@ -40,9 +40,9 @@ export function changePasswordConfig(): ChangePasswordConfig {
 }
 
 // The seeded people the journeys sign in as, each by their e-mail address: a User of both
-// calendars, and the Administrator of each.
-export const ADDRESSES = { alice: 'alice@example.com', admin: 'admin@example.com', bruno: 'bruno@example.com' };
-export const PASSWORDS = { alice: 'Alice-Local-Pass-1!', admin: 'Admin-Local-Pass-1!', bruno: 'Bruno-Local-Pass-1!' };
+// calendars, the Administrator of each, and the super-user, who is linked to no calendar.
+export const ADDRESSES = { alice: 'alice@example.com', admin: 'admin@example.com', bruno: 'bruno@example.com', superuser: 'superuser@example.com' };
+export const PASSWORDS = { alice: 'Alice-Local-Pass-1!', admin: 'Admin-Local-Pass-1!', bruno: 'Bruno-Local-Pass-1!', superuser: 'Super-Local-Pass-1!' };
 // The Administrator of each seeded calendar, by the key of ADDRESSES.
 const ADMINISTRATORS = [
   { who: 'admin', calendar: CALENDAR },

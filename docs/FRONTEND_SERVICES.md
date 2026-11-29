@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | v20 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14), not yet deployed: **the person's services**. `UsersService` is the service of a calendar's Users: the list with each link's state, a person invited by e-mail address, a pending invitation sent again, a person removed (section 13); `MeService` also saves the person's three details, answers an invitation and leaves a calendar, and hands on the person of every success on `person$` (section 23). No block of the journeys is skipped (section 14.13). v19 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal13), not yet deployed: **the services inside a calendar**. A person signs in by e-mail address and the session holds no role (sections 4 and 9); every service of a calendar is built with the calendar's identifier and calls the routes under `/calendars/{calendarId}` (`calendarPath`, section 10.2), where `calendar_not_found` is a reason of every method; `MeService` reads the person, their calendars with the role in each, and their invitations, and is the shell's source of the role (section 23); `AssistantService` sends the calendar on screen (section 21). v18 — implemented (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` steps l4, l5 and l8), not yet deployed: `LanguageService` reads and writes the person's own language, the attribute `locale`, straight at Cognito (section 26); `LanguageMemory` keeps the page's language in this browser (section 26.8); `AssistantService.send(text, language?)` sends the page's language (section 21). v17 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m8): the invitation; `UsersService.createUser` answers the username and the state `invited`, no password, and `resendInvitation` sends the invitation again (section 13). v16 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m7): the first sign-in with a temporary password, the challenge `NEW_PASSWORD_REQUIRED` answered with a new password (section 4.9). v15 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m5): `MailSettingsService` reads and saves the daily mail's settings (section 25). v14 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): `MailService` asks for the mail of a range of dates (section 24). v13 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m1 and m2): the four facts of a person in `UsersService` (`createUser` with them, `updateUser`, section 13) and `MeService` (section 23). v12 — implemented (2026-11-24, brief `prompts/e14-step-u4-implementation.md`, `docs/CAPACITY_PLAN.md` step u4): the capacity of a type (`docs/SHARED_CALENDAR_SPEC.md` v17, decisions D24 to D31) in the services: `AvailabilityTypesService.create` and `rename` take an optional `capacity` (section 16, decision 70); `AppointmentsService.book` and `change` pass `overbook` through and answer `user_busy` (section 19). v11 — implemented (2026-11-23, brief `prompts/e05-step-p3-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p3): `ChangePasswordService` says its success before it clears the store (section 22.4, decision 69), so that the shell reacts while the person is still signed in. v10 — implemented (2026-11-22, brief `prompts/e03-step-p2-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p2): `ChangePasswordService` (section 22), a person's change of their own password straight at Cognito, with `cognito.ts` making one request for any target of Cognito (section 10.1). v9 — implemented (2026-11-22, brief `prompts/a13-step-c11-implementation.md`, `docs/CONVERSATIONAL_PLAN.md` step c11): `AssistantService` (section 21), one stream for its six calls (section 3.4); **with it the services layer covers every route of the API again**. v8 — implemented (2026-11-21, brief `prompts/95-step-71-implementation.md`, `docs/FRONTEND_DEPLOY_PLAN.md` step 71; the design reviewed before the code): `LogoutService` (section 20), `revokeToken` and `toRevokeOutcome` in `cognito.ts` (section 10.1), `reset()` on `LoginService` and `RefreshService`; proven against cognito-local, and at the deployed page as far as the revocation answered 200 (2026-11-21, `docs/FRONTEND_DEPLOY_PLAN.md` step 72; section 20.9 says what was seen and what was not). v7 — implemented (2026-11-15, brief `prompts/56-step-54-implementation.md`, plan step 54): `CalendarService` (section 18) and `AppointmentsService` (19); the services layer was then complete for every route the API had: the assistant's six routes came later. v6 — implemented (2026-11-15, brief `prompts/54-step-53-implementation.md`, plan step 53): `api.ts` for every calendar route (section 10.2), `CalendarSettingsService` (15), `AvailabilityTypesService` (16), `AvailabilityRulesService` (17), `UsersService.listUsers` (13). v5 — implemented (2026-11-05): `LoginService` (brief `prompts/31-implement-login-service.md`; design brief `prompts/30-design-first-service-class.md`), and, by brief `prompts/32-implement-session-and-api-services.md`, `SessionStore` (section 9), the shared building blocks `cognito.ts` and `api.ts` (section 10), `RefreshService` (11), `HelloService` (12), `UsersService` (13). Times on 5-minute steps (`docs/SHARED_CALENDAR_SPEC.md` decision D32) change no service: the shared schemas they check with accept a time on the step, `TIME_STEP_MINUTES` of `shared/src/calendar/defaults.ts`; deployed with the page (`docs/RUNBOOK.md` section 5.9). Windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33) changed no service: the shared schemas refuse a window not whole hours before sending, and the server decides whether a User's start is a slot's; the page's part, the end of a window chosen as an hour, is built (`docs/WINDOW_HOURS_PLAN.md` step w4, `docs/FRONTEND_ARCHITECTURE.md` decisions 201 and 202) and deployed (`docs/RUNBOOK.md` section 5.10). |
-| Date | 2026-11-05; v6 and v7 2026-11-15; v8 2026-11-21; v9 and v10 2026-11-22; v11 2026-11-23; v12 2026-11-24; v13, v14, v15, v16 and v17 2026-11-25; v18 2026-11-27; v19 and v20 2026-11-29 |
-| Scope | The rules of the front end's services layer, the pattern every service follows, `LoginService`, the `SessionStore` that keeps the signed-in session, the token refresh, the Hello World call and the user administration; since v6 the calendar settings, the availability types and the availability rules (patterns, overrides, one-off windows); since v7 the calendar view and the appointments; since v8 the sign-out; since v9 the conversation with the assistant; since v10 the change of one's own password; since v12 the capacity of a type; since v18 the person's language; since v19 the calendar every calendar service works in, and the person and their calendars from `GET /me` |
-| Depends on | `docs/ARCHITECTURE.md` v11 (sections 3, 3.1, 4, 6.2, 7.3, 8), since v6 v12 (sections 3 and 4: the calendar routes as implemented); `docs/SHARED_CALENDAR_SPEC.md` v15 section 16 (v13 when v6 was written), and for v7 sections 8, 11.1 (routes 15–20), 11.2, 11.5, 11.6; for v8 `docs/FRONTEND_ARCHITECTURE.md` section 13.7 and section 11, decision 152 (the direction for logout as v14 had it; its v15 follows this design), and `docs/ARCHITECTURE.md` section 7.3; `docs/FOLDER_STRUCTURE.md` sections 7 and 8, `shared/`; for v9 `docs/CONVERSATIONAL_ARCHITECTURE.md` v14 (sections 4.4, 5.1 to 5.5, 6, 6.1 and 13) and `docs/ARCHITECTURE.md` section 4, "The assistant's routes"; for v10 `docs/ARCHITECTURE.md` v14 (sections 5.1, 6.9, 7.3 and 8) and `docs/CHANGE_PASSWORD_PLAN.md`; for v18 `docs/MULTILANGUAGE_ARCHITECTURE.md` (sections 4 and 9) and `docs/MULTILANGUAGE_PLAN.md` (decision P1, findings F8 and F11); for v19 `docs/ARCHITECTURE.md` sections 3 and 4 as they stand with several calendars, and `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9 and 13 |
+| Status | v21 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal15), not yet deployed: **the super-user's service**. `CalendarsService` lists every calendar, creates one with its Administrator invited, renames one, starts its deletion with the name typed and sends the Administrator's invitation again (section 27); a `DELETE` may carry a body (section 10.2, decision 29 as corrected); the shell makes an `AssistantService` with no calendar on the screens outside one (section 21.2); a new journey, a calendar created and deleted (section 14.14). v20 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14), not yet deployed: **the person's services**. `UsersService` is the service of a calendar's Users: the list with each link's state, a person invited by e-mail address, a pending invitation sent again, a person removed (section 13); `MeService` also saves the person's three details, answers an invitation and leaves a calendar, and hands on the person of every success on `person$` (section 23). No block of the journeys is skipped (section 14.13). v19 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal13), not yet deployed: **the services inside a calendar**. A person signs in by e-mail address and the session holds no role (sections 4 and 9); every service of a calendar is built with the calendar's identifier and calls the routes under `/calendars/{calendarId}` (`calendarPath`, section 10.2), where `calendar_not_found` is a reason of every method; `MeService` reads the person, their calendars with the role in each, and their invitations, and is the shell's source of the role (section 23); `AssistantService` sends the calendar on screen (section 21). v18 — implemented (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` steps l4, l5 and l8), not yet deployed: `LanguageService` reads and writes the person's own language, the attribute `locale`, straight at Cognito (section 26); `LanguageMemory` keeps the page's language in this browser (section 26.8); `AssistantService.send(text, language?)` sends the page's language (section 21). v17 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m8): the invitation; `UsersService.createUser` answers the username and the state `invited`, no password, and `resendInvitation` sends the invitation again (section 13). v16 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m7): the first sign-in with a temporary password, the challenge `NEW_PASSWORD_REQUIRED` answered with a new password (section 4.9). v15 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m5): `MailSettingsService` reads and saves the daily mail's settings (section 25). v14 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): `MailService` asks for the mail of a range of dates (section 24). v13 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m1 and m2): the four facts of a person in `UsersService` (`createUser` with them, `updateUser`, section 13) and `MeService` (section 23). v12 — implemented (2026-11-24, brief `prompts/e14-step-u4-implementation.md`, `docs/CAPACITY_PLAN.md` step u4): the capacity of a type (`docs/SHARED_CALENDAR_SPEC.md` v17, decisions D24 to D31) in the services: `AvailabilityTypesService.create` and `rename` take an optional `capacity` (section 16, decision 70); `AppointmentsService.book` and `change` pass `overbook` through and answer `user_busy` (section 19). v11 — implemented (2026-11-23, brief `prompts/e05-step-p3-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p3): `ChangePasswordService` says its success before it clears the store (section 22.4, decision 69), so that the shell reacts while the person is still signed in. v10 — implemented (2026-11-22, brief `prompts/e03-step-p2-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p2): `ChangePasswordService` (section 22), a person's change of their own password straight at Cognito, with `cognito.ts` making one request for any target of Cognito (section 10.1). v9 — implemented (2026-11-22, brief `prompts/a13-step-c11-implementation.md`, `docs/CONVERSATIONAL_PLAN.md` step c11): `AssistantService` (section 21), one stream for its six calls (section 3.4); **with it the services layer covers every route of the API again**. v8 — implemented (2026-11-21, brief `prompts/95-step-71-implementation.md`, `docs/FRONTEND_DEPLOY_PLAN.md` step 71; the design reviewed before the code): `LogoutService` (section 20), `revokeToken` and `toRevokeOutcome` in `cognito.ts` (section 10.1), `reset()` on `LoginService` and `RefreshService`; proven against cognito-local, and at the deployed page as far as the revocation answered 200 (2026-11-21, `docs/FRONTEND_DEPLOY_PLAN.md` step 72; section 20.9 says what was seen and what was not). v7 — implemented (2026-11-15, brief `prompts/56-step-54-implementation.md`, plan step 54): `CalendarService` (section 18) and `AppointmentsService` (19); the services layer was then complete for every route the API had: the assistant's six routes came later. v6 — implemented (2026-11-15, brief `prompts/54-step-53-implementation.md`, plan step 53): `api.ts` for every calendar route (section 10.2), `CalendarSettingsService` (15), `AvailabilityTypesService` (16), `AvailabilityRulesService` (17), `UsersService.listUsers` (13). v5 — implemented (2026-11-05): `LoginService` (brief `prompts/31-implement-login-service.md`; design brief `prompts/30-design-first-service-class.md`), and, by brief `prompts/32-implement-session-and-api-services.md`, `SessionStore` (section 9), the shared building blocks `cognito.ts` and `api.ts` (section 10), `RefreshService` (11), `HelloService` (12), `UsersService` (13). Times on 5-minute steps (`docs/SHARED_CALENDAR_SPEC.md` decision D32) change no service: the shared schemas they check with accept a time on the step, `TIME_STEP_MINUTES` of `shared/src/calendar/defaults.ts`; deployed with the page (`docs/RUNBOOK.md` section 5.9). Windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33) changed no service: the shared schemas refuse a window not whole hours before sending, and the server decides whether a User's start is a slot's; the page's part, the end of a window chosen as an hour, is built (`docs/WINDOW_HOURS_PLAN.md` step w4, `docs/FRONTEND_ARCHITECTURE.md` decisions 201 and 202) and deployed (`docs/RUNBOOK.md` section 5.10). |
+| Date | 2026-11-05; v6 and v7 2026-11-15; v8 2026-11-21; v9 and v10 2026-11-22; v11 2026-11-23; v12 2026-11-24; v13, v14, v15, v16 and v17 2026-11-25; v18 2026-11-27; v19, v20 and v21 2026-11-29 |
+| Scope | The rules of the front end's services layer, the pattern every service follows, `LoginService`, the `SessionStore` that keeps the signed-in session, the token refresh, the Hello World call and the user administration; since v6 the calendar settings, the availability types and the availability rules (patterns, overrides, one-off windows); since v7 the calendar view and the appointments; since v8 the sign-out; since v9 the conversation with the assistant; since v10 the change of one's own password; since v12 the capacity of a type; since v18 the person's language; since v19 the calendar every calendar service works in, and the person and their calendars from `GET /me`; since v21 a calendar's life, for a super-user |
+| Depends on | `docs/ARCHITECTURE.md` v11 (sections 3, 3.1, 4, 6.2, 7.3, 8), since v6 v12 (sections 3 and 4: the calendar routes as implemented); `docs/SHARED_CALENDAR_SPEC.md` v15 section 16 (v13 when v6 was written), and for v7 sections 8, 11.1 (routes 15–20), 11.2, 11.5, 11.6; for v8 `docs/FRONTEND_ARCHITECTURE.md` section 13.7 and section 11, decision 152 (the direction for logout as v14 had it; its v15 follows this design), and `docs/ARCHITECTURE.md` section 7.3; `docs/FOLDER_STRUCTURE.md` sections 7 and 8, `shared/`; for v9 `docs/CONVERSATIONAL_ARCHITECTURE.md` v14 (sections 4.4, 5.1 to 5.5, 6, 6.1 and 13) and `docs/ARCHITECTURE.md` section 4, "The assistant's routes"; for v10 `docs/ARCHITECTURE.md` v14 (sections 5.1, 6.9, 7.3 and 8) and `docs/CHANGE_PASSWORD_PLAN.md`; for v18 `docs/MULTILANGUAGE_ARCHITECTURE.md` (sections 4 and 9) and `docs/MULTILANGUAGE_PLAN.md` (decision P1, findings F8 and F11); for v19 `docs/ARCHITECTURE.md` sections 3 and 4 as they stand with several calendars, and `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9 and 13; for v21 `docs/ARCHITECTURE.md` section 4, "A calendar's life", and `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7 and 9.1 |
 
 ### Change log
 
@@ -34,6 +34,7 @@
 | v18 | 2026-11-27 | `docs/MULTILANGUAGE_PLAN.md` steps l4, l5 and l8 (brief `prompts/lang-l03-phase-a-implementation.md`), from `docs/MULTILANGUAGE_ARCHITECTURE.md` sections 4 and 9; built and tested on the local stack, not deployed. New section 26, **`LanguageService`**: `read()` (`GetUser`) on `readResult$`, `write(language)` (`UpdateUserAttributes`, the one attribute `locale`) on `writeResult$` and `writeState$`, straight at Cognito with the access token of the `SessionStore`, no route of the API; a value outside the list reads as `null` (decision 71). **The language is not in the session**: the id token never carries `locale` (`docs/MULTILANGUAGE_PLAN.md` finding F8), so the shell asks Cognito after each sign-in (decision P1 of that plan), and the `SessionStore` and `Session` are unchanged (decision 72). Section 26.8, **`LanguageMemory`**, the one entry of the browser's storage that keeps the page's language; rule 7 of section 2 names it. `cognito.ts` gains the targets `GetUser` and `UpdateUserAttributes` (section 10.1). **`AssistantService.send(text, language?)`**: the page's language goes in the body beside the text when given, checked by the shared `AssistantMessageBody`, whose `language` is optional (section 21, decision 73). The journey `frontend/tests/integration/language.test.ts` (section 26.7). |
 | v19 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal13, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9 and 13 and the API as `docs/ARCHITECTURE.md` section 4 describes it. **The sign-in by address**: `LoginService.login(email, password)`, the address read with the shared `EmailAddress`, a success `{ status, email, expiresAt }`; **the session without a role**: `Session` is the tokens and `email`, `cognito.ts` reads only `exp` from the access token (`toTokens`), the reason `no_role` is gone from the login and the refresh, and `person.role.ts` is removed (sections 4, 9, 10.1 and 11; decision 74, which withdraws decision 20). **The calendar in the path**: `calendarPath(calendarId, rest)` in `api.ts`, the calendar's identifier as the third constructor argument of the seven services of a calendar, `calendar_not_found` among the codes of each of their methods (section 10.2 and sections 15 to 19, 24 and 25; decision 75). **`MeService`** answers `PersonResponse`: the identifier, the address, the three details, `superuser`, the calendars with the role in each, the invitations (section 23). **`AssistantService(config, store, calendarId?)`** sends the calendar on screen with each message (section 21, decision 76). `HelloService`: the roles `superuser` and `person` (section 12). People are named by `userId` where they were by `username` (sections 10.2 and 19). `UsersService` takes the calendar and reads its list on the calendar's route; its other four calls send nothing: section 13 says what it is. The journeys: section 14.13, with the blocks that are skipped. Sections 15 to 19, 24 and 25 are edited in place where a path, a constructor or a list of codes changed; their other text stands. |
 | v20 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal14, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.2, 9.3 and 13 and the API as `docs/ARCHITECTURE.md` section 4 describes it. **`UsersService` rewritten** on the routes of a calendar's Users (section 13): `listUsers()` gives `CalendarUser[]`, each link with its state and, once accepted, the person's details; `inviteUser(email)`, `resendInvitation(userId)` and `removeUser(userId)` replace the creation, the edit and the deletion of an account, and the reason `not_available` is gone; a person is named by their identifier. **`MeService` writes** (section 23): `saveDetails` (`PUT /me`), `answerInvitation(calendarId, 'accept' \| 'decline')`, `leaveCalendar(calendarId)`, whose success carries `me: null` when the account ended with its last link, and `person$`, the person of every success. Section 2, rule 6 and sections 10 and 14.1 follow. **The journeys** (sections 14.2, 14.12 and 14.13): the three blocks that were skipped run again, rewritten; two new files, `two-calendars.test.ts` and `invitations.test.ts`; `local.ts` knows the second seeded calendar and removes a throw-away person from both. |
+| v21 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal15, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7, 9.1 and 13 and the API as `docs/ARCHITECTURE.md` section 4, "A calendar's life", describes it. New section 27, **`CalendarsService`**: `listCalendars()`, `createCalendar(name, administratorEmail)`, `renameCalendar(calendarId, name)`, `deleteCalendar(calendarId, name)` and `resendAdministratorInvitation(calendarId)`, five pairs of streams; it is built with no calendar and each call that works on one names it (decision 77). **A `DELETE` may carry a body**: the deletion of a calendar sends the calendar's name as its confirmation, so `ApiRequest` refuses a body on `GET` alone (section 10.2; decision 29 corrected). **`AssistantService` outside a calendar**: the shell makes one with no calendar for the screens that show none, where the assistant's panel now is (section 21.2). The journey `frontend/tests/integration/calendars.test.ts` (section 14.14); `local.ts` signs the seeded super-user in. |
 
 ---
 
@@ -548,6 +549,7 @@ is Cognito's to say, and the answer is the same as for a wrong password.
 | `LogoutService` (v8) | `reset()` on the page-wide `LoginService` and `RefreshService` and `SessionStore.clear()` first; then `RevokeToken` | `Session.refreshToken`, from the store, read at the press. `session$` emits `null` before the request leaves; the result says whether Cognito revoked. The services of one person's session have no `reset()`: the view layer makes new ones for each person (`docs/FRONTEND_ARCHITECTURE.md` section 6, point 4) | 20 |
 | `ChangePasswordService` (v10) | `ChangePassword`, then `GlobalSignOut`, at Cognito | `Session.accessToken`, from the store; the shared `passwordProblems` | 22 |
 | `LoginService.choosePassword` (v16) | `RespondToAuthChallenge`, at Cognito | the challenge's session, kept in the service; the shared `passwordProblems` | 4.9 |
+| `CalendarsService` (v21) | `GET` and `POST /calendars`; `PUT` and `DELETE /calendars/{calendarId}`; `POST /calendars/{calendarId}/administrator/invitation` | `Session.accessToken`, from the store; `CalendarSummary`, `CreateCalendarBody`, `RenameCalendarBody`, `DeleteCalendarBody`, `InvitationResponse` | 27 |
 
 
 ### 4.9 The first sign-in: a temporary password (v16)
@@ -754,7 +756,7 @@ unexpected`).
 | 26 | Integration: one ordered journeys file (`journeys.test.ts`) next to the login file; a fixed throw-away person `fe-journey`, removed before and after through the API's own removal of a User (`removePerson` of `local.ts`, section 14.13; first through `UsersService` itself) | Mirrors the back end's journeys. No AWS SDK in `frontend/` tests; a fixed name with removal at both ends survives a crashed run (section 14). |
 | 28 | The `SessionStore` is the only place that holds tokens (rule 9); no result, state or service field carries one | The user's decision on reviewing v4 part A. One holder means one place to clear: after logout or expiry no replayed stream still holds a token. It changes `LoginService`'s success (decision 4). |
 | 27 | The missing CORS configuration of the API is recorded as a known gap, not fixed | Brief 32, correction 2. It belongs to the front-end architecture (hosting); the tests run in Node, which does not apply CORS (section 10.3). Closed on 2026-11-21 without a change to the API: the page and the API share one origin (section 10.3). |
-| 29 | `ApiRequest` is a union: `GET` and `DELETE` take no `body` (`body?: never`), `POST`, `PUT` and `PATCH` may; `query?: Record<string, string>` encoded with `URLSearchParams`, keys in the order given, no `?` when absent or empty | Brief 54, point 1 (spec 16.1). The compiler refuses a body where fetch would refuse it (`GET`) or the API reads none (`DELETE`). `query` is added now for step 54's routes 15 and 16; `api.test.ts` proves it. |
+| 29 | `ApiRequest` is a union: `GET` takes no `body` (`body?: never`), `POST`, `PUT`, `PATCH` and, since v21, `DELETE` may; `query?: Record<string, string>` encoded with `URLSearchParams`, keys in the order given, no `?` when absent or empty | Brief 54, point 1 (spec 16.1). The compiler refuses a body where fetch would refuse it (`GET`). Until v21 it refused one on `DELETE` too, since no route read one; `DELETE /calendars/{calendarId}` reads the calendar's name, typed by hand as the confirmation (`docs/ARCHITECTURE.md` section 4, "A calendar's life"), and fetch sends a body with a `DELETE` as with a `POST`. The other deletions still send none: each service decides, by giving a `body` or not. `query` is added now for step 54's routes 15 and 16; `api.test.ts` proves it. |
 | 30 | `ApiFailure.conflicts` is set only with `availability_conflict` (a route code); the service keeps the entries whose `appointmentId`, `userId` (`username` until v19), `start`, `end` are strings, copied field by field; a missing or non-array list gives `[]`; the reason stays `availability_conflict` in every case | Brief 54, point 1. The view can always list what it got, and a malformed answer does not turn a known refusal into `unexpected`. Copying the four fields keeps anything else the server might add out of the view (section 17.7). |
 | 31 | `pending` carries **every argument of the call under the API contract's names** from `shared/` (`typeId`, `patternId`, `windowId`, `date`, `name`, `windows`); a whole-object argument is named after its object (`settings`, `pattern`, `window`); a load with no argument carries nothing. A load's streams are named after what it loads (`settingsResult$`, `typesResult$`, `patternsResult$`, `listUsersResult$`), every other method's after the method (`updateResult$`, `createResult$`, `renameResult$`, `removeResult$`, `createPatternResult$`, …), each with its `…State$` | Brief 54, point 2; step 54 copies it. Generalises `deleteUserState$`'s `username` (decision 24) so that a view can show what is pending without keeping its own copy. The names follow spec 16.2. |
 | 32 | The error codes of each route are architecture section 4's, which governs where it describes a route (architecture v12). Spec 11.1 v13 differed on two routes: route 9 (`PUT /calendar/patterns/{patternId}`) has no `limit_reached` (v13 wrote "as #8"; **spec v14 writes the list out without it**), route 10 (`DELETE /calendar/patterns/{patternId}`) no `availability_overlap` (spec footnote 1: never answered); if either arrived it would be `unexpected`. `forbidden`, `invalid_json` and `internal_error` are normal reasons. `type_not_found` is one reason for its 404 (path) and its 409 (body) | Brief 54, point 4; route 9 found while implementing, corrected in spec v14 on review. Route 10 stays as the spec's footnote explains it; section 16 of the spec is historical for these services once this document has them. One reason per meaning: the view's text is the same for both `type_not_found` statuses. |
@@ -802,6 +804,8 @@ unexpected`).
 | 74 | **The session holds no role, and the sign-in asks for none** (v19). `Session` is Cognito's tokens and the address typed; `LoginService` makes no call to the API; the role of a person in a calendar, and whether they are a super-user, come from `GET /me` (`MeService`), which the shell asks for when a session arrives. So `no_role` is gone, and decision 20 with it | `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 13: a role is a person's in one calendar, so no single role can be read from a token. One source, the API, which decides every answer anyway; a sign-in that needed the API would fail for an outage that is not Cognito's |
 | 75 | **A service of a calendar is built with the calendar's identifier**, its third constructor argument, and builds every path with `calendarPath`; no method takes a calendar (v19) | The methods and their streams keep their shape, so the screens' logic did not change; an object cannot be asked for another calendar by mistake; a change of calendar is a new set of services, which also drops every replayed answer of the old one |
 | 76 | **`AssistantService` takes the calendar on screen as an optional third constructor argument** and sends it with each message; the other calls carry none (v19) | `docs/ARCHITECTURE.md` section 4, "The calendar on the person's screen": only a message names it. Optional, since the conversation is the person's over every calendar and is also reached from a screen that shows none |
+| 77 | **`CalendarsService` is built with no calendar**, and each of its calls that works on one takes the identifier as its first argument (v21) | It is the one service of the calendars as a whole: two of its five routes name no calendar, and the list it reads is of every calendar. The exception to decision 75 is the same as `MeService`'s. The rename is also an Administrator's, inside a calendar: the shell then makes one more `CalendarsService` for the settings' "Calendar name", so that it hears no result of "All calendars" |
+| 78 | **A wrong name at a deletion is the server's to say** (v21). `deleteCalendar` checks only that the text is a calendar's name by the shared rule, and sends it; whether it is this calendar's name is `409 name_mismatch` | The server holds the name and compares without case (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.2); a comparison in the browser would be a second rule, against a name the list may hold stale |
 
 ---
 
@@ -1304,20 +1308,28 @@ export type ApiFailure<C extends ApiErrorCode> = {
 // A 2xx. `body` is the parsed JSON, or undefined when the body is empty (the 204 of a delete).
 export type ApiOk = { status: 'ok'; httpStatus: number; body: unknown };
 
-// A union (v6, decision 29): the compiler refuses a body where fetch would (GET) or the API reads none (DELETE).
+// A union (v6, decision 29): the compiler refuses a body where fetch would (GET). A DELETE may
+// carry one (v21): the deletion of a calendar sends the calendar's name as its confirmation.
 type ApiRequestBase<C extends ApiErrorCode> = {
   path: string;                    // '/hello', '/me', calendarPath(calendarId, '/types/<encoded typeId>')
   query?: Record<string, string>;  // URLSearchParams, keys in the order given; no '?' when absent or empty
   codes: readonly C[];             // the route's error codes (architecture section 4)
 };
 export type ApiRequest<C extends ApiErrorCode> =
-  | (ApiRequestBase<C> & { method: 'GET' | 'DELETE'; body?: never })
-  | (ApiRequestBase<C> & { method: 'POST' | 'PUT' | 'PATCH'; body?: unknown }); // body sent as JSON
+  | (ApiRequestBase<C> & { method: 'GET'; body?: never })
+  | (ApiRequestBase<C> & { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: unknown }); // body sent as JSON
 ```
 
 `AppointmentConflict` is the shared type of spec 6.7 (`{ appointmentId, userId, start, end }`,
 all strings; `userId` is the person's identifier, `docs/ARCHITECTURE.md` section 4). v5 had `method: 'POST' | 'DELETE'` and neither `query` nor `conflicts`; the services
 of v5 needed no edit for the change.
+
+**Only `GET` refuses a body** (v21). From v6 to v20 a `DELETE` took none either, since no route
+read one. `DELETE /calendars/{calendarId}` does: the calendar's name, typed by hand, is its
+confirmation (`docs/ARCHITECTURE.md` section 4, "A calendar's life"), and it travels as the
+request's JSON body, with `Content-Type: application/json`, as a `POST`'s does. A deletion that
+gives no `body` sends none and no content type, as before: the other services' deletions did not
+change.
 
 **The function**
 
@@ -1506,7 +1518,7 @@ section 6, which stays unchanged):
 | stale rejection | first request pending; `set(c)`; the first answers 403 without `error` | `session_rejected`, and `session$` still gives `c` |
 | no leak | all of the above | no outcome contains the access token |
 | `GET`, `PUT`, `PATCH` (v6) | 200 | that method; a body only for `PUT`/`PATCH` when given |
-| no body on `GET`/`DELETE` (v6) | — | `// @ts-expect-error` on both: the compiler refuses them |
+| no body on `GET`; a body on `DELETE` (v6, v21) | 202 | `// @ts-expect-error` on the `GET`: the compiler refuses it; the `DELETE`'s body is sent as JSON |
 | query (v6) | 200 | absent and `{}`: no `?`; two keys in the order given; values encoded (`a b&c=d` → `a+b%26c%3Dd`) |
 | conflicts (v6) | 409 `availability_conflict` | the list; malformed entries dropped and extra fields not copied; missing, `null` or not an array → `[]` |
 | no conflicts elsewhere (v6) | 409 `availability_overlap` with a `conflicts` field | no `conflicts` on the failure; `availability_conflict` outside the route list → `unexpected`, no `conflicts` |
@@ -2135,6 +2147,7 @@ frontend/src/services/
 ├── me.service.ts, me.types.ts     # MeService (23, v13)
 ├── mail.service.ts, mail.types.ts # MailService (24, v14)
 ├── mail-settings.service.ts, mail-settings.types.ts  # MailSettingsService (25, v15)
+├── calendars.service.ts, calendars.types.ts  # CalendarsService (27, v21)
 ├── language.service.ts            # LanguageService, LANGUAGE_ATTRIBUTE (26, v18)
 ├── language.types.ts              # LanguageFailureReason, LanguageRead/WriteResult, LanguageWriteState
 └── language-memory.ts             # LanguageMemory, LANGUAGE_KEY, LanguageStorage (26.8, v18)
@@ -2148,6 +2161,7 @@ frontend/tests/
 │                         # change-password.service (v10); me.service (v13);
 │                         # mail.service (v14); mail-settings.service (v15);
 │                         # language.service, language-memory (v18);
+│                         # calendars.service (v21);
 │                         # plus fixtures.ts (v5): JWT, Response and session builders,
 │                         # and suite.ts (v6): the per-method suite of the API services
 ├── unit/integration/     # claude.test.ts (v9): the check of integration/claude.ts, no stack needed
@@ -2156,7 +2170,8 @@ frontend/tests/
     │                      # since v6 also `outcome()`, used by calendar.test.ts;
     │                      # since v10 `changePasswordConfig()`, the sign-out skipped;
     │                      # since v19 the calendar, the sign-in by address and the
-    │                      # throw-away people; since v20 the second calendar (section 14.13)
+    │                      # throw-away people; since v20 the second calendar (section 14.13);
+    │                      # since v21 the seeded super-user's sign-in (section 14.14)
     ├── login.service.test.ts  # the same journeys; tokens read from the store (section 9.9);
     │                          # v16: the first sign-in (14.11); v17: the invitation (14.12)
     ├── journeys.test.ts   # sections 11.9, 12.9, 13.9, in order
@@ -2170,7 +2185,8 @@ frontend/tests/
     ├── mail-settings.test.ts  # v15: section 25.7
     ├── language.test.ts   # v18: section 26.7
     ├── two-calendars.test.ts  # v20: a person with two calendars (section 14.13)
-    └── invitations.test.ts    # v20: the invitations answered, a calendar left (section 14.13)
+    ├── invitations.test.ts    # v20: the invitations answered, a calendar left (section 14.13)
+    └── calendars.test.ts      # v21: a calendar created and deleted (section 14.14), with local:lambda
 ```
 
 `local.ts`, `claude.ts` and `suite.ts` are helpers, not tests (both projects select `*.test.ts` only). Nothing
@@ -2688,6 +2704,32 @@ One run of every file, each file alone:
 | `profiles.test.ts` | 8 |
 | `two-calendars.test.ts` | 6 |
 | `invitations.test.ts` | 8 |
+| `calendars.test.ts` (section 14.14) | 10 |
+
+### 14.14 The journey of a calendar's life (v21)
+
+`frontend/tests/integration/calendars.test.ts`, one `describe`, `a calendar created and deleted
+from the page`; its story, step by step, is its page, `docs/journeys/frontend/calendars.md`.
+Through `CalendarsService` (section 27) and the page's other services, against the local stack,
+**with `local:lambda` running**: the deletion's closing mail is the mailer's, which then starts
+the eraser (`docs/ARCHITECTURE.md` section 4, "A calendar being deleted").
+
+- **The super-user signs in** as the seeded one: `ADDRESSES.superuser` and `PASSWORDS.superuser`
+  of `local.ts`, so `signedIn('superuser')` (`docs/COMMANDS.md` section 3 has the account).
+- **The story:** the two seeded calendars listed; an Administrator and a User refused
+  (`forbidden`); a calendar of the journey's own created for a throw-away address, then listed,
+  its Administrator `pending`, no User; a name taken and the super-user's own address refused
+  (`calendar_name_taken`, `administrator_not_allowed`); the Administrator's invitation sent
+  again; the calendar renamed by the super-user and, once the invitation is accepted
+  (`MeService.answerInvitation`), by its Administrator, whose `GET /me` shows the new name; the
+  super-user reading inside it; a wrong name at the deletion (`name_mismatch`), then the right
+  one (`state: 'deleting'`); `GET /calendars` asked again, within a bound, until the calendar is
+  gone; its routes `calendar_not_found`; the Administrator, whose only calendar it was, no
+  longer able to sign in.
+- **What it spends and leaves.** Each creation spends an invitation of the new calendar, as the
+  resend does: none of the two seeded calendars' 20 of the day (section 14.13). It removes its
+  calendar and its throw-away account before and after, so that exactly the two seeded calendars
+  remain, which the back end's mail journeys count.
 
 ---
 
@@ -3751,7 +3793,10 @@ conversation is its person's, over all their calendars (`docs/ARCHITECTURE.md` s
 assistant's routes"). The identifier is sent with each message, in the body of `send`, beside the
 text and the language, so that the server can tell Claude which calendar the person is looking
 at; a service built without one sends none, which is what the shell does on a screen that shows
-no calendar. The other five calls carry nothing of it. An identifier that is not one of the
+no calendar: "Calendars", "All calendars", and "My details" and "Password" outside a calendar,
+where the assistant's panel is too (v21; `docs/FRONTEND_ARCHITECTURE.md` section 6). The
+conversation is the same one: the person then names the calendar in their words, or the
+assistant asks which (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1). The other five calls carry nothing of it. An identifier that is not one of the
 person's calendars is not an error: the server drops it. One that is no ULID fails the shared
 `AssistantMessageBody` before any request, as a text too long does.
 
@@ -4539,3 +4584,132 @@ export class LanguageMemory {
 - It holds one word, no token and nothing of the person (rule 7).
 - Unit tests (`language-memory.test.ts`): a language remembered in one entry and read back; a
   storage that refuses counts as empty and a refused write is silent; no storage at all.
+
+---
+
+## 27. `CalendarsService` (v21)
+
+A calendar's life (`docs/ARCHITECTURE.md` section 4, "A calendar's life" and "A calendar being
+deleted"; `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7 and 9.1). Four of its five calls are a
+super-user's; the rename is also the calendar's Administrator's. No calendar in the constructor:
+each call that works on one takes its identifier (decision 77).
+
+### 27.1 The remote calls
+
+| Call | Request | Success | Errors (`docs/ARCHITECTURE.md` section 4) |
+|---|---|---|---|
+| `listCalendars()` | `GET /calendars`, no body | `200` `{ calendars }`, every calendar, by name, each a `CalendarSummary` `{ calendarId, name, state, createdAt, administrator: { email, status }, userCount }` | 403 `forbidden` (not a super-user), 500 `internal_error` |
+| `createCalendar(name, administratorEmail)` | `POST /calendars`, body `CreateCalendarBody` `{ name, administratorEmail }` as the shared rule makes it: the name trimmed, the address trimmed and in lower case | `201` with the new calendar as a `CalendarSummary`: `state` `active`, `administrator.status` `pending`, `userCount` 0. The same whether the address had an account or not | 403 `forbidden`, 503 `mail_unavailable`, 400 `invalid_request`, 409 `calendar_name_taken` / `administrator_not_allowed` (the address is a super-user's) / `concurrent_update`, 500 `internal_error` |
+| `renameCalendar(calendarId, name)` | `PUT /calendars/{calendarId}`, body `RenameCalendarBody` `{ name }`, trimmed | `200` `{ calendarId, name }`, the name as stored | 400 `invalid_request`, 404 `calendar_not_found`, 403 `forbidden` (a User of the calendar), 409 `calendar_name_taken` / `concurrent_update`, 500 `internal_error` |
+| `deleteCalendar(calendarId, name)` | `DELETE /calendars/{calendarId}`, **with a body**, `DeleteCalendarBody` `{ name }`: the calendar's name as the person typed it, trimmed, the confirmation | `202` `{ state: 'deleting' }`: the deletion goes on in the background. The same on a calendar that is already being deleted, which starts its deletion again | 400 `invalid_request`, 404 `calendar_not_found`, 403 `forbidden` (not a super-user: the calendar's Administrator too), 503 `mail_unavailable`, 409 `name_mismatch`, 500 `internal_error` |
+| `resendAdministratorInvitation(calendarId)` | `POST /calendars/{calendarId}/administrator/invitation`, no body | `202` `InvitationResponse` `{ userId, email, status: 'pending' }` | 400 `invalid_request`, 404 `calendar_not_found` / `user_not_found` (the invited account is gone), 403 `forbidden`, 503 `mail_unavailable`, 409 `not_pending` (the invitation was answered, or the link is gone), 429 `invitation_limit_reached`, 500 `internal_error` |
+
+What bears on the caller:
+
+- **A calendar in the list** has a `state`, `active` or `deleting`. One being deleted answers
+  `404 calendar_not_found` on every route but this service's `deleteCalendar`, to a super-user
+  too; the list is the one place it is still seen. `administrator` is the address the
+  Administrator was invited at and the state of that invitation (`pending`, `accepted`,
+  `declined`); **an empty address** means that the link or the account is gone, as in a calendar
+  half erased. `userCount` counts the calendar's Users whatever the state of their link.
+- **The answer to a creation does not say whether the address had an account**
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5.4), and nor does the service.
+- **`deleteCalendar` succeeds when the deletion has started**, not when it has ended: the caller
+  reads the list again to see the calendar `deleting`, then gone. Nothing in the service waits or
+  asks again.
+- **The name at a deletion** is checked by the shared rule only, that it is a name; whether it is
+  this calendar's is the server's `name_mismatch` (decision 78).
+- **An invitation sent again is counted** among the calendar's 20 of the day, as a creation's is:
+  `invitation_limit_reached` is the count met (`docs/ARCHITECTURE.md` section 4, "A calendar's
+  life").
+
+### 27.2 Configuration
+
+`ApiConfig = { apiUrl }` and the `SessionStore`, as for `HelloService`; no calendar. The shell
+makes one per person's stay: for a super-user it reads the list at the arrival, which says which
+calendars may be entered and under which name, and "All calendars" uses the same one. Inside a
+calendar the settings' "Calendar name" has one of its own, for the rename alone
+(`docs/FRONTEND_ARCHITECTURE.md` section 6).
+
+### 27.3 Types (`calendars.types.ts`)
+
+```ts
+type ListCalendarsCode = Extract<ApiErrorCode, 'forbidden' | 'internal_error'>;
+export type ListCalendarsFailureReason = ListCalendarsCode | TransportFailureReason;
+export type ListCalendarsResult = { status: 'success'; calendars: CalendarSummary[] } | ApiFailure<ListCalendarsCode>;
+export type ListCalendarsState = { status: 'idle' } | { status: 'pending' } | ListCalendarsResult;
+
+type CreateCalendarCode = Extract<ApiErrorCode, 'forbidden' | 'mail_unavailable' | 'invalid_request' | 'calendar_name_taken' | 'administrator_not_allowed' | 'concurrent_update' | 'internal_error'>;
+export type CreateCalendarFailureReason = CreateCalendarCode | TransportFailureReason;
+export type CreateCalendarResult = { status: 'success'; calendar: CalendarSummary } | ApiFailure<CreateCalendarCode>;
+export type CreateCalendarState = { status: 'idle' } | { status: 'pending'; name: string; administratorEmail: string } | CreateCalendarResult;
+
+type RenameCalendarCode = Extract<ApiErrorCode, 'invalid_request' | 'calendar_not_found' | 'forbidden' | 'calendar_name_taken' | 'concurrent_update' | 'internal_error'>;
+export type RenameCalendarFailureReason = RenameCalendarCode | TransportFailureReason;
+export type RenameCalendarResult = { status: 'success'; calendarId: string; name: string } | ApiFailure<RenameCalendarCode>;
+export type RenameCalendarState = { status: 'idle' } | { status: 'pending'; calendarId: string; name: string } | RenameCalendarResult;
+
+type DeleteCalendarCode = Extract<ApiErrorCode, 'invalid_request' | 'calendar_not_found' | 'forbidden' | 'mail_unavailable' | 'name_mismatch' | 'internal_error'>;
+export type DeleteCalendarFailureReason = DeleteCalendarCode | TransportFailureReason;
+export type DeleteCalendarResult = { status: 'success'; calendarId: string; state: 'deleting' } | ApiFailure<DeleteCalendarCode>;
+export type DeleteCalendarState = { status: 'idle' } | { status: 'pending'; calendarId: string } | DeleteCalendarResult;
+
+type ResendAdministratorCode = Extract<ApiErrorCode, 'invalid_request' | 'calendar_not_found' | 'forbidden' | 'mail_unavailable' | 'not_pending' | 'invitation_limit_reached' | 'user_not_found' | 'internal_error'>;
+export type ResendAdministratorFailureReason = ResendAdministratorCode | TransportFailureReason;
+export type ResendAdministratorResult = { status: 'success'; user: InvitationResponse } | ApiFailure<ResendAdministratorCode>;
+export type ResendAdministratorState = { status: 'idle' } | { status: 'pending'; calendarId: string } | ResendAdministratorResult;
+```
+
+`CalendarSummary`, `InvitationResponse` and the three bodies are `shared/`'s
+(`shared/src/calendar/calendars.ts`) and are declared nowhere else.
+
+### 27.4 The class
+
+Five pairs, independent of each other, each in the shape of section 3: `listCalendarsResult$` /
+`listCalendarsState$`, `createCalendarResult$` / `createCalendarState$`, `renameCalendarResult$`
+/ `renameCalendarState$`, `deleteCalendarResult$` / `deleteCalendarState$`, and
+`resendAdministratorResult$` / `resendAdministratorState$`. A call asked again cancels the
+pending call of its own pair only. `pending` carries the name and the address of a creation as
+they were given, the calendar and the name of a rename, and the calendar alone of a deletion and
+of a resend: **the name typed at a deletion is not kept in a state**.
+
+### 27.5 Mapping the answer
+
+| Answer | Result |
+|---|---|
+| `listCalendars`: `200` with an array `calendars` whose every element has string `calendarId`, `name` and `createdAt`, a `state` `active` or `deleting`, a number `userCount`, and an `administrator` with a string `email` and a `status` of the three | `success`, each calendar with those six fields only, its `administrator` with its two |
+| `createCalendar`: `201` with one such calendar | `success`, `calendar` with those fields only |
+| `renameCalendar`: `200` with string `calendarId` and `name` | `success` with the two, the name being the server's |
+| `deleteCalendar`: `202` with `state` `deleting` | `success`, `calendarId` of the call, `state: 'deleting'` |
+| `resendAdministratorInvitation`: `202` with string `userId` and `email` and `status` `pending` | `success`, `user` with those three fields only |
+| the name or the address fails its shared body; the calendar's identifier is no ULID (`calendarId: expected a calendar identifier`) | `invalid_request` with the field, no request |
+| any other 2xx, or one of these with a field missing or of another kind | `unexpected` |
+| an `error` code of the route | that code |
+| everything else | the transport rows of section 10.2 |
+
+`forbidden` is a handler's answer with an `error` field on all five routes: the session stays
+(section 9.4). So an Administrator or a User who asks for the list is told `forbidden` and stays
+signed in.
+
+### 27.6 Security notes
+
+An Administrator's address is personal data: it is held in the results of the list, of a
+creation and of a resend and in the body and the `pending` state of a creation, never logged,
+never in a URL. No token passes beyond the `SessionStore`. The service decides nothing about who
+may call: a person who is no super-user gets the server's `forbidden`, and the page offers them
+none of these calls. The service does not say, and cannot learn, whether an address had an
+account.
+
+### 27.7 Tests
+
+Unit (`calendars.service.test.ts`): the per-method suite of section 14.1 once per call (success,
+request shape, the route's codes, codes of other routes as `unexpected`, the wrong answers of
+section 27.5, each refusal before any request; `session_rejected`, `not_signed_in`, network then
+success, cancel, late subscriber, no leak). The list is tried with a calendar whose Administrator
+accepted, one whose invitation waits and one being deleted with an empty address; a field the
+answer adds, to a calendar or to its Administrator, is not kept; the creation's body is the
+schema's output and its `pending` what was given; the deletion's request is a `DELETE` with the
+name, trimmed, as its JSON body.
+
+Integration, against the local stack: `calendars.test.ts` (section 14.14; page
+`docs/journeys/frontend/calendars.md`).

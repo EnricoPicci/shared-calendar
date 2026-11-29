@@ -421,11 +421,12 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
 - `DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w frontend`: runs `frontend/tests/integration`
   (`login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
   `change-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
-  `invitations.test.ts`, `mail.test.ts`, `mail-settings.test.ts` and `assistant.test.ts`: the services against cognito-local on 9229
+  `invitations.test.ts`, `calendars.test.ts`, `mail.test.ts`, `mail-settings.test.ts` and `assistant.test.ts`: the services against cognito-local on 9229
   and the API on 3000, `docs/FRONTEND_SERVICES.md` section 14; the sign-out's is its section
   20.9: `alice` only, no table touched, every session it opens signed out at its end; the mail's needs
   `local:lambda` too, and its throw-away person `fe-mail` asks for all of its five mails of the
-  day). Needs `local:up` + `local:api` running and, in a Codespace, the iptables rule of section 3.3.
+  day; `calendars.test.ts` needs `local:lambda` as well, since a deleted calendar's closing mail
+  is the mailer's, which then starts the eraser). Needs `local:up` + `local:api` running and, in a Codespace, the iptables rule of section 3.3.
   Without `RUN_INTEGRATION=1` it runs nothing and exits 0, like the back end's.
   **The same `DYNAMODB_PORT` as `local:up`** (8000 when it is not given): the journeys write
   their throw-away people straight in the local stack, the account in cognito-local and the
@@ -447,6 +448,13 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   Bruno"'s; the page's journeys never reset the day's count, which the back end's
   `journeys.test.ts` deletes at its start: after three runs in a day without it, an inviting
   block fails with `invitation_limit_reached`. Nothing is skipped.
+  `calendars.test.ts` signs in as the seeded super-user and, through `CalendarsService`, creates
+  one calendar of its own with a throw-away Administrator, has the invitation sent again,
+  renames it, deletes it with its name and asks the list again until the eraser has finished
+  (`docs/FRONTEND_SERVICES.md` section 14.14). Its invitations are the new calendar's, none of
+  the two seeded ones'; it removes its calendar and its account first and last, so that
+  **exactly the two seeded calendars remain**, which the back end's `mail.test.ts` counts. It
+  writes nothing in a seeded calendar.
   `calendar.test.ts` **never resets the local `calendar` table**:
   - it works on top of what the back-end journeys and the smoke test leave, creates only types
     named `fe-calendar …` and items of those types on free dates from today + 330 days, and

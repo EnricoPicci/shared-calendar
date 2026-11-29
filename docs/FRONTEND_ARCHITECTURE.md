@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | v35 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14), built and not deployed: **the person's screens**. "Calendars", the screen outside every calendar, with the invitations to answer and the calendars to open or leave; "Your details", asked before anything else while a detail is missing; "My details" for every person, inside a calendar and outside, with "Edit"; the users screen by invitation: an address invited, each link's state, "Send again", "Remove"; who lands where at the sign-in (sections 4, 5.1 and 6; decisions 227 to 232). v34 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal13), built and not deployed: **the shell inside a calendar**. The address of a screen holds its calendar, `#/calendars/<calendarId>/<screen>`; the shell asks `GET /me` once when a person arrives and reads the calendars and the role in each from it; the services and logic objects are made per person and per calendar (section 6; decisions 223 to 226). v33 (2026-11-28, `docs/MULTILANGUAGE_PLAN.md` phase B item 7): the users row, the navigation's strip and the panel's heading kept within a phone's width and an Italian row on one line at a desktop width (its change log). v32 — **the page in every language of the calendar**, English and Italian, built and not deployed (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` steps l3 to l5 and l8 and its phase B item 3): every word in `frontend/src/texts/`, keys in `index.html`, the page's first language from this browser, the choice on the sign-in screen and in "My details", the account's language read at sign-in, the frame entered again on a change (sections 3 to 6, 12.4, decisions 217 to 222). v31 — the invitation on the users screen: a last look at the address before "Confirm", the answer that says where the invitation went, each User's state, "Resend invitation"; no password shown (2026-11-25, `docs/EMAIL_PLAN.md` step m8; sections 4, 5.1, 8 and 11). v30 — "Choose your password", the first sign-in with a temporary password, in the login's place (2026-11-25, `docs/EMAIL_PLAN.md` step m7; sections 4, 5.1 and 6). v29 — the settings' section "Daily e-mail", the Administrator's (2026-11-25, `docs/EMAIL_PLAN.md` step m5; sections 4, 5.1 and 6). v28 — the week's "E-mail…" dialog, for both roles (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4; sections 4, 5.1 and 6). v27 — the four facts of a person on the users screen, its Edit dialog, and the screen "My details" (2026-11-25, `docs/EMAIL_PLAN.md` steps m1 and m2; sections 4, 5.1 and 6). v26 — a short appointment that shares its width shows its start and its User (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w5, section 5.1, decision 203). v25 — **the end of a window chosen as an hour** (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w4, brief `prompts/slot-s09-step-w4-implementation.md`, from `docs/SHARED_CALENDAR_SPEC.md` decision D33): in the four forms of a window the end's minute is the start's and its hours follow the start, the start's hour 23 offers 00 only, and a window not whole hours is refused under "End" (sections 4, 5.1 and 11, decisions 201 and 202); the book dialog unchanged. v24 — **times on 5-minute steps on the screens** (2026-11-25, `docs/SLOT_STEP_PLAN.md` steps s4 and s5, brief `prompts/slot-s04-pair-s4-s5-implementation.md`): each time an hour and a minute, a start chosen setting the end one hour later, and a short appointment drawn 15 minutes tall (sections 4, 5.1 and 11, decisions 195 to 200); released with the time lists of a date's window widened on a phone (`docs/SLOT_STEP_PLAN.md` step s6, `docs/RUNBOOK.md` section 5.9). v23 — the assistant's panel says a refused change for the person's role (2026-11-24, `docs/CAPACITY_PLAN.md` step u6, section 6.1). v22 — **the capacity of a type on the screens** (2026-11-24, `docs/CAPACITY_PLAN.md` step u5, brief `prompts/e15-step-u5-implementation.md`): a slot's places, the Administrator's full slot and a slot under appointments as a tab beside them, the Administrator's overlapping appointments side by side or as one block with its list, "Book anyway" after `slot_taken`, the `user_busy` sentences that name the appointment in the way, a type's capacity in the form and in the dialog "Edit type" (sections 4, 5.1 and 11); walked against the local stack (`docs/FRONTEND_WALK.md` section 10). v21 — **the password screen built** (2026-11-23, `docs/CHANGE_PASSWORD_PLAN.md` step p3, brief `prompts/e05-step-p3-implementation.md`): a sixth screen, "Password", last for both roles (section 6), its logic in section 5.1, the login's "Password changed" and the reaction of the shell to a change (section 6), the bundle's fourth constant (section 12.1); walked against the local stack (`docs/FRONTEND_WALK.md` section 9). v20 — the view layer **implemented** (2026-11-20; the assistant's panel of section 6.1 on 2026-11-22, `docs/CONVERSATIONAL_PLAN.md` step c12, walked at step c13 on 2026-11-23); **the hosting and the deployment decided** (2026-11-21, section 13, brief `prompts/93-deploy-frontend.md`), **written** (`docs/FRONTEND_DEPLOY_PLAN.md` step 70, 2026-11-21, brief `prompts/94-step-70-implementation.md`: the template, the deploy command and its gate) **and deployed** (step 72, 2026-11-21, brief `prompts/96-step-72-implementation.md`): the stack `shared-calendar-web` exists and the page is in use at the address of its output `PageUrl`; section 13 says what is built and deployed, with how each thing was seen. `docs/FRONTEND_DEPLOY_PLAN.md` is done (its step 73, 2026-11-21, brief `prompts/97-step-73-implementation.md`), **with checks at the deployed page still owed**: a refresh with the revoked token refused by the real Cognito, a session renewed after its fifteen minutes, "Sign out" with the network off, a reload and the console, and the rest of the walk with the phone width (the open items of `docs/RUNBOOK.md` section 5.5); **logout is built** (step 71, 2026-11-21, brief `prompts/95-step-71-implementation.md`: `docs/FRONTEND_SERVICES.md` v8, section 20; here sections 6 and 13.7), proven against the local stack, and at the deployed page as far as the revocation answered 200. Every screen of `docs/FRONTEND_VIEW_PLAN.md` section 3 exists in `frontend/`, tested and walked in a browser against the local stack (`docs/FRONTEND_WALK.md`); the plan's steps 60 to 69 are done (briefs `prompts/83-step-60-implementation.md` to `prompts/92-step-69-implementation.md`). What is built: the build and dev-server commands and the tests' environment (section 12); the shell with its navigation (section 6); the logic layer (section 5.1); the login; the week calendar with booking, cancelling, the note and the change; a User's "My appointments"; and the Administrator's settings, users and availability (the types, the weekly patterns and a single date). The fallback of section 7 was not needed; what the code became, and the verdict on the fallback, are in sections 7.1 and 7.2; section 3, rule 12 was reworded after it. Windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33) are on the page, v25, with v26, and deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). |
+| Status | v36 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal15), built and not deployed: **the super-user's screens**. "All calendars", in the place of "Calendars" for a super-user: every calendar, "New calendar" with a last look, "Send again", "Rename", "Delete" with the name typed, a calendar being deleted; "Calendar name" at the end of the settings; a super-user inside a calendar, with the Administrator's screens, the name from `GET /calendars` and "Super-user" in the header; the assistant's panel outside a calendar (sections 4, 5.1, 6 and 6.1; decisions 233 to 239). v35 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14), built and not deployed: **the person's screens**. "Calendars", the screen outside every calendar, with the invitations to answer and the calendars to open or leave; "Your details", asked before anything else while a detail is missing; "My details" for every person, inside a calendar and outside, with "Edit"; the users screen by invitation: an address invited, each link's state, "Send again", "Remove"; who lands where at the sign-in (sections 4, 5.1 and 6; decisions 227 to 232). v34 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal13), built and not deployed: **the shell inside a calendar**. The address of a screen holds its calendar, `#/calendars/<calendarId>/<screen>`; the shell asks `GET /me` once when a person arrives and reads the calendars and the role in each from it; the services and logic objects are made per person and per calendar (section 6; decisions 223 to 226). v33 (2026-11-28, `docs/MULTILANGUAGE_PLAN.md` phase B item 7): the users row, the navigation's strip and the panel's heading kept within a phone's width and an Italian row on one line at a desktop width (its change log). v32 — **the page in every language of the calendar**, English and Italian, built and not deployed (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` steps l3 to l5 and l8 and its phase B item 3): every word in `frontend/src/texts/`, keys in `index.html`, the page's first language from this browser, the choice on the sign-in screen and in "My details", the account's language read at sign-in, the frame entered again on a change (sections 3 to 6, 12.4, decisions 217 to 222). v31 — the invitation on the users screen: a last look at the address before "Confirm", the answer that says where the invitation went, each User's state, "Resend invitation"; no password shown (2026-11-25, `docs/EMAIL_PLAN.md` step m8; sections 4, 5.1, 8 and 11). v30 — "Choose your password", the first sign-in with a temporary password, in the login's place (2026-11-25, `docs/EMAIL_PLAN.md` step m7; sections 4, 5.1 and 6). v29 — the settings' section "Daily e-mail", the Administrator's (2026-11-25, `docs/EMAIL_PLAN.md` step m5; sections 4, 5.1 and 6). v28 — the week's "E-mail…" dialog, for both roles (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4; sections 4, 5.1 and 6). v27 — the four facts of a person on the users screen, its Edit dialog, and the screen "My details" (2026-11-25, `docs/EMAIL_PLAN.md` steps m1 and m2; sections 4, 5.1 and 6). v26 — a short appointment that shares its width shows its start and its User (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w5, section 5.1, decision 203). v25 — **the end of a window chosen as an hour** (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w4, brief `prompts/slot-s09-step-w4-implementation.md`, from `docs/SHARED_CALENDAR_SPEC.md` decision D33): in the four forms of a window the end's minute is the start's and its hours follow the start, the start's hour 23 offers 00 only, and a window not whole hours is refused under "End" (sections 4, 5.1 and 11, decisions 201 and 202); the book dialog unchanged. v24 — **times on 5-minute steps on the screens** (2026-11-25, `docs/SLOT_STEP_PLAN.md` steps s4 and s5, brief `prompts/slot-s04-pair-s4-s5-implementation.md`): each time an hour and a minute, a start chosen setting the end one hour later, and a short appointment drawn 15 minutes tall (sections 4, 5.1 and 11, decisions 195 to 200); released with the time lists of a date's window widened on a phone (`docs/SLOT_STEP_PLAN.md` step s6, `docs/RUNBOOK.md` section 5.9). v23 — the assistant's panel says a refused change for the person's role (2026-11-24, `docs/CAPACITY_PLAN.md` step u6, section 6.1). v22 — **the capacity of a type on the screens** (2026-11-24, `docs/CAPACITY_PLAN.md` step u5, brief `prompts/e15-step-u5-implementation.md`): a slot's places, the Administrator's full slot and a slot under appointments as a tab beside them, the Administrator's overlapping appointments side by side or as one block with its list, "Book anyway" after `slot_taken`, the `user_busy` sentences that name the appointment in the way, a type's capacity in the form and in the dialog "Edit type" (sections 4, 5.1 and 11); walked against the local stack (`docs/FRONTEND_WALK.md` section 10). v21 — **the password screen built** (2026-11-23, `docs/CHANGE_PASSWORD_PLAN.md` step p3, brief `prompts/e05-step-p3-implementation.md`): a sixth screen, "Password", last for both roles (section 6), its logic in section 5.1, the login's "Password changed" and the reaction of the shell to a change (section 6), the bundle's fourth constant (section 12.1); walked against the local stack (`docs/FRONTEND_WALK.md` section 9). v20 — the view layer **implemented** (2026-11-20; the assistant's panel of section 6.1 on 2026-11-22, `docs/CONVERSATIONAL_PLAN.md` step c12, walked at step c13 on 2026-11-23); **the hosting and the deployment decided** (2026-11-21, section 13, brief `prompts/93-deploy-frontend.md`), **written** (`docs/FRONTEND_DEPLOY_PLAN.md` step 70, 2026-11-21, brief `prompts/94-step-70-implementation.md`: the template, the deploy command and its gate) **and deployed** (step 72, 2026-11-21, brief `prompts/96-step-72-implementation.md`): the stack `shared-calendar-web` exists and the page is in use at the address of its output `PageUrl`; section 13 says what is built and deployed, with how each thing was seen. `docs/FRONTEND_DEPLOY_PLAN.md` is done (its step 73, 2026-11-21, brief `prompts/97-step-73-implementation.md`), **with checks at the deployed page still owed**: a refresh with the revoked token refused by the real Cognito, a session renewed after its fifteen minutes, "Sign out" with the network off, a reload and the console, and the rest of the walk with the phone width (the open items of `docs/RUNBOOK.md` section 5.5); **logout is built** (step 71, 2026-11-21, brief `prompts/95-step-71-implementation.md`: `docs/FRONTEND_SERVICES.md` v8, section 20; here sections 6 and 13.7), proven against the local stack, and at the deployed page as far as the revocation answered 200. Every screen of `docs/FRONTEND_VIEW_PLAN.md` section 3 exists in `frontend/`, tested and walked in a browser against the local stack (`docs/FRONTEND_WALK.md`); the plan's steps 60 to 69 are done (briefs `prompts/83-step-60-implementation.md` to `prompts/92-step-69-implementation.md`). What is built: the build and dev-server commands and the tests' environment (section 12); the shell with its navigation (section 6); the logic layer (section 5.1); the login; the week calendar with booking, cancelling, the note and the change; a User's "My appointments"; and the Administrator's settings, users and availability (the types, the weekly patterns and a single date). The fallback of section 7 was not needed; what the code became, and the verdict on the fallback, are in sections 7.1 and 7.2; section 3, rule 12 was reworded after it. Windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33) are on the page, v25, with v26, and deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). |
 | Scope | How the views of the front end are written: the technology, the layers and which may use which, the rules of a view, the logic between the services and the views, the shell, the tests, the folders; and, since v13, how the page is hosted and deployed (section 13) |
 | Not in scope | Keeping the session across a reload, the size of the bundle, a domain of our own: open points of section 10, none of which blocked the deployment. The design of the logout service: it is `docs/FRONTEND_SERVICES.md` section 20; section 13.7 here keeps the direction and what follows from it for the page |
-| Depends on | `docs/FRONTEND_SERVICES.md` v9 (the services the views use, the sign-out and the assistant among them) and, for the shell of section 6 and the person's screens, v20 (the services of a calendar, `MeService`, `UsersService`), with `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.2 and 13, `docs/MULTILANGUAGE_ARCHITECTURE.md` (the languages: sections 5 and 6), `docs/SHARED_CALENDAR_SPEC.md` section 16.8 (what the views need), `docs/FOLDER_STRUCTURE.md` section 7, `docs/FRONTEND_VIEW_PLAN.md` (the order of work of the views), `docs/FRONTEND_DEPLOY_PLAN.md` (the order of work of the hosting) |
+| Depends on | `docs/FRONTEND_SERVICES.md` v9 (the services the views use, the sign-out and the assistant among them) and, for the shell of section 6 and the person's screens, v20 (the services of a calendar, `MeService`, `UsersService`) and, for the super-user's screens, v21 (`CalendarsService`), with `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7, 9.1, 9.2 and 13, `docs/MULTILANGUAGE_ARCHITECTURE.md` (the languages: sections 5 and 6), `docs/SHARED_CALENDAR_SPEC.md` section 16.8 (what the views need), `docs/FOLDER_STRUCTURE.md` section 7, `docs/FRONTEND_VIEW_PLAN.md` (the order of work of the views), `docs/FRONTEND_DEPLOY_PLAN.md` (the order of work of the hosting) |
 | Why this choice | `docs/FRONTEND_VIEW_OPTIONS.md` v3: the options compared (plain HTML/CSS, `lit-html`, Lit, React, Angular, Svelte) and the reasons. Not repeated here |
 
 ### Change log
@@ -51,6 +51,7 @@
 | v33 | 2026-11-28 | `docs/MULTILANGUAGE_PLAN.md` phase B item 7: three findings of the full regression's walk fixed (`docs/FRONTEND_WALK.md` v17). Section 4: the users row's group of buttons wraps among itself when even a line of its own is too narrow, the list 60rem, so that an invited User's row fits on one line at a desktop width. Section 6: the link of the screen on show is brought within the navigation's strip, which alone is scrolled. Section 6.1: on a narrow window the panel's heading wraps and its column keeps to the window. |
 | v34 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal13, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.2 and 13. Section 6, the shell: **the address scheme** `#/calendars/<calendarId>/<screen>`, and `#/calendars` while no calendar is on screen; **the arrival**: `GET /me` asked once beside the account's language, the frame hidden until both answered; the calendar chosen from the address and the person's calendars, the role being the person's in that calendar; the header with the address signed in with, the calendar's name and the role; services and logic objects per person and per calendar (`SessionObjects.calendar`), the `AssistantService` given the calendar on screen; a change of language entering the frame again at the same address with no second `GET /me`; what each kind of person sees at the sign-in; the place `#/calendars` as it stands, one sentence. The table of screens: `Screen.path`, the ending of the address, in place of `Screen.hash`. Section 3, rule 11 and decision 8: the shell hands on the address, not a username. Decisions 223 to 226. The users screen and "My details" (sections 4 and 5.1) are not touched: their rewrite is the plan's next step. |
 | v35 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal14, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 4.2, 5.1, 9.2, 9.3 and 13. Section 4: the users' form is one field, the address to invite; a row shows a link's state, with "Send again" and "Remove" and no "Edit"; the dialog that confirms a removal has two questions; the three details of a person in place of the four facts; "Your details" and "Calendars" described. Section 5.1: thirty-two files (`calendars.model.ts`, `calendars.screen.ts`, `details.screen.ts` new); the users screen, "My details", "Your details" and "Calendars" as built. Section 6: the three places a person stands in, the table `PERSON_SCREENS`, the addresses `#/me`, `#/password` and `#/details`, who lands where (a missing detail first, then the address, then the landing), what the person's answers change while they stay, the sign-out after an account ended with its notice. Sections 7.1, 8, 9 and 12.4 follow. Decisions 227 to 232; decisions 79 to 88, 209 and 210 are read with them. |
+| v36 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal15, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7, 9.1, 11.1 and 13. Section 4: "All calendars" (`#all-calendars`) with its form, its rows and its three dialogs; the settings' "Calendar name"; the title of a last look hidden once its answer is shown, in the invitation's dialog too. Section 5.1: thirty-five files (`all-calendars.model.ts`, `all-calendars.screen.ts`, `calendar-name.screen.ts` new); "All calendars" and "Calendar name" as built. Section 6: the shell reads `GET /calendars` for a super-user before the frame is shown and keeps the last list; a super-user enters any calendar of it that is not being deleted, under its name, with "Super-user" in the header; `PERSON_SCREENS` has four entries, two at `#/calendars`; a rename in the settings reaches the header at once. Section 6.1: the panel outside a calendar, and how a refused change is worded there. Sections 7.1, 8, 9 and 12.4 follow. Decisions 233 to 239; decision 226 is replaced by 233 and 234. The style sheet: at a phone's width the header takes two rows on every screen, the title (with the calendar's name and "Calendars" inside a calendar) above the address and "Sign out"; before, outside a calendar, a long address was broken in the middle of a word. |
 | v20, note | 2026-11-23 | The branch `deploy-frontend` merged into `main`, where the assistant's panel had been written at the same time. The panel's two versions, first numbered v13 and v14, are v19 and v20, after the hosting's v13 to v18; its decisions, first numbered 138 to 153, are 159 to 174, after the hosting's 138 to 158; every reference to them was changed with them. The status row says both. No other text changed. |
 
 **The decision in one paragraph.** The views are written in **plain HTML and CSS, with one
@@ -601,6 +602,15 @@ with "Try again", `form.settings.daily` and "Daily e-mail saved.". One element m
 in place of the form. The view is scoped to the part, so the settings' view, which takes the
 first match of each selector, never reaches it.
 
+**The settings' "Calendar name"** (`section.calendar-name-part`, the last part of `#settings`,
+after "Daily e-mail"; `mountCalendarName` in `frontend/src/views/settings.view.ts`;
+`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.1). The pattern above for one text field: a
+heading, "Calendar name", `form.settings.naming` with the field "Name" filled with the
+calendar's name, its `.refusal`, a `.failure`, "Name saved." (`role="status"`) and the button
+"Save name". It has no `.loading` and no "Try again": it reads nothing, the shell knows the
+name. The view is scoped to the part, as the daily mail's is. The Administrator and a
+super-user both find it, since the settings are the role `admin`'s screen.
+
 **A second field that is checked: the address to invite** (the users, `#users`,
 `frontend/src/views/users.view.ts`; `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5.1 and 13).
 The pattern above is used as it is, for one field:
@@ -697,6 +707,61 @@ are saved (section 6), and then leaves it by itself. Its teardown empties the th
 - **A list that is the same is not drawn again**: the logic hands on the same rows object, so the
   keyboard stays on a row's button through a read made again.
 
+**"All calendars"** (`#all-calendars`, `frontend/src/views/all-calendars.view.ts`;
+`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7 and 13). The super-user's screen, at the address
+of "Calendars" and under the same link of the navigation (section 6). Under the heading and
+`.loading`:
+
+- **The form that creates** (`form.create`, `novalidate`, outside the list the script redraws):
+  "Calendar name" (`.name-field`) and "Administrator's e-mail address" (`.email-field`, a field
+  the browser neither fills nor corrects: it is another person's address), each with its
+  `.refusal`, and the button "New calendar". Both are checked at the press, and a refused one
+  again at every key, as the three details are. Nothing is sent from the form: a good pair opens
+  the last look.
+- **The list** (`ul.list`, a row per calendar from `#tpl-all-calendar-row`, in the server's
+  order, by name), with `.unread` and "Try again" in its place when it could not be read, and
+  "There are no calendars yet." (`.empty`). A row: the calendar's name; "Administrator:
+  anna@example.com (invited)", the state in the users screen's words, or "No Administrator"
+  once the address is empty; "2 users"; "being deleted" while it is; and its buttons
+  (`.row-buttons`), each named for its calendar: the link "Open" (`a.open`, the address from the
+  shell's `addressOf`), "Send again" (`.ask-resend`, only while the Administrator's invitation
+  waits), "Rename" (`.ask-rename`) and "Delete" (`.ask-delete`). **A calendar being deleted has
+  one button, "Delete again"** (`.ask-delete-again`): it answers `404` on every other route
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.2). In the page the Administrator's words of
+  a row and the field of their address are named `keeper`: no name of the page may hold the
+  short word for an Administrator (section 8).
+- **The last look** (`dialog.look`, the invitation's dialog below with other words; titled
+  "Please confirm"): before a creation, "The calendar Studio Nuovo will be created, and an
+  invitation to be its Administrator sent to anna@example.com.", and before a resend, "The
+  invitation to be the Administrator of Studio Nuovo will be sent again to anna@example.com."
+  "Back" comes first and has the keyboard; "Confirm" sends once. Once it went, **the answer
+  stands alone**: the title, the question, "Back" and "Confirm" are hidden, the dialog says
+  "The calendar Studio Nuovo was created. An invitation was sent to anna@example.com." (or "The
+  invitation was sent again to anna@example.com.") and "Close" is its one button, to which the
+  view moves the keyboard. A failure is said in the dialog, which stays open with its title, the
+  question, "Back" and "Confirm"; a creation the server failed says that nothing was kept.
+  After a creation that went the form behind the dialog is empty.
+- **The dialog that renames** (`dialog.rename`, "Rename this calendar", a dialog with a form):
+  the field "Calendar name" filled with the name as the dialog opens, its `.refusal`, a
+  `.failure`, "Cancel" and "Save". A success closes it; a failure (`calendar_name_taken` above
+  all) is said in it and it stays open with what was typed.
+- **The dialog that deletes** (`dialog.delete`, "Delete this calendar", described by its
+  question): the question says what the deletion does, "Delete Studio Nuovo? Everything it holds
+  will be deleted: its appointments, its availability, its Users. Its Users are not told. A last
+  backup of its appointments is e-mailed to its Administrator and to the super-users. This
+  cannot be undone." (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.2 asks for the sentence
+  about the Users); then the field "To confirm, type the calendar's name", empty at each
+  opening, a failure line, "Keep", first, and "Delete". A wrong name is said in the dialog
+  ("The name typed is not this calendar's. Type it as it is shown."), which stays open; a
+  success closes it, and the row then says "being deleted". For a calendar being deleted the
+  question is "Studio Nuovo is being deleted. Start its deletion again? No second e-mail is
+  sent.", with the same field.
+- **The logic layer says which dialog is open** (`AllCalendarsState.look`, `rename`, `remove`),
+  as for the invitation's dialog: the view tells it of each button and of the Escape key and
+  opens or closes each dialog at each state. No dialog has a `close` handler (rule 6).
+- **A list that is the same is not drawn again**, and the form is filled only when the logic
+  hands on another object for it, so what is being typed is left alone by a read.
+
 **The invitation's dialog** (`dialog.invite`, inside `#users`; `docs/MULTI_CALENDAR_ARCHITECTURE.md`
 section 5.1). An invitation sends the person an e-mail; a person with no account also gets a
 temporary password, which Cognito makes and mails: the page never sees a password. What can go
@@ -728,7 +793,7 @@ const look = state.invite;                         // null while the dialog is c
 inviteQuestion.textContent = look?.question ?? '';
 inviteAnswer.textContent = look?.answer ?? '';
 inviteError.textContent = look?.failure ?? '';
-const went = look?.answer != null;                 // the question, "Back" and "Confirm" give way to "Close"
+const went = look?.answer != null;                 // the title, the question, "Back" and "Confirm" give way to "Close"
 if (went && inviteDone.hidden) { inviteDone.hidden = false; inviteDone.focus(); }
 inviteSubmit.disabled = look?.sending ?? false;
 if (look !== null && !invite.open) invite.showModal();
@@ -745,8 +810,8 @@ if (look === null && invite.open) invite.close();
 - **"Confirm"** sends the invitation (or the resend) once; it and "Invite" are out of use
   while the call is under way.
 - **The answer.** Once the invitation went, the dialog says where, "An invitation was sent to
-  anna@example.com.", in place of the question; "Back" and "Confirm" are hidden and "Close" is the
-  one button. The keyboard was on "Confirm", which is hidden from then on, so the view moves it
+  anna@example.com.", in place of the question; the title, which names an invitation still to
+  send, "Back" and "Confirm" are hidden and "Close" is the one button. The keyboard was on "Confirm", which is hidden from then on, so the view moves it
   to "Close", once: the one line of the users' view that moves the focus. Behind the dialog the
   form is empty and the list, read again, has the person, "invited". **The answer is the same
   whether the address had an account or not** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5.4).
@@ -1070,7 +1135,7 @@ Its rules:
    a file of the logic layer, and no stream of the language reaches a screen's class
    (`docs/MULTILANGUAGE_PLAN.md` decision D2; section 11, decision 218).
 
-### 5.1 As built: thirty-two files
+### 5.1 As built: thirty-five files
 
 `frontend/src/logic/` (`docs/FRONTEND_VIEW_PLAN.md` steps 61 to 68,
 `docs/CONVERSATIONAL_PLAN.md` step c12 for the assistant's two and `docs/CHANGE_PASSWORD_PLAN.md`
@@ -1108,6 +1173,9 @@ step p3 for the password's two, `docs/EMAIL_PLAN.md` step m2 for the facts' thre
 | `calendars.model.ts` | Pure, for "Calendars": a `PersonResponse` turned into the rows of the two lists (`calendarLists`): a calendar with its name, the role in words, the names of "Open" and of "Leave this calendar" (`leaveLabel`, null for the calendar's Administrator, who cannot leave); an invitation with its name, the role invited with and the names of "Accept" and "Decline"; and `sameRows` |
 | `calendars.screen.ts` | The class `CalendarsScreen`: the person read with `GET /me` when the screen is shown, after every answer to an invitation and every leaving, a failed one included, and when the page becomes visible; an invitation accepted or declined at once (`answer`), one at a time; the dialog that asks before a leaving (`askLeave`, `confirmLeave`, `closeLeave`); the sentence of a person with no calendar (`none`). One stream, `calendars$` |
 | `details.screen.ts` | The class `DetailsScreen`, for "Your details": the three details checked at each key once refused (`typed`) and at "Save" (`save`), sent through `MeService.saveDetails`, one save at a time; a failure in plain words. One stream, `details$`, an `EditState`. It reads nothing: the shell knows the person |
+| `all-calendars.model.ts` | Pure, for "All calendars": the calendars of `GET /calendars` turned into rows (`allCalendarRows`): the name, the Administrator's address with the state of their invitation in the users screen's words, or that there is none, the number of Users, "being deleted", and the names of the row's buttons, null for one the row does not offer (no way in, no rename and no "Send again" for a calendar being deleted; "Send again" only while the invitation waits); and a name typed checked with the shared `CalendarName` (`calendarNameFor`: the name trimmed, or the refusal with the shared limit) |
+| `all-calendars.screen.ts` | The class `AllCalendarsScreen`: the list read with `GET /calendars` when the screen is shown, after every result of a creation, a resend, a rename and a deletion, a failed one included, and when the page becomes visible or the assistant made a change; the form's two fields checked (`create`, `typed`); the last look and its answer for a creation and for a resend (`resend`, `confirm`, `closeLook`); the dialog that renames (`askRename`, `rename`, `closeRename`); the dialog that deletes, or starts a deletion again (`askDelete`, `confirmDelete`, `closeDelete`). One stream, `all$` |
+| `calendar-name.screen.ts` | The class `CalendarNameScreen`, for the settings' "Calendar name": the field filled with the name of the calendar on screen, which the shell hands it; the name typed checked with `calendarNameFor` before any call (`save`); the save through `CalendarsService.renameCalendar`, after which the field holds the name as stored and "Name saved." shows until the next edit (`edited`). One stream, `name$`. It reads nothing |
 | `mail.screen.ts` | The class `MailScreen`, for the week's "E-mail…" dialog: what the mail will hold, in the role's words; the request through `MailService` (`send`), nothing while one is under way; after its success the person's address read with `MeService.getMe()` and said masked (`texts.mail.sent`); a failure in plain words (`failureText(…, 'mail')`); `reset` when the dialog opens again, so that an answer no dialog waits for is not shown |
 | `daily-mail.model.ts` | Pure, for the settings' "Daily e-mail": what its two fields are filled with (`dailyFields`, the hour as `07:00`, `hourText`, the same in every language), the range under the hour (`dailyRange`, with the calendar's time zone when known), and the hour typed checked (`dailyFor`: `7`, `07` or `07:00`, a whole hour 0 to 23, else the refusal of the texts' `settings`) |
 | `daily-mail.screen.ts` | The class `DailyMailScreen`: the daily mail's settings read when the screen is shown, the save of the two fields checked before any call, the read after every save; `503 mail_unavailable` says "E-mail is not available yet." in place of the fields; the time zone heard from the calendar's settings, which it never asks for itself |
@@ -1653,6 +1721,62 @@ not asked for since `start()` is not heard.
 - **What is kept.** Nothing: the end of the subscription of `start()` forgets the lists, the
   failure and the dialog.
 
+**"All calendars"** (`#all-calendars`, `AllCalendarsScreen`; a super-user's;
+`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7 and 13). It uses the `CalendarsService` of the
+person's stay, the one the shell hears (section 6), through types of its own for the four
+writes' results (`CreateOutcome`, `ResendOutcome`, `RenameOutcome`, `DeleteOutcome`: a success,
+or a failure with its reason), so it uses nothing of a success but the fact that it came.
+
+- **When it reads again.** `GET /calendars` is asked when the screen is shown; **after every
+  result of a creation, a resend, a rename and a deletion, a failure included**, since a failed
+  write may have been applied; and each time `again$` notifies, which the shell makes of the
+  page becoming visible and of a change the assistant made. Nothing asks by a timer: a calendar
+  "being deleted" is seen gone at the next of these reads, the page shown again above all. The
+  rows are `allCalendarRows` of the answer; the same rows keep their object (`sameRows` of
+  `calendars.model.ts`). A read that fails takes the list off the screen and says why, with
+  "Try again" (`retry`); the form stays usable.
+- **"New calendar"** (`create(name, email)`): the name by `calendarNameFor`, the address by the
+  users screen's `emailFor`; a refusal is said under its field, and from then on that field is
+  checked again at every key (`typed`). With both right the last look opens (`look`) with the
+  name trimmed and the address trimmed and in lower case, and **nothing is sent before
+  "Confirm"**.
+- **"Send again"** (`resend(row)`), only for a row with a `resendLabel`: the same dialog, with
+  the calendar's name and the address.
+- **The last look** is one state, `LookState` (`question`, `sending`, `answer`, `failure`), for
+  both: `confirm()` sends the creation or the resend once; its result is shown only in the
+  dialog that sent it and only if that dialog is still open (`closeLook` forgets it, and the
+  call goes on). A success puts the answer in the question's place, which says that an
+  invitation went and never whether the address had an account
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5.4), and after a creation empties the form. A
+  failure is the sentence of its reason (`failureText`): `calendar_name_taken`,
+  `administrator_not_allowed`, `mail_unavailable`, the day's limit; a creation answered
+  `internal_error` says `all.createFailed`, "The calendar could not be created, and nothing was
+  kept.", since the route ends an account it made for a calendar that was then not written.
+- **"Rename"** (`askRename(row)`, `rename(name)`, `closeRename`): the dialog opens with the
+  name; a name the rule refuses is said under the field and nothing is sent; a success closes
+  the dialog, a failure stays in it. A rename answered after "Cancel" still reads the list.
+- **"Delete" and "Delete again"** (`askDelete(row)`, `confirmDelete(typed)`, `closeDelete`):
+  the question is `deleteQuestion(name)`, or `deleteAgainQuestion(name)` for a row that is
+  being deleted. **The name typed is the server's to compare**
+  (`docs/FRONTEND_SERVICES.md` section 8, decision 78): the screen sends it trimmed, and says
+  `name_mismatch` itself, with no request, only for a text that is no name at all (empty, or
+  too long). A success closes the dialog, and the read that follows shows the row "being
+  deleted".
+- **What is kept.** Nothing: the end of the subscription of `start()` forgets the list, the
+  form, the refusals and the three dialogs.
+
+**The settings' "Calendar name"** (`CalendarNameScreen`, `mountCalendarName`; the
+Administrator's and a super-user's; `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.1). A part of
+the settings screen with a logic object and a view function of its own, as "Daily e-mail" is,
+so that a failure of the settings' read hides nothing of it. It is made with the calendar on
+screen (`ChosenCalendar`: the identifier and the name the shell knows) and a `CalendarsService`
+of its own, `SessionObjects.renames`, which the shell hears too. `start()` fills the field and
+reads nothing. `save(name)` checks the name (`calendarNameFor`) and calls `renameCalendar`; on
+its success the field holds the name as the server stored it, "Name saved." shows until the
+next key or save (`edited`), and the object keeps that name for a later `start()`; a failure
+(`calendar_name_taken`, `forbidden`, …) is said under the field in plain words. The header's name
+is not this object's to change: the shell does it (section 6).
+
 **The availability screen** (`docs/FRONTEND_VIEW_PLAN.md` step 67; the Administrator's; the
 first screen that uses two services at once, and a third for the time zone).
 
@@ -2067,9 +2191,10 @@ The shell is the start-up code, one function called by the entry file of the bun
 `runShell(config)`, in `frontend/src/views/shell.ts`. It creates what lives as long as the page
 (point 1) and calls `mountShell(root, { config, language, store, login, choose, logout, pageWide })`,
 which does the rest and is what the shell's DOM test drives, with a store, a login and a sign-out
-service of its own, and fakes of the account's language (`accountLanguage`) and of the read of who
+service of its own, and fakes of the account's language (`accountLanguage`), of the read of who
 the person is (`personReader`, the `MeService` of the person's stay: its read, its three writes
-and `person$`). `mountShell` gets the
+and `person$`) and of the service of every calendar (`allCalendars`, the `CalendarsService` of
+the person's stay, which only a super-user's stay calls). `mountShell` gets the
 API's configuration and the whole store because it creates the API services of each stay in a
 calendar (point 4), which read the token from the store at each call.
 
@@ -2096,7 +2221,8 @@ calendar (point 4), which read the token from the store at each call.
    (`docs/FRONTEND_SERVICES.md` section 4.3): the calendars a person is in, and the role in each,
    come from `GET /me`. The application's frame is one element of `index.html` (`#app`): a header
    with the name of the calendar on screen, the address the person signed in with, the role in
-   that calendar in words ("Administrator" or "User"), the link "Calendars" (`a.to-calendars`,
+   that calendar in words ("Administrator" or "User"; "Super-user" for a super-user, who has no
+   role in it), the link "Calendars" (`a.to-calendars`,
    to `#/calendars`, shown only while a calendar is on screen) and "Sign out", the navigation of
    the place, and the main area where the screens are. The shell writes the address when a person
    enters and the calendar's name, the role and the navigation when a calendar comes on screen,
@@ -2126,7 +2252,8 @@ calendar (point 4), which read the token from the store at each call.
    of one person's data, or of one calendar's, can be replayed to the next (the services' result
    streams replay their last value). Each service of a calendar is built with the calendar's
    identifier (`docs/FRONTEND_SERVICES.md` section 10.2), and `SessionObjects.calendar` is the
-   calendar on screen (`ChosenCalendar`: its identifier, its name, the person's role in it), for a
+   calendar on screen (`ChosenCalendar`: its identifier, its name, the role its screens are drawn
+   for, and `superuser`, whether the person is there as a super-user), for a
    view that needs it, as the list's does for the way to the week. The `AssistantService` and the
    `AssistantScreen` of the panel are among them (section 6.1). One function of the shell,
    `sessionObjects`, creates them when a calendar comes on screen: the `CalendarService`, the
@@ -2138,6 +2265,8 @@ calendar (point 4), which read the token from the store at each call.
    show: coming back to a screen finds its logic object as it was left. The same function builds
    the stream the week, the list, the users, the availability and "My details" screens reload on (section 5.1): the document's `visibilitychange` event,
    keeping the notifications at which `document.visibilityState` is `visible`. And the
+   `CalendarNameScreen` of the settings' "Calendar name", with a `CalendarsService` of its own
+   (`renames`), whose success the shell hears for the header. And the
    `ChangePasswordService`, with Cognito's address and the skip value of the configuration
    (`skipGlobalSignOut`, true only when the configuration says exactly so; section 12.1), with
    the `PasswordScreen` given it: each person changes their own password through a service of
@@ -2159,7 +2288,8 @@ calendar (point 4), which read the token from the store at each call.
    while a detail is missing; a calendar, with its screens; or outside every calendar, with the
    screens of `PERSON_SCREENS`. Where is decided again at every change of the address **and at
    every answer that says anew who the person is** (`person$` of the stay's `MeService`): the
-   details saved, an invitation answered, a calendar left, a read of "Calendars". Going from one
+   details saved, an invitation answered, a calendar left, a read of "Calendars"; and, for a
+   super-user, at every list of the stay's `CalendarsService`. Going from one
    place to another leaves the first whole, with its services and logic objects.
 
 **The address scheme** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 13). The calendar is in the
@@ -2169,7 +2299,7 @@ address, so that a page loaded again, or a link kept, stays on its calendar:
 |---|---|
 | `#/calendars/<calendarId>/<screen>` | a screen of a calendar: `#/calendars/00000000000000000000000000/week`, `#/calendars/00000000000000000000000000/settings` |
 | `#/calendars/<calendarId>` | the role's first screen of that calendar; the address is put right to the one above |
-| `#/calendars` | "Calendars", the first screen outside every calendar (below) |
+| `#/calendars` | "Calendars", the first screen outside every calendar (below); for a super-user, "All calendars" |
 | `#/me`, `#/password` | "My details" and "Password" outside every calendar |
 | `#/details` | "Your details": never typed, the address the shell writes while it asks for the details |
 | anything else, or nothing | the landing (below); the address is put right |
@@ -2178,11 +2308,15 @@ address, so that a page loaded again, or a link kept, stays on its calendar:
 the page knows the scheme.
 
 **The calendar chosen** (`chosenBy`, in `enter`). The calendar of the address when it is one of
-the person's calendars as `GET /me` last answered them, with the role the person has in it. For a
-super-user, any calendar whose identifier is well formed (the shared `CalendarId`), shown with
-the Administrator's screens and with no name in the header, since `GET /me` holds none for a
-calendar the person is not linked to. An address that names a calendar that is not the person's
-is the landing, and the API would answer `calendar_not_found` in any case.
+the person's calendars as `GET /me` last answered them, with the role the person has in it. **For
+a super-user, any calendar of the list `GET /calendars` last answered that is `active`**
+(`listed`, below): it is shown with the Administrator's screens (`role: 'admin'`), under the
+name that list gives it, since `GET /me` holds no calendar for a person linked to none, and with
+`superuser: true`, at which the header says "Super-user" in the role's place
+(`frame.superuser`). A calendar being deleted, or gone from the list, is not chosen: it answers
+`404` on every route (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.2), so its address leads
+to "All calendars". An address that names a calendar that is not the person's is the landing,
+and the API would answer `calendar_not_found` in any case.
 
 **Who lands where** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 4.2 and 13). Three questions,
 in this order, asked at the arrival and again at every change:
@@ -2192,12 +2326,12 @@ in this order, asked at the arrival and again at every change:
    the address, and nothing else: no navigation, no calendar's name, only the header with the
    address signed in with and "Sign out". The address becomes `#/details`. A super-user is asked
    for none (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 4.3).
-2. **Then the address.** A calendar of the person's (or any, for a super-user) shows that
-   calendar, at the screen of the address's ending. `#/calendars`, `#/me` and `#/password` show
+2. **Then the address.** A calendar of the person's (or, for a super-user, any that is listed
+   and not being deleted) shows that calendar, at the screen of the address's ending. `#/calendars`, `#/me` and `#/password` show
    that screen outside every calendar.
 3. **Then the landing**, for any other address, the empty one of a sign-in above all: the
    calendar of a person who has **exactly one calendar and no invitation waiting**, at its first
-   screen; "Calendars" for anybody else, a super-user included.
+   screen; "Calendars" for anybody else, which for a super-user is "All calendars".
 
 So the three details saved lead on by themselves: the save's answer has them, the first question
 is answered no, and the address `#/details`, which is no screen's, is the landing.
@@ -2225,18 +2359,25 @@ both roles (`docs/CHANGE_PASSWORD_PLAN.md` section 2, decisions D1 and D3). The 
 
 **The screens outside a calendar** are a second table, `PERSON_SCREENS`, of the same shape but
 for two fields: `hash`, the whole address, in place of `path`, and `offered(known)`, whether the
-person as `GET /me` last answered them is offered the screen, in place of `roles`. Three entries,
-each offered to everybody: `#/calendars`, "Calendars", the first and so the one shown for any
-address that names no other; `#/me`, "My details"; `#/password`, "Password". The last two are
+person as `GET /me` last answered them is offered the screen, in place of `roles`. Four entries,
+**two of them at `#/calendars`, under the same link "Calendars"**: "Calendars" on `#calendars`,
+offered to everybody but a super-user, and "All calendars" on `#all-calendars`, offered to a
+super-user alone (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 13), so each person finds one of
+the two there, the first of their navigation and the one shown for any address that names no
+other; then `#/me`, "My details", and `#/password`, "Password", offered to everybody. The last two are
 every person's, also of one with no calendar, and are shown on the elements `#me` and
 `#password` that a calendar's screens of the same names use. Their objects are `PersonObjects`,
 made by `personObjects` when the person comes out of a calendar, or arrives in none, and dropped
-when they enter one: the `CalendarsScreen`, on the `MeService` of the person's stay; a `MeScreen`
+when they enter one: the `CalendarsScreen`, on the `MeService` of the person's stay; the
+`AllCalendarsScreen`, on the `CalendarsService` of the person's stay; a `MeScreen`
 with a `MeService` of its own; a `ChangePasswordService` and its `PasswordScreen`, whose success
-the shell hears as it does inside a calendar. The navigation there is those three links; the
-header holds no calendar's name, no role and no link "Calendars", and the assistant's panel,
-which belongs to a calendar, is hidden. `mountShell` takes this table too as an optional
-dependency (`personScreens`).
+the shell hears as it does inside a calendar; and the `AssistantScreen` of the panel, with an
+`AssistantService` built with no calendar (section 6.1). The three screens' objects reload on
+one stream, the page becoming visible merged with the panel's `changed$`. The navigation there
+is three links; the header holds no calendar's name, no role and no link "Calendars"; **the
+assistant's panel is shown there as inside a calendar**. A super-user's place outside a calendar
+is not anybody else's: when a later read says the person is one, the place is made anew.
+`mountShell` takes this table too as an optional dependency (`personScreens`).
 
 "Your details" is in neither table: it has no link, and the shell mounts it by itself
 (`asking`), view first, then its `DetailsScreen`, on the element `#details`.
@@ -2290,7 +2431,8 @@ of hash, leaving the list and mounting the week.
 | a person with an invitation waiting, whatever their calendars | "Calendars", with "Invitations" above "Your calendars" |
 | a person in no calendar and with no invitation | "Calendars", with "You have no calendar yet." |
 | a person whose `GET /me` failed | "Calendars", with the sentence of that failure and "Try again": the screen reads again by itself |
-| a super-user | "Calendars", with nothing listed: a super-user reaches a calendar by typing its address |
+| a super-user | "All calendars", with every calendar and the way into each that is not being deleted |
+| a super-user whose `GET /calendars` failed | "All calendars", with the sentence of that failure and "Try again"; once read, its calendars can be entered |
 
 **What the person's answers change, while they stay** (`arrive`). The shell keeps the person as
 last answered (`known`) and looks again at where they stand at each:
@@ -2303,6 +2445,20 @@ last answered (`known`) and looks again at where they stand at each:
   `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 4.4): the shell keeps the notice
   `calendars.accountEnded` for the login and calls `logout()`, as "Sign out" does. The person
   reads on the sign-in screen why they are there.
+
+**What a super-user's lists change** (`arrive`). The shell keeps the calendars of the last
+`GET /calendars` that succeeded (`listed`); a list that could not be read leaves the one
+before. Every list the stay's `CalendarsService` answers, the reads of "All calendars" among
+them, makes the shell look again at where the person stands: a calendar just created can be
+entered once the list was read again, and the address of one that is being deleted leads back
+to "All calendars".
+
+**A calendar renamed in its settings** (`open`). The shell hears `renameCalendarResult$` of the
+stay's `renames` service for as long as the calendar is on screen: a success writes the new
+name in the header at once, then reads again what the shell knows of the person's calendars,
+`GET /calendars` for a super-user and `GET /me` for anybody else, so that the name is the new
+one wherever it is shown next ("Calendars", "All calendars", the header after a change of
+language). A rename refused changes nothing of the header.
 
 The sequence when the page is loaded: the browser parses `index.html`, with every view hidden;
 the module script runs once the whole page is parsed (a module script is deferred), so every
@@ -2326,16 +2482,20 @@ order:
    calendars with the role in each, the invitations). It waits for both answers (`combineLatest`
    of the first of each), whatever they are. The shell itself asks `GET /me` once per arrival;
    "Calendars" asks it again on the same service each time it is shown, and every answer that
-   carries the person is what the shell knows from then on. A language of
+   carries the person is what the shell knows from then on. **For a super-user a third read
+   follows**, `GET /calendars` on the stay's `CalendarsService`, and the frame stays hidden until
+   it is answered, a failure included: it says which calendars may be entered, and under which
+   name (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.1). A language of
    the calendar becomes the page's (`PageLanguage.choose`, so this browser remembers it too, and
    the page is filled again); none, or a word not in the list, makes the page write its own
    language to the account, once, without waiting for the answer (a failed write is made again
    at the next sign-in, and says nothing); a read that fails enters in the page's language and
    writes nothing. Then `#app` is shown. A `GET /me` that failed shows the frame all the same,
-   at "Calendars", which says the failure and offers to try again.
+   at "Calendars", which says the failure and offers to try again; so does a `GET /calendars`
+   that failed, at "All calendars".
 5. `enter` writes the address in the header and follows the URL's hash and what is known of the
    person ("Who lands where", above). For a calendar, `open` writes its name
-   and the role in the header, shows the link "Calendars", creates the stay's services and logic objects with the texts of
+   and the role, or "Super-user", in the header, shows the link "Calendars", creates the stay's services and logic objects with the texts of
    the language in use (`sessionObjects`: nothing is asked of the calendar's routes yet), fills
    the navigation and mounts the assistant's panel.
 6. For a person who lands in their one calendar, the address, empty at a sign-in, becomes `#/calendars/<calendarId>/week`, in place. The entry's `show` runs:
@@ -2409,6 +2569,17 @@ view; what differs is who mounts it and for how long.
   screen.
 - `sessionObjects` creates an `AssistantService` and an `AssistantScreen` per person, as it
   does every other object of a session.
+- **Outside every calendar the panel is there too**, for everybody, a super-user and a person
+  with no calendar included (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 13: "It is also on
+  the Calendars screen"): on "Calendars", "All calendars", "My details" and "Password".
+  `personObjects` makes an `AssistantService` **with no calendar**, so a message names none and
+  the assistant works over every calendar of the person, asking which when it must
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1), and its `AssistantScreen`; `outside`
+  mounts and starts the panel as `open` does, and ends it when the person enters a calendar or
+  leaves. The conversation is the same one, the server's; the panel's own state (open or
+  collapsed, a text half typed) is of the place, and starts anew when the person goes from a
+  calendar to the screens outside or back. A change the assistant made there (`changed$`) reads
+  again the screen on show: the person's calendars, every calendar, the details.
 - `enter(person)` **mounts the panel once**: it shows `#assistant`, calls
   `mountAssistant(panel, assistant)` and then `assistant.start()`, view first (section 3, rule
   8). The subscription is ended when the session ends, after the screen's, and the element is
@@ -2452,7 +2623,11 @@ on the reason.
   `WeekScreen`, and `proposalShown` passes it to `failureText`; the Administrator's `slot_taken`
   is the page texts' `week.fullForAdmin`, the book dialog's, without "The calendar has been refreshed", since the panel
   reads no calendar and the conversation offers to go over the capacity. The panel offers no
-  "Book anyway" (decision 194).
+  "Book anyway" (decision 194). **Inside a calendar the role is the one its screens are drawn
+  for**: the person's in that calendar, the Administrator's for a super-user. **Outside every
+  calendar there is no calendar to take it from**: the sentences are the Administrator's for a
+  super-user and for a person who administers at least one calendar, the User's for anybody
+  else (`personObjects`), whichever calendar the refused change was in (decision 238).
 - **Failures**, one line: the three codes of `docs/CONVERSATIONAL_ARCHITECTURE.md` section 6.1
   with the sentence of `shared/` in the conversation's language, else the page's while there
   is none (`spoken()`), `conversation_full` with `shared/`'s too, every other reason with the
@@ -2687,6 +2862,16 @@ users' form lost its five fields but the address, and the users' Edit dialog is 
 `frontend/style.css` is 424 lines. `npm run test:unit -w frontend`: 3456 tests in 75 files,
 100 % of the lines.
 
+**The super-user's screens** (`docs/MULTI_CALENDAR_PLAN.md` step cal15), not measured again in
+the tables above: four new files, `src/logic/all-calendars.model.ts` (56 lines),
+`all-calendars.screen.ts` (348) and `calendar-name.screen.ts` (89), and
+`src/views/all-calendars.view.ts` (207); among the services, `calendars.service.ts` (228) and
+`calendars.types.ts` (46). `settings.view.ts` is 255 lines and `shell.ts` 955.
+`frontend/index.html` is 1127 lines, with 14 dialogs, 29 templates, 71 fields and 80 places for
+a failure or a refusal: "All calendars" brought three dialogs, a template, four fields and
+seven such places, "Calendar name" a field and two. `frontend/style.css` is 441 lines.
+`npm run test:unit -w frontend`: 3649 tests in 80 files, 100 % of the lines.
+
 ### 7.2 The verdict on the fallback
 
 **`lit-html` was not added, and no view was rewritten.** What follows was written as a
@@ -2846,6 +3031,9 @@ dialog, to the invitation's "Close" (section 4); the rest is the native modal `<
 | Detail, from "My appointments" | A row | The same | Back on the row | "Save note", "Cancel appointment": on nothing (the list was redrawn, or the row is gone); one Tab: the first row. "Change": the week is shown |
 | The invitation (`dialog.invite`) | "Invite", or Enter in the field; a row's "Send again" | "Back", the first button | Back where the keyboard was, as the browser does it | "Confirm": the view moves the keyboard to "Close", the one button left |
 | Remove a User, or withdraw an invitation (`dialog.delete` of `#users`) | A row's "Remove" | "Keep" | Back on the row's "Remove" | "Remove": on nothing (the row is gone); one Tab: the first button of the list |
+| The last look of "All calendars" (`dialog.look`) | "New calendar", or Enter in a field; a row's "Send again" | "Back", the first button | Back where the keyboard was, as the browser does it | "Confirm": the view moves the keyboard to "Close", the one button left |
+| Rename a calendar (`dialog.rename` of `#all-calendars`) | A row's "Rename" | The name | Back on the row's "Rename" | "Save": on nothing (the list was redrawn) |
+| Delete a calendar (`dialog.delete` of `#all-calendars`) | A row's "Delete" or "Delete again" | The name's field, the first thing in the dialog that takes the keyboard; "Keep" is one Tab after it | Back on the row's button | "Delete": on nothing (the row was redrawn, with "Delete again" alone) |
 | Leave a calendar (`dialog.leave` of `#calendars`) | A row's "Leave this calendar" | "Stay" | Back on the row's button | "Leave this calendar": on nothing (the row is gone), or the sign-in screen when the account ended |
 | Edit my details (`dialog.edit` of `#me`) | "Edit" | The first name | Back on "Edit" | "Save": back on "Edit", which stays |
 | Edit type (`dialog.rename`) | A row's "Edit" | The name | Back on the row's "Edit" | On nothing (the list was redrawn); one Tab: the first "Edit" of the list |
@@ -2991,6 +3179,27 @@ What the tests of the users rely on (plan step 66), and what was learnt in the b
   outside a calendar and their navigation, the way into a calendar from "Calendars" and back by
   the header's link, an invitation accepted leaving the person on "Calendars", and a leaving
   answered with no person signing out with the notice on the login.
+- **The super-user's screens** (`all-calendars.view.test.ts` on the real page, driving a real
+  `AllCalendarsScreen` over a fake service; `all-calendars.model.test.ts`,
+  `all-calendars.screen.test.ts`, `calendar-name.screen.test.ts`; the part "Calendar name" in
+  `settings.view.test.ts`; `calendars.service.test.ts` among the services'). The shell's test has
+  a fake `allCalendars`, whose list answers at once with the calendars a test says exist, with a
+  failure, or never, and whose four writes are spies with result streams the test feeds: a
+  super-user at the address of a calendar finds the Administrator's screens, the list's name and
+  "Super-user"; the frame stays hidden until the list answers; a list that failed is said by
+  "All calendars" and, once read, lets a calendar be entered; a calendar created can be entered
+  after the next list and one being deleted cannot; a person first unread and then read as a
+  super-user finds "All calendars" in the place of "Calendars"; a rename in the settings, by the
+  Administrator and by a super-user, reaches the header and reads the right one of the two again;
+  the panel on "Calendars" sends a message with no calendar, and a change it made reads the
+  calendars again. `page.test.ts` counts fourteen dialogs, 71 fields and 80 places for a
+  failure.
+- **The keyboard in the three dialogs of "All calendars"** is the browser's, by the page's
+  order: "Back" in the last look; the name in the one that renames; in the one that deletes the
+  name's field, which comes before "Keep" and "Delete", so a deletion cannot be confirmed by the
+  Enter key alone on an empty field (the logic answers `name_mismatch`). The rows of the table
+  above for these three are read from the page's order and the views' tests, and are for the
+  walk to see (`docs/FRONTEND_WALK.md`).
 - **The shell's test of a second person** no longer looks for a word. It compares the whole
   page (its source and what every field holds) as the Administrator finds it after a User was
   there with the page the Administrator finds when nobody was there before, with the clock
@@ -3097,7 +3306,9 @@ frontend/
 │   │                          # daily-mail.screen.ts (the settings' "Daily e-mail"),
 │   │                          # profile.model.ts, me.model.ts, me.screen.ts, mail.screen.ts,
 │   │                          # calendars.model.ts, calendars.screen.ts ("Calendars"),
-│   │                          # details.screen.ts ("Your details"), times.ts
+│   │                          # details.screen.ts ("Your details"), all-calendars.model.ts,
+│   │                          # all-calendars.screen.ts ("All calendars"),
+│   │                          # calendar-name.screen.ts (the settings' "Calendar name"), times.ts
 │   └── views/                 # shell.ts and one <name>.view.ts per view: login.view.ts, week.view.ts,
 │                              # appointments.view.ts, settings.view.ts, users.view.ts,
 │                              # availability.view.ts and date.view.ts, the two views of one screen,
@@ -3105,7 +3316,8 @@ frontend/
 │                              # the dialog two views mount; assistant.view.ts, the panel at the
 │                              # bottom of every screen (section 6.1); password.view.ts;
 │                              # choose-password.view.ts, beside the login; me.view.ts;
-│                              # calendars.view.ts and details.view.ts, the screens outside a
+│                              # calendars.view.ts, all-calendars.view.ts (a super-user's) and
+│                              # details.view.ts, the screens outside a
 │                              # calendar; profile.parts.ts, the three details' fields and the
 │                              # Edit dialog; time.parts.ts; page-texts.ts, which fills the
 │                              # page's keys (section 12.4)
@@ -3407,6 +3619,13 @@ than what the trial showed: these deserve the first look in a review.
 | 230 | The shell keeps the person as last answered by the stay's `MeService` (`person$`) and decides the place again at each answer; "Calendars" and "Your details" use that one service, "My details" one of its own (sections 5.1 and 6) | One source of who the person is: a save, an answer to an invitation and a leaving each answer the person, so no second read is needed. "My details" changes nothing of where the person stands, and with its own service it hears no read it did not ask for. |
 | 231 | A leaving that ended the account signs the person out through `logout()`, and the login says why, once (`calendars.accountEnded`) (section 6) | `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 4.4. The token still held names nobody; without the sentence the person would find the sign-in screen with no reason. |
 | 232 | The users screen invites by address and edits nobody; a row shows the link's state; "Remove" asks one of two questions, by whether the person accepted; accepting and declining ask nothing, leaving asks (sections 4 and 5.1) | `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5.1 and 6.3. A person's details are their own. What cancels appointments asks first; a declined invitation can be sent again, so declining asks nothing. Decisions 79 to 88, 209 and 210, written for "Create user", "Delete user" and "Resend invitation", are read with these words: "Invite", "Remove", "Send again". |
+| 233 | "All calendars" is a row of `PERSON_SCREENS` at the address and under the link of "Calendars", offered to a super-user alone, while "Calendars" is offered to everybody else (section 6). Replaces the second half of decision 226 | `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 13: the first screen after the sign-in is the calendars one may open. A super-user is linked to none, so "Calendars" would be empty for them; one address and one link keep the landing, the header's way back and the navigation the same for everybody. |
+| 234 | For a super-user the shell reads `GET /calendars` before it shows the frame and keeps the last list that succeeded; a super-user enters only a calendar of it that is `active`, under its name, with "Super-user" in the header where the role is (section 6). Replaces the first half of decision 226 | `GET /me` gives a super-user no calendar, so the name and whether a calendar exists come from the one route that lists them (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.1). A calendar being deleted answers `404` to a super-user too (its section 7.2): entering it would show six screens of failures. The header names the person as what they are: an Administrator would be false. |
+| 235 | A creation and an Administrator's invitation sent again go through a last look, one dialog for both, as a User's invitation does; a rename asks nothing more than its own dialog (sections 4 and 5.1) | What can go wrong is the address, typed by hand, and an invitation cannot be taken back: the decision of the users screen (decisions 209 and 210) holds here for the same reason. A rename is put right by another rename. |
+| 236 | The deletion asks for the calendar's name typed, says in its question what goes, that the Users are not told and that a backup is mailed, and leaves the comparison of the name to the server; a calendar being deleted offers "Delete again" alone (sections 4 and 5.1) | `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.2 asks for the name typed and for the sentence about the Users, and lets the same `DELETE` start a stuck deletion again. One rule for the name, the server's (`docs/FRONTEND_SERVICES.md` section 8, decision 78). |
+| 237 | "All calendars" reads its list again after every result of its four writes, when the page becomes visible and after a change the assistant made; it does not ask by a timer while a calendar is being deleted (section 5.1) | The page's one way to learn of a change made elsewhere (section 5.1, the reloads of every list). The deletion takes seconds and ends by itself; a super-user who waits sees it at the next read, and "Delete again" is there for one that stays. |
+| 238 | The assistant's panel is on the screens outside a calendar too, with a service that sends no calendar; a refused change is worded there for an Administrator when the person is a super-user or administers a calendar, for a User otherwise (section 6.1) | `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 11.1 and 13. Outside a calendar no role is on screen, and the panel's sentences take one role for the whole conversation (decision 189): the Administrator's words, which name the User concerned, are right for whoever may act for others, and the two differ in a few sentences only. It is the rule by which the server offers the Administrator's tools (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1, "The tools offered"). A person who administers one calendar and is a User of another may read the Administrator's words about the second. |
+| 239 | "Calendar name" is a part of the settings with a logic object, a view function and a `CalendarsService` of its own; the shell hears that service and writes the header (sections 5.1 and 6). Once a last look has its answer, its title is hidden with its question (section 4) | `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.1: the Administrator renames too, and the settings are the one screen both have. Apart from the settings' form, as "Daily e-mail" is, so that neither Save sends the other's fields. The title of a last look, "Please confirm" or "Send an invitation", asks for something that is done once the answer is there. |
 
 ## 12. The tooling (open points O4, O6 and O8, decided)
 
@@ -3512,15 +3731,17 @@ sections 5 and 6). Every screen, dialog and the assistant's panel is in the lang
   texts of `index.html` by part of the page; then the texts the logic layer puts together with
   data, `frame` (the roles' and the navigation's words), `failures` (a sentence per reason of
   `FAILURE_REASONS`, with the variants by what was attempted and by role, and a general one),
-  `password`, `week`, `appointment`, `mail`, `list`, `profile`, `users`, `calendars`, `settings`,
+  `password`, `week`, `appointment`, `mail`, `list`, `profile`, `users`, `calendars`, `all` ("All
+  calendars", and the calendar's name wherever it is typed), `settings`,
   `availability`, `date`, `assistant`; `dates`, the writers of a date (below); and `locale`, the
   language of the texts, which is no text (the week's legend sorts its names in it). A fixed text
   is a string; a text that carries a value is a function of the value, so that each language
-  builds its own sentence, word order and plural. `PAGE_TEXTS` is a `Record<Language,
+  builds its own sentence, word order and plural ("1 user", "2 users"; "1 utente", "2 utenti"). `PAGE_TEXTS` is a `Record<Language,
   PageTexts>`: a language of the list without all its texts does not compile.
   `PAGE_TEXT_BUDGETS` has the same shape, partial, with the most characters a tight place takes
   (the header and the navigation, which share one row; the buttons of the week's toolbar and of
-  the dialogs; the buttons of a row of "Calendars" and of the users, and a link's state; a slot's
+  the dialogs; the buttons of a row of "Calendars", of "All calendars" and of the users, a
+  link's state and "being deleted"; "Super-user" beside the roles; a slot's
   narrow tab); it binds every real language.
 - `texts.en.ts` and `texts.it.ts`, the two objects. The Italian sentences address the person
   with the formal "lei"; a button has the short verb ("Salva", "Accedi").
@@ -3532,7 +3753,8 @@ sections 5 and 6). Every screen, dialog and the assistant's panel is in the lang
 Not the page's: what the server words in a conversation's language (`shared/`'s
 `assistantTexts`, section 6.1), and the mails (`shared/src/mail/texts.ts`). Never translated:
 what people type (an address, a name, a note, a type's name), a calendar's name, and the service's `message`, which
-no view shows.
+no view shows. The role in the header is a text of `frame`: `roles` for the two roles, and
+`superuser`, "Super-user" or "Superutente", for a super-user inside a calendar.
 
 **Dates** are written by `shared/`'s `dateFormats(language)` (`shared/src/language/formats.ts`),
 held in `PageTexts.dates`: `shortDate` ("Mon 16 Nov"), `shortDateWithYear`, `longDate`,

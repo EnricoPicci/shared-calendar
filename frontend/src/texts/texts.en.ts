@@ -83,6 +83,18 @@ export const PAGE_TEXTS_EN: PageTexts = {
       leaveTitle: 'Leave this calendar',
       stay: 'Stay',
     },
+    all: {
+      heading: 'All calendars',
+      retryLabel: 'Try again to read the calendars',
+      name: 'Calendar name',
+      keeperEmail: "Administrator's e-mail address",
+      create: 'New calendar',
+      rename: 'Rename',
+      renameTitle: 'Rename this calendar',
+      deleteAgain: 'Delete again',
+      deleteTitle: 'Delete this calendar',
+      typedName: "To confirm, type the calendar's name",
+    },
     details: {
       heading: 'Your details',
       about: 'Before you go on, type your first name, your last name and your postal address. The Administrators of your calendars see them.',
@@ -114,6 +126,8 @@ export const PAGE_TEXTS_EN: PageTexts = {
       zoneBefore: 'Time zone:',
       zoneAfter: '. It is set when the calendar is installed and cannot be changed here.',
       saved: 'Settings saved.',
+      saveName: 'Save name',
+      nameSaved: 'Name saved.',
     },
     daily: {
       heading: 'Daily e-mail',
@@ -169,6 +183,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
   },
   frame: {
     roles: { admin: 'Administrator', user: 'User' },
+    superuser: 'Super-user',
     nav: { calendars: 'Calendars', week: 'Week', appointments: 'My appointments', settings: 'Settings', users: 'Users', availability: 'Availability', me: 'My details', password: 'Password' },
   },
   failures: {
@@ -223,6 +238,12 @@ export const PAGE_TEXTS_EN: PageTexts = {
       not_pending: 'This invitation has been answered already, so it cannot be sent again.',
       details_required: 'Your details are needed first: your first name, your last name and your postal address. Save them in "My details", then accept.',
       invitation_limit_reached: 'This calendar has sent as many invitations as a day allows. Please try again tomorrow.',
+      // A calendar's life (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7 and 9.1): a name another
+      // calendar has, whoever renames; the address of a super-user, who cannot accept an
+      // invitation; and the name typed before a deletion, which is not the calendar's.
+      calendar_name_taken: 'Another calendar has this name already. Choose another name.',
+      administrator_not_allowed: "This address is a super-user's, who cannot be a calendar's Administrator. Choose another address.",
+      name_mismatch: "The name typed is not this calendar's. Type it as it is shown.",
       // The availability types and the weekly patterns (docs/FRONTEND_SERVICES.md sections 16.1
       // and 17.1). A type is in use as docs/SHARED_CALENDAR_SPEC.md R-TYPE-03 says; two windows of
       // one date may not overlap whatever their types (docs/SHARED_CALENDAR_SPEC.md R-AV-01); and
@@ -390,6 +411,32 @@ export const PAGE_TEXTS_EN: PageTexts = {
     // An account with no calendar left is ended (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4):
     // the person is signed out, and reads why on the sign-in screen.
     accountEnded: 'You left your last calendar, so your account was closed. To come back, ask an Administrator for a new invitation.',
+  },
+  // `status` in a row is the state of the Administrator's invitation, in the words of the users
+  // screen. The question before a deletion says what the server will do
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2): everything of the calendar goes, its Users
+  // are not told, and a last backup is e-mailed to its Administrator and to every super-user.
+  all: {
+    none: 'There are no calendars yet.',
+    administrator: (email, status) => `Administrator: ${email} (${status})`,
+    noAdministrator: 'No Administrator',
+    users: (count) => (count === 1 ? '1 user' : `${count} users`),
+    deleting: 'being deleted',
+    resendLabel: (name) => `Send the invitation to the Administrator of ${name} again`,
+    renameLabel: (name) => `Rename ${name}`,
+    deleteLabel: (name) => `Delete ${name}`,
+    deleteAgainLabel: (name) => `Start the deletion of ${name} again`,
+    createQuestion: (name, email) => `The calendar ${name} will be created, and an invitation to be its Administrator sent to ${email}.`,
+    createdAnswer: (name, email) => `The calendar ${name} was created. An invitation was sent to ${email}.`,
+    // The route ends an account it made when the calendar could then not be written, so nothing is
+    // kept (docs/ARCHITECTURE.md section 4, "A calendar's life").
+    createFailed: 'The calendar could not be created, and nothing was kept. Please try again in a moment.',
+    resendQuestion: (name, email) => `The invitation to be the Administrator of ${name} will be sent again to ${email}.`,
+    resentAnswer: (email) => `The invitation was sent again to ${email}.`,
+    deleteQuestion: (name) =>
+      `Delete ${name}? Everything it holds will be deleted: its appointments, its availability, its Users. Its Users are not told. A last backup of its appointments is e-mailed to its Administrator and to the super-users. This cannot be undone.`,
+    deleteAgainQuestion: (name) => `${name} is being deleted. Start its deletion again? No second e-mail is sent.`,
+    nameRefusal: (longest) => `A calendar's name has 1 to ${longest} characters, on one line.`,
   },
   // A refusal names its field in the words of the field's label.
   settings: {

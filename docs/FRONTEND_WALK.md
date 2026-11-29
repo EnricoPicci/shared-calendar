@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | v18 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14): **the person's screens**. The users' checks 53 to 65 rewritten for the invitation by address, the states, "Send again" and "Remove"; section 12 rewritten as "My details" and "Your details", checks 171 to 184; checks 217 to 219 in line; section 19 new, "Calendars" and the week across calendars, checks 241 to 256. The other sections still speak of usernames and of the addresses before a calendar was in them: the whole walk is rewritten at the plan's step cal16. v17 (2026-11-28, `docs/MULTILANGUAGE_PLAN.md` phase B item 7): section 18 walked whole in Italian at both widths, with checks 179, 182, 183 and 219, and an English look at every screen at 1280 × 800; checks 235 and 238 corrected; its three findings fixed after it (its change log). v16 (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` phase B item 5): the languages are section 18, checks 220 to 240; checks 179, 182, 183 and 219 in line. v15 (2026-11-25, `docs/EMAIL_PLAN.md` step m8): a new User is invited, checks 56 to 60 rewritten, and section 17, checks 217 to 219. v14 (2026-11-25, `docs/EMAIL_PLAN.md` step m7): "Choose your password", the first sign-in with a temporary password, is section 16, checks 207 to 216. v13 (2026-11-25, `docs/EMAIL_PLAN.md` step m6): a mail asked for through the assistant's panel is section 15, checks 203 to 206. v12 (2026-11-25, `docs/EMAIL_PLAN.md` step m5): the settings' "Daily e-mail" is section 14, checks 195 to 202. v11 (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): the week's "E-mail…" dialog is section 13, checks 185 to 194; section 1 says what it needs. v10 (2026-11-25, `docs/EMAIL_PLAN.md` step m2): the four facts of a person and "My details" are section 12, checks 171 to 184; checks 3, 40, 53 and section 1 in line. v9 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w5): the walk kept to the change before the release of `v2.5.0`, 28 checks, every one yes after a fix found by check 167, which now says "10:10 alice"; still 170 checks. v8 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w4): the end of a window chosen as an hour; checks 73, 86, 87, 157 to 168 and 170 rewritten, the last on a Sunday pattern 08:05–12:05; still 170 checks. v7 (2026-11-25, `docs/SLOT_STEP_PLAN.md` step s6): walked whole at 1280 × 800 and at 390 × 844 in headless Chromium against the local stack, every check yes after one fix of the style sheet (its change log); checks 102 and 169 corrected. v6 (2026-11-25, `docs/SLOT_STEP_PLAN.md` steps s4 and s5): times on 5-minute steps are section 11, checks 157 to 170, looked at against the local stack that day (its change log); checks 42, 43, 45, 76 and 86 in line. v5 (2026-11-24, `docs/CAPACITY_PLAN.md` step u5): the capacity of a type is section 10, checks 134 to 156, walked against the local stack that day at both widths (its change log); checks 12, 41, 66 and 70 in line. v4 (2026-11-23, `docs/CHANGE_PASSWORD_PLAN.md` step p3): the password screen is section 9, walked against the local stack that day (its change log). v3 (2026-11-22, `docs/CONVERSATIONAL_PLAN.md` step c13, brief `prompts/a15-step-c13-implementation.md`): the assistant's panel is part of the walk. Run whole on that day in headless Chromium 156, at a desktop width and at a phone width, on a fresh, seeded local stack with the fake Claude: every check answered yes at both. v1 (2026-11-20, `docs/FRONTEND_VIEW_PLAN.md` step 69) was run the same way in Chromium 159 |
-| What it is | One list of checks that walks every screen of the front end and the assistant's panel in a browser, as a User and as the Administrator, against the local stack. **The check to repeat after a later change to the view layer** |
+| Status | v19 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal15): **the walk as a super-user**. Section 20 new, checks 257 to 274: "All calendars", a calendar created, its Administrator's invitation sent again, renamed in both places, entered, deleted with its name typed and gone, its last mail, the assistant's panel outside a calendar; check 241 in line (the panel is on "Calendars"). v18 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14): **the person's screens**. The users' checks 53 to 65 rewritten for the invitation by address, the states, "Send again" and "Remove"; section 12 rewritten as "My details" and "Your details", checks 171 to 184; checks 217 to 219 in line; section 19 new, "Calendars" and the week across calendars, checks 241 to 256. The other sections still speak of usernames and of the addresses before a calendar was in them: the whole walk is rewritten at the plan's step cal16. v17 (2026-11-28, `docs/MULTILANGUAGE_PLAN.md` phase B item 7): section 18 walked whole in Italian at both widths, with checks 179, 182, 183 and 219, and an English look at every screen at 1280 × 800; checks 235 and 238 corrected; its three findings fixed after it (its change log). v16 (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` phase B item 5): the languages are section 18, checks 220 to 240; checks 179, 182, 183 and 219 in line. v15 (2026-11-25, `docs/EMAIL_PLAN.md` step m8): a new User is invited, checks 56 to 60 rewritten, and section 17, checks 217 to 219. v14 (2026-11-25, `docs/EMAIL_PLAN.md` step m7): "Choose your password", the first sign-in with a temporary password, is section 16, checks 207 to 216. v13 (2026-11-25, `docs/EMAIL_PLAN.md` step m6): a mail asked for through the assistant's panel is section 15, checks 203 to 206. v12 (2026-11-25, `docs/EMAIL_PLAN.md` step m5): the settings' "Daily e-mail" is section 14, checks 195 to 202. v11 (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): the week's "E-mail…" dialog is section 13, checks 185 to 194; section 1 says what it needs. v10 (2026-11-25, `docs/EMAIL_PLAN.md` step m2): the four facts of a person and "My details" are section 12, checks 171 to 184; checks 3, 40, 53 and section 1 in line. v9 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w5): the walk kept to the change before the release of `v2.5.0`, 28 checks, every one yes after a fix found by check 167, which now says "10:10 alice"; still 170 checks. v8 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w4): the end of a window chosen as an hour; checks 73, 86, 87, 157 to 168 and 170 rewritten, the last on a Sunday pattern 08:05–12:05; still 170 checks. v7 (2026-11-25, `docs/SLOT_STEP_PLAN.md` step s6): walked whole at 1280 × 800 and at 390 × 844 in headless Chromium against the local stack, every check yes after one fix of the style sheet (its change log); checks 102 and 169 corrected. v6 (2026-11-25, `docs/SLOT_STEP_PLAN.md` steps s4 and s5): times on 5-minute steps are section 11, checks 157 to 170, looked at against the local stack that day (its change log); checks 42, 43, 45, 76 and 86 in line. v5 (2026-11-24, `docs/CAPACITY_PLAN.md` step u5): the capacity of a type is section 10, checks 134 to 156, walked against the local stack that day at both widths (its change log); checks 12, 41, 66 and 70 in line. v4 (2026-11-23, `docs/CHANGE_PASSWORD_PLAN.md` step p3): the password screen is section 9, walked against the local stack that day (its change log). v3 (2026-11-22, `docs/CONVERSATIONAL_PLAN.md` step c13, brief `prompts/a15-step-c13-implementation.md`): the assistant's panel is part of the walk. Run whole on that day in headless Chromium 156, at a desktop width and at a phone width, on a fresh, seeded local stack with the fake Claude: every check answered yes at both. v1 (2026-11-20, `docs/FRONTEND_VIEW_PLAN.md` step 69) was run the same way in Chromium 159 |
+| What it is | One list of checks that walks every screen of the front end and the assistant's panel in a browser, as a User, as the Administrator and as a super-user, against the local stack. **The check to repeat after a later change to the view layer** |
 | What it is not | A source of truth, and not an automated test. On any conflict `docs/FRONTEND_ARCHITECTURE.md` and the tests win, and this page is fixed. No end-to-end test tool is in the repository (`docs/FRONTEND_VIEW_PLAN.md` section 8, decision 6): a person follows the list by hand, or drives a browser with a script kept outside the repository |
 | Made from | The browser checks of `docs/FRONTEND_VIEW_PLAN.md` steps 60 to 68, of `docs/CONVERSATIONAL_PLAN.md` step c12 and of `docs/CAPACITY_PLAN.md` step u5, in the order a person would follow, and `docs/SHARED_CALENDAR_SPEC.md` section 16.8 |
 
@@ -33,6 +33,7 @@
 | v17 | 2026-11-28 | `docs/MULTILANGUAGE_PLAN.md` phase B item 7, the full regression before the release of the languages, with the brief `prompts/lang-l05-full-regression.md`; the extent decided by the Product Owner: section 18 whole, checks 179, 182, 183 and 219, an English look at every screen and dialog at 1280, not the behaviour checks of sections 2 to 17. On a fresh, seeded local stack with the fake Claude and the fake mail, as `alice`, `admin` and the Users of each run. **At 390 × 844** (tag `l5n`), by a script kept outside the repository, in headless Chromium 156 (Playwright 1.64.1): checks 220 to 240 yes, 223 by the script (an Italian browser gets Italian, a German one English), 228 and 234 with the browser really offline; 179, 182, 183 and 219 yes. **At 1280 × 800** (tag `l5w`), in Chrome, whose window gives the page 1280 × 623: 220 to 222 and 224 to 240 yes, 223 left out (`[=]`, it needs the browser's own settings); 228 and 234 with the page's requests made to fail by a script, since Chrome's Offline switch cannot be pressed from the extension; 179, 182, 183 and 219 yes; every screen and dialog in English, both roles, "Choose your password" included: nothing cut, nothing scrolling sideways. The console held `zod`'s known report only. After each run the stack held the seed's data only, both accounts and the sign-in screen in English. **Checks corrected:** 235 (each account put back to English first, since `?padded` pads the account's language) and 238 (the mail's subject carries the year). **Found, left to the Product Owner, not fixed:** (1) in padded Italian at 390, the row of an invited User in "Utenti" runs off the screen and the page scrolls sideways, and the panel's "Chiudi" and "Invia" are cut (padded English at 390 has neither); (2) at 1280, in both languages, the row of an invited User puts its three buttons together on a line of their own, where check 233 asks a row on one line (active rows are); (3) at 390, after the frame is drawn again at `#/me`, the active link can stand half outside the navigation strip, which scrolls in its own box. 240 checks. |
 | v17, note | 2026-11-28 | The three findings of v17 fixed on the Product Owner's decision (`docs/FRONTEND_ARCHITECTURE.md` v33): a users row's buttons wrap among themselves, at its right end, when even a line of their own is too narrow, and the list is 60rem wide; the open panel's heading wraps and its column keeps to the window; the link of the screen on show is brought within the navigation's strip. Measured that day by a script kept outside the repository, in headless Chromium 156, as `admin` with an invited User of the run (deleted afterwards), in English and in Italian, plain and `?padded`: at 390 × 800, nothing cut, nothing scrolling sideways, the active link inside the strip after the frame was entered again at `#/me`; at 1280 × 800, plain English and Italian, every row on one line with its buttons, the invited User's included (check 233 as written); padded, the invited row's buttons go to a line of their own, which check 235 allows. No check changed. |
 | v18 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal14. **The users** (checks 53 to 65): one field, the address; the last look, "Confirm" and the answer; a row's state, "invited", "accepted" or "declined"; "Send again"; "Remove" with its two questions. **Section 12** is "My details" for every person, with "Edit", in a calendar and outside, and "Your details" at the first sign-in (checks 171 to 184). **Section 19**, new: "Calendars" (the invitations accepted and declined, the calendars opened and left, the account ended with its last calendar) and the week's "you have another appointment" and "Former user" (checks 241 to 256). Looked at in a browser at a desktop width and at a phone's, in English, in Italian and in the padded test language; one finding, the header of a calendar at a phone's width, crowded on one row, fixed after it: two rows (check 256). The sections not named here were not touched. |
+| v19 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal15. **Section 20**, new, the walk as a super-user (checks 257 to 274): the sign-in and the list of every calendar; "New calendar" with its refusals, its last look and its answer, which stands without the dialog's title; "Send again"; "Rename" in the list and in the settings' "Calendar name", by the super-user and by the calendar's Administrator; a calendar entered, with "Super-user" in the header and the Administrator's six screens; "Delete" with a wrong name, the right one, "being deleted" with "Delete again", the calendar gone and its last mail in the fake mail; the assistant's panel on "Calendars"; Italian, the padded language and the phone's width. Section 1 names the super-user's account. Check 241: the assistant's bar is on "Calendars". Check 57: the invitation's answer stands without the dialog's title. Check 256: at a phone's width the header has two rows outside a calendar too, so that a long address is never broken in the middle. 274 checks. |
 
 ---
 
@@ -49,7 +50,8 @@
   eight weekly patterns (Studio 09:00 to 13:00 from Monday to Friday, Piscina 15:00 to 18:00 on
   Tuesday and Thursday and 10:00 to 12:00 on Saturday) and a few appointments of `alice`.
 - The page: `npm run dev -w frontend`, on http://localhost:5173.
-- The two local accounts of `CLAUDE.md`: `alice`, a User, and `admin`, the Administrator.
+- The two local accounts of `CLAUDE.md`: `alice`, a User, and `admin`, the Administrator. For
+  section 20, the seeded super-user, `superuser@example.com` (`docs/COMMANDS.md` section 3).
 - **A second window**, for the checks marked `[2]`: a private window of the browser, signed in as
   the other person. A second tab of the same window works too; a reload of the first page does
   not, since it signs out.
@@ -64,7 +66,7 @@
   when no `ANTHROPIC_API_KEY` is given (`docs/COMMANDS.md` section 3.4), and the local limit of
   10 messages a person a day. Section 6 is never walked with the real Claude wired: its
   sentences mean something to the fake only. What is done with the real one is in section 7.
-- **For the mail (sections 13 and 14): `npm run local:lambda -w backend`**, a third terminal beside
+- **For the mail (sections 13 and 14) and for the deletion of a calendar (section 20): `npm run local:lambda -w backend`**, a third terminal beside
   `local:api` and `dev`, which runs the mailer, and the fake mail of `local:up` at
   http://localhost:8025, which keeps what it sends (`docs/COMMANDS.md` section 3.5). A program
   that opens an `.xlsx` file. Each account may ask for five mails a local day; a fresh stack
@@ -362,8 +364,8 @@ of the walk are `walk-<tag>@example.com`, `walk-<tag>-b@example.com` and so on. 
 57. `[K]` "Back". → The dialog closes, the form keeps what was typed, nothing is sent. "Invite"
     again, then "Confirm". → One `POST /calendars/<calendarId>/users`, answered 202 with the
     person's identifier, the address and `pending`, and no password; the dialog says "An
-    invitation was sent to walk-<tag>@example.com.", "Back" and "Confirm" are gone, and one
-    button "Close" has the keyboard. Behind it the form is empty and the list has the address
+    invitation was sent to walk-<tag>@example.com.", its title, "Back" and "Confirm" are gone,
+    and one button "Close" has the keyboard. Behind it the form is empty and the list has the address
     alone, its state "invited" in blue, with "Send again" and "Remove".
 58. `[2]` In the second window sign in as `walk-<tag>@example.com` with the temporary password
     of cognito-local's log (section 1). → "Choose your password" (check 207). Choose
@@ -1255,7 +1257,8 @@ two of "Studio Bruno".
 241. `[K]` Sign in as `alice`. → "Calendars", at `#/calendars`: no "Invitations"; under "Your
      calendars" two rows, "Studio Ada" and "Studio Bruno", each with "User", "Open" and "Leave
      this calendar". The navigation is "Calendars", "My details" and "Password"; the header has
-     no calendar's name, no role and no link "Calendars"; the assistant's panel is not there.
+     no calendar's name, no role and no link "Calendars"; the assistant's bar is at the bottom,
+     as inside a calendar (check 272).
 242. `[K]` Press "Open" on "Studio Ada". → The week of that calendar, the address
      `#/calendars/<calendarId>/week`; the header says "Studio Ada", then the link "Calendars",
      the address signed in with and "User". Press "Calendars" in the header. → Back on
@@ -1313,8 +1316,138 @@ two of "Studio Bruno".
      languages back.
 256. → At 390 × 844: on "Calendars" a row's name and role are on a first line and its buttons
      together on a second, at the right end; the dialogs fit the window; the striped block's
-     words are on one line; the page does not scroll sideways. In a calendar the header has two
-     rows: the title, the calendar's name and "Calendars" on the first; the address signed in
-     with, the role and "Sign out" on the second. No word is broken in the middle and nothing
-     overlaps, in English, in Italian and with `?padded`; a name or an address too long for
-     its row ends with "…". Outside a calendar the header is one row.
+     words are on one line; the page does not scroll sideways. The header has two rows: the
+     title on the first, with the calendar's name and "Calendars" while a calendar is on
+     screen; the address signed in with, the role inside a calendar, and "Sign out" on the
+     second. No word is broken in the middle and nothing overlaps, in English, in Italian and
+     with `?padded`; a name or an address too long for its row ends with "…".
+
+## 20. A super-user: "All calendars", and inside a calendar
+
+Walked on the local stack as it is seeded: the super-user `superuser@example.com`, whose
+password is in `docs/COMMANDS.md` section 3, and the two calendars "Studio Ada" and "Studio
+Bruno" (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7 and 13). **What it needs**:
+`npm run local:lambda -w backend` and the fake mail at http://localhost:8025 (section 1): a
+deletion's last mail is the mailer's, which then starts the function that erases the calendar.
+**What it makes**: one calendar of the run, `Walk <tag>`, renamed twice on the way, and its
+Administrator `walk-<tag>-c@example.com`. **What it leaves**: nothing: the calendar is deleted at
+check 268 and the Administrator's account ends with it; the two seeded calendars are never
+renamed, deleted or written in. It spends invitations of the new calendar only, none of the
+seeded calendars' 20 of the day.
+
+257. `[K]` `[N]` Sign in as `superuser@example.com`. → "All calendars", at `#/calendars`, never
+     "Your details": the form with "Calendar name", "Administrator's e-mail address" and "New
+     calendar", then two rows: "Studio Ada", "Administrator: admin@example.com (accepted)", "2
+     users"; "Studio Bruno", "Administrator: bruno@example.com (accepted)", "2 users"; each with
+     "Open", "Rename" and "Delete", and no "Send again". The navigation is "Calendars", "My
+     details" and "Password"; the header has no calendar's name, no role and no link
+     "Calendars"; the assistant's bar is at the bottom. The requests: `GET /me`, then
+     `GET /calendars` before anything is shown, and `GET /calendars` once more by the screen.
+258. `[K]` `[=]` `[N]` Press "New calendar" with both fields empty. → Under the first, in red:
+     "A calendar's name has 1 to 60 characters, on one line."; under the second: "An e-mail
+     address, such as anna.rossi@example.com, of at most 254 characters."; no request, no
+     dialog. Type a name, then an address: each refusal goes as its field becomes right.
+259. `[K]` Type `studio ada`, in small letters, and `walk-<tag>-c@example.com`; "New calendar".
+     → A dialog "Please confirm" says "The calendar studio ada will be created, and an invitation
+     to be its Administrator sent to walk-<tag>-c@example.com.", with "Back", which has the
+     keyboard, and "Confirm". Nothing is sent yet. "Confirm". → In the dialog, "Another calendar
+     has this name already. Choose another name."; the title, "Back" and "Confirm" stay. "Back".
+     → The form keeps what was typed.
+260. `[K]` Change the name to `Walk <tag>` and the address to `superuser@example.com`; "New
+     calendar", "Confirm". → "This address is a super-user's, who cannot be a calendar's
+     Administrator. Choose another address." "Back"; the list still has two rows.
+261. `[K]` `[N]` Type ` Walk <tag> ` and ` Walk-<tag>-C@Example.com `, with the spaces and the
+     capitals; "New calendar". → The question names `Walk <tag>` and `walk-<tag>-c@example.com`.
+     "Confirm". → One `POST /calendars`, answered 201; the dialog has no title any more and
+     says "The calendar Walk <tag> was created. An invitation was sent to
+     walk-<tag>-c@example.com."; one button, "Close", has the keyboard. Behind it the form is
+     empty and the list has a third row: "Walk <tag>", "Administrator: walk-<tag>-c@example.com
+     (invited)", "0 users", with "Open", "Send again", "Rename" and "Delete". "Close".
+262. `[K]` "Send again" on that row. → The same dialog: "The invitation to be the Administrator
+     of Walk <tag> will be sent again to walk-<tag>-c@example.com." "Confirm". → On the local
+     stack, in the dialog: "Something went wrong on the server. Please try again in a moment.",
+     with the title, "Back" and "Confirm" still there, since cognito-local cannot send Cognito's
+     invitation again to a person who never signed in (`docs/COMMANDS.md` section 3.1); at the
+     deployed page "The invitation was sent again
+     to walk-<tag>-c@example.com.", with "Close" alone. Close the dialog. The rows of the two
+     seeded calendars have no "Send again".
+263. `[K]` `[N]` "Rename" on the row. → A dialog "Rename this calendar": the field "Calendar
+     name" holds `Walk <tag>` and has the keyboard; "Cancel" and "Save". Empty the field and
+     "Save". → The refusal of check 258 under the field; no request. Type `Studio Bruno`,
+     "Save". → In the dialog, "Another calendar has this name already. Choose another name.";
+     it stays open with what was typed. Type `Walk <tag> two`, "Save". → One
+     `PUT /calendars/<calendarId>`, answered 200; the dialog closes and the row says "Walk
+     <tag> two". "Rename" again, then the Escape key. → Nothing renamed.
+264. `[K]` "Open" on the row. → The week of that calendar, at `#/calendars/<calendarId>/week`;
+     the header says "Walk <tag> two", the link "Calendars", the address signed in with and
+     **"Super-user"**; the navigation is the Administrator's: "Week", "Settings", "Users",
+     "Availability", "My details", "Password", and no "My appointments". Go through the six:
+     the week, with no hours yet; "Settings", with "These are the default settings: nobody has
+     saved them yet."; "Users", with "There are no users yet."; "Availability", with no type;
+     "My details", the super-user's own; "Password". → None says a failure. Open "Studio Ada"
+     the same way by "Calendars". → Its week with its appointments, each with its User's name,
+     as `admin` sees it.
+265. `[K]` `[N]` Back in "Walk <tag> two", in "Settings", the last part, "Calendar name". → The
+     field "Name" holds `Walk <tag> two`; the button is "Save name". Empty it and press the
+     button. → The refusal of check 258; no request. Type `Walk <tag>` and "Save name". → One
+     `PUT /calendars/<calendarId>`; "Name saved." in green under the field; **the header says
+     "Walk <tag>" at once**; one `GET /calendars` follows, and no `GET /me`. Type a letter in
+     the field. → "Name saved." goes. Take the letter away again.
+266. `[2]` `[N]` In the second window sign in as `walk-<tag>-c@example.com` with the temporary
+     password of cognito-local's log (section 1); choose a password (check 207) and save the
+     details (check 177). → "Calendars": under "Invitations" the row "Walk <tag>" with
+     "Administrator", "Accept" and "Decline". "Accept", then "Open". → The week; the header
+     says "Administrator"; the navigation is the same six. In "Settings", "Calendar name", type
+     `Walk <tag> three` and "Save name". → "Name saved.", the header says "Walk <tag> three",
+     and one `GET /me` follows. "Calendars" in the header. → The row says "Walk <tag> three".
+     In the first window go to "My details" and back to "Calendars". → The row says "Walk <tag> three",
+     "(accepted)", and has no "Send again".
+267. `[K]` `[N]` As the super-user, "Delete" on that row. → A dialog "Delete this calendar"
+     asks "Delete Walk <tag> three? Everything it holds will be deleted: its appointments, its
+     availability, its Users. Its Users are not told. A last backup of its appointments is
+     e-mailed to its Administrator and to the super-users. This cannot be undone."; under it
+     the field "To confirm, type the calendar's name", empty, then "Keep" and "Delete". Press
+     "Delete" with the field empty. → "The name typed is not this calendar's. Type it as it is
+     shown."; no request. Type `Studio Ada` and "Delete". → One `DELETE`, answered 409; the same
+     sentence; the dialog stays open. "Keep". → Nothing deleted: three rows, as before.
+268. `[K]` `[N]` "Delete" again; type `walk <tag> three`, in small letters; "Delete". → One
+     `DELETE /calendars/<calendarId>` whose body is the name, answered 202; the dialog closes.
+     For a few seconds the row says "being deleted", in red, and has one button, "Delete
+     again": no "Open", no "Rename". The two seeded rows are as they were.
+269. `[K]` If the row is still there, "Delete again". → The dialog asks "Walk <tag> three is
+     being deleted. Start its deletion again? No second e-mail is sent.", with the same field.
+     "Keep".
+270. `[=]` `[2]` Leave the tab and come back to it, or go to "My details" and back to
+     "Calendars", until the list is read again after the deletion ended. → Two rows, "Studio
+     Ada" and "Studio Bruno". Type the address of the deleted calendar's week by hand. → "All
+     calendars": a calendar that is gone is not entered. In the second window, sign out and in
+     again as `walk-<tag>-c@example.com`. → "The e-mail address or the password is not
+     correct.": the account ended with its only calendar.
+271. `[=]` Open the fake mail, http://localhost:8025. → Two mails with the subject `Calendar
+     "Walk <tag> three": deleted, last backup`, one to `superuser@example.com` and one to
+     `walk-<tag>-c@example.com`, each with one Excel file, `calendar-last-backup-<date>.xlsx`;
+     no second pair after check 269.
+272. `[K]` `[N]` On "All calendars", reach the field "Message" of the assistant's bar and send
+     `Hello, can you hear me?` (section 6). → The panel opens; the answer is "Hello. I am the
+     assistant of the shared calendar." The body of `POST /assistant/messages` holds the text
+     and the language, and **no calendar**. The bar is on "My details" and "Password" too.
+     "Open" on "Studio Ada", and open the panel there. → The same conversation, read again.
+     Sign out; as `alice`, on "Calendars". → The same bar; a message sent from there carries no
+     calendar either.
+273. `[K]` As the super-user, in Italian ("My details", "Italiano") and with `?padded` (check
+     235): "All calendars" with its three dialogs (the last look at check 261's point, before
+     "Confirm": "Back" closes it and nothing is made), the header inside a calendar and
+     "Settings" with "Calendar name". → No English word left in Italian ("Tutti i calendari",
+     "Nome del calendario", "Indirizzo e-mail dell’Amministratore", "Nuovo calendario",
+     "Amministratore: admin@example.com (ha accettato)", "2 utenti", "Apri", "Rinomina",
+     "Elimina", "Rinomina questo calendario", "Elimina questo calendario", "Per confermare,
+     scriva il nome del calendario", "Superutente", "Salva il nome"); with `?padded` every word
+     is between ⟦ and ⟧ but the calendars' names and the addresses. Put the language back.
+274. → At 390 × 844: the form's two fields and its button are inside the window; a row's
+     name, Administrator and number of Users wrap rather than leave the row, an address
+     breaking where it must, and its buttons stay together at the right end; the three dialogs fit the window, the deletion's question on several lines with
+     its field and both buttons in reach; the header has two rows, outside a calendar the title,
+     then the address and "Sign out", inside one the second row says the address, "Super-user"
+     and "Sign out" (check 256); the page does not scroll sideways. No
+     word is broken in the middle and nothing overlaps, in English, in Italian and with
+     `?padded`.

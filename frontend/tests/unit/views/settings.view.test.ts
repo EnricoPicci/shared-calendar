@@ -2,7 +2,8 @@ import { BehaviorSubject } from 'rxjs';
 import { SETTING_FIELDS, settingsFor, type SettingsFields } from '../../../src/logic/settings.model';
 import type { DailyMailState } from '../../../src/logic/daily-mail.screen';
 import type { SettingsState } from '../../../src/logic/settings.screen';
-import { mountDailyMail, mountSettings, type DailyMailDeps, type SettingsDeps } from '../../../src/views/settings.view';
+import type { CalendarNameState } from '../../../src/logic/calendar-name.screen';
+import { mountCalendarName, mountDailyMail, mountSettings, type CalendarNameDeps, type DailyMailDeps, type SettingsDeps } from '../../../src/views/settings.view';
 import { find, submit, useRealPage } from './page';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
@@ -400,5 +401,64 @@ describe('mountDailyMail', () => {
     expect(find('#settings').outerHTML).toBe(before);
     expect([hour().value, enabled().checked]).toEqual(['', false]);
     expect(html()).not.toContain('Europe/Rome');
+  });
+});
+
+describe('mountCalendarName', () => {
+  useRealPage();
+
+  const named = (over: Partial<CalendarNameState> = {}): CalendarNameState => ({ field: { name: 'Studio Ada' }, saving: false, refusal: null, failure: null, saved: false, ...over });
+  const part = <T extends HTMLElement = HTMLElement>(selector: string) => find<T>(`#settings .calendar-name-part ${selector}`);
+  const nameField = () => part<HTMLInputElement>('[name="calendarName"]');
+  function mountedName(first: CalendarNameState = named()) {
+    const name$ = new BehaviorSubject<CalendarNameState>(first);
+    const screen = { name$: name$.asObservable(), save: vi.fn<CalendarNameDeps['save']>(), edited: vi.fn<CalendarNameDeps['edited']>() };
+    const subscription = mountCalendarName(find('#settings'), screen);
+    return { name$, screen, subscription };
+  }
+
+  it('the part is the last of the settings, under its heading "Calendar name", with one field, "Name", and "Save name"', () => {
+    mountedName();
+    expect(find('#settings').lastElementChild).toBe(find('#settings .calendar-name-part'));
+    expect([part('h3').textContent, part('label span').textContent, part('.submit').textContent, part<HTMLFormElement>('form').noValidate]).toEqual(['Calendar name', 'Name', 'Save name', true]);
+  });
+
+  it('the field is filled with the calendar\'s name, shown as text, and filled again only when the stream brings another object', () => {
+    const { name$ } = mountedName(named({ field: { name: SCRIPT } }));
+    expect(nameField().value).toBe(SCRIPT);
+    nameField().value = 'Studio Nuo';
+    name$.next(named({ field: name$.getValue().field, saving: true }));
+    expect(nameField().value).toBe('Studio Nuo');
+    name$.next(named({ field: { name: 'Studio Nuovo' } }));
+    expect(nameField().value).toBe('Studio Nuovo');
+  });
+
+  it('"Save name" sends what the field holds, as text, and the page is not loaded again; an edit is told', () => {
+    const { screen } = mountedName();
+    nameField().value = ' Studio Nuovo ';
+    part<HTMLFormElement>('form').dispatchEvent(new Event('input', { bubbles: true }));
+    expect(screen.edited).toHaveBeenCalledTimes(1);
+    expect(submit(part<HTMLFormElement>('form')).prevented).toBe(true);
+    expect(screen.save.mock.calls).toEqual([[' Studio Nuovo ']]);
+  });
+
+  it('refused, under way, failed and saved: the refusal under the field, announced, "Save name" off, the failure, then "Name saved."', () => {
+    const { name$ } = mountedName(named({ refusal: 'A name is needed.' }));
+    expect([part('.refusal').textContent, part('.refusal').getAttribute('role'), nameField().getAttribute('aria-invalid')]).toEqual(['A name is needed.', 'alert', 'true']);
+    name$.next(named({ saving: true }));
+    expect([part('.refusal').textContent, nameField().hasAttribute('aria-invalid'), part<HTMLButtonElement>('.submit').disabled, part('.saved').hidden]).toEqual(['', false, true, true]);
+    name$.next(named({ failure: FAILURE }));
+    expect([part('.failure').textContent, part<HTMLButtonElement>('.submit').disabled]).toEqual([FAILURE, false]);
+    name$.next(named({ saved: true }));
+    expect([part('.failure').textContent, part('.saved').hidden, part('.saved').textContent, part('.saved').getAttribute('role')]).toEqual(['', false, 'Name saved.', 'status']);
+  });
+
+  it('leaving the view leaves nothing: the page as index.html has it, and the stream not heard', () => {
+    const before = document.documentElement.outerHTML;
+    const { name$, subscription } = mountedName(named({ saving: true, refusal: 'Refused.', failure: FAILURE, saved: true }));
+    expect(document.documentElement.outerHTML).not.toBe(before);
+    subscription.unsubscribe();
+    expect([nameField().value, name$.observed]).toEqual(['', false]);
+    expect(document.documentElement.outerHTML).toBe(before);
   });
 });

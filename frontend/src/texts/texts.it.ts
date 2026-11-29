@@ -88,6 +88,18 @@ export const PAGE_TEXTS_IT: PageTexts = {
       leaveTitle: 'Lascia questo calendario',
       stay: 'Resta',
     },
+    all: {
+      heading: 'Tutti i calendari',
+      retryLabel: 'Riprova a leggere i calendari',
+      name: 'Nome del calendario',
+      keeperEmail: 'Indirizzo e-mail dell’Amministratore',
+      create: 'Nuovo calendario',
+      rename: 'Rinomina',
+      renameTitle: 'Rinomina questo calendario',
+      deleteAgain: 'Elimina di nuovo',
+      deleteTitle: 'Elimina questo calendario',
+      typedName: 'Per confermare, scriva il nome del calendario',
+    },
     details: {
       heading: 'I suoi dati',
       about: 'Prima di continuare, scriva il suo nome, il suo cognome e il suo indirizzo postale. Li vedono gli Amministratori dei suoi calendari.',
@@ -119,6 +131,8 @@ export const PAGE_TEXTS_IT: PageTexts = {
       zoneBefore: 'Fuso orario:',
       zoneAfter: '. Si imposta quando il calendario viene installato e qui non si può modificare.',
       saved: 'Impostazioni salvate.',
+      saveName: 'Salva il nome',
+      nameSaved: 'Nome salvato.',
     },
     daily: {
       heading: 'E-mail giornaliera',
@@ -174,6 +188,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
   },
   frame: {
     roles: { admin: 'Amministratore', user: 'Utente' },
+    superuser: 'Superutente',
     nav: {
       calendars: 'Calendari',
       week: 'Settimana',
@@ -219,6 +234,9 @@ export const PAGE_TEXTS_IT: PageTexts = {
       not_pending: 'Questo invito ha già avuto risposta, quindi non si può inviare di nuovo.',
       details_required: 'Prima servono i suoi dati: nome, cognome e indirizzo postale. Li salvi in «I miei dati», poi accetti.',
       invitation_limit_reached: 'Questo calendario ha inviato tutti gli inviti che un giorno consente. Riprovi domani.',
+      calendar_name_taken: 'Un altro calendario ha già questo nome. Scelga un altro nome.',
+      administrator_not_allowed: 'Questo indirizzo è di un superutente, che non può essere l’Amministratore di un calendario. Scelga un altro indirizzo.',
+      name_mismatch: 'Il nome scritto non è quello di questo calendario. Lo scriva come è mostrato.',
       type_name_exists: 'Esiste già un tipo di appuntamento con questo nome. Scelga un altro nome.',
       type_in_use:
         'Questo tipo di appuntamento è in uso, quindi non si può eliminare. Un tipo è in uso finché lo usa un orario settimanale, un giorno da oggi in poi o un appuntamento futuro.',
@@ -339,6 +357,26 @@ export const PAGE_TEXTS_IT: PageTexts = {
     leaveLabel: (name) => `Lascia ${name}`,
     leaveQuestion: (name) => `Lasciare ${name}? I suoi appuntamenti futuri in questo calendario saranno annullati. L’operazione non si può annullare.`,
     accountEnded: 'Ha lasciato il suo ultimo calendario, quindi il suo account è stato chiuso. Per tornare, chieda un nuovo invito a un Amministratore.',
+  },
+  all: {
+    none: 'Non ci sono ancora calendari.',
+    administrator: (email, status) => `Amministratore: ${email} (${status})`,
+    noAdministrator: 'Nessun Amministratore',
+    users: (count) => (count === 1 ? '1 utente' : `${count} utenti`),
+    deleting: 'in eliminazione',
+    resendLabel: (name) => `Invia di nuovo l’invito all’Amministratore di ${name}`,
+    renameLabel: (name) => `Rinomina ${name}`,
+    deleteLabel: (name) => `Elimina ${name}`,
+    deleteAgainLabel: (name) => `Avvia di nuovo l’eliminazione di ${name}`,
+    createQuestion: (name, email) => `Verrà creato il calendario ${name}, e a ${email} verrà inviato l’invito a esserne l’Amministratore.`,
+    createdAnswer: (name, email) => `Il calendario ${name} è stato creato. È stato inviato un invito a ${email}.`,
+    createFailed: 'Non è stato possibile creare il calendario, e non è stato conservato nulla. Riprovi tra poco.',
+    resendQuestion: (name, email) => `L’invito a essere l’Amministratore di ${name} verrà inviato di nuovo a ${email}.`,
+    resentAnswer: (email) => `L’invito è stato inviato di nuovo a ${email}.`,
+    deleteQuestion: (name) =>
+      `Eliminare ${name}? Verrà eliminato tutto ciò che contiene: gli appuntamenti, la disponibilità, gli Utenti. I suoi Utenti non vengono avvisati. Un ultimo backup degli appuntamenti viene inviato per e-mail al suo Amministratore e ai superutenti. L’operazione non si può annullare.`,
+    deleteAgainQuestion: (name) => `${name} è in corso di eliminazione. Avviare di nuovo l’eliminazione? Non viene inviata una seconda e-mail.`,
+    nameRefusal: (longest) => `Il nome di un calendario ha da 1 a ${longest} caratteri, su una riga.`,
   },
   settings: {
     defaults: 'Queste sono le impostazioni predefinite: nessuno le ha ancora salvate.',

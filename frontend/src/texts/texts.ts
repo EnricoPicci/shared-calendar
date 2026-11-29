@@ -49,6 +49,9 @@ export const FAILURE_REASONS = [
   'not_pending',
   'details_required',
   'invitation_limit_reached',
+  'calendar_name_taken',
+  'administrator_not_allowed',
+  'name_mismatch',
   'type_name_exists',
   'type_in_use',
   'type_not_found',
@@ -95,9 +98,11 @@ export type FailureTexts = {
   userBusyForAdmin: string;
 };
 
-// The frame: the header, the navigation, the role in words.
+// The frame: the header, the navigation, the role in words; `superuser` is what the header says
+// in the role's place for a super-user inside a calendar, who is linked to none.
 export type FrameTexts = {
   roles: Record<Role, string>;
+  superuser: string;
   // `calendars` is the link of the screens outside a calendar; the others are a calendar's.
   nav: { calendars: string; week: string; appointments: string; settings: string; users: string; availability: string; me: string; password: string };
 };
@@ -226,6 +231,33 @@ export type CalendarsTexts = {
   leaveLabel: (name: string) => string;
   leaveQuestion: (name: string) => string;
   accountEnded: string;
+};
+
+// "All calendars", the super-user's screen, and the calendar's name wherever it is typed: the list
+// with no row; a row's words (its Administrator's address with the state of their invitation, or
+// that it has none; its number of Users; that it is being deleted); the names a screen reader says
+// for a row's buttons, with the calendar's name; the last look before a calendar is created or its
+// Administrator's invitation sent again, and what is said once it went; a creation the server
+// failed; the question before a deletion, and before a deletion is started again; and the words of
+// the name's rule, with the shared rule's longest.
+export type AllCalendarsTexts = {
+  none: string;
+  administrator: (email: string, status: string) => string;
+  noAdministrator: string;
+  users: (count: number) => string;
+  deleting: string;
+  resendLabel: (name: string) => string;
+  renameLabel: (name: string) => string;
+  deleteLabel: (name: string) => string;
+  deleteAgainLabel: (name: string) => string;
+  createQuestion: (name: string, email: string) => string;
+  createdAnswer: (name: string, email: string) => string;
+  createFailed: string;
+  resendQuestion: (name: string, email: string) => string;
+  resentAnswer: (email: string) => string;
+  deleteQuestion: (name: string) => string;
+  deleteAgainQuestion: (name: string) => string;
+  nameRefusal: (longest: number) => string;
 };
 
 // The four settings the Administrator changes (docs/SHARED_CALENDAR_SPEC.md section 9), as
@@ -388,6 +420,21 @@ export type HtmlTexts = {
     leaveTitle: string;
     stay: string;
   };
+  // "All calendars", the super-user's screen: its form, its rows' buttons and its dialogs. `name`
+  // also heads the part of the settings that renames the calendar; `keeperEmail` names the field
+  // of the Administrator's address.
+  all: {
+    heading: string;
+    retryLabel: string;
+    name: string;
+    keeperEmail: string;
+    create: string;
+    rename: string;
+    renameTitle: string;
+    deleteAgain: string;
+    deleteTitle: string;
+    typedName: string;
+  };
   // "Your details", asked before anything else while one of the three is missing.
   details: { heading: string; about: string };
   users: {
@@ -413,6 +460,9 @@ export type HtmlTexts = {
     zoneBefore: string;
     zoneAfter: string;
     saved: string;
+    // The part that renames the calendar.
+    saveName: string;
+    nameSaved: string;
   };
   daily: { heading: string; retryLabel: string; enabled: string; hour: string; about: string; saved: string; submit: string };
   availability: {
@@ -468,6 +518,7 @@ export type PageTexts = {
   profile: ProfileTexts;
   users: UsersTexts;
   calendars: CalendarsTexts;
+  all: AllCalendarsTexts;
   settings: SettingsTexts;
   availability: AvailabilityTexts;
   date: DateTexts;
@@ -488,7 +539,7 @@ export type Budgets<T> = { [K in keyof T]?: T[K] extends string | ((...args: nev
 
 // The tight places: the header and the links of the navigation, which share one row; the buttons
 // of the week's toolbar, of the dialogs and of a row of a list, side by side; a slot's narrow tab;
-// the state of a person in a row of the users.
+// the state of a person in a row of the users, and of a calendar in a row of "All calendars".
 export const PAGE_TEXT_BUDGETS: Budgets<PageTexts> = {
   html: {
     frame: { title: 24, signOut: 12, calendars: 14 },
@@ -499,13 +550,16 @@ export const PAGE_TEXT_BUDGETS: Budgets<PageTexts> = {
     week: { today: 12, mailOpen: 14 },
     appointments: { upcoming: 16, history: 16 },
     calendars: { open: 12, accept: 12, decline: 12, leave: 26, stay: 12 },
+    all: { create: 20, rename: 12, deleteAgain: 20 },
     users: { invite: 12, resend: 20, remove: 12, keep: 12 },
   },
   users: { status: { pending: 20, accepted: 20, declined: 20 } },
+  all: { deleting: 20 },
   // A slot's narrow tab beside the appointments that overlap it.
   week: { full: 8, tabLeft: 8 },
   frame: {
     roles: { admin: 14, user: 14 },
+    superuser: 14,
     nav: { calendars: 16, week: 16, appointments: 18, settings: 16, users: 16, availability: 16, me: 16, password: 16 },
   },
 };

@@ -1,9 +1,11 @@
-import { CalendarId, type Language, type MyCalendar, type PersonResponse, type Role } from '@shared-calendar/shared';
+import type { CalendarSummary, Language, MyCalendar, PersonResponse, Role } from '@shared-calendar/shared';
 import { combineLatest, fromEvent, merge, Subject, Subscription, type Observable } from 'rxjs';
 import { distinctUntilChanged, filter, map, skip, startWith, take } from 'rxjs/operators';
+import { AllCalendarsScreen } from '../logic/all-calendars.screen';
 import { AppointmentsScreen } from '../logic/appointments.screen';
 import { AssistantScreen } from '../logic/assistant.screen';
 import { AvailabilityScreen } from '../logic/availability.screen';
+import { CalendarNameScreen } from '../logic/calendar-name.screen';
 import { CalendarsScreen } from '../logic/calendars.screen';
 import { ChoosePasswordScreen } from '../logic/choose-password.screen';
 import { DateScreen } from '../logic/date.screen';
@@ -27,6 +29,7 @@ import { AvailabilityRulesService } from '../services/availability-rules.service
 import { AvailabilityTypesService } from '../services/availability-types.service';
 import { CalendarSettingsService } from '../services/calendar-settings.service';
 import { CalendarService } from '../services/calendar.service';
+import { CalendarsService } from '../services/calendars.service';
 import { ChangePasswordService } from '../services/change-password.service';
 import type { CognitoConfig } from '../services/cognito';
 import { LoginService } from '../services/login.service';
@@ -37,6 +40,7 @@ import { RefreshService } from '../services/refresh.service';
 import { SessionStore } from '../services/session.store';
 import { MeService } from '../services/me.service';
 import { UsersService } from '../services/users.service';
+import { mountAllCalendars } from './all-calendars.view';
 import { mountAppointments } from './appointments.view';
 import { mountAssistant } from './assistant.view';
 import { mountConfirm } from './availability.parts';
@@ -49,7 +53,7 @@ import { mountLogin, type LoginDeps } from './login.view';
 import { mountMe } from './me.view';
 import { fillPage } from './page-texts';
 import { mountPassword } from './password.view';
-import { mountDailyMail, mountSettings } from './settings.view';
+import { mountCalendarName, mountDailyMail, mountSettings } from './settings.view';
 import { mountUsers } from './users.view';
 import { mountWeek } from './week.view';
 
@@ -88,9 +92,10 @@ export type Person = { email: string };
 // The calendar on screen, the one the address names: its identifier, its name for the header, and
 // the role the person's screens are drawn for in it, as GET /me answers it
 // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 13). A super-user is linked to no calendar: the
-// calendar of the address is shown to one with the Administrator's screens and without a name,
-// which GET /me does not hold.
-export type ChosenCalendar = Pick<MyCalendar, 'calendarId' | 'name'> & { role: Role };
+// calendar of the address is shown to one with the Administrator's screens, under the name
+// GET /calendars gives it, and `superuser` says so, for the header, which names the person as
+// what they are.
+export type ChosenCalendar = Pick<MyCalendar, 'calendarId' | 'name'> & { role: Role; superuser: boolean };
 
 // What the shell uses of the MeService of a person's stay: the read of who the person is, made
 // when they arrive; the person of every later answer, which says anew which calendars are theirs;
@@ -99,6 +104,23 @@ export type ChosenCalendar = Pick<MyCalendar, 'calendarId' | 'name'> & { role: R
 export type PersonReader = Pick<
   MeService,
   'getMe' | 'meResult$' | 'person$' | 'saveDetails' | 'saveDetailsResult$' | 'answerInvitation' | 'answerInvitationResult$' | 'leaveCalendar' | 'leaveCalendarResult$'
+>;
+
+// What the shell uses of the CalendarsService of a person's stay, which only a super-user's stay
+// calls: the list of every calendar, read when a super-user arrives, which says which calendars one
+// may enter and under which name; and the calls of "All calendars", which this one service makes.
+export type AllCalendarsReader = Pick<
+  CalendarsService,
+  | 'listCalendars'
+  | 'listCalendarsResult$'
+  | 'createCalendar'
+  | 'createCalendarResult$'
+  | 'renameCalendar'
+  | 'renameCalendarResult$'
+  | 'deleteCalendar'
+  | 'deleteCalendarResult$'
+  | 'resendAdministratorInvitation'
+  | 'resendAdministratorResult$'
 >;
 
 // What the shell uses of the LogoutService: its one method. No view reads how telling Cognito
@@ -132,6 +154,9 @@ export type ShellDeps = {
   // Makes the service that reads who the person is and which calendars they are in, one per
   // person who signs in: the real one on the store unless a test brings its own.
   personReader?: () => PersonReader;
+  // Makes the service of every calendar, one per person who signs in: the real one on the store
+  // unless a test brings its own.
+  allCalendars?: () => AllCalendarsReader;
 };
 
 // What the shell and "My details" use of the LanguageService.
@@ -151,6 +176,8 @@ export type AccountLanguage = Pick<LanguageService, 'read' | 'readResult$' | 'wr
 // of the assistant's panel, which is no screen: it is mounted once for the session, beside
 // whichever screen is on show. `mail` is the logic object of the week's "E-mail…" dialog. `me`
 // is the logic object of "My details", which is also a screen outside a calendar. `daily` is the logic object of the settings' "Daily e-mail".
+// `naming` is the logic object of the settings' "Calendar name", and `renames` the service it
+// uses, whose success the shell also hears, for the header.
 // `password` is the
 // logic object of the password screen, and `changes` the service it uses, whose success the
 // shell also hears.
@@ -165,6 +192,8 @@ export type SessionObjects = {
   list: AppointmentsScreen;
   settings: SettingsScreen;
   daily: DailyMailScreen;
+  naming: CalendarNameScreen;
+  renames: CalendarsService;
   accounts: UsersScreen;
   availability: AvailabilityScreen;
   date: DateScreen;
@@ -208,6 +237,10 @@ function sessionObjects(config: ShellConfig, store: SessionStore, chosen: Chosen
   // the calendar's time zone from what the settings screen reads (docs/EMAIL_ARCHITECTURE.md
   // section 11).
   const daily = new DailyMailScreen(new MailSettingsService(config, store, calendarId), calendarSettings, texts);
+  // The settings' "Calendar name", through a CalendarsService of its own: the rename is the one
+  // call of a calendar's life that its Administrator may make.
+  const renames = new CalendarsService(config, store);
+  const naming = new CalendarNameScreen(renames, chosen, texts);
   const accounts = new UsersScreen(users, again$, texts);
   const types = new AvailabilityTypesService(config, store, calendarId);
   const rules = new AvailabilityRulesService(config, store, calendarId);
@@ -227,7 +260,7 @@ function sessionObjects(config: ShellConfig, store: SessionStore, chosen: Chosen
   // section 22).
   const changes = new ChangePasswordService({ cognitoUrl: config.cognitoUrl, skipGlobalSignOut: config.skipGlobalSignOut === true }, store);
   const password = new PasswordScreen(changes, texts);
-  return { calendar: chosen, role, texts, account, week, list, settings, daily, accounts, availability, date, appointments, users, types, rules, assistant, mail, me, password, changes };
+  return { calendar: chosen, role, texts, account, week, list, settings, daily, naming, renames, accounts, availability, date, appointments, users, types, rules, assistant, mail, me, password, changes };
 }
 
 // A screen of a calendar: the ending of its address (the URL's hash, after the calendar), its
@@ -301,11 +334,14 @@ export const SCREENS: readonly Screen[] = [
     // with what the server holds, and values typed and not saved are gone, as on leaving. Its part
     // "Daily e-mail" is mounted and started beside it, after it, so that it hears the time zone
     // the settings read; the assistant changes nothing of the mail, so the part is not restarted.
-    show: (root, { settings, daily, assistant, texts }) => {
+    // The part "Calendar name" is mounted and started beside them, and reads nothing.
+    show: (root, { settings, daily, naming, assistant, texts }) => {
       const subscription = mountSettings(root, settings, texts);
       subscription.add(mountDailyMail(root, daily, texts));
+      subscription.add(mountCalendarName(root, naming));
       let started = settings.start();
       subscription.add(daily.start());
+      subscription.add(naming.start());
       subscription.add(
         assistant.changed$.subscribe(() => {
           started.unsubscribe();
@@ -374,27 +410,49 @@ export const SCREENS: readonly Screen[] = [
   },
 ];
 
-// What belongs to one person's stay outside every calendar: the logic objects of the three screens
+// What belongs to one person's stay outside every calendar: the logic objects of the screens
 // there, created when the person comes out of a calendar, or arrives in none, and dropped when
 // they enter one. `calendars` is the logic object of "Calendars", on the MeService of the person's
-// stay; `me` and `password` are those of "My details" and "Password", as inside a calendar, and
+// stay, and `all` that of "All calendars", a super-user's, on the CalendarsService of the stay;
+// `me` and `password` are those of "My details" and "Password", as inside a calendar, and
 // `changes` the service of the change of password, whose success the shell also hears.
+// `assistant` is the logic object of the assistant's panel, mounted outside a calendar too.
 export type PersonObjects = {
   texts: PageTexts;
   calendars: CalendarsScreen;
+  all: AllCalendarsScreen;
+  assistant: AssistantScreen;
   me: MeScreen;
   password: PasswordScreen;
   changes: ChangePasswordService;
 };
 
-function personObjects(config: ShellConfig, store: SessionStore, reader: PersonReader, texts: PageTexts, account: AccountLanguage): PersonObjects {
-  // The screens outside a calendar load again what they show each time the page becomes visible.
+function personObjects(
+  config: ShellConfig,
+  store: SessionStore,
+  reader: PersonReader,
+  everyCalendar: AllCalendarsReader,
+  known: PersonResponse | null,
+  texts: PageTexts,
+  account: AccountLanguage,
+): PersonObjects {
   const visible$ = fromEvent(document, 'visibilitychange').pipe(filter(() => document.visibilityState === 'visible'));
-  const calendars = new CalendarsScreen(reader, visible$, texts);
-  const me = new MeScreen(new MeService(config, store), visible$, account, texts);
+  // The assistant's panel outside a calendar: its service sends no calendar with a message, so the
+  // assistant works over every calendar of the person, and asks which one when it must
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1). No calendar is on screen to take the
+  // person's role from: a refused change is worded as for an Administrator for a super-user and
+  // for a person who administers a calendar, as for a User for anybody else.
+  const administers = known !== null && (known.superuser || known.calendars.some((calendar) => calendar.role === 'admin'));
+  const assistant = new AssistantScreen(new AssistantService(config, store), administers ? 'admin' : 'user', texts);
+  // The screens outside a calendar load again what they show each time the page becomes visible,
+  // and after a change the assistant made.
+  const again$ = merge(visible$, assistant.changed$);
+  const calendars = new CalendarsScreen(reader, again$, texts);
+  const all = new AllCalendarsScreen(everyCalendar, again$, texts);
+  const me = new MeScreen(new MeService(config, store), again$, account, texts);
   const changes = new ChangePasswordService({ cognitoUrl: config.cognitoUrl, skipGlobalSignOut: config.skipGlobalSignOut === true }, store);
   const password = new PasswordScreen(changes, texts);
-  return { texts, calendars, me, password, changes };
+  return { texts, calendars, all, assistant, me, password, changes };
 }
 
 // A screen outside every calendar: its whole address, its name in the navigation, who may see it,
@@ -409,17 +467,29 @@ export type PersonScreen = {
 };
 
 // The table of the screens outside a calendar, in the order of the navigation: "Calendars" first,
-// the one shown for any address that names no other. Each is offered to every person: a screen of
-// a super-user alone is a row whose `offered` reads `known.superuser`.
+// the one shown for any address that names no other. At its address a super-user finds "All
+// calendars" in its place, under the same name in the navigation
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 13); the other screens are offered to every person.
 export const PERSON_SCREENS: readonly PersonScreen[] = [
   {
     hash: CALENDARS_HASH,
     label: (frame) => frame.nav.calendars,
-    offered: () => true,
+    offered: (known) => known?.superuser !== true,
     element: '#calendars',
     show: (root, { calendars }) => {
       const subscription = mountCalendars(root, { screen: calendars, addressOf: (calendarId) => screenHash(calendarId, '') });
       subscription.add(calendars.start());
+      return subscription;
+    },
+  },
+  {
+    hash: CALENDARS_HASH,
+    label: (frame) => frame.nav.calendars,
+    offered: (known) => known?.superuser === true,
+    element: '#all-calendars',
+    show: (root, { all }) => {
+      const subscription = mountAllCalendars(root, { screen: all, addressOf: (calendarId) => screenHash(calendarId, '') });
+      subscription.add(all.start());
       return subscription;
     },
   },
@@ -490,6 +560,7 @@ export function mountShell(
     personScreens: people = PERSON_SCREENS,
     accountLanguage = () => new LanguageService(config, store),
     personReader = () => new MeService(config, store),
+    allCalendars = () => new CalendarsService(config, store),
   }: ShellDeps,
 ): Subscription {
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
@@ -582,13 +653,20 @@ export function mountShell(
   // the navigation, the assistant's panel and whatever belongs to this stay in the calendar are
   // made here, and end with `leave` (docs/FRONTEND_ARCHITECTURE.md section 6, points 4 to 6).
   // `go` shows the screen whose address ends in `path`, or the role's first screen for an empty,
-  // unknown or forbidden ending.
-  const open = (chosen: ChosenCalendar, account: AccountLanguage): Place => {
+  // unknown or forbidden ending. A super-user is shown the Administrator's screens, and named a
+  // super-user in the header. A rename made in the settings puts the new name in the header at
+  // once, and `renamed` then reads again what the shell knows of the person's calendars.
+  const open = (chosen: ChosenCalendar, account: AccountLanguage, renamed: () => void): Place => {
     const { texts } = language.state;
     calendarName.textContent = chosen.name;
-    role.textContent = texts.frame.roles[chosen.role];
+    role.textContent = chosen.superuser ? texts.frame.superuser : texts.frame.roles[chosen.role];
     toCalendars.hidden = false;
     const objects = sessionObjects(config, store, chosen, texts, account);
+    const naming = objects.renames.renameCalendarResult$.subscribe((result) => {
+      if (result.status !== 'success') return;
+      calendarName.textContent = result.name;
+      renamed();
+    });
 
     // The navigation: one link per screen this role may see.
     const screens = table.filter((screen) => screen.roles.includes(chosen.role));
@@ -611,6 +689,7 @@ export function mountShell(
     const leave = () => {
       shown.end();
       changed.unsubscribe();
+      naming.unsubscribe();
       assistant.unsubscribe();
       panel.hidden = true;
       calendarName.textContent = '';
@@ -620,21 +699,27 @@ export function mountShell(
     return { go: (path) => shown.go(Math.max(0, screens.findIndex((candidate) => candidate.path === path))), leave };
   };
 
-  // The screens outside every calendar, for one person: their navigation and their logic objects
-  // are made here, and end with `leave`. `go` shows the screen of the address `hash`, or
-  // "Calendars", the first, for any other address.
-  const outside = (reader: PersonReader, account: AccountLanguage, known: PersonResponse | null): Place => {
-    const objects = personObjects(config, store, reader, language.state.texts, account);
+  // The screens outside every calendar, for one person: their navigation, the assistant's panel
+  // and their logic objects are made here, and end with `leave`. `go` shows the screen of the
+  // address `hash`, or "Calendars", the first, for any other address.
+  const outside = (reader: PersonReader, everyCalendar: AllCalendarsReader, account: AccountLanguage, known: PersonResponse | null): Place => {
+    const objects = personObjects(config, store, reader, everyCalendar, known, language.state.texts, account);
     const screens = people.filter((screen) => screen.offered(known));
     const shown = navigation(
       screens,
       (screen) => screen.hash,
       (screen, element) => screen.show(element, objects),
     );
+    // The assistant's panel, mounted as inside a calendar: view first, then its logic object.
+    panel.hidden = false;
+    const assistant = mountAssistant(panel, objects.assistant);
+    assistant.add(objects.assistant.start());
     const changed = hearChange(objects.changes);
     const leave = () => {
       shown.end();
       changed.unsubscribe();
+      assistant.unsubscribe();
+      panel.hidden = true;
     };
     return { go: (hash) => shown.go(Math.max(0, screens.findIndex((candidate) => candidate.hash === hash))), leave };
   };
@@ -661,8 +746,10 @@ export function mountShell(
   // - A person whose account lacks one of the three details stands at "Your details", whatever
   //   the address, until they are saved; a super-user is asked for none
   //   (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.3).
-  // - An address of a calendar that is the person's, or of any calendar for a super-user, shows
-  //   that calendar.
+  // - An address of a calendar that is the person's, or for a super-user of any calendar of
+  //   `listed`, the list GET /calendars last answered, that is not being deleted, shows that
+  //   calendar. A calendar being deleted, or gone, answers 404 on every route
+  //   (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2): its address leads to "Calendars".
   // - The address of a screen outside a calendar shows that screen.
   // - Any other address, the empty one of a sign-in above all, is the landing: the calendar of a
   //   person who has exactly one and no invitation waiting, "Calendars" for anybody else, also for
@@ -670,7 +757,15 @@ export function mountShell(
   //   try again (docs/MULTI_CALENDAR_ARCHITECTURE.md section 13).
   // Every address is put right in place, without a new step in the browser's history: the back
   // button does not come back to the wrong one.
-  const enter = (person: Person, account: AccountLanguage, reader: PersonReader, known: () => PersonResponse | null, changed$: Observable<unknown>): Subscription => {
+  const enter = (
+    person: Person,
+    account: AccountLanguage,
+    reader: PersonReader,
+    everyCalendar: AllCalendarsReader,
+    known: () => PersonResponse | null,
+    listed: () => readonly CalendarSummary[] | null,
+    changed$: Observable<unknown>,
+  ): Subscription => {
     username.textContent = person.email;
     // A language saved in "My details" becomes the page's, and this browser's memory: the frame
     // is then entered again in it (below, in `arrive`). The result stream replays the last write,
@@ -682,9 +777,16 @@ export function mountShell(
 
     const chosenBy = (calendarId: string, me: PersonResponse | null): ChosenCalendar | undefined => {
       const own = me?.calendars.find((calendar) => calendar.calendarId === calendarId);
-      if (own !== undefined) return own;
-      if (me?.superuser === true && CalendarId.safeParse(calendarId).success) return { calendarId, name: '', role: 'admin' };
-      return undefined;
+      if (own !== undefined) return { ...own, superuser: false };
+      if (me?.superuser !== true) return undefined;
+      const any = listed()?.find((calendar) => calendar.calendarId === calendarId && calendar.state === 'active');
+      return any === undefined ? undefined : { calendarId, name: any.name, role: 'admin', superuser: true };
+    };
+    // After a rename: a super-user's calendars are read again from GET /calendars, anybody else's
+    // from GET /me, so that the name is the new one wherever the shell shows it next.
+    const renamed = () => {
+      if (known()?.superuser === true) everyCalendar.listCalendars();
+      else reader.getMe();
     };
 
     // Where the person stands: a calendar, by its identifier, the screens outside one, or "Your
@@ -708,11 +810,14 @@ export function mountShell(
         if (me !== null && !me.superuser && lacksDetails(me)) {
           address = stand('details', () => asking(reader)).go('');
         } else {
-          const landing = me !== null && !me.superuser && me.calendars.length === 1 && me.invitations.length === 0 ? me.calendars[0] : undefined;
+          const only = me !== null && !me.superuser && me.calendars.length === 1 && me.invitations.length === 0 ? me.calendars[0] : undefined;
+          const landing: ChosenCalendar | undefined = only && { ...only, superuser: false };
           const elsewhere = people.some((screen) => screen.hash === hash);
           const chosen = chosenBy(place.calendarId, me) ?? (elsewhere ? undefined : landing);
-          if (chosen === undefined) address = stand('', () => outside(reader, account, me)).go(hash);
-          else address = stand(chosen.calendarId, () => open(chosen, account)).go(chosen.calendarId === place.calendarId ? place.path : '');
+          // Outside a calendar a super-user's screens are not anybody else's: the place is made
+          // anew when a later read says the person is one.
+          if (chosen === undefined) address = stand(me?.superuser === true ? 'all' : '', () => outside(reader, everyCalendar, account, me)).go(hash);
+          else address = stand(chosen.calendarId, () => open(chosen, account, renamed)).go(chosen.calendarId === place.calendarId ? place.path : '');
         }
         if (window.location.hash !== address) window.history.replaceState(null, '', address);
       });
@@ -739,7 +844,9 @@ export function mountShell(
   // A person who signs in: the login and the frame stay hidden while their account's language is
   // read at Cognito (docs/MULTILANGUAGE_PLAN.md finding F11) and GET /me is asked who they are
   // and which calendars they are in (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2), then the
-  // frame is entered. A language of the calendar becomes the page's, and this browser's memory.
+  // frame is entered. For a super-user GET /calendars is asked too, and awaited, a failure
+  // included: it says which calendars one may enter, and under which name
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.1). A language of the calendar becomes the page's, and this browser's memory.
   // None, or a word that is not one: the page writes its own language to the account, once,
   // without waiting for the answer; a write that fails is made again at the next sign-in, and
   // says nothing. A read that fails: the frame in the page's language, nothing written. While
@@ -748,25 +855,41 @@ export function mountShell(
   //   the same calendar (docs/MULTILANGUAGE_PLAN.md decision D1);
   // - every later answer of the stay's MeService that carries the person, a read of "Calendars",
   //   an invitation answered, a calendar left, the details saved, is what is known of them from
-  //   then on, and the frame looks again at where the person stands;
+  //   then on, and the frame looks again at where the person stands; so is every later list of
+  //   the stay's CalendarsService, for a super-user, while a list that could not be read leaves
+  //   the one before;
   // - a leaving that ended the account with its last calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md
   //   section 4.4) signs the person out, and the login then says why.
   const arrive = (person: Person): Subscription => {
     const account = accountLanguage();
     const reader = personReader();
+    const everyCalendar = allCalendars();
     let entered: Subscription | undefined;
     let known: PersonResponse | null = null;
+    let listed: readonly CalendarSummary[] | null = null;
     const changed$ = new Subject<void>();
-    const inFrame = () => enter(person, account, reader, () => known, changed$);
-    // The two reads' own subscription ends with their answers: the person's stay is another.
+    const inFrame = () => enter(person, account, reader, everyCalendar, () => known, () => listed, changed$);
+    // The reads' own subscription ends with their answers: the person's stay is another.
     const arrival = new Subscription();
+    arrival.add(
+      everyCalendar.listCalendarsResult$.subscribe((result) => {
+        if (result.status === 'success') listed = result.calendars;
+        if (entered !== undefined) changed$.next();
+      }),
+    );
     arrival.add(
       combineLatest([account.readResult$.pipe(take(1)), reader.meResult$.pipe(take(1))]).subscribe(([result, answer]) => {
         if (result.status === 'success' && result.language !== null) language.choose(result.language);
         else if (result.status === 'success') account.write(language.state.language);
-        frame.hidden = false;
         if (answer.status === 'success') known = answer.me;
-        entered = inFrame();
+        const go = () => {
+          frame.hidden = false;
+          entered = inFrame();
+        };
+        if (known?.superuser === true) {
+          arrival.add(everyCalendar.listCalendarsResult$.pipe(take(1)).subscribe(go));
+          everyCalendar.listCalendars();
+        } else go();
       }),
     );
     arrival.add(

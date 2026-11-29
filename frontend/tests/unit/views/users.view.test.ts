@@ -203,6 +203,7 @@ describe('mountUsers', () => {
       expect(one('dialog.invite .question').textContent).toBe(ASKING.question);
       expect(invite().getAttribute('aria-describedby')).toBe(one('dialog.invite .question').id);
       expect(offered()).toEqual(['back', 'submit']);
+      expect([one('dialog.invite h3').textContent, one('dialog.invite h3').hidden]).toEqual([PAGE_TEXTS_EN.html.users.inviteTitle, false]);
       expect([one('dialog.invite .answer').textContent, one('dialog.invite .error').textContent]).toEqual(['', '']);
     });
 
@@ -238,11 +239,12 @@ describe('mountUsers', () => {
       expect(offered()).toEqual(['back', 'submit']);
     });
 
-    it('the invitation went: where, as a status, in the question\'s place; "Close" alone, which has the keyboard and calls closeInvite()', () => {
+    it('the invitation went: where, as a status, in the place of the title and the question; "Close" alone, which has the keyboard and calls closeInvite()', () => {
       const { users$, screen } = mounted(listed({ invite: SENDING }));
       users$.next(listed({ invite: WENT }));
       expect([one('dialog.invite .answer').textContent, one('dialog.invite .answer').getAttribute('role'), one('dialog.invite .question').hidden]).toEqual([WENT.answer, 'status', true]);
       expect(offered()).toEqual(['done']);
+      expect(one('dialog.invite h3').hidden).toBe(true);
       expect(document.activeElement).toBe(inviteButton('done'));
       // The next notification leaves the keyboard where the person put it since.
       inviteButton('back').focus();

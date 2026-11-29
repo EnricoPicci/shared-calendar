@@ -30,6 +30,7 @@ Each section explains one idea in simple words and names the document that defin
 | `fe-invited` | the throw-away person of the front end's invitation journey: invited through `UsersService`, signing in for the first time with a temporary password, then accepting | `frontend/tests/integration/login.service.test.ts` |
 | `fe-two` | a throw-away User of both seeded calendars, made straight in the local stack, booked in the first | `frontend/tests/integration/two-calendars.test.ts` |
 | `fe-answer` | a throw-away person with an account and no calendar, whom both seeded calendars invite: declines, accepts, leaves one calendar, then the last | `frontend/tests/integration/invitations.test.ts` |
+| `fe-keeper` | the throw-away person of the front end's journey of a calendar's life: an address with no account, invited by the super-user as the Administrator of a calendar the journey makes, who accepts, renames it and loses the account when the calendar is deleted | `frontend/tests/integration/calendars.test.ts` |
 | `fe-first` | a throw-away person of the front end's journey of the first sign-in: an account in no calendar, given a temporary password | `frontend/tests/integration/login.service.test.ts` |
 | `fe-password` | a throw-away person of the front end's change of password journey, an account in no calendar, the only account whose password a journey changes | `frontend/tests/integration/change-password.test.ts` |
 | `fe-language` | a throw-away person of the front end's language journey, an account in no calendar | `frontend/tests/integration/language.test.ts` |
@@ -271,6 +272,9 @@ flowchart LR
   by asking `GET /calendars` until the calendar is no longer listed, and proves that nothing is
   left with `itemsNaming(calendarId)` of `backend/tests/integration/setup.ts`: a whole scan of
   the tables `calendar` and `mail` for the identifier in a key or in the attribute `calendarId`.
+  The front end's journey of a calendar's life waits the same way, through `CalendarsService`
+  ([the super-user in the page's journeys](#the-super-user-in-the-pages-journeys)), and reads no
+  table: it proves the end by what the services answer.
 
 ## Invitations in the journeys
 
@@ -963,6 +967,29 @@ of `frontend/src/services/`, as a screen will (`docs/FRONTEND_SERVICES.md` secti
   `{ status: 'failure', reason, message }`. The `reason` is the API's `error` code
   (`slot_taken`), or one of the service's own (`network`, `not_signed_in`, …). The test helper
   `ok()` fails the test with the whole result when it is not a success, and returns the success.
+
+### The super-user in the page's journeys
+
+One file of the page signs in as the seeded super-user, `signedIn('superuser')` of
+`frontend/tests/integration/local.ts`: `frontend/tests/integration/calendars.test.ts`, the
+journey of [a calendar's life](#the-life-of-a-calendar) as the screen "All calendars" drives it.
+
+- **`CalendarsService` takes no calendar**: it is built with the configuration and the store,
+  and each call that works on one calendar names it. It has five pairs of streams, one per
+  route of a calendar's life: `listCalendars()`, `createCalendar(name, administratorEmail)`,
+  `renameCalendar(calendarId, name)`, `deleteCalendar(calendarId, name)` and
+  `resendAdministratorInvitation(calendarId)`. The deletion sends the calendar's name as the
+  body of its `DELETE`.
+- **A super-user inside a calendar** uses the calendar's own services, built with its
+  identifier as for anybody else: [the gate](#the-gate-of-a-calendar) lets them in for their
+  group, with no link.
+- **The calendars such a journey makes** have a name that starts with a prefix of the file's
+  own (`Page journey`), and are deleted through the service, before the tests and after them,
+  then waited for until the list no longer holds them: the two seeded calendars alone remain,
+  which the back end's journeys count on. The invitations counted are the new calendar's own,
+  and go with it ([invitations in the journeys](#invitations-in-the-journeys)).
+- **The deletion needs `npm run local:lambda -w backend`**: the mailer and the eraser run there
+  ([mail in the journeys](#mail-in-the-journeys)).
 
 ### The assistant's service: one stream for six calls
 

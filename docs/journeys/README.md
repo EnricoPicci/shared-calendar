@@ -112,6 +112,7 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`frontend/users.md`](frontend/users.md) | `frontend/tests/integration/journeys.test.ts`, `the Users, invited and removed by the Administrator` |
 | [`frontend/two-calendars.md`](frontend/two-calendars.md) | `frontend/tests/integration/two-calendars.test.ts`, `a person with two calendars` |
 | [`frontend/invitations-answered.md`](frontend/invitations-answered.md) | `frontend/tests/integration/invitations.test.ts`, `an invitation accepted in the page, one declined, and a calendar left` |
+| [`frontend/calendars.md`](frontend/calendars.md) | `frontend/tests/integration/calendars.test.ts`, `a calendar created and deleted from the page` |
 
 ### Back end
 

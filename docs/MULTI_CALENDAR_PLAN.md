@@ -1,6 +1,6 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v17 (2026-11-29): step cal14 done, the person's screens. v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
+**Version:** v18 (2026-11-29): step cal15 done, the super-user's screens. v17 (2026-11-29): step cal14 done, the person's screens. v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
 four fixes built (the note under step cal12); the design at v7; decision D9 corrected; part D
 starts. v14 (2026-11-29): step cal12 done, the assistant over every calendar: Stop 3.
 v13 (2026-11-29): step cal11 done, a calendar's life. v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
@@ -1228,7 +1228,47 @@ What differs from the plan, or is left open:
 - **Journeys:** new: a calendar created and deleted from the page. Its page.
 - **Documents:** as cal14; `docs/FRONTEND_WALK.md` gains the walk as a super-user.
 
-**As done (step cal15).**
+**As done (step cal15).** Done on 2026-11-29. **"All calendars"**, a super-user's screen at
+`#/calendars`: the list (the name, the Administrator's address and the state of their
+invitation, the number of Users), a way into each, "New calendar" with a last look, "Send
+again" while the Administrator is pending, "Rename", "Delete" with the name typed and the
+sentence that the Users are not told and a last backup is e-mailed; a calendar being
+deleted is shown as such and offers "Delete again" alone. **`CalendarsService`**, on the five
+routes. **A super-user inside a calendar** sees its Administrator's screens, with the
+calendar's name in the header and the role "Super-user". **The assistant's panel** is on
+"Calendars", "My details" and "Password" outside a calendar, for everyone, and sends no
+calendar. **Check:** typecheck and lint green; unit tests 724 (shared), 3048 (back end),
+3649 (front end), 100 % lines; the new journey `calendars` 10, and the page's other twelve
+files green, each run alone. New page `docs/journeys/frontend/calendars.md`;
+`docs/FRONTEND_WALK.md` gains the walk as a super-user (its section 20). **The look**, in a
+headless browser at 1280 and 390 px, in English, Italian and the padded language: every
+screen and dialog of the step fine, no English left in Italian.
+
+What differs from the plan, or was decided in the step:
+
+- **The rename is in two places**, the design being silent: on "All calendars", and a part
+  "Calendar name" at the end of "Settings", for the Administrator and the super-user.
+- **A `DELETE` of the page may carry a body** (the calendar's name typed): the page's rule
+  that only a `POST`, a `PUT` or a `PATCH` did is corrected in
+  `docs/FRONTEND_SERVICES.md`. **To check at the release** that the page's address in the
+  cloud passes such a body on.
+- **Found by the look and fixed:** the last-look dialog kept its title over the answer, here
+  and in the Users' invitation; the header outside a calendar broke a long address in the
+  middle at a phone's width, so the two rows of step cal14 hold on every screen.
+- **The assistant's refusals outside a calendar** are worded for an Administrator when the
+  person administers a calendar or is a super-user, else for a User: no calendar is known
+  there.
+- **Locally the Administrator's invitation sent again fails** for a person who never signed
+  in (cognito-local cannot resend); the journey asserts that, then gives the person a
+  password and sends it again with success.
+- Two reads of `GET /calendars` at a super-user's sign-in, one by the shell and one by the
+  screen: harmless.
+- The page's names for the Administrator of a row say `keeper`: the shell's test refuses the
+  word `admin` in the page.
+- **For Stop 4:** in Italian a row reads "Amministratore: … (ha accettato)", and the state of
+  a calendar being deleted has two wordings, "in eliminazione" and "è in corso di
+  eliminazione" (section 7).
+
 
 ### Step cal16 — The release prepared
 
@@ -1401,6 +1441,11 @@ Each line: the text's key, the English, the Italian written, the doubt.
 | `week.elsewhere` (the page) | you have another appointment | ha un altro appuntamento | None |
 | The cancel reason `user_removed` (the page) | User removed · This appointment was cancelled when its user was removed from the calendar. | Utente rimosso · Questo appuntamento è stato annullato quando il suo utente è stato rimosso dal calendario. | Reads oddly to the User who looks at their own history; "its user" / "il suo utente" |
 | `details.about` (the page) | Before you go on, write your first name, your last name and your postal address. The Administrators of your calendars see them. | Prima di continuare, scriva il suo nome, il suo cognome e il suo indirizzo postale. Li vedono gli Amministratori dei suoi calendari. | None |
+| `frame.superuser` (the page) | Super-user | Superutente | The word is nowhere else in the page |
+| `all.deleting` and `all.deleteAgainQuestion` (the page) | being deleted · {name} is being deleted. Start its deletion again? No second e-mail is sent. | in eliminazione · {name} è in corso di eliminazione. Avviare di nuovo l’eliminazione? Non viene inviata una seconda e-mail. | Two wordings for one state |
+| `all.administrator` (the page) | Administrator: {email} ({status}) | Amministratore: {email} ({status}) | With the Users' states: "(ha accettato)", "(invito in attesa)" read a little oddly after an address |
+| `all.deleteQuestion` (the page) | Delete {name}? Everything it holds will be deleted: its appointments, its availability, its Users. Its Users are not told. A last backup of its appointments is e-mailed to its Administrator and to the super-users. This cannot be undone. | Eliminare {name}? Verrà eliminato tutto ciò che contiene: gli appuntamenti, la disponibilità, gli Utenti. I suoi Utenti non vengono avvisati. Un ultimo backup degli appuntamenti viene inviato per e-mail al suo Amministratore e ai superutenti. L’operazione non si può annullare. | "backup" left in English here, "copia di sicurezza" in the mails |
+| `failures`, `administrator_not_allowed` (the page) | This address is a super-user's, who cannot be a calendar's Administrator. Choose another address. | Questo indirizzo è di un superutente, che non può essere l’Amministratore di un calendario. Scelga un altro indirizzo. | None |
 
 ---
 

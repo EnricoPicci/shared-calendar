@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v3 (2026-11-29) — the files of the person's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal14) added to the tree and to section 7. v2 (2026-11-27) — the files of the languages (`docs/MULTILANGUAGE_PLAN.md` finding F14) added to the tree and to section 3. v1 — applied on 2026-11-04 (plan step 20) |
+| Status | v4 (2026-11-29) — the files of the super-user's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal15) added to the tree and to section 7. v3 (2026-11-29) — the files of the person's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal14) added to the tree and to section 7. v2 (2026-11-27) — the files of the languages (`docs/MULTILANGUAGE_PLAN.md` finding F14) added to the tree and to section 3. v1 — applied on 2026-11-04 (plan step 20) |
 | Date | 2026-11-04 |
 | Supersedes | `docs/ARCHITECTURE.md` section 12 ("Proposed repository layout") |
 | Brief | `prompts/20-org-folders-for-client-and-server.md` (decision), `prompts/21-step-20-implementation.md` (move) |
@@ -146,7 +146,9 @@ stays at the root.
 │   │   │                        # login, refresh, logout, hello, users, the calendar's, the
 │   │   │                        # assistant's (assistant.service.ts, assistant.types.ts), the
 │   │   │                        # change of one's own password (change-password.service.ts,
-│   │   │                        # .types.ts), me and mail (each .service.ts, .types.ts); the
+│   │   │                        # .types.ts), me and mail (each .service.ts, .types.ts);
+│   │   │                        # calendars.service.ts and .types.ts, a calendar's life, for a
+│   │   │                        # super-user; the
 │   │   │                        # person's language in their account (language.service.ts,
 │   │   │                        # .types.ts, straight at Cognito) and in this browser
 │   │   │                        # (language-memory.ts); cognito.ts (one request for any target
@@ -169,6 +171,9 @@ stays at the root.
 │   │   │                        # me.model.ts, me.screen.ts, mail.screen.ts,
 │   │   │                        # calendars.model.ts, calendars.screen.ts ("Calendars"),
 │   │   │                        # details.screen.ts ("Your details"),
+│   │   │                        # all-calendars.model.ts, all-calendars.screen.ts ("All
+│   │   │                        # calendars", a super-user's), calendar-name.screen.ts (the
+│   │   │                        # settings' "Calendar name"),
 │   │   │                        # choose-password.screen.ts, times.ts (a time as
 │   │   │                        # two lists, an hour and a minute)
 │   │   └── views/               # shell.ts (with the table of screens) and one <name>.view.ts per
@@ -183,7 +188,8 @@ stays at the root.
 │   │                            # time.parts.ts, the two lists of a time in a form;
 │   │                            # me.view.ts, "My details"; calendars.view.ts and
 │   │                            # details.view.ts, "Calendars" and "Your details", the screens
-│   │                            # that belong to no calendar; profile.parts.ts, the three
+│   │                            # that belong to no calendar, with all-calendars.view.ts, "All
+│   │                            # calendars", a super-user's; profile.parts.ts, the three
 │   │                            # details' fields and the Edit dialog; page-texts.ts, which fills the
 │   │                            # page's keys (data-text, data-label) with the words of a language
 │   ├── tests/
@@ -196,6 +202,8 @@ stays at the root.
 │   │                            # seeded calendars, the throw-away people made straight in the
 │   │                            # stack; two-calendars.test.ts and invitations.test.ts, a person
 │   │                            # in two calendars and the invitations answered;
+│   │                            # calendars.test.ts, a calendar created and deleted by a
+│   │                            # super-user (with local:lambda);
 │   │                            # assistant.test.ts against the fake Claude, with claude.ts,
 │   │                            # the check that refuses the real one; change-password.test.ts,
 │   │                            # the change of one's own password at cognito-local
@@ -634,6 +642,15 @@ headless browser is not in the repository, and no end-to-end test tool is.
   `PERSON_SCREENS`. Among the journeys, `tests/integration/two-calendars.test.ts` and
   `invitations.test.ts`, with their pages `docs/journeys/frontend/two-calendars.md` and
   `invitations-answered.md`, and `docs/journeys/frontend/users.md` for the block of the Users.
+  No new dependency.
+- **The super-user's screens, since 2026-11-29** (`docs/MULTI_CALENDAR_PLAN.md` step cal15,
+  design `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7 and 13):
+  `src/services/calendars.service.ts` and `calendars.types.ts`, the five routes of a calendar's
+  life; `src/logic/all-calendars.model.ts`, `src/logic/all-calendars.screen.ts` and
+  `src/views/all-calendars.view.ts`, "All calendars", which a super-user finds in the place of
+  "Calendars"; `src/logic/calendar-name.screen.ts`, the settings' "Calendar name", whose view
+  function is in `src/views/settings.view.ts`. Among the journeys,
+  `tests/integration/calendars.test.ts`, with its page `docs/journeys/frontend/calendars.md`.
   No new dependency.
 
 **The hosting is deployed** (2026-11-21, `docs/FRONTEND_DEPLOY_PLAN.md` step 72; the record is

@@ -4,14 +4,15 @@ import { PageLanguage } from '../../../src/logic/language';
 import { padded, PADDED_CLOSE, PADDED_OPEN } from '../../../src/texts/padded';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 import { PAGE_TEXTS } from '../../../src/texts/texts';
-import type { Language, PersonResponse } from '@shared-calendar/shared';
+import type { CalendarSummary, Language, PersonResponse } from '@shared-calendar/shared';
+import type { CreateCalendarResult, DeleteCalendarResult, ListCalendarsResult, RenameCalendarResult, ResendAdministratorResult } from '../../../src/services/calendars.types';
 import type { LanguageReadResult, LanguageWriteResult } from '../../../src/services/language.types';
 import type { LoginState, Session } from '../../../src/services/login.types';
 import type { AnswerInvitationResult, LeaveCalendarResult, MeResult, SaveDetailsResult } from '../../../src/services/me.types';
 import { LogoutService } from '../../../src/services/logout.service';
 import { SessionStore } from '../../../src/services/session.store';
 import type { LoginDeps } from '../../../src/views/login.view';
-import { mountShell, runShell, SCREENS, type AccountLanguage, type PersonReader, type Screen } from '../../../src/views/shell';
+import { mountShell, runShell, SCREENS, type AccountLanguage, type AllCalendarsReader, type PersonReader, type Screen } from '../../../src/views/shell';
 import { appointment, person, personId, STUDIO, view, winterWeek } from '../logic/fixtures';
 import { call, cognitoError, cognitoTokens, json, jwt, personOf as bare, session } from '../services/fixtures';
 import { find, loadPage, setTime, submit, timeIn, useRealPage } from './page';
@@ -111,6 +112,7 @@ beforeEach(() => {
   fetchMock = vi.fn(unanswered);
   accountMock = vi.fn(accountAnswer);
   arrivals.clear();
+  everyCalendar = [];
   vi.stubGlobal('fetch', (url: string, init?: RequestInit): unknown => {
     const person = arriving(url, init);
     if (person !== undefined) return Promise.resolve(json(200, person));
@@ -187,6 +189,64 @@ function readerOn(store: SessionStore, people: ((email: string) => MeResult) | '
   };
 }
 
+// A fake CalendarsService for mountShell, which only a super-user's stay calls: the list is
+// answered at once with `everyCalendar`, the calendars a test says exist, with a failure, or never
+// when it is `silent`. Its other four calls are spies, and their results are the test's to send,
+// through `board`, which is the fake of the person who arrived last.
+let everyCalendar: CalendarSummary[] | 'failure' | 'silent' = [];
+const summary = (calendarId: string, name: string, over: Partial<CalendarSummary> = {}): CalendarSummary => ({
+  calendarId,
+  name,
+  state: 'active',
+  createdAt: '2026-11-01T09:00:00.000Z',
+  administrator: { email: 'keeper@example.com', status: 'accepted' },
+  userCount: 2,
+  ...over,
+});
+type Board = {
+  lists: number;
+  created$: ReplaySubject<CreateCalendarResult>;
+  renamed$: ReplaySubject<RenameCalendarResult>;
+  deleted$: ReplaySubject<DeleteCalendarResult>;
+  resent$: ReplaySubject<ResendAdministratorResult>;
+  createCalendar: ReturnType<typeof vi.fn<AllCalendarsReader['createCalendar']>>;
+  renameCalendar: ReturnType<typeof vi.fn<AllCalendarsReader['renameCalendar']>>;
+  deleteCalendar: ReturnType<typeof vi.fn<AllCalendarsReader['deleteCalendar']>>;
+  resendAdministratorInvitation: ReturnType<typeof vi.fn<AllCalendarsReader['resendAdministratorInvitation']>>;
+};
+let board: Board;
+function boardOf(): AllCalendarsReader {
+  const list$ = new ReplaySubject<ListCalendarsResult>(1);
+  const made: Board = {
+    lists: 0,
+    created$: new ReplaySubject<CreateCalendarResult>(1),
+    renamed$: new ReplaySubject<RenameCalendarResult>(1),
+    deleted$: new ReplaySubject<DeleteCalendarResult>(1),
+    resent$: new ReplaySubject<ResendAdministratorResult>(1),
+    createCalendar: vi.fn<AllCalendarsReader['createCalendar']>(),
+    renameCalendar: vi.fn<AllCalendarsReader['renameCalendar']>(),
+    deleteCalendar: vi.fn<AllCalendarsReader['deleteCalendar']>(),
+    resendAdministratorInvitation: vi.fn<AllCalendarsReader['resendAdministratorInvitation']>(),
+  };
+  board = made;
+  return {
+    listCalendarsResult$: list$.asObservable(),
+    createCalendarResult$: made.created$.asObservable(),
+    renameCalendarResult$: made.renamed$.asObservable(),
+    deleteCalendarResult$: made.deleted$.asObservable(),
+    resendAdministratorResult$: made.resent$.asObservable(),
+    createCalendar: made.createCalendar,
+    renameCalendar: made.renameCalendar,
+    deleteCalendar: made.deleteCalendar,
+    resendAdministratorInvitation: made.resendAdministratorInvitation,
+    listCalendars: () => {
+      made.lists++;
+      if (everyCalendar === 'silent') return;
+      list$.next(everyCalendar === 'failure' ? { status: 'failure', reason: 'network', message: 'for a developer' } : { status: 'success', calendars: everyCalendar });
+    },
+  };
+}
+
 // `people` is what GET /me answers the shell for the person of an address, at once; `silent`
 // leaves it unanswered.
 function mounted(
@@ -213,7 +273,7 @@ function mounted(
   // unless a test answers it. The fake login has nothing to put back.
   const logout = new LogoutService(CONFIG, store, []);
   const language = english();
-  shell = mountShell(document.body, { config: CONFIG, language, store, login, logout, accountLanguage: account, personReader, ...(screens ? { screens } : {}) });
+  shell = mountShell(document.body, { config: CONFIG, language, store, login, logout, accountLanguage: account, personReader, allCalendars: boardOf, ...(screens ? { screens } : {}) });
   return {
     store,
     language,
@@ -3697,6 +3757,8 @@ describe('the calendar on screen', () => {
     ['Password', '#/password'],
   ];
   const marked = (shown: string) => OUTSIDE.map(([label, href]) => [label, href, href === shown ? 'page' : null]);
+  // The names of the rows of "All calendars".
+  const allRows = () => [...document.querySelectorAll('#all-calendars .list .name')].map((name) => name.textContent);
   const go = (hash: string) => {
     window.location.hash = hash;
     window.dispatchEvent(new HashChangeEvent('hashchange'));
@@ -3758,17 +3820,118 @@ describe('the calendar on screen', () => {
     expect(window.location.hash).toBe(`#/calendars/${BRUNO}/week`);
   });
 
-  it('a super-user at the address of a calendar: the Administrator\'s screens of it, the name left empty', () => {
+  it('a super-user at the address of a calendar: the Administrator\'s screens of it, under the name the list of every calendar gives it, and the header says "Super-user"', () => {
+    everyCalendar = [summary(OTHERS, 'Studio Altrui')];
     at(`#/calendars/${OTHERS}/availability`);
     const { calendarName, role } = mounted(ALICE, undefined, undefined, superuser);
-    expect([calendarName.textContent, role.textContent, window.location.hash, find('#availability').hidden]).toEqual(['', 'Administrator', `#/calendars/${OTHERS}/availability`, false]);
+    expect([calendarName.textContent, role.textContent, window.location.hash, find('#availability').hidden]).toEqual(['Studio Altrui', 'Super-user', `#/calendars/${OTHERS}/availability`, false]);
+    expect(links().map((a) => a.textContent)).toEqual(['Week', 'Settings', 'Users', 'Availability', 'My details', 'Password']);
     expect(viewsAsked()).toEqual(['/settings', '/types', '/patterns'].map((path) => `/calendars/${OTHERS}${path}`));
+    expect(board.lists).toBe(1);
   });
 
-  it('a super-user at an address whose calendar is no identifier: no calendar is shown and nothing is asked', () => {
-    at('#/calendars/not-an-identifier/week');
-    mounted(ALICE, undefined, undefined, superuser);
-    expect([window.location.hash, find('#calendars').hidden, apiCalls()]).toEqual(['#/calendars', false, []]);
+  it.each([
+    ['is no identifier', '#/calendars/not-an-identifier/week', () => [summary(OTHERS, 'Studio Altrui')]],
+    ['is in no list', `#/calendars/${BRUNO}/week`, () => [summary(OTHERS, 'Studio Altrui')]],
+    ['is being deleted', `#/calendars/${OTHERS}/week`, () => [summary(OTHERS, 'Studio Altrui', { state: 'deleting' })]],
+  ])('a super-user at an address whose calendar %s: back to "Calendars", no calendar shown and nothing asked of one', (_name, hash, calendars) => {
+    everyCalendar = calendars();
+    at(hash);
+    const { calendarName, role } = mounted(ALICE, undefined, undefined, superuser);
+    expect([window.location.hash, find('#all-calendars').hidden, find('#calendars').hidden, find('#week').hidden, calendarName.textContent, role.textContent, apiCalls()]).toEqual(['#/calendars', false, true, true, '', '', []]);
+  });
+
+  it('a super-user is not shown the frame before the list of every calendar is answered', () => {
+    everyCalendar = 'silent';
+    at(`#/calendars/${OTHERS}/week`);
+    const { frame, loginRoot } = mounted(ALICE, undefined, undefined, superuser);
+    expect([frame.hidden, loginRoot.hidden, board.lists, apiCalls()]).toEqual([true, true, 1, []]);
+  });
+
+  it('a super-user whose list of every calendar cannot be read: "All calendars" says why, with "Try again"; once read, a calendar of it can be entered', () => {
+    everyCalendar = 'failure';
+    at(`#/calendars/${OTHERS}/week`);
+    const { frame, calendarName } = mounted(ALICE, undefined, undefined, superuser);
+    expect([frame.hidden, window.location.hash, find('#all-calendars').hidden, find('#all-calendars .unread .error').textContent]).toEqual([false, '#/calendars', false, PAGE_TEXTS_EN.failures.reasons.network]);
+    expect(html()).not.toContain('for a developer');
+    everyCalendar = [summary(OTHERS, 'Studio Altrui')];
+    find('#all-calendars .retry').click();
+    expect(allRows()).toEqual(['Studio Altrui']);
+    go(find('#all-calendars .list .open').getAttribute('href')!);
+    expect([calendarName.textContent, window.location.hash]).toEqual(['Studio Altrui', `#/calendars/${OTHERS}/week`]);
+    // A later list that cannot be read leaves what was known: the calendar stays on screen.
+    everyCalendar = 'failure';
+    go('#/calendars');
+    go(`#/calendars/${OTHERS}/week`);
+    expect(calendarName.textContent).toBe('Studio Altrui');
+  });
+
+  it('a calendar a super-user creates is one they can enter once the list is read again; one they delete is one they cannot', () => {
+    everyCalendar = [summary(OTHERS, 'Studio Altrui')];
+    const { calendarName } = mounted(ALICE, undefined, undefined, superuser);
+    go(`#/calendars/${BRUNO}/week`);
+    expect(window.location.hash).toBe('#/calendars');
+    everyCalendar = [summary(OTHERS, 'Studio Altrui'), summary(BRUNO, 'Studio Bruno', { administrator: { email: 'bruno@example.com', status: 'pending' }, userCount: 0 })];
+    board.created$.next({ status: 'success', calendar: everyCalendar[1]! });
+    expect(allRows()).toEqual(['Studio Altrui', 'Studio Bruno']);
+    go(`#/calendars/${BRUNO}/week`);
+    expect([calendarName.textContent, find('#week').hidden]).toEqual(['Studio Bruno', false]);
+    go('#/calendars');
+    everyCalendar = [summary(OTHERS, 'Studio Altrui'), summary(BRUNO, 'Studio Bruno', { state: 'deleting' })];
+    board.deleted$.next({ status: 'success', calendarId: BRUNO, state: 'deleting' });
+    expect([...document.querySelectorAll('#all-calendars .list .status')].map((status) => status.textContent)).toEqual(['', PAGE_TEXTS_EN.all.deleting]);
+    go(`#/calendars/${BRUNO}/week`);
+    expect([window.location.hash, find('#week').hidden]).toEqual(['#/calendars', true]);
+  });
+
+  it('a person whose first read failed and who is then read as a super-user: "All calendars" takes the place of "Calendars"', () => {
+    everyCalendar = [summary(OTHERS, 'Studio Altrui')];
+    mounted(ALICE, undefined, undefined, unread);
+    expect([find('#calendars').hidden, find('#all-calendars').hidden]).toEqual([false, true]);
+    desk.answer = personOf('root', { email: 'alice@example.com', superuser: true, calendars: [] });
+    find('#calendars .retry').click();
+    expect([find('#calendars').hidden, find('#all-calendars').hidden, allRows()]).toEqual([true, false, ['Studio Altrui']]);
+  });
+
+  describe('the calendar renamed in its settings', () => {
+    const nameField = () => find<HTMLInputElement>('#settings [name="calendarName"]');
+    const rename = (name: string) => {
+      nameField().value = name;
+      submit(find<HTMLFormElement>('#settings form.naming'));
+    };
+    const renamed = (calendarId: string, name: string) => fetchMock.mockImplementation((url: string, init: RequestInit) => (init.method === 'PUT' && url.endsWith(`/calendars/${calendarId}`) ? Promise.resolve(json(200, { calendarId, name })) : unanswered()));
+    const puts = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([, init]) => init.method === 'PUT').map(([url, init]) => [url, JSON.parse(init.body as string)]);
+
+    it('by its Administrator: the field holds the name, "Save name" sends it, the header says the new name at once and who the person is is read again', async () => {
+      at(`#/calendars/${BRUNO}/settings`);
+      const { calendarName, reads } = mounted(ALICE, undefined, undefined, inTwo);
+      expect(nameField().value).toBe('Studio Bruno');
+      renamed(BRUNO, 'Studio Bruno Due');
+      const before = reads();
+      rename(' Studio Bruno Due ');
+      await vi.waitFor(() => expect(find('#settings .calendar-name-part .saved').hidden).toBe(false));
+      expect(puts()).toEqual([[`http://api.test/calendars/${BRUNO}`, { name: 'Studio Bruno Due' }]]);
+      expect([calendarName.textContent, nameField().value, reads() - before, board.lists]).toEqual(['Studio Bruno Due', 'Studio Bruno Due', 1, 0]);
+    });
+
+    it('by a super-user: the list of every calendar is read again, not the person; a name refused changes nothing', async () => {
+      everyCalendar = [summary(OTHERS, 'Studio Altrui')];
+      at(`#/calendars/${OTHERS}/settings`);
+      const { calendarName, reads } = mounted(ALICE, undefined, undefined, superuser);
+      fetchMock.mockImplementation((_url: string, init: RequestInit) => (init.method === 'PUT' ? Promise.resolve(json(409, { error: 'calendar_name_taken', message: 'for a developer' })) : unanswered()));
+      rename('Studio Ada');
+      await vi.waitFor(() => expect(find('#settings .calendar-name-part .failure').textContent).toBe(PAGE_TEXTS_EN.failures.reasons.calendar_name_taken));
+      expect([calendarName.textContent, board.lists]).toEqual(['Studio Altrui', 1]);
+      renamed(OTHERS, 'Studio Nuovo');
+      const before = reads();
+      everyCalendar = [summary(OTHERS, 'Studio Nuovo')];
+      rename('Studio Nuovo');
+      await vi.waitFor(() => expect(calendarName.textContent).toBe('Studio Nuovo'));
+      expect([reads() - before, board.lists, find('#settings').hidden]).toEqual([0, 2, false]);
+      // Leaving the settings and the calendar leaves no name behind.
+      go('#/calendars');
+      expect([nameField().value, calendarName.textContent]).toEqual(['', '']);
+    });
   });
 
   it('a change of language enters the frame again in the same calendar and on the same screen, with no second read of the person', () => {
@@ -3790,7 +3953,39 @@ describe('the calendar on screen', () => {
     expect([...document.querySelectorAll('#calendars .yours .open')].map((a) => a.getAttribute('href'))).toEqual([`#/calendars/${BRUNO}`, `#/calendars/${CALENDAR}`]);
     // "Leave this calendar" for the calendar the person is a User of only.
     expect([...document.querySelectorAll<HTMLElement>('#calendars .yours .ask-leave')].map((button) => button.hidden)).toEqual([true, false]);
-    expect([find('#assistant').hidden, find('#app .to-calendars').hidden, find('#week').hidden, apiCalls()]).toEqual([true, true, true, []]);
+    // The assistant's panel is there outside a calendar too, collapsed.
+    expect([find('#assistant').hidden, find('#assistant').classList.contains('open'), find('#app .to-calendars').hidden, find('#week').hidden, apiCalls()]).toEqual([false, false, true, true, []]);
+  });
+
+  it('the assistant\'s panel on "Calendars" sends a message with no calendar; a change it made reads the calendars again', async () => {
+    const reply = (over: object = {}) => ({ conversationId: '01M6DMQ0000000000000000008', language: 'en', status: 'idle', messages: [], activity: null, proposal: null, remainingToday: 9, ...over });
+    const proposal = (outcome: string | null) => ({ proposalId: '01M6DMQ0000000000000000009', question: 'Shall I make this change?', confirmLabel: 'Confirm', declineLabel: "Don't", actions: [{ summary: 'Book an appointment.', outcome, error: null }, { summary: 'Book another.', outcome: outcome === null ? null : 'refused', error: outcome === null ? null : 'slot_taken' }] });
+    const answers: Record<string, () => object> = {
+      'GET /assistant/conversation': () => reply({ conversationId: null, language: null }),
+      'POST /assistant/messages': () => reply({ status: 'awaiting_confirmation', proposal: proposal(null), messages: [{ seq: 1, from: 'person', text: 'book it', at: '2026-11-19T10:00:00.000Z' }] }),
+      'POST /assistant/proposals/01M6DMQ0000000000000000009/confirm': () => reply({ proposal: proposal('done') }),
+    };
+    fetchMock.mockImplementation((url: string, init: RequestInit) => {
+      const answer = answers[`${init.method} ${url.slice(CONFIG.apiUrl.length)}`];
+      return answer ? Promise.resolve(json(200, answer())) : unanswered();
+    });
+    const { reads } = mounted(ALICE, undefined, undefined, inTwo);
+    const one = <T extends HTMLElement = HTMLElement>(selector: string) => find<T>(`#assistant ${selector}`);
+    one<HTMLInputElement>('[name="message"]').focus();
+    await vi.waitFor(() => expect(one<HTMLButtonElement>('.send').disabled).toBe(false));
+    one<HTMLInputElement>('[name="message"]').value = 'book it';
+    submit(one<HTMLFormElement>('.compose'));
+    await vi.waitFor(() => expect(one('.proposal').hidden).toBe(false));
+    const sent = (fetchMock.mock.calls as [string, RequestInit][]).find(([url]) => url.endsWith('/assistant/messages'))!;
+    expect(JSON.parse(sent[1].body as string)).toEqual({ text: 'book it', language: 'en' });
+    const before = reads();
+    one('.confirm').click();
+    // A person who administers a calendar reads a refused change in the Administrator's words.
+    await vi.waitFor(() => expect([...document.querySelectorAll('#assistant .proposed .outcome')].map((outcome) => outcome.textContent)).toEqual(['Done', PAGE_TEXTS_EN.assistant.notDone(PAGE_TEXTS_EN.week.fullForAdmin)]));
+    expect(reads() - before).toBe(1);
+    // Entering a calendar leaves the panel of the place outside, and mounts the calendar's.
+    go(`#/calendars/${BRUNO}/week`);
+    expect([find('#assistant').hidden, one('.proposal').hidden]).toEqual([false, true]);
   });
 
   it('from "Calendars" into a calendar and back: the way in leads to the role\'s first screen there, the header then offers the way back, and coming back leaves the calendar', () => {
@@ -3802,7 +3997,7 @@ describe('the calendar on screen', () => {
     expect([back.hidden, back.getAttribute('href'), back.textContent]).toEqual([false, '#/calendars', 'Calendars']);
     const before = reads();
     go(back.getAttribute('href')!);
-    expect([calendarName.textContent, role.textContent, back.hidden, find('#week').hidden, find('#assistant').hidden]).toEqual(['', '', true, true, true]);
+    expect([calendarName.textContent, role.textContent, back.hidden, find('#week').hidden, find('#assistant').hidden]).toEqual(['', '', true, true, false]);
     expect(standIn()).toEqual([false, '', '', ['Studio Bruno', 'Studio Ada'], []]);
     // "Calendars" reads who the person is again each time it is entered.
     expect(reads()).toBe(before + 1);
@@ -3833,12 +4028,12 @@ describe('the calendar on screen', () => {
     expect(standIn()).toEqual([false, '', '', ['Studio Ada'], ['Studio Bruno']]);
   });
 
-  it('a person in no calendar, with an invitation waiting: "Calendars" with their address and "Sign out", the invitation, the sentence that they are in none, no panel, no request of a calendar', () => {
+  it('a person in no calendar, with an invitation waiting: "Calendars" with their address and "Sign out", the invitation, the sentence that they are in none, the panel, no request of a calendar', () => {
     at(`#/calendars/${BRUNO}/week`);
     const { frame, username, calendarName, role, signOut, store, loginRoot } = mounted(ALICE, undefined, undefined, (email) => (email.startsWith('admin') ? inCalendar(email) : inNone(email)));
     expect([frame.hidden, username.textContent, calendarName.textContent, role.textContent, window.location.hash]).toEqual([false, 'alice@example.com', '', '', '#/calendars']);
     expect(standIn()).toEqual([false, '', PAGE_TEXTS_EN.calendars.none, [], ['Studio Bruno']]);
-    expect([outsideLinks(), find('#assistant').hidden, find('#week').hidden, apiCalls()]).toEqual([marked('#/calendars'), true, true, []]);
+    expect([outsideLinks(), find('#assistant').hidden, find('#week').hidden, apiCalls()]).toEqual([marked('#/calendars'), false, true, []]);
     signOut.click();
     expect([loginRoot.hidden, frame.hidden]).toEqual([false, true]);
     expect(standIn()).toEqual([true, '', '', [], []]);
@@ -3931,7 +4126,7 @@ describe('the calendar on screen', () => {
     const { frame, calendarName, reads } = mounted(ALICE, undefined, undefined, unread);
     expect([frame.hidden, calendarName.textContent, window.location.hash]).toEqual([false, '', '#/calendars']);
     expect(standIn()).toEqual([false, PAGE_TEXTS_EN.failures.reasons.network, '', [], []]);
-    expect([find('#assistant').hidden, apiCalls()]).toEqual([true, []]);
+    expect([find('#assistant').hidden, apiCalls()]).toEqual([false, []]);
     expect(html()).not.toContain('for a developer');
     // The arrival's read, then the screen's own.
     expect(reads()).toBe(2);
@@ -3943,19 +4138,23 @@ describe('the calendar on screen', () => {
     expect(calendarName.textContent).toBe('Studio Ada');
   });
 
-  it('a super-user with no calendar in the address: "Calendars", with no list and nothing said of having none', () => {
-    const { frame } = mounted(ALICE, undefined, undefined, superuser);
-    expect([frame.hidden, window.location.hash]).toEqual([false, '#/calendars']);
-    expect(standIn()).toEqual([false, '', '', [], []]);
-    expect([find('#calendars .yours').hidden, find('#calendars .invitations').hidden, apiCalls()]).toEqual([true, true, []]);
+  it('a super-user with no calendar in the address: "All calendars" in the place of "Calendars", under the same link, with every calendar and a way into each that is not being deleted', () => {
+    everyCalendar = [summary(OTHERS, 'Studio Altrui'), summary(BRUNO, 'Studio Bruno', { state: 'deleting' })];
+    const { frame, role } = mounted(ALICE, undefined, undefined, superuser);
+    expect([frame.hidden, window.location.hash, role.textContent]).toEqual([false, '#/calendars', '']);
+    expect([find('#calendars').hidden, find('#all-calendars').hidden, outsideLinks(), allRows()]).toEqual([true, false, marked('#/calendars'), ['Studio Altrui', 'Studio Bruno']]);
+    expect([...document.querySelectorAll<HTMLAnchorElement>('#all-calendars .list .open')].map((a) => [a.hidden, a.getAttribute('href')])).toEqual([[false, `#/calendars/${OTHERS}`], [true, null]]);
+    // The arrival's list, then the screen's own; nothing asked of a calendar, and the panel is there.
+    expect([board.lists, find('#assistant').hidden, apiCalls()]).toEqual([2, false, []]);
   });
 
   it('a super-user leaving a calendar for the address of none: the calendar is left, its header and links gone', () => {
     at(`#/calendars/${OTHERS}/week`);
+    everyCalendar = [summary(OTHERS, 'Studio Altrui')];
     const { role } = mounted(ALICE, undefined, undefined, superuser);
     expect(links()).toHaveLength(6);
     go('#/calendars');
-    expect([role.textContent, outsideLinks(), find('#week').hidden, find('#assistant').hidden, find('#calendars').hidden]).toEqual(['', marked('#/calendars'), true, true, false]);
+    expect([role.textContent, outsideLinks(), find('#week').hidden, find('#assistant').hidden, find('#all-calendars').hidden]).toEqual(['', marked('#/calendars'), true, false, false]);
   });
 
   it('a change of language on "Calendars" says the same in the new language, at the same address', () => {
@@ -4049,7 +4248,7 @@ describe('the calendar on screen', () => {
       loadPage();
       at('');
       mounted(ALICE, undefined, undefined, (email) => ({ status: 'success', me: bare('root', { email, superuser: true, calendars: [] }) }));
-      expect([find('#details').hidden, find('#calendars').hidden]).toEqual([true, false]);
+      expect([find('#details').hidden, find('#all-calendars').hidden]).toEqual([true, false]);
     });
 
     it('"Save": the three details are sent; a failure is said under the form; once saved, the person goes on to their calendar and nothing typed is left', () => {
