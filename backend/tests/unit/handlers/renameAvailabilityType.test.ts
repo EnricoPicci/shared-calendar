@@ -38,7 +38,7 @@ const asAdmin = (typeId: string | null = STUDIO, body = JSON.stringify({ name: '
   asCaller('admin', ['admin'], typeId ?? undefined, body);
 
 const typeItem = (typeId: string, name: string) => ({
-  PK: 'TYPE',
+  PK: 'CAL#00000000000000000000000000#TYPE',
   SK: typeId,
   name,
   nameKey: name.toLowerCase(),
@@ -88,7 +88,7 @@ describe('renameAvailabilityType handler', () => {
     expect(transactions()[0]!.TransactItems![1]).toEqual({
       Put: {
         TableName: 'calendar-test',
-        Item: { PK: 'TYPE', SK: STUDIO, name: 'Gym', nameKey: 'gym', createdAt: EARLIER, updatedAt: NOW },
+        Item: { PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO, name: 'Gym', nameKey: 'gym', createdAt: EARLIER, updatedAt: NOW },
       },
     });
   });

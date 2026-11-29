@@ -2,6 +2,9 @@ import { TransactionCanceledException } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
 
+// The calendar every call of these tests names.
+const CAL = '00000000000000000000000000';
+
 // calendarDb's part of a user deletion (docs/SHARED_CALENDAR_SPEC.md section 10.2): the
 // deleted-user marker and the cancellation of the User's active appointments not yet ended, in
 // chunks of 40, each under the lock (docs/SHARED_CALENDAR_SPEC.md sections 13.2 and 13.4). The
@@ -42,7 +45,7 @@ const apptItem = (n: number, more: Record<string, unknown> = {}) => {
   const start = new Date(Date.parse('2026-11-15T06:00:00.000Z') + n * 3_600_000).toISOString();
   const end = (more.end as string | undefined) ?? new Date(Date.parse(start) + 3_600_000).toISOString();
   return {
-    PK: 'APPT',
+    PK: 'CAL#00000000000000000000000000#APPT',
     SK: `${start}#${idOf(n)}`,
     userId: 'sub-dave',
     username: 'dave',
@@ -71,9 +74,9 @@ const queries = () => ddb.commandCalls(QueryCommand).map((call) => call.args[0].
 const transactions = () => ddb.commandCalls(TransactWriteCommand).map((call) => call.args[0].input);
 const sizes = () => transactions().map((t) => t.TransactItems!.length);
 const updatedKeys = (index: number) =>
-  transactions()[index]!.TransactItems!.flatMap((item) => (item.Update && item.Update.Key!.PK === 'APPT' ? [item.Update.Key!.SK as string] : []));
+  transactions()[index]!.TransactItems!.flatMap((item) => (item.Update && item.Update.Key!.PK === 'CAL#00000000000000000000000000#APPT' ? [item.Update.Key!.SK as string] : []));
 const eventIds = () =>
-  transactions().flatMap((t) => t.TransactItems!.flatMap((item) => (item.Put && item.Put.Item!.PK === 'EVENT' ? [item.Put.Item!.eventId as string] : [])));
+  transactions().flatMap((t) => t.TransactItems!.flatMap((item) => (item.Put && item.Put.Item!.PK === 'CAL#00000000000000000000000000#EVENT' ? [item.Put.Item!.eventId as string] : [])));
 
 // Each new event id in turn: EV0001, EV0002, ...
 let counter = 0;
@@ -83,7 +86,7 @@ beforeEach(async () => {
   ddb.reset();
   counter = 0;
   newEventId.mockClear();
-  ddb.on(GetCommand).resolves({ Item: { PK: 'LOCK', SK: 'LOCK', version: 7 } });
+  ddb.on(GetCommand).resolves({ Item: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK', version: 7 } });
   ddb.on(QueryCommand).resolves({ Items: [] });
   ddb.on(TransactWriteCommand).resolves({});
   db = await load();
@@ -98,31 +101,31 @@ afterEach(() => {
 const marker = {
   Put: {
     TableName: TABLE,
-    Item: { PK: 'DELETEDUSER#sub-dave', SK: 'DELETEDUSER', username: 'dave', deletedAt: NOW, deletedBy: ADMIN },
+    Item: { PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-dave', SK: 'DELETEDUSER', username: 'dave', deletedAt: NOW, deletedBy: ADMIN },
   },
 };
 
 // Test names: section numbers are those of docs/SHARED_CALENDAR_SPEC.md.
 describe('markUserDeleted (10.2, 13.4)', () => {
   it('no appointment: one transaction of two items, the lock update and the marker (a plain Put, no condition)', async () => {
-    const result = await db.markUserDeleted(USER, ADMIN, NOW, newEventId);
+    const result = await db.markUserDeleted(CAL, USER, ADMIN, NOW, newEventId);
     expect(result).toEqual({ cancelledCount: 0, attempts: 1 });
     expect(transactions()).toHaveLength(1);
     const [lock, put, ...rest] = transactions()[0]!.TransactItems!;
     expect(rest).toEqual([]);
-    expect(lock!.Update).toMatchObject({ Key: { PK: 'LOCK', SK: 'LOCK' }, ConditionExpression: '#version = :current', ExpressionAttributeValues: { ':current': 7, ':next': 8 } });
+    expect(lock!.Update).toMatchObject({ Key: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' }, ConditionExpression: '#version = :current', ExpressionAttributeValues: { ':current': 7, ':next': 8 } });
     expect(put).toEqual(marker);
     expect(newEventId).not.toHaveBeenCalled();
   });
 
   it('reads the lock and APPT from now − 24 h, consistently, inside the attempt, and nothing else', async () => {
-    await db.markUserDeleted(USER, ADMIN, NOW, newEventId);
-    expect(ddb.commandCalls(GetCommand).map((c) => c.args[0].input)).toEqual([{ TableName: TABLE, Key: { PK: 'LOCK', SK: 'LOCK' }, ConsistentRead: true }]);
+    await db.markUserDeleted(CAL, USER, ADMIN, NOW, newEventId);
+    expect(ddb.commandCalls(GetCommand).map((c) => c.args[0].input)).toEqual([{ TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' }, ConsistentRead: true }]);
     expect(queries()).toEqual([
       {
         TableName: TABLE,
         KeyConditionExpression: 'PK = :pk AND SK >= :from',
-        ExpressionAttributeValues: { ':pk': 'APPT', ':from': SINCE },
+        ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT', ':from': SINCE },
         ConsistentRead: true,
         ExclusiveStartKey: undefined,
       },
@@ -141,22 +144,22 @@ describe('markUserDeleted (10.2, 13.4)', () => {
         apptItem(5),
       ],
     });
-    const result = await db.markUserDeleted(USER, ADMIN, NOW, newEventId);
+    const result = await db.markUserDeleted(CAL, USER, ADMIN, NOW, newEventId);
     expect(result).toEqual({ cancelledCount: 2, attempts: 1 });
     expect(updatedKeys(0)).toEqual([apptItem(2).SK, apptItem(5).SK]);
   });
 
   it('writes the exact items of a chunk: lock, marker, then per appointment Update APPT (user_deleted) and Put EVENT appointment.cancelled', async () => {
     ddb.on(QueryCommand).resolves({ Items: [apptItem(4)] });
-    await db.markUserDeleted(USER, ADMIN, NOW, newEventId);
+    await db.markUserDeleted(CAL, USER, ADMIN, NOW, newEventId);
     const [lock, put, appt, event, ...rest] = transactions()[0]!.TransactItems!;
     expect(rest).toEqual([]);
-    expect(lock!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
+    expect(lock!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
     expect(put).toEqual(marker);
     expect(appt).toEqual({
       Update: {
         TableName: TABLE,
-        Key: { PK: 'APPT', SK: apptItem(4).SK },
+        Key: { PK: 'CAL#00000000000000000000000000#APPT', SK: apptItem(4).SK },
         UpdateExpression:
           'SET #status = :status, #cancelledAt = :cancelledAt, #cancelledBy = :cancelledBy, #cancelReason = :cancelReason, #updatedAt = :updatedAt, #updatedBy = :updatedBy, #version = :version',
         ExpressionAttributeNames: {
@@ -195,7 +198,7 @@ describe('markUserDeleted (10.2, 13.4)', () => {
       Put: {
         TableName: TABLE,
         Item: {
-          PK: 'EVENT',
+          PK: 'CAL#00000000000000000000000000#EVENT',
           SK: `${NOW}#01M70NR5E0Q7R2C9T5XHEV0001`,
           eventId: '01M70NR5E0Q7R2C9T5XHEV0001',
           type: 'appointment.cancelled',
@@ -211,7 +214,7 @@ describe('markUserDeleted (10.2, 13.4)', () => {
 
   it('copies the actor field by field', async () => {
     const by = { username: 'admin', role: 'admin', extra: 'x' } as unknown as typeof ADMIN;
-    await db.markUserDeleted(USER, by, NOW, newEventId);
+    await db.markUserDeleted(CAL, USER, by, NOW, newEventId);
     expect(transactions()[0]!.TransactItems![1]!.Put!.Item!.deletedBy).toEqual(ADMIN);
   });
 
@@ -219,19 +222,19 @@ describe('markUserDeleted (10.2, 13.4)', () => {
     const all = Array.from({ length: 41 }, (_, i) => apptItem(i + 3));
     const after40 = all.map((item, i) => (i < 40 ? { ...item, status: 'cancelled', cancelReason: 'user_deleted', version: 2 } : item));
     ddb.on(QueryCommand).resolvesOnce({ Items: all }).resolves({ Items: after40 });
-    const result = await db.markUserDeleted(USER, ADMIN, NOW, newEventId);
+    const result = await db.markUserDeleted(CAL, USER, ADMIN, NOW, newEventId);
     expect(result).toEqual({ cancelledCount: 41, attempts: 2 });
     expect(sizes()).toEqual([82, 3]);
     expect(queries()).toHaveLength(2);
     expect(updatedKeys(0)).toEqual(all.slice(0, 40).map((item) => item.SK));
     expect(updatedKeys(1)).toEqual([all[40]!.SK]);
-    expect(transactions()[1]!.TransactItems!.some((item) => item.Put?.Item?.PK === 'DELETEDUSER#sub-dave')).toBe(false);
+    expect(transactions()[1]!.TransactItems!.some((item) => item.Put?.Item?.PK === 'CAL#00000000000000000000000000#DELETEDUSER#sub-dave')).toBe(false);
     expect(new Set(eventIds()).size).toBe(41);
   });
 
   it('40 appointments: one transaction of 82 items and no second read', async () => {
     ddb.on(QueryCommand).resolves({ Items: Array.from({ length: 40 }, (_, i) => apptItem(i + 3)) });
-    const result = await db.markUserDeleted(USER, ADMIN, NOW, newEventId);
+    const result = await db.markUserDeleted(CAL, USER, ADMIN, NOW, newEventId);
     expect(result).toEqual({ cancelledCount: 40, attempts: 1 });
     expect(sizes()).toEqual([82]);
     expect(queries()).toHaveLength(1);
@@ -240,7 +243,7 @@ describe('markUserDeleted (10.2, 13.4)', () => {
   it('a later chunk that finds nothing left (cancelled by someone else meanwhile) writes nothing', async () => {
     const all = Array.from({ length: 41 }, (_, i) => apptItem(i + 3));
     ddb.on(QueryCommand).resolvesOnce({ Items: all }).resolves({ Items: all.map((item) => ({ ...item, status: 'cancelled' })) });
-    const result = await db.markUserDeleted(USER, ADMIN, NOW, newEventId);
+    const result = await db.markUserDeleted(CAL, USER, ADMIN, NOW, newEventId);
     expect(result).toEqual({ cancelledCount: 40, attempts: 2 });
     expect(sizes()).toEqual([82]);
   });
@@ -252,7 +255,7 @@ describe('markUserDeleted (10.2, 13.4)', () => {
       .resolves({ Items: [apptItem(3, { status: 'cancelled', cancelReason: 'cancelled', version: 2 }), apptItem(4)] });
     vi.spyOn(Math, 'random').mockReturnValue(0);
     vi.useFakeTimers();
-    const pending = db.markUserDeleted(USER, ADMIN, NOW, newEventId);
+    const pending = db.markUserDeleted(CAL, USER, ADMIN, NOW, newEventId);
     await vi.runAllTimersAsync();
     const result = await pending;
     expect(result).toEqual({ cancelledCount: 1, attempts: 2 });
@@ -268,7 +271,7 @@ describe('markUserDeleted (10.2, 13.4)', () => {
     ddb.on(TransactWriteCommand).rejects(lockBusy());
     vi.spyOn(Math, 'random').mockReturnValue(0);
     vi.useFakeTimers();
-    const pending = db.markUserDeleted(USER, ADMIN, NOW, newEventId).catch((err: unknown) => err);
+    const pending = db.markUserDeleted(CAL, USER, ADMIN, NOW, newEventId).catch((err: unknown) => err);
     await vi.runAllTimersAsync();
     const err = await pending;
     expect(err).toBeInstanceOf(db.ConcurrentUpdateError);
@@ -281,7 +284,7 @@ describe('markUserDeleted (10.2, 13.4)', () => {
     const after40 = all.map((item, i) => (i < 40 ? { ...item, status: 'cancelled' } : item));
     ddb.on(QueryCommand).resolvesOnce({ Items: all }).resolves({ Items: after40 });
     ddb.on(TransactWriteCommand).resolvesOnce({}).rejects(new Error('throttled'));
-    await expect(db.markUserDeleted(USER, ADMIN, NOW, newEventId)).rejects.toThrow('throttled');
+    await expect(db.markUserDeleted(CAL, USER, ADMIN, NOW, newEventId)).rejects.toThrow('throttled');
     expect(sizes()).toEqual([82, 3]);
   });
 });

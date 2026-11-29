@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10) |
-| Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25 |
+| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar |
+| Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25; v22 2026-11-29 |
 | Brief | `prompts/40-create-shared-calendar-spec.md` |
 | Depends on | `docs/ARCHITECTURE.md` v11, `docs/FRONTEND_SERVICES.md` v5, `docs/FOLDER_STRUCTURE.md` v1 |
 | Audience | The architect who updates `docs/ARCHITECTURE.md` and `docs/IMPLEMENTATION_PLAN.md`, and the developers who implement the steps |
@@ -33,6 +33,7 @@
 | v19 | 2026-11-25 | Brief `prompts/slot-s02-pair-s1-s2-implementation.md` (`docs/SLOT_STEP_PLAN.md` steps s1 and s2), decided by the Product Owner on 2026-11-25. **Times on 5-minute steps**: the Administrator's windows and custom appointment times start and end on 5-minute steps instead of 15, and a custom appointment lasts at least 5 minutes (D32; D2, D12, the glossary, section 5, 6.2, R-BOOK-02, 11.4). The slot does not change: a whole local hour, 60 real minutes; R-SLOT-01 gains the example of a window that opens at 08:05. No route, field or error code changes, and nothing stored is migrated. The book dialog's row of 16.8 says how the page will offer a time. Section 12 (`isOnTimeStep`, `TIME_STEP_MINUTES`), 18.1, AC-45 to AC-48 in 18.3. In step s6 (brief `prompts/slot-s05-step-s6-release.md`) the smoke test of 18.4 gains three lines: 03:10–03:35 booked and cancelled by the Administrator, 03:07 refused. |
 | v20 | 2026-11-25 | Brief `prompts/slot-s07-pair-w1-w2-implementation.md` (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), decided by the Product Owner on 2026-11-25. **Windows of whole hours**: a window of a pattern, of an override and a one-off window lasts a whole number of hours on the local clock, from any 5-minute start, so no window starts after 23:00 (D33, the glossary, R-TIME-02, 6.2, 11.4); a User's slots are the hours counted from the start of the effective window, 60 real minutes each (R-SLOT-01, R-TIME-03, 6.6); a User's start on the 5-minute step that is not a slot is `409 outside_availability`, under the lock (R-BOOK-02, R-BOOK-06, the order of the checks in 8.2 and 8.4). R-TIME-02's local time corrected to the 5-minute step, left from D32; R-AV-01's example of the night clocks go forward made whole hours. No route, field or error code changes; nothing stored is migrated by code (D33). Section 12 (`lastsWholeHours`, `isWholeLocalHour` gone), 16.8, 18.1, AC-09 (its window made whole hours), AC-13 and AC-48 (a User's start not a slot), AC-45 rewritten, AC-49 to AC-52. |
 | v21 | 2026-11-25 | Brief `prompts/mail-m03-pair-m1-m2-implementation.md` (`docs/EMAIL_PLAN.md` steps m1 and m2). `GET /users` (section 10.1, route 21 of section 11.1) answers each User's state and four facts, first name, last name, e-mail and postal address (`docs/EMAIL_ARCHITECTURE.md` section 4); nothing of the calendar changes. |
+| v22 | 2026-11-29, open | **Several calendars.** The design is `docs/MULTI_CALENDAR_ARCHITECTURE.md`, built in the steps of `docs/MULTI_CALENDAR_PLAN.md` and merged here step by step; not deployed. Section 13: every item belongs to one calendar, its `PK` starting with `CAL#<calendarId>#`, and each calendar has its own lock (13.2, 13.4). Nothing a client sees changes with it. |
 
 ---
 
@@ -1129,18 +1130,23 @@ kinds of item (single-table design). This is the reason `hello-messages`, with i
 
 ### 13.2 Items
 
+Every item belongs to one calendar (v22; `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.1): its
+`PK` starts with `CAL#<calendarId>#`, then the kind of item. In the access patterns, in 13.3 and
+in 13.4 a partition is named by its kind alone for short: `PK = APPT` reads "the partition
+`CAL#<calendarId>#APPT` of the calendar at hand", and `LOCK` is that calendar's lock.
+
 | Item | `PK` | `SK` | Other attributes |
 |---|---|---|---|
-| Calendar lock | `LOCK` | `LOCK` | `version` (N) |
-| Settings | `SETTINGS` | `SETTINGS` | the four editable settings, `updatedAt`, `updatedBy` |
-| Availability type | `TYPE` | `<typeId>` | `name`, `nameKey` (lower-case, for uniqueness), `capacity` (N, 1–100; an item without it, written before the capacity existed, reads as 1, so nothing is migrated), `createdAt`, `updatedAt` |
-| Weekly pattern | `PATTERN` | `<patternId>` | `weekday`, `start`, `end`, `typeId`, `validFrom`, `validUntil`, `createdAt`, `updatedAt` |
-| Date override | `OVERRIDE` | `<date>` | `windows` (list of maps), `updatedAt`, `updatedBy` |
-| One-off window | `WINDOW` | `<date>#<windowId>` | `date`, `start`, `end`, `typeId`, `createdAt`, `createdBy` |
-| Appointment | `APPT` | `<start instant>#<appointmentId>` | the fields of 8.1 except `appointmentId` (the `SK` after `#`), `typeName` and `cancellableUntil` (responses only); `version` starts at 1; at creation `updatedAt`/`updatedBy` equal `createdAt`/`createdBy`. Names in architecture 5.3 |
-| Appointment pointer | `APPTID#<appointmentId>` | `APPTID` | `sk` (the appointment's `SK`) |
-| Calendar event | `EVENT` | `<occurredAt>#<eventId>` | section 15.2 |
-| Deleted-user marker | `DELETEDUSER#<sub>` | `DELETEDUSER` | `username`, `deletedAt`, `deletedBy` |
+| Calendar lock | `CAL#<calendarId>#LOCK` | `LOCK` | `version` (N) |
+| Settings | `CAL#<calendarId>#SETTINGS` | `SETTINGS` | the four editable settings, `updatedAt`, `updatedBy` |
+| Availability type | `CAL#<calendarId>#TYPE` | `<typeId>` | `name`, `nameKey` (lower-case, for uniqueness), `capacity` (N, 1–100; an item without it, written before the capacity existed, reads as 1, so nothing is migrated), `createdAt`, `updatedAt` |
+| Weekly pattern | `CAL#<calendarId>#PATTERN` | `<patternId>` | `weekday`, `start`, `end`, `typeId`, `validFrom`, `validUntil`, `createdAt`, `updatedAt` |
+| Date override | `CAL#<calendarId>#OVERRIDE` | `<date>` | `windows` (list of maps), `updatedAt`, `updatedBy` |
+| One-off window | `CAL#<calendarId>#WINDOW` | `<date>#<windowId>` | `date`, `start`, `end`, `typeId`, `createdAt`, `createdBy` |
+| Appointment | `CAL#<calendarId>#APPT` | `<start instant>#<appointmentId>` | the fields of 8.1 except `appointmentId` (the `SK` after `#`), `typeName` and `cancellableUntil` (responses only); `version` starts at 1; at creation `updatedAt`/`updatedBy` equal `createdAt`/`createdBy`. Names in architecture 5.3 |
+| Appointment pointer | `CAL#<calendarId>#APPTID#<appointmentId>` | `APPTID` | `sk` (the appointment's `SK`) |
+| Calendar event | `CAL#<calendarId>#EVENT` | `<occurredAt>#<eventId>` | section 15.2 |
+| Deleted-user marker | `CAL#<calendarId>#DELETEDUSER#<sub>` | `DELETEDUSER` | `username`, `deletedAt`, `deletedBy` |
 
 Access patterns, every one a `GetItem` or a `Query` on the base table with `ConsistentRead`:
 
@@ -1174,7 +1180,7 @@ Several rules compare a write with the rest of the calendar (no double booking, 
 orphaned appointment, the limit per User). Two writes made at the same moment must not both pass
 their checks against a state that the other one is changing.
 
-Design: **one optimistic lock for the whole calendar**, the item `LOCK/LOCK` with a number
+Design: **one optimistic lock for the whole calendar**, each calendar its own (v22), the item `CAL#<calendarId>#LOCK/LOCK` with a number
 `version`. Every calendar write follows the same steps:
 
 ```

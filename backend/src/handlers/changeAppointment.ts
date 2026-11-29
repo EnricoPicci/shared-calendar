@@ -7,6 +7,7 @@ import { cancellableUntilFor, checkBookingTimes, checkChange, toResponse } from 
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3); the message is the
 // check's.
@@ -111,7 +112,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     by: { username: caller.username, role: role as Role },
   };
   try {
-    const { result, attempts } = await changeAppointment(change, today, now, (appointment, state, settings) =>
+    const { result, attempts } = await changeAppointment(INTERIM_CALENDAR_ID, change, today, now, (appointment, state, settings) =>
       checkChange({ appointment, caller: who, start: times.start, end: times.end, overbook, settings, state, now, today, zone: timeZone }),
     );
     const logged = { ...fields, lockAttempts: attempts };

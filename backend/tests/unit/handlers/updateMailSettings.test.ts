@@ -44,7 +44,7 @@ describe('updateMailSettings handler', () => {
     const response = await handler(caller('admin', ['admin']));
     expect(response.statusCode).toBe(200);
     expect(body(response)).toEqual({ dailyEnabled: false, dailyHour: 18 });
-    expect(ddb.commandCalls(PutCommand)[0]!.args[0].input.Item).toMatchObject({ PK: 'SETTINGS', SK: 'SETTINGS', dailyEnabled: false, dailyHour: 18, updatedBy: 'admin' });
+    expect(ddb.commandCalls(PutCommand)[0]!.args[0].input.Item).toMatchObject({ PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', dailyEnabled: false, dailyHour: 18, updatedBy: 'admin' });
     expect(logLines()).toEqual([
       expect.objectContaining({ level: 'info', route: ROUTE, username: 'admin', role: 'admin', outcome: 'updated', status: 200, dailyEnabled: false, dailyHour: 18 }),
     ]);

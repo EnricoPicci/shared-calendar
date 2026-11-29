@@ -43,7 +43,7 @@ const post = (body: unknown = AC08, claims = admin) => handler(eventAt(ROUTE, cl
 beforeEach(async () => {
   reset();
   // The pattern of docs/SHARED_CALENDAR_SPEC.md AC-04, Mon 08:00–12:00 Studio from 2026-11-01.
-  onPartition('PATTERN', [patternItem(P1)]);
+  onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
   handler = await load();
 });
 afterEach(cleanUp);
@@ -59,7 +59,7 @@ describe('createOneOffWindow handler', () => {
     expect(transactions()[0]!.TransactItems![1]).toEqual({
       Put: {
         TableName: 'calendar-test',
-        Item: { PK: 'WINDOW', SK: `${MONDAY}#${created.windowId}`, ...AC08, createdAt: NOW, createdBy: { username: 'admin', role: 'admin' } },
+        Item: { PK: 'CAL#00000000000000000000000000#WINDOW', SK: `${MONDAY}#${created.windowId}`, ...AC08, createdAt: NOW, createdBy: { username: 'admin', role: 'admin' } },
       },
     });
   });
@@ -89,22 +89,22 @@ describe('createOneOffWindow handler', () => {
     });
 
     it('refuses an overlap with another one-off window of the date', async () => {
-      onPartition('WINDOW', [windowItem(W1, '2026-11-17', '09:00', '10:00', POOL)]);
+      onPartition('CAL#00000000000000000000000000#WINDOW', [windowItem(W1, '2026-11-17', '09:00', '10:00', POOL)]);
       expect(bodyOf(await post({ ...AC08, date: '2026-11-17', start: '09:30', end: '10:30' })).error).toBe('availability_overlap');
     });
 
     it('allows a touching window, also of another type', async () => {
-      onPartition('WINDOW', [windowItem(W1, MONDAY, '13:00', '14:00', STUDIO)]);
+      onPartition('CAL#00000000000000000000000000#WINDOW', [windowItem(W1, MONDAY, '13:00', '14:00', STUDIO)]);
       expect((await post({ ...AC08, typeId: POOL })).statusCode).toBe(201);
     });
 
     it('R-ONE-01, R-OVR-03: applies on a date with an empty override, compared with the override, not the patterns', async () => {
-      onPartition('OVERRIDE', [overrideItem(MONDAY, [])]);
+      onPartition('CAL#00000000000000000000000000#OVERRIDE', [overrideItem(MONDAY, [])]);
       expect((await post({ ...AC08, start: '09:00', end: '10:00' })).statusCode).toBe(201);
     });
 
     it('compares with the override’s windows on a date with an override', async () => {
-      onPartition('OVERRIDE', [overrideItem(MONDAY, [{ start: '14:00', end: '15:00', typeId: STUDIO }])]);
+      onPartition('CAL#00000000000000000000000000#OVERRIDE', [overrideItem(MONDAY, [{ start: '14:00', end: '15:00', typeId: STUDIO }])]);
       expect((await post({ ...AC08, start: '09:00', end: '10:00' })).statusCode).toBe(201);
       expect(bodyOf(await post({ ...AC08, start: '14:30', end: '16:30' })).error).toBe('availability_overlap');
     });
@@ -115,25 +115,25 @@ describe('createOneOffWindow handler', () => {
     const add = { date: '2026-11-17', start: '20:00', end: '21:00', typeId: POOL };
 
     it('accepts the 10th window of a date', async () => {
-      onPartition('WINDOW', nine);
+      onPartition('CAL#00000000000000000000000000#WINDOW', nine);
       expect((await post(add)).statusCode).toBe(201);
     });
 
     it('refuses the 11th with 409 limit_reached', async () => {
-      onPartition('WINDOW', [...nine, windowItem('W9', '2026-11-17', '09:00', '09:30', POOL)]);
+      onPartition('CAL#00000000000000000000000000#WINDOW', [...nine, windowItem('W9', '2026-11-17', '09:00', '09:30', POOL)]);
       const response = await post(add);
       expect(response.statusCode).toBe(409);
       expect(bodyOf(response)).toEqual({ error: 'limit_reached', message: 'The date already has the maximum number of one-off windows' });
     });
 
     it('does not count another date’s windows', async () => {
-      onPartition('WINDOW', [...nine, windowItem('W9', '2026-11-17', '09:00', '09:30', POOL)]);
+      onPartition('CAL#00000000000000000000000000#WINDOW', [...nine, windowItem('W9', '2026-11-17', '09:00', '09:30', POOL)]);
       expect((await post({ ...add, date: '2026-11-18' })).statusCode).toBe(201);
     });
   });
 
   it('never conflicts: a new window only adds availability (R-AV-04)', async () => {
-    onPartition('APPT', [aliceItem]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]);
     expect((await post()).statusCode).toBe(201);
   });
 

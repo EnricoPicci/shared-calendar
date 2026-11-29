@@ -4,6 +4,7 @@ import { getClaims } from '../lib/auth';
 import { calendarConfig, listTypes } from '../lib/calendarDb';
 import { error, ok, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // GET /calendar/types (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 3): the Administrator and
 // Users. Every availability type, sorted by name, compared case-insensitively. One log line
@@ -34,7 +35,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   let types: ListTypesResponse['types'];
   try {
-    types = await listTypes();
+    types = await listTypes(INTERIM_CALENDAR_ID);
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not read the types'), { ...caller, reason: err });
   }

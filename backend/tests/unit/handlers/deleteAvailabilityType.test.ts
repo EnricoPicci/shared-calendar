@@ -50,7 +50,7 @@ beforeEach(async () => {
   ddb.reset();
   ddb.on(GetCommand).resolves({});
   ddb.on(QueryCommand).resolves({ Items: [] });
-  onPartition('TYPE', [{ PK: 'TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio', createdAt: NOW, updatedAt: NOW }]);
+  onPartition('CAL#00000000000000000000000000#TYPE', [{ PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio', createdAt: NOW, updatedAt: NOW }]);
   ddb.on(TransactWriteCommand).resolves({});
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -81,33 +81,33 @@ describe('deleteAvailabilityType handler', () => {
   it('deletes an unused type and answers 204 with no body', async () => {
     const response = await handler(asAdmin());
     expect(response).toEqual({ statusCode: 204 });
-    expect(transactions()[0]!.TransactItems![1]).toEqual({ Delete: { TableName: 'calendar-test', Key: { PK: 'TYPE', SK: STUDIO } } });
+    expect(transactions()[0]!.TransactItems![1]).toEqual({ Delete: { TableName: 'calendar-test', Key: { PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO } } });
   });
 
   it('reads from "today" in the calendar zone and from now − 24 h', async () => {
     await handler(asAdmin());
-    expect(queryBound('OVERRIDE')).toBe('2026-11-16');
-    expect(queryBound('WINDOW')).toBe('2026-11-16');
-    expect(queryBound('APPT')).toBe('2026-11-15T09:30:00.000Z');
+    expect(queryBound('CAL#00000000000000000000000000#OVERRIDE')).toBe('2026-11-16');
+    expect(queryBound('CAL#00000000000000000000000000#WINDOW')).toBe('2026-11-16');
+    expect(queryBound('CAL#00000000000000000000000000#APPT')).toBe('2026-11-15T09:30:00.000Z');
   });
 
   it('takes "today" as the local date after midnight in Rome, still the day before in UTC', async () => {
     vi.setSystemTime(new Date('2026-11-16T23:30:00.000Z'));
     await handler(asAdmin());
-    expect(queryBound('OVERRIDE')).toBe('2026-11-17');
-    expect(queryBound('APPT')).toBe('2026-11-15T23:30:00.000Z');
+    expect(queryBound('CAL#00000000000000000000000000#OVERRIDE')).toBe('2026-11-17');
+    expect(queryBound('CAL#00000000000000000000000000#APPT')).toBe('2026-11-15T23:30:00.000Z');
   });
 
   describe('answers 409 type_in_use and writes nothing (AC-28)', () => {
     it.each<[string, () => void]>([
-      ['a weekly pattern', () => onPartition('PATTERN', [{ PK: 'PATTERN', SK: 'P1', typeId: STUDIO, validUntil: '2026-01-31' }])],
-      ['an override dated today', () => onPartition('OVERRIDE', [{ PK: 'OVERRIDE', SK: '2026-11-16', windows: [{ typeId: STUDIO }] }])],
-      ['a future one-off window', () => onPartition('WINDOW', [{ PK: 'WINDOW', SK: '2026-11-20#W1', date: '2026-11-20', typeId: STUDIO }])],
+      ['a weekly pattern', () => onPartition('CAL#00000000000000000000000000#PATTERN', [{ PK: 'CAL#00000000000000000000000000#PATTERN', SK: 'P1', typeId: STUDIO, validUntil: '2026-01-31' }])],
+      ['an override dated today', () => onPartition('CAL#00000000000000000000000000#OVERRIDE', [{ PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: '2026-11-16', windows: [{ typeId: STUDIO }] }])],
+      ['a future one-off window', () => onPartition('CAL#00000000000000000000000000#WINDOW', [{ PK: 'CAL#00000000000000000000000000#WINDOW', SK: '2026-11-20#W1', date: '2026-11-20', typeId: STUDIO }])],
       [
         'a booked appointment not yet ended',
         () =>
-          onPartition('APPT', [
-            { PK: 'APPT', SK: '2026-11-16T09:00:00.000Z#A1', typeId: STUDIO, status: 'booked', end: '2026-11-16T10:00:00.000Z' },
+          onPartition('CAL#00000000000000000000000000#APPT', [
+            { PK: 'CAL#00000000000000000000000000#APPT', SK: '2026-11-16T09:00:00.000Z#A1', typeId: STUDIO, status: 'booked', end: '2026-11-16T10:00:00.000Z' },
           ]),
       ],
     ])('%s', async (_, given) => {
@@ -125,14 +125,14 @@ describe('deleteAvailabilityType handler', () => {
   describe('answers 204 when only the past refers to the type', () => {
     it.each<[string, () => void]>([
       // These would not be returned by the bounded queries; the rule ignores them anyway.
-      ['yesterday’s override', () => onPartition('OVERRIDE', [{ PK: 'OVERRIDE', SK: '2026-11-15', windows: [{ typeId: STUDIO }] }])],
+      ['yesterday’s override', () => onPartition('CAL#00000000000000000000000000#OVERRIDE', [{ PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: '2026-11-15', windows: [{ typeId: STUDIO }] }])],
       [
         'an appointment that has ended',
-        () => onPartition('APPT', [{ PK: 'APPT', SK: 'x#A1', typeId: STUDIO, status: 'booked', end: '2026-11-16T09:00:00.000Z' }]),
+        () => onPartition('CAL#00000000000000000000000000#APPT', [{ PK: 'CAL#00000000000000000000000000#APPT', SK: 'x#A1', typeId: STUDIO, status: 'booked', end: '2026-11-16T09:00:00.000Z' }]),
       ],
       [
         'a cancelled future appointment',
-        () => onPartition('APPT', [{ PK: 'APPT', SK: 'x#A2', typeId: STUDIO, status: 'cancelled', end: '2026-11-20T09:00:00.000Z' }]),
+        () => onPartition('CAL#00000000000000000000000000#APPT', [{ PK: 'CAL#00000000000000000000000000#APPT', SK: 'x#A2', typeId: STUDIO, status: 'cancelled', end: '2026-11-20T09:00:00.000Z' }]),
       ],
     ])('%s', async (_, given) => {
       given();
@@ -217,7 +217,7 @@ describe('deleteAvailabilityType handler logging', () => {
 
   it('logs an unknown id as not_found and a type in use as conflict', async () => {
     await handler(asAdmin(UNKNOWN));
-    onPartition('PATTERN', [{ PK: 'PATTERN', SK: 'P1', typeId: STUDIO }]);
+    onPartition('CAL#00000000000000000000000000#PATTERN', [{ PK: 'CAL#00000000000000000000000000#PATTERN', SK: 'P1', typeId: STUDIO }]);
     await handler(asAdmin());
     expect(logLines()).toEqual([
       expect.objectContaining({ outcome: 'not_found', status: 404, typeId: UNKNOWN }),

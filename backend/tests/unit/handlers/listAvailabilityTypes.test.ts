@@ -26,7 +26,7 @@ function eventWith(lambda?: Record<string, string>): APIGatewayProxyEventV2 {
 const caller = (username: string, groups: string[]) =>
   eventWith({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) });
 
-const item = (typeId: string, name: string) => ({ PK: 'TYPE', SK: typeId, name, nameKey: name.toLowerCase(), createdAt: AT, updatedAt: AT });
+const item = (typeId: string, name: string) => ({ PK: 'CAL#00000000000000000000000000#TYPE', SK: typeId, name, nameKey: name.toLowerCase(), createdAt: AT, updatedAt: AT });
 
 let output: string[];
 beforeEach(async () => {

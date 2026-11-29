@@ -4,6 +4,7 @@ import { getClaims, requireGroup } from '../lib/auth';
 import { calendarConfig, listPatterns } from '../lib/calendarDb';
 import { error, ok, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // GET /calendar/patterns (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 7): the Administrator
 // only. Every weekly pattern, by weekday, then start. One log line (docs/SHARED_CALENDAR_SPEC.md
@@ -35,7 +36,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   let patterns: ListPatternsResponse['patterns'];
   try {
-    patterns = await listPatterns();
+    patterns = await listPatterns(INTERIM_CALENDAR_ID);
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not read the patterns'), { ...caller, reason: err });
   }

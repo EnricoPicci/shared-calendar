@@ -28,7 +28,7 @@ const caller = (username: string, groups: string[]) =>
   eventWith({ sub: `sub-${username}`, username, groups: JSON.stringify(groups) });
 
 const item = (patternId: string, weekday: number, start: string, end: string) => ({
-  PK: 'PATTERN',
+  PK: 'CAL#00000000000000000000000000#PATTERN',
   SK: patternId,
   weekday,
   start,

@@ -121,7 +121,7 @@ describe('updateAppointmentNote handler', () => {
   });
 
   it('an unknown id is 404', async () => {
-    ddb.on(GetCommand, { Key: { PK: `APPTID#${APPT_ID}`, SK: 'APPTID' } }).resolves({});
+    ddb.on(GetCommand, { Key: { PK: `CAL#00000000000000000000000000#APPTID#${APPT_ID}`, SK: 'APPTID' } }).resolves({});
     expect((await patch({ note: 'x' }, admin)).statusCode).toBe(404);
   });
 

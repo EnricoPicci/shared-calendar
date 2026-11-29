@@ -76,7 +76,7 @@ describe('updateCalendarSettings handler', () => {
     expect(body(response)).toEqual({ timeZone: 'Europe/Rome', ...expected });
     expect(transactions()).toHaveLength(1);
     expect(transactions()[0]!.args[0].input.TransactItems![1]).toEqual({
-      Put: { TableName: 'calendar-test', Item: { PK: 'SETTINGS', SK: 'SETTINGS', ...expected } },
+      Put: { TableName: 'calendar-test', Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', ...expected } },
     });
   });
 

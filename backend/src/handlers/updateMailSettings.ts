@@ -5,6 +5,7 @@ import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { mailConfig, putMailSettings } from '../lib/mailDb';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // PUT /mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1): the Administrator only. Saves the
 // daily mail's settings, both values together: whether it is sent, and the whole hour, 0 to 23, in
@@ -43,7 +44,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   if (!body.ok) return done('invalid_request', body.response, caller);
 
   try {
-    const saved = await putMailSettings(body.value, caller.username, now);
+    const saved = await putMailSettings(INTERIM_CALENDAR_ID, body.value, caller.username, now);
     return done('updated', ok(200, saved), { ...caller, ...saved });
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not save the mail settings'), { ...caller, reason: err });

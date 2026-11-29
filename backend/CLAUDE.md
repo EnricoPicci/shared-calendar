@@ -34,7 +34,12 @@ Paths in this file are relative to `backend/`.
 
 - `calendarDb.ts` is the only module that knows the `calendar` table's item layout and the
   calendar lock (`withCalendarLock`); its configuration (`calendarConfig()`) is read once per
-  container.
+  container. Every exported function takes the calendar's identifier first.
+- `calendarKeys.ts`: `calendarPartition`, the one function that builds a partition key from a
+  calendar's identifier (`CAL#<calendarId>#<kind>`), for `calendarDb.ts`, `calendarEvents.ts`
+  and `mailDb.ts`: none of them writes a partition key of a calendar itself.
+- `interimCalendar.ts`: `INTERIM_CALENDAR_ID`, the one calendar a handler passes while its
+  route does not name a calendar (`docs/MULTI_CALENDAR_PLAN.md` decision D2).
   - Its locked writes take the rule check as a callback (`check`), run on the data read inside
     the locked attempt; the writes that compare themselves with the rest of the calendar get
     the availability state (`CalendarState`: types, patterns, overrides and one-off windows

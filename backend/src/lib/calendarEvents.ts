@@ -1,4 +1,5 @@
 import type { Actor, AppointmentStatus, CalendarEventType, CancelReason } from '@shared-calendar/shared';
+import { calendarPartition } from './calendarKeys';
 
 // The calendar's event items (docs/SHARED_CALENDAR_SPEC.md section 15.2; attribute names in
 // docs/ARCHITECTURE.md section 5.3), pure: the ids and the instant are passed in, nothing is read or
@@ -44,11 +45,12 @@ export type WrittenEventType = Extract<
 /** The types whose event carries one snapshot only. */
 type SingleEventType = Exclude<WrittenEventType, 'appointment.changed'>;
 
-export const EVENT_PK = 'EVENT';
+// The kind of an event item: its partition is the calendar's, `CAL#<calendarId>#EVENT`.
+export const EVENT_KIND = 'EVENT';
 export const EVENT_SCHEMA_VERSION = 1;
 
 type EventBase = {
-  PK: typeof EVENT_PK;
+  PK: string;
   SK: string;
   eventId: string;
   occurredAt: string;
@@ -105,18 +107,18 @@ function snapshot(a: AppointmentSnapshot): AppointmentSnapshot {
 }
 
 /**
- * The event item of one appointment change (docs/SHARED_CALENDAR_SPEC.md section 15.2): `PK`
- * `EVENT`, `SK` `<occurredAt>#<eventId>`.
+ * The event item of one appointment change of a calendar (docs/SHARED_CALENDAR_SPEC.md section
+ * 15.2): `PK` the calendar's `EVENT` partition, `SK` `<occurredAt>#<eventId>`.
  * `eventId` is a ULID the caller generates once per request (a lock retry writes the same event);
  * `occurredAt` is the request's "now". The recipients are the appointment's User and the
  * Administrator (a change keeps the User, so `previous` has the same one). The note appears only
  * inside the snapshots. `appointment.changed` adds `previous` after `appointment`; the other types
  * have no such key.
  */
-export function appointmentEvent(input: EventInput): EventItem {
+export function appointmentEvent(calendarId: string, input: EventInput): EventItem {
   const { eventId, occurredAt, appointment } = input;
   const base: EventBase = {
-    PK: EVENT_PK,
+    PK: calendarPartition(calendarId, EVENT_KIND),
     SK: `${occurredAt}#${eventId}`,
     eventId,
     occurredAt,

@@ -26,7 +26,7 @@ const ALICE_ACTOR = { username: 'alice', role: 'user' } as const;
  * writes it.
  */
 export const storedItem = (more: Record<string, unknown> = {}) => ({
-  PK: 'APPT',
+  PK: 'CAL#00000000000000000000000000#APPT',
   SK,
   userId: 'sub-alice',
   username: 'alice',
@@ -52,9 +52,9 @@ export const storedItem = (more: Record<string, unknown> = {}) => ({
 
 /** Makes the lookup by id find `item` (the pointer, then the APPT item) and the Studio type by key. */
 export function storeAppointment(ddb: ReturnType<typeof harness>['ddb'], item: Record<string, unknown> = storedItem()) {
-  ddb.on(GetCommand, { Key: { PK: `APPTID#${APPT_ID}`, SK: 'APPTID' } }).resolves({ Item: { PK: `APPTID#${APPT_ID}`, SK: 'APPTID', sk: item.SK } });
-  ddb.on(GetCommand, { Key: { PK: 'APPT', SK: item.SK } }).resolves({ Item: item });
-  ddb.on(GetCommand, { Key: { PK: 'TYPE', SK: STUDIO } }).resolves({ Item: { PK: 'TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio' } });
+  ddb.on(GetCommand, { Key: { PK: `CAL#00000000000000000000000000#APPTID#${APPT_ID}`, SK: 'APPTID' } }).resolves({ Item: { PK: `CAL#00000000000000000000000000#APPTID#${APPT_ID}`, SK: 'APPTID', sk: item.SK } });
+  ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#APPT', SK: item.SK } }).resolves({ Item: item });
+  ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO } }).resolves({ Item: { PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio' } });
 }
 
 /**

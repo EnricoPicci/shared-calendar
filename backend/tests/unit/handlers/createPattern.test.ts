@@ -28,7 +28,7 @@ beforeEach(async () => {
   ddb.reset();
   ddb.on(GetCommand).resolves({});
   ddb.on(QueryCommand).resolves({ Items: [] });
-  onPartition('TYPE', typeItems);
+  onPartition('CAL#00000000000000000000000000#TYPE', typeItems);
   ddb.on(TransactWriteCommand).resolves({});
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -63,20 +63,20 @@ describe('createPattern handler', () => {
     const created = body(response);
     expect(created).toEqual({ patternId: expect.stringMatching(ULID), ...AC04, createdAt: NOW, updatedAt: NOW });
     expect(transactions()[0]!.TransactItems![1]).toEqual({
-      Put: { TableName: 'calendar-test', Item: { PK: 'PATTERN', SK: created.patternId, ...AC04, createdAt: NOW, updatedAt: NOW } },
+      Put: { TableName: 'calendar-test', Item: { PK: 'CAL#00000000000000000000000000#PATTERN', SK: created.patternId, ...AC04, createdAt: NOW, updatedAt: NOW } },
     });
   });
 
   it('reads from "today" in the calendar zone and from now − 24 h', async () => {
     vi.setSystemTime(new Date('2026-11-16T23:30:00.000Z'));
     await handler(asAdmin());
-    expect(bound('OVERRIDE')).toBe('2026-11-17');
-    expect(bound('WINDOW')).toBe('2026-11-17');
-    expect(bound('APPT')).toBe('2026-11-15T23:30:00.000Z');
+    expect(bound('CAL#00000000000000000000000000#OVERRIDE')).toBe('2026-11-17');
+    expect(bound('CAL#00000000000000000000000000#WINDOW')).toBe('2026-11-17');
+    expect(bound('CAL#00000000000000000000000000#APPT')).toBe('2026-11-15T23:30:00.000Z');
   });
 
   it('answers 409 availability_overlap with the date and both windows (AC-05)', async () => {
-    onPartition('PATTERN', [patternItem(P1)]);
+    onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
     const response = await handler(asAdmin(JSON.stringify({ ...AC04, start: '11:00', end: '13:00', typeId: POOL })));
     expect(response.statusCode).toBe(409);
     expect(body(response)).toEqual({
@@ -87,7 +87,7 @@ describe('createPattern handler', () => {
   });
 
   it('allows a touching window', async () => {
-    onPartition('PATTERN', [patternItem(P1)]);
+    onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
     expect((await handler(asAdmin(JSON.stringify({ ...AC04, start: '12:00', end: '13:00', typeId: POOL })))).statusCode).toBe(201);
   });
 
@@ -99,7 +99,7 @@ describe('createPattern handler', () => {
 
   it('answers 409 limit_reached for the 51st pattern', async () => {
     onPartition(
-      'PATTERN',
+      'CAL#00000000000000000000000000#PATTERN',
       Array.from({ length: 50 }, (_, i) => patternItem(`P${i}`, { validFrom: `${1950 + i}-01-01`, validUntil: `${1950 + i}-01-31` })),
     );
     const response = await handler(asAdmin());
@@ -108,8 +108,8 @@ describe('createPattern handler', () => {
   });
 
   it('passes an appointment that a new pattern leaves inside its window: a create only adds availability', async () => {
-    onPartition('PATTERN', [patternItem(P1)]);
-    onPartition('APPT', [aliceItem]);
+    onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]);
     expect((await handler(asAdmin(JSON.stringify({ ...AC04, weekday: 2 })))).statusCode).toBe(201);
   });
 
@@ -212,7 +212,7 @@ describe('createPattern handler logging', () => {
   });
 
   it('logs a refusal as a conflict, without its message', async () => {
-    onPartition('PATTERN', [patternItem(P1)]);
+    onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
     await handler(asAdmin(JSON.stringify({ ...AC04, start: '11:00', end: '13:00' })));
     expect(logLines()).toEqual([expect.objectContaining({ outcome: 'conflict', status: 409, patternId: expect.stringMatching(ULID) })]);
     expect(output.join('')).not.toContain('overlap');

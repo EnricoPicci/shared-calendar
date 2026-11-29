@@ -7,6 +7,7 @@ import { deleteUser, getUserSub, globalSignOut, listGroups, UserNotFoundError } 
 import { error, noContent, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // DELETE /users/{username} (docs/ARCHITECTURE.md section 6.4; docs/SHARED_CALENDAR_SPEC.md section
 // 10.2). In this order, the first failure decides:
@@ -58,7 +59,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     calendarConfig();
     const userId = await getUserSub(target);
     // Event ids are made here, one per cancelled appointment on first sight: a retry reuses them.
-    deletion = await markUserDeleted({ userId, username: target }, { username: caller.username, role: 'admin' }, now, ulid);
+    deletion = await markUserDeleted(INTERIM_CALENDAR_ID, { userId, username: target }, { username: caller.username, role: 'admin' }, now, ulid);
     await globalSignOut(target);
     await deleteUser(target);
   } catch (err) {

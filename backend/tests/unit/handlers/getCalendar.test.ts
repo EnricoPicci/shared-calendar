@@ -35,15 +35,15 @@ const caller = (username: string, groups: string[], query: Record<string, string
 const { appointment: a } = ALICE_11;
 const apptItem = ({ userId, appointment }: typeof ALICE_11) => {
   const { appointmentId, typeName, ...fields } = appointment;
-  return { PK: 'APPT', SK: `${appointment.start}#${appointmentId}`, userId, ...fields, typeNameAtBooking: typeName, version: 1 };
+  return { PK: 'CAL#00000000000000000000000000#APPT', SK: `${appointment.start}#${appointmentId}`, userId, ...fields, typeNameAtBooking: typeName, version: 1 };
 };
 const items = {
-  TYPE: [
-    { PK: 'TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio', createdAt: EARLIER, updatedAt: EARLIER },
-    { PK: 'TYPE', SK: POOL, name: 'Swimming Pool', nameKey: 'swimming pool', createdAt: EARLIER, updatedAt: EARLIER },
+  'CAL#00000000000000000000000000#TYPE': [
+    { PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio', createdAt: EARLIER, updatedAt: EARLIER },
+    { PK: 'CAL#00000000000000000000000000#TYPE', SK: POOL, name: 'Swimming Pool', nameKey: 'swimming pool', createdAt: EARLIER, updatedAt: EARLIER },
   ],
-  PATTERN: PATTERNS.map(({ patternId, ...p }) => ({ PK: 'PATTERN', SK: patternId, ...p, createdAt: EARLIER, updatedAt: EARLIER })),
-  APPT: [apptItem(BOB_09), apptItem(ALICE_11)],
+  'CAL#00000000000000000000000000#PATTERN': PATTERNS.map(({ patternId, ...p }) => ({ PK: 'CAL#00000000000000000000000000#PATTERN', SK: patternId, ...p, createdAt: EARLIER, updatedAt: EARLIER })),
+  'CAL#00000000000000000000000000#APPT': [apptItem(BOB_09), apptItem(ALICE_11)],
 };
 
 let output: string[];
@@ -96,7 +96,7 @@ describe('getCalendar handler', () => {
   it('reads with consistent queries only, and writes nothing', async () => {
     await handler(caller('alice', ['user']));
     expect(ddb.commandCalls(QueryCommand).every((call) => call.args[0].input.ConsistentRead === true)).toBe(true);
-    expect(ddb.commandCalls(GetCommand).map((call) => call.args[0].input.Key)).toEqual([{ PK: 'SETTINGS', SK: 'SETTINGS' }]);
+    expect(ddb.commandCalls(GetCommand).map((call) => call.args[0].input.Key)).toEqual([{ PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' }]);
     expect(ddb.calls().every((call) => ['GetCommand', 'QueryCommand'].includes(call.args[0].constructor.name))).toBe(true);
   });
 

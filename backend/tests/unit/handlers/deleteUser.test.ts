@@ -47,7 +47,7 @@ const lockBusy = () =>
 
 // One booked appointment of bob, not yet ended, and one of an earlier account named bob.
 const appt = (n: number, userId: string) => ({
-  PK: 'APPT',
+  PK: 'CAL#00000000000000000000000000#APPT',
   SK: `2026-11-16T0${n}:00:00.000Z#01M70NR5E0Q7R2C9T5XH3K000${n}`,
   userId,
   username: 'bob',
@@ -138,15 +138,15 @@ describe('deleteUser handler', () => {
     expect(transactions()).toHaveLength(1);
     const [lock, marker, update, event, ...rest] = transactions()[0]!.TransactItems!;
     expect(rest).toEqual([]);
-    expect(lock!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
+    expect(lock!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
     expect(marker!.Put!.Item).toEqual({
-      PK: `DELETEDUSER#${SUB}`,
+      PK: `CAL#00000000000000000000000000#DELETEDUSER#${SUB}`,
       SK: 'DELETEDUSER',
       username: 'bob',
       deletedAt: NOW,
       deletedBy: { username: 'admin', role: 'admin' },
     });
-    expect(update!.Update!.Key).toEqual({ PK: 'APPT', SK: appt(8, SUB).SK });
+    expect(update!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#APPT', SK: appt(8, SUB).SK });
     expect(update!.Update!.ExpressionAttributeValues).toMatchObject({ ':cancelReason': 'user_deleted', ':cancelledBy': { username: 'admin', role: 'admin' } });
     expect(event!.Put!.Item).toMatchObject({ type: 'appointment.cancelled', occurredAt: NOW, actor: { username: 'admin', role: 'admin' } });
     expect(event!.Put!.Item!.eventId).toMatch(/^[0-9A-HJKMNP-TV-Z]{26}$/);
@@ -158,7 +158,7 @@ describe('deleteUser handler', () => {
     expect(response.statusCode).toBe(204);
     expect(transactions()).toHaveLength(1);
     expect(transactions()[0]!.TransactItems!.map((item) => Object.keys(item)[0])).toEqual(['Update', 'Put']);
-    expect(transactions()[0]!.TransactItems![1]!.Put!.Item!.PK).toBe(`DELETEDUSER#${SUB}`);
+    expect(transactions()[0]!.TransactItems![1]!.Put!.Item!.PK).toBe(`CAL#00000000000000000000000000#DELETEDUSER#${SUB}`);
   });
 
   it('deletes a target that is in no group, with its marker and cancellations too', async () => {

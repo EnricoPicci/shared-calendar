@@ -56,13 +56,13 @@ const at = (instant: string) => vi.setSystemTime(new Date(instant));
 const settingsItem = (more: object) => ({
   Item: { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: BOOKED_AT, updatedBy: ADMIN_ACTOR, ...more },
 });
-const withSettings = (more: object) => ddb.on(GetCommand, { Key: { PK: 'SETTINGS', SK: 'SETTINGS' } }).resolves(settingsItem(more));
+const withSettings = (more: object) => ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves(settingsItem(more));
 const bobAt = (start: string, end: string) => ({ ...storedItem(), SK: `${start}#01M70NR5E0Q7R2C9T5XH3KD8B0`, userId: 'sub-bob', username: 'bob', start, end });
 
 beforeEach(async () => {
   reset();
-  onPartition('PATTERN', [patternItem(P1)]);
-  onPartition('APPT', [storedItem()]);
+  onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
+  onPartition('CAL#00000000000000000000000000#APPT', [storedItem()]);
   storeAppointment(ddb);
   handler = await load();
 });
@@ -127,7 +127,7 @@ describe('changeAppointment handler', () => {
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(6);
     expect(items[4]!.Put!.Item).toMatchObject({ type: 'appointment.changed', appointment: { appointmentId: newId }, previous: { appointmentId: APPT_ID, replacedBy: newId } });
-    expect(items[5]!.ConditionCheck!.Key).toEqual({ PK: 'DELETEDUSER#sub-alice', SK: 'DELETEDUSER' });
+    expect(items[5]!.ConditionCheck!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-alice', SK: 'DELETEDUSER' });
   });
 
   it('the log line: both ids, outcome, attempts; no note, no body, no sub', async () => {
@@ -153,7 +153,7 @@ describe('changeAppointment handler', () => {
   });
 
   it('AC-23: 10:00 taken by bob: 409 slot_taken, nothing written', async () => {
-    onPartition('APPT', [storedItem(), bobAt(H1000, H1100)]);
+    onPartition('CAL#00000000000000000000000000#APPT', [storedItem(), bobAt(H1000, H1100)]);
     const response = await post({ start: H1000 });
     expect(response.statusCode).toBe(409);
     expect(bodyOf(response)).toEqual({ error: 'slot_taken', message: 'The time is already booked' });
@@ -208,7 +208,7 @@ describe('changeAppointment handler', () => {
       const response = await post({ start: H1000 }, bob);
       expect(response.statusCode).toBe(404);
       expect(bodyOf(response)).toEqual({ error: 'appointment_not_found', message: 'No appointment with this id' });
-      ddb.on(GetCommand, { Key: { PK: `APPTID#${APPT_ID}`, SK: 'APPTID' } }).resolves({});
+      ddb.on(GetCommand, { Key: { PK: `CAL#00000000000000000000000000#APPTID#${APPT_ID}`, SK: 'APPTID' } }).resolves({});
       expect((await post({ start: H1000 }, admin)).statusCode).toBe(404);
     });
 
@@ -246,7 +246,7 @@ describe('changeAppointment handler', () => {
 
     it('the limit counts her other future ones: 409 appointment_limit_reached', async () => {
       withSettings({ maxFutureAppointmentsPerUser: 1 });
-      onPartition('APPT', [storedItem(), { ...storedItem(), SK: '2026-11-23T08:00:00.000Z#X', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }]);
+      onPartition('CAL#00000000000000000000000000#APPT', [storedItem(), { ...storedItem(), SK: '2026-11-23T08:00:00.000Z#X', start: '2026-11-23T08:00:00.000Z', end: '2026-11-23T09:00:00.000Z' }]);
       expect(bodyOf(await post({ start: H1000 }))).toMatchObject({ error: 'appointment_limit_reached' });
     });
   });
@@ -357,7 +357,7 @@ describe('changeAppointment handler', () => {
 
 // The Studio of docs/SHARED_CALENDAR_SPEC.md AC-04 with a capacity of 2: alice holds 09:00 local,
 // bob and carol hold 10:00.
-const studioHolds = (capacity: number) => onPartition('TYPE', [{ ...typeItems[0]!, capacity }, typeItems[1]!]);
+const studioHolds = (capacity: number) => onPartition('CAL#00000000000000000000000000#TYPE', [{ ...typeItems[0]!, capacity }, typeItems[1]!]);
 const carolAt = (start: string, end: string) => ({ ...bobAt(start, end), SK: `${start}#01M70NR5E0Q7R2C9T5XH3KD8C0`, userId: 'sub-carol', username: 'carol' });
 
 // Test names: R-… rules and AC-… scenarios are those of docs/SHARED_CALENDAR_SPEC.md (scenarios in
@@ -365,13 +365,13 @@ const carolAt = (start: string, end: string) => ({ ...bobAt(start, end), SK: `${
 describe('changeAppointment handler: the capacity (R-CHG-01, R-BOOK-07, R-BOOK-12, R-BOOK-13)', () => {
   it('into a slot with a place left: 201', async () => {
     studioHolds(2);
-    onPartition('APPT', [storedItem(), bobAt(H1000, H1100)]);
+    onPartition('CAL#00000000000000000000000000#APPT', [storedItem(), bobAt(H1000, H1100)]);
     expect((await post({ start: H1000 })).statusCode).toBe(201);
   });
 
   it('into a full slot: 409 slot_taken; the Administrator with overbook: true: 201', async () => {
     studioHolds(2);
-    onPartition('APPT', [storedItem(), bobAt(H1000, H1100), carolAt(H1000, H1100)]);
+    onPartition('CAL#00000000000000000000000000#APPT', [storedItem(), bobAt(H1000, H1100), carolAt(H1000, H1100)]);
     const refused = await post({ start: H1000 });
     expect(refused.statusCode).toBe(409);
     expect(bodyOf(refused)).toEqual({ error: 'slot_taken', message: 'The time is already booked' });
@@ -382,7 +382,7 @@ describe('changeAppointment handler: the capacity (R-CHG-01, R-BOOK-07, R-BOOK-1
 
   it('onto another appointment of the same User: 409 user_busy, also forced', async () => {
     studioHolds(2);
-    onPartition('APPT', [storedItem(), { ...bobAt(H1000, H1100), userId: 'sub-alice', username: 'alice' }]);
+    onPartition('CAL#00000000000000000000000000#APPT', [storedItem(), { ...bobAt(H1000, H1100), userId: 'sub-alice', username: 'alice' }]);
     expect(bodyOf(await post({ start: H1000 }))).toEqual({ error: 'user_busy', message: 'The User already has an appointment at this time' });
     const forced = await post({ start: H1000, overbook: true }, admin);
     expect(forced.statusCode).toBe(409);

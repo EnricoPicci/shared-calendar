@@ -8,6 +8,7 @@ import { getUserSub, isPlainUser, UserNotFoundError } from '../lib/cognito';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // POST /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 17): the
 // Administrator and Users. The checks run in the order of docs/SHARED_CALENDAR_SPEC.md section 8.2,
@@ -119,7 +120,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     by: { username: caller.username, role: role as Role },
   };
   try {
-    const { result, attempts } = await bookAppointment(booking, today, now, (state, settings) =>
+    const { result, attempts } = await bookAppointment(INTERIM_CALENDAR_ID, booking, today, now, (state, settings) =>
       checkBooking({ start: times.start, end: times.end, role, userId: target.sub, overbook, settings, state, now, today, zone: timeZone }),
     );
     const fields = { ...caller, ...targetField, lockAttempts: attempts };

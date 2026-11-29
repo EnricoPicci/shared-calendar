@@ -39,7 +39,7 @@ const post = (body: unknown, claims: Record<string, string> = alice) =>
 
 /** A stored appointment item of another User on the Monday of docs/SHARED_CALENDAR_SPEC.md AC-04. */
 const apptItem = (start: string, end: string, more: object = {}) => ({
-  PK: 'APPT',
+  PK: 'CAL#00000000000000000000000000#APPT',
   SK: `${start}#01M70NR5E0Q7R2C9T5XH3KD8B0`,
   userId: 'sub-bob',
   username: 'bob',
@@ -62,7 +62,7 @@ const cancelled = (...codes: string[]) =>
 beforeEach(async () => {
   reset();
   cognito.reset();
-  onPartition('PATTERN', [patternItem(P1)]);
+  onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
   handler = await load();
 });
 afterEach(cleanUp);
@@ -102,12 +102,12 @@ describe('bookAppointment handler', () => {
       const items = transactions()[0]!.TransactItems!;
       expect(items[1]!.Put!.Item!.userId).toBe('sub-alice');
       expect(items[3]!.Put!.Item!.type).toBe('appointment.booked');
-      expect(items[4]!.ConditionCheck!.Key).toEqual({ PK: 'DELETEDUSER#sub-alice', SK: 'DELETEDUSER' });
+      expect(items[4]!.ConditionCheck!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-alice', SK: 'DELETEDUSER' });
       expect(cognito.calls()).toHaveLength(0);
     });
 
     it('cancellableUntil follows the saved cancellation notice', async () => {
-      ddb.on(GetCommand, { Key: { PK: 'SETTINGS', SK: 'SETTINGS' } }).resolves({
+      ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves({
         Item: { cancellationNoticeHours: 48, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: NOW, updatedBy: admin },
       });
       expect(bodyOf(await post({ start: START })).cancellableUntil).toBe('2026-11-14T08:00:00.000Z');
@@ -176,7 +176,7 @@ describe('bookAppointment handler', () => {
       expect(items[1]!.Put!.Item!.userId).toBe(DAVE_SUB);
       expect(items[3]!.Put!.Item!.actor).toEqual({ username: 'admin', role: 'admin' });
       expect(items[3]!.Put!.Item!.recipients).toEqual({ userId: DAVE_SUB, username: 'dave', administrator: true });
-      expect(items[4]!.ConditionCheck!.Key).toEqual({ PK: `DELETEDUSER#${DAVE_SUB}`, SK: 'DELETEDUSER' });
+      expect(items[4]!.ConditionCheck!.Key).toEqual({ PK: `CAL#00000000000000000000000000#DELETEDUSER#${DAVE_SUB}`, SK: 'DELETEDUSER' });
       expect(cognito.commandCalls(AdminGetUserCommand)[0]!.args[0].input).toEqual({ UserPoolId: 'eu-north-1_TEST', Username: 'dave' });
     });
 
@@ -231,17 +231,17 @@ describe('bookAppointment handler', () => {
     });
 
     it('AC-17, AC-18, AC-19: exempt from horizon, notice and limit', async () => {
-      ddb.on(GetCommand, { Key: { PK: 'SETTINGS', SK: 'SETTINGS' } }).resolves({
+      ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves({
         Item: { cancellationNoticeHours: 24, minBookingNoticeHours: 720, bookingHorizonDays: 1, maxFutureAppointmentsPerUser: 1, updatedAt: NOW, updatedBy: admin },
       });
-      onPartition('APPT', [apptItem('2026-11-16T10:00:00.000Z', '2026-11-16T11:00:00.000Z', { userId: DAVE_SUB, username: 'dave' })]);
+      onPartition('CAL#00000000000000000000000000#APPT', [apptItem('2026-11-16T10:00:00.000Z', '2026-11-16T11:00:00.000Z', { userId: DAVE_SUB, username: 'dave' })]);
       expect((await post({ username: 'dave', start: START }, admin)).statusCode).toBe(201);
     });
   });
 
   describe('the rules under the lock, mapped to 409', () => {
     it('AC-11: slot_taken', async () => {
-      onPartition('APPT', [apptItem(START, END)]);
+      onPartition('CAL#00000000000000000000000000#APPT', [apptItem(START, END)]);
       const response = await post({ start: START });
       expect(response.statusCode).toBe(409);
       expect(bodyOf(response)).toEqual({ error: 'slot_taken', message: 'The time is already booked' });
@@ -249,7 +249,7 @@ describe('bookAppointment handler', () => {
     });
 
     it('AC-15: slot_taken by the Administrator’s 09:15–10:00', async () => {
-      onPartition('APPT', [apptItem('2026-11-16T08:15:00.000Z', END)]);
+      onPartition('CAL#00000000000000000000000000#APPT', [apptItem('2026-11-16T08:15:00.000Z', END)]);
       expect(bodyOf(await post({ start: START })).error).toBe('slot_taken');
     });
 
@@ -258,7 +258,7 @@ describe('bookAppointment handler', () => {
     });
 
     it('AC-17: booking_beyond_horizon with a horizon of 7', async () => {
-      ddb.on(GetCommand, { Key: { PK: 'SETTINGS', SK: 'SETTINGS' } }).resolves({
+      ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves({
         Item: { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 7, maxFutureAppointmentsPerUser: null, updatedAt: NOW, updatedBy: admin },
       });
       const response = await post({ start: '2026-11-23T08:00:00.000Z' });
@@ -268,17 +268,17 @@ describe('bookAppointment handler', () => {
 
     it('AC-18: booking_notice_too_short with a notice of 48 h at 2026-11-15T10:00 local', async () => {
       vi.setSystemTime(new Date('2026-11-15T09:00:00.000Z'));
-      ddb.on(GetCommand, { Key: { PK: 'SETTINGS', SK: 'SETTINGS' } }).resolves({
+      ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves({
         Item: { cancellationNoticeHours: 24, minBookingNoticeHours: 48, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: NOW, updatedBy: admin },
       });
       expect(bodyOf(await post({ start: START }))).toEqual({ error: 'booking_notice_too_short', message: 'Not enough notice before the start' });
     });
 
     it('AC-19: appointment_limit_reached with a limit of 1', async () => {
-      ddb.on(GetCommand, { Key: { PK: 'SETTINGS', SK: 'SETTINGS' } }).resolves({
+      ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves({
         Item: { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: 1, updatedAt: NOW, updatedBy: admin },
       });
-      onPartition('APPT', [apptItem('2026-11-16T10:00:00.000Z', '2026-11-16T11:00:00.000Z', { userId: 'sub-alice', username: 'alice' })]);
+      onPartition('CAL#00000000000000000000000000#APPT', [apptItem('2026-11-16T10:00:00.000Z', '2026-11-16T11:00:00.000Z', { userId: 'sub-alice', username: 'alice' })]);
       expect(bodyOf(await post({ start: START })).error).toBe('appointment_limit_reached');
     });
 
@@ -290,7 +290,7 @@ describe('bookAppointment handler', () => {
 
     it('AC-34: the first transaction loses the lock, the re-read finds the slot taken: 409 slot_taken', async () => {
       ddb
-        .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'APPT' } })
+        .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } })
         .resolvesOnce({ Items: [] })
         .resolves({ Items: [apptItem(START, END)] });
       ddb.on(TransactWriteCommand).rejectsOnce(lockBusy());
@@ -412,7 +412,7 @@ describe('bookAppointment handler logging (AC-36)', () => {
   });
 
   it('a refusal is logged as a conflict, without its message, and without an appointmentId', async () => {
-    onPartition('APPT', [apptItem(START, END)]);
+    onPartition('CAL#00000000000000000000000000#APPT', [apptItem(START, END)]);
     await post({ start: START, note: NOTE });
     expect(logLines()).toEqual([expect.objectContaining({ outcome: 'conflict', status: 409, lockAttempts: 1 })]);
     expect(logLines()[0]).not.toHaveProperty('appointmentId');
@@ -459,7 +459,7 @@ describe('bookAppointment handler logging (AC-36)', () => {
 
 // The Studio of docs/SHARED_CALENDAR_SPEC.md AC-04 with a capacity of 2; bob and carol hold
 // 09:00 local in it.
-const studioHolds = (capacity: number) => onPartition('TYPE', [{ ...typeItems[0]!, capacity }, typeItems[1]!]);
+const studioHolds = (capacity: number) => onPartition('CAL#00000000000000000000000000#TYPE', [{ ...typeItems[0]!, capacity }, typeItems[1]!]);
 const carolItem = (start: string, end: string) => apptItem(start, end, { SK: `${start}#01M70NR5E0Q7R2C9T5XH3KD8C0`, userId: 'sub-carol', username: 'carol' });
 
 // Test names: R-… rules and AC-… scenarios are those of docs/SHARED_CALENDAR_SPEC.md (scenarios in
@@ -467,13 +467,13 @@ const carolItem = (start: string, end: string) => apptItem(start, end, { SK: `${
 describe('bookAppointment handler: the capacity (R-BOOK-07, R-BOOK-12, R-BOOK-13)', () => {
   it('AC-37: a User books a slot that holds another person, in a capacity of 2: 201', async () => {
     studioHolds(2);
-    onPartition('APPT', [apptItem(START, END)]);
+    onPartition('CAL#00000000000000000000000000#APPT', [apptItem(START, END)]);
     expect((await post({ start: START })).statusCode).toBe(201);
   });
 
   it('AC-38: the slot full: 409 slot_taken, nothing written', async () => {
     studioHolds(2);
-    onPartition('APPT', [apptItem(START, END), carolItem(START, END)]);
+    onPartition('CAL#00000000000000000000000000#APPT', [apptItem(START, END), carolItem(START, END)]);
     const response = await post({ start: START });
     expect(response.statusCode).toBe(409);
     expect(bodyOf(response)).toEqual({ error: 'slot_taken', message: 'The time is already booked' });
@@ -482,7 +482,7 @@ describe('bookAppointment handler: the capacity (R-BOOK-07, R-BOOK-12, R-BOOK-13
 
   it('AC-39: the Administrator: 409 slot_taken without overbook, 201 with overbook: true; nothing about the force is stored (D31)', async () => {
     studioHolds(2);
-    onPartition('APPT', [apptItem(START, END), carolItem(START, END)]);
+    onPartition('CAL#00000000000000000000000000#APPT', [apptItem(START, END), carolItem(START, END)]);
     cognitoTarget(['user']);
     expect(bodyOf(await post({ username: 'dave', start: START }, admin)).error).toBe('slot_taken');
     expect(bodyOf(await post({ username: 'dave', start: START, overbook: false }, admin)).error).toBe('slot_taken');
@@ -496,7 +496,7 @@ describe('bookAppointment handler: the capacity (R-BOOK-07, R-BOOK-12, R-BOOK-13
 
   it('AC-40: the Administrator booking a User at a time the User holds: 409 user_busy, also with overbook: true', async () => {
     studioHolds(2);
-    onPartition('APPT', [apptItem(START, END, { userId: DAVE_SUB, username: 'dave' })]);
+    onPartition('CAL#00000000000000000000000000#APPT', [apptItem(START, END, { userId: DAVE_SUB, username: 'dave' })]);
     cognitoTarget(['user']);
     for (const overbook of [undefined, true]) {
       const response = await post({ username: 'dave', start: START, overbook }, admin);
@@ -507,7 +507,7 @@ describe('bookAppointment handler: the capacity (R-BOOK-07, R-BOOK-12, R-BOOK-13
   });
 
   it('R-BOOK-12: a User booking over their own appointment: 409 user_busy', async () => {
-    onPartition('APPT', [apptItem('2026-11-16T08:30:00.000Z', END, { userId: 'sub-alice', username: 'alice' })]);
+    onPartition('CAL#00000000000000000000000000#APPT', [apptItem('2026-11-16T08:30:00.000Z', END, { userId: 'sub-alice', username: 'alice' })]);
     expect(bodyOf(await post({ start: START }))).toEqual({ error: 'user_busy', message: 'The User already has an appointment at this time' });
   });
 

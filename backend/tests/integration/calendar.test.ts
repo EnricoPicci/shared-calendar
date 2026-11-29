@@ -54,22 +54,22 @@ describe('calendar settings (routes 1 and 2)', () => {
       expect(res.body).toEqual(DEFAULTS);
     }
     // The defaults are not written anywhere (docs/SHARED_CALENDAR_SPEC.md R-SET-01).
-    expect(await getCalendarItem('SETTINGS', 'SETTINGS')).toBeUndefined();
+    expect(await getCalendarItem('CAL#00000000000000000000000000#SETTINGS', 'SETTINGS')).toBeUndefined();
   });
 
   it('AC-02: a User PUT is 403 forbidden and changes nothing', async () => {
     const res = await api('PUT', '/calendar/settings', aliceToken, NEW_VALUES);
     expect(res.status).toBe(403);
     expect(res.body).toMatchObject({ error: 'forbidden' });
-    expect(await getCalendarItem('SETTINGS', 'SETTINGS')).toBeUndefined();
-    expect(await getCalendarItem('LOCK', 'LOCK')).toBeUndefined();
+    expect(await getCalendarItem('CAL#00000000000000000000000000#SETTINGS', 'SETTINGS')).toBeUndefined();
+    expect(await getCalendarItem('CAL#00000000000000000000000000#LOCK', 'LOCK')).toBeUndefined();
   });
 
   it('an invalid body is 400 invalid_request and changes nothing', async () => {
     const res = await api('PUT', '/calendar/settings', adminToken, { ...NEW_VALUES, timeZone: 'Asia/Tokyo' });
     expect(res.status).toBe(400);
     expect(res.body).toMatchObject({ error: 'invalid_request' });
-    expect(await getCalendarItem('SETTINGS', 'SETTINGS')).toBeUndefined();
+    expect(await getCalendarItem('CAL#00000000000000000000000000#SETTINGS', 'SETTINGS')).toBeUndefined();
   });
 
   it('the Administrator saves the settings, and everyone reads them back', async () => {
@@ -93,7 +93,7 @@ describe('calendar settings (routes 1 and 2)', () => {
     }
     // First use of the lock: the transaction created it at version 1 (docs/SHARED_CALENDAR_SPEC.md
     // section 13.4).
-    expect(await getCalendarItem('LOCK', 'LOCK')).toEqual({ PK: 'LOCK', SK: 'LOCK', version: 1 });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#LOCK', 'LOCK')).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK', version: 1 });
   });
 
   it('a second save replaces all four values and moves the lock on to version 2', async () => {
@@ -104,7 +104,7 @@ describe('calendar settings (routes 1 and 2)', () => {
 
     const get = await api('GET', '/calendar/settings', aliceToken);
     expect(get.body).toEqual(put.body);
-    expect(await getCalendarItem('LOCK', 'LOCK')).toEqual({ PK: 'LOCK', SK: 'LOCK', version: 2 });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#LOCK', 'LOCK')).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK', version: 2 });
   });
 });
 
@@ -132,8 +132,8 @@ describe('availability types (routes 3–6)', () => {
       expect(res.body?.createdAt).toBe(res.body?.updatedAt);
       ids[name] = res.body?.typeId as string;
     }
-    expect(await getCalendarItem('TYPE', ids.Studio!)).toEqual({
-      PK: 'TYPE',
+    expect(await getCalendarItem('CAL#00000000000000000000000000#TYPE', ids.Studio!)).toEqual({
+      PK: 'CAL#00000000000000000000000000#TYPE',
       SK: ids.Studio,
       name: 'Studio',
       nameKey: 'studio',
@@ -207,7 +207,7 @@ describe('availability types (routes 3–6)', () => {
     expect(res.status).toBe(204);
     expect(res.body).toBeUndefined();
     expect(await listNames(adminToken)).toEqual(['GYM', 'Studio']);
-    expect(await getCalendarItem('TYPE', typeId)).toBeUndefined();
+    expect(await getCalendarItem('CAL#00000000000000000000000000#TYPE', typeId)).toBeUndefined();
     expect((await api('DELETE', `/calendar/types/${typeId}`, adminToken)).status).toBe(404);
   });
 });
@@ -239,8 +239,8 @@ describe('weekly patterns (routes 7–10)', () => {
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ patternId: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/), ...ac04(), createdAt: expect.any(String), updatedAt: expect.any(String) });
     created.ac04 = res.body?.patternId as string;
-    expect(await getCalendarItem('PATTERN', created.ac04)).toEqual({
-      PK: 'PATTERN',
+    expect(await getCalendarItem('CAL#00000000000000000000000000#PATTERN', created.ac04)).toEqual({
+      PK: 'CAL#00000000000000000000000000#PATTERN',
       SK: created.ac04,
       ...ac04(),
       createdAt: res.body?.createdAt,
@@ -278,7 +278,7 @@ describe('weekly patterns (routes 7–10)', () => {
   });
 
   it('updates as a full replacement (200, createdAt kept); a field left out is 400; an overlap is 409', async () => {
-    const before = await getCalendarItem('PATTERN', created.touching!);
+    const before = await getCalendarItem('CAL#00000000000000000000000000#PATTERN', created.touching!);
     const res = await api('PUT', `/calendar/patterns/${created.touching}`, adminToken, { ...ac04(), start: '12:00', end: '14:00', validUntil: '2026-12-31' });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ patternId: created.touching, start: '12:00', end: '14:00', typeId: ids.Studio, validUntil: '2026-12-31' });
@@ -294,7 +294,7 @@ describe('weekly patterns (routes 7–10)', () => {
     const clash = await api('PUT', `/calendar/patterns/${created.touching}`, adminToken, { ...ac04(), start: '11:00', end: '14:00' });
     expect(clash.status).toBe(409);
     expect(clash.body).toMatchObject({ error: 'availability_overlap' });
-    expect(await getCalendarItem('PATTERN', created.touching!)).toMatchObject({ start: '12:00', end: '14:00', validUntil: '2026-12-31' });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#PATTERN', created.touching!)).toMatchObject({ start: '12:00', end: '14:00', validUntil: '2026-12-31' });
   });
 
   it('an unknown pattern id is 404 pattern_not_found; a malformed one is 400', async () => {
@@ -323,7 +323,7 @@ describe('weekly patterns (routes 7–10)', () => {
 
     const gone = await api('DELETE', `/calendar/types/${ids.Studio}`, adminToken);
     expect(gone.status).toBe(204);
-    expect(await getCalendarItem('TYPE', ids.Studio!)).toBeUndefined();
+    expect(await getCalendarItem('CAL#00000000000000000000000000#TYPE', ids.Studio!)).toBeUndefined();
   });
 });
 
@@ -507,8 +507,8 @@ describe('date overrides and one-off windows (routes 11–14)', () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ date, windows: [studio], updatedAt: expect.any(String) });
     // Stored with updatedBy, which the answer leaves out (docs/ARCHITECTURE.md section 5.3).
-    expect(await getCalendarItem('OVERRIDE', date)).toEqual({
-      PK: 'OVERRIDE',
+    expect(await getCalendarItem('CAL#00000000000000000000000000#OVERRIDE', date)).toEqual({
+      PK: 'CAL#00000000000000000000000000#OVERRIDE',
       SK: date,
       windows: [studio],
       updatedAt: res.body?.updatedAt,
@@ -547,8 +547,8 @@ describe('date overrides and one-off windows (routes 11–14)', () => {
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ windowId: expect.stringMatching(ULID), ...body, createdAt: expect.any(String) });
     windowIds.ac08 = res.body?.windowId as string;
-    expect(await getCalendarItem('WINDOW', `${date}#${windowIds.ac08}`)).toEqual({
-      PK: 'WINDOW',
+    expect(await getCalendarItem('CAL#00000000000000000000000000#WINDOW', `${date}#${windowIds.ac08}`)).toEqual({
+      PK: 'CAL#00000000000000000000000000#WINDOW',
       SK: `${date}#${windowIds.ac08}`,
       ...body,
       createdAt: res.body?.createdAt,
@@ -581,7 +581,7 @@ describe('date overrides and one-off windows (routes 11–14)', () => {
     const res = await api('DELETE', `/calendar/overrides/${date}`, adminToken);
     expect(res.status).toBe(204);
     expect(res.body).toBeUndefined();
-    expect(await getCalendarItem('OVERRIDE', date)).toBeUndefined();
+    expect(await getCalendarItem('CAL#00000000000000000000000000#OVERRIDE', date)).toBeUndefined();
     const day = await dayOf(adminToken, date);
     expect(day.hasOverride).toBe(false);
     expect(day.windows).toEqual(mondayWindows(date));
@@ -637,7 +637,7 @@ describe('date overrides and one-off windows (routes 11–14)', () => {
     // A one-off window dated yesterday cannot come from the API, which refuses a past date
     // (docs/SHARED_CALENDAR_SPEC.md R-AV-02): written directly.
     const pastId = ulid();
-    await putCalendarItem({ PK: 'WINDOW', SK: `${yesterday}#${pastId}`, date: yesterday, ...window, createdAt: new Date().toISOString(), createdBy: { username: 'admin', role: 'admin' } });
+    await putCalendarItem({ PK: 'CAL#00000000000000000000000000#WINDOW', SK: `${yesterday}#${pastId}`, date: yesterday, ...window, createdAt: new Date().toISOString(), createdBy: { username: 'admin', role: 'admin' } });
     for (const res of [
       await api('PUT', `/calendar/overrides/${yesterday}`, adminToken, { windows: [window] }),
       await api('DELETE', `/calendar/overrides/${yesterday}`, adminToken),
@@ -647,7 +647,7 @@ describe('date overrides and one-off windows (routes 11–14)', () => {
       expect(res.status).toBe(409);
       expect(res.body).toMatchObject({ error: 'date_in_past' });
     }
-    expect(await getCalendarItem('WINDOW', `${yesterday}#${pastId}`)).toBeDefined();
+    expect(await getCalendarItem('CAL#00000000000000000000000000#WINDOW', `${yesterday}#${pastId}`)).toBeDefined();
 
     // Today, late in the evening, where no pattern of the journeys lies: accepted, then cleaned up.
     const date = today();
@@ -804,12 +804,12 @@ describe('booking (route 17)', () => {
       replacedBy: null,
       version: 1,
     };
-    expect(await getCalendarItem('APPT', sk)).toEqual({ PK: 'APPT', SK: sk, ...stored });
-    expect(await getCalendarItem(`APPTID#${id}`, 'APPTID')).toEqual({ PK: `APPTID#${id}`, SK: 'APPTID', sk });
-    const events = (await queryCalendarPartition('EVENT')).filter((e) => (e.appointment as { appointmentId?: string }).appointmentId === id);
+    expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk)).toEqual({ PK: 'CAL#00000000000000000000000000#APPT', SK: sk, ...stored });
+    expect(await getCalendarItem(`CAL#00000000000000000000000000#APPTID#${id}`, 'APPTID')).toEqual({ PK: `CAL#00000000000000000000000000#APPTID#${id}`, SK: 'APPTID', sk });
+    const events = (await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).filter((e) => (e.appointment as { appointmentId?: string }).appointmentId === id);
     expect(events).toEqual([
       {
-        PK: 'EVENT',
+        PK: 'CAL#00000000000000000000000000#EVENT',
         SK: `${createdAt}#${events[0]?.eventId}`,
         eventId: expect.stringMatching(ULID),
         type: 'appointment.booked',
@@ -854,7 +854,7 @@ describe('booking (route 17)', () => {
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ username: 'dave', createdBy: { username: 'admin', role: 'admin' }, cancellableUntil: null });
     booked.ac14 = res.body!;
-    expect((await getCalendarItem('APPT', `${at(W2(), '09:15')}#${res.body?.appointmentId}`))?.userId).toBe(subOf(daveToken));
+    expect((await getCalendarItem('CAL#00000000000000000000000000#APPT', `${at(W2(), '09:15')}#${res.body?.appointmentId}`))?.userId).toBe(subOf(daveToken));
   });
 
   it('AC-15: dave then books W2 09:00: 409 user_busy, the hour overlaps dave’s own 09:15 in part; erin is refused slot_taken', async () => {
@@ -930,7 +930,7 @@ describe('booking (route 17)', () => {
       message: '2 appointments would fall outside the availability',
       conflicts: [conflict(booked.ac10!), conflict(booked.ac17!)],
     });
-    expect(await getCalendarItem('OVERRIDE', W())).toBeUndefined();
+    expect(await getCalendarItem('CAL#00000000000000000000000000#OVERRIDE', W())).toBeUndefined();
     const asUser = await api('PUT', `/calendar/overrides/${W()}`, daveToken, { windows: [] });
     expect(asUser.status).toBe(403);
     expect(asUser.body).not.toHaveProperty('conflicts');
@@ -941,7 +941,7 @@ describe('booking (route 17)', () => {
     expect(changed.status).toBe(409);
     expect(changed.body).toMatchObject({ error: 'availability_conflict' });
     expect((changed.body?.conflicts as { appointmentId: string }[]).map((c) => c.appointmentId)).toContain(booked.ac10!.appointmentId);
-    expect(await getCalendarItem('PATTERN', patternId)).toMatchObject({ typeId: room.main });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#PATTERN', patternId)).toMatchObject({ typeId: room.main });
 
     const extended = await api('PUT', `/calendar/patterns/${patternId}`, adminToken, pattern({ start: '07:00' }));
     expect(extended.status).toBe(200);
@@ -953,22 +953,22 @@ describe('booking (route 17)', () => {
     const answers = await Promise.all([book(daveToken, { start }), book(erinToken, { start })]);
     expect(answers.map((a) => a.status).sort()).toEqual([201, 409]);
     expect(answers.find((a) => a.status === 409)?.body).toMatchObject({ error: 'slot_taken' });
-    expect((await queryCalendarPartition('APPT')).filter((a) => a.start === start)).toHaveLength(1);
+    expect((await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).filter((a) => a.start === start)).toHaveLength(1);
   });
 
   it('R-BOOK-10: a deleted-user marker for dave’s sub makes his booking 404 user_not_found and writes nothing', async () => {
-    const marker = { PK: `DELETEDUSER#${subOf(daveToken)}`, SK: 'DELETEDUSER' };
+    const marker = { PK: `CAL#00000000000000000000000000#DELETEDUSER#${subOf(daveToken)}`, SK: 'DELETEDUSER' };
     await putCalendarItem({ ...marker, username: 'dave', deletedAt: new Date().toISOString(), deletedBy: { username: 'admin', role: 'admin' } });
-    const before = (await queryCalendarPartition('APPT')).length;
-    const events = (await queryCalendarPartition('EVENT')).length;
+    const before = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length;
+    const events = (await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).length;
     try {
       const start = at(W2(), '07:00');
       for (const res of [await book(daveToken, { start }), await book(adminToken, { username: 'dave', start })]) {
         expect(res.status).toBe(404);
         expect(res.body).toEqual({ error: 'user_not_found', message: 'The user has been deleted' });
       }
-      expect(await queryCalendarPartition('APPT')).toHaveLength(before);
-      expect(await queryCalendarPartition('EVENT')).toHaveLength(events);
+      expect(await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).toHaveLength(before);
+      expect(await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).toHaveLength(events);
       // erin is not affected.
       expect((await book(erinToken, { start })).status).toBe(201);
     } finally {
@@ -978,8 +978,8 @@ describe('booking (route 17)', () => {
   });
 
   it('every booking wrote exactly one event; the settings are restored to what the earlier journeys left', async () => {
-    const appointments = await queryCalendarPartition('APPT');
-    const events = await queryCalendarPartition('EVENT');
+    const appointments = await queryCalendarPartition('CAL#00000000000000000000000000#APPT');
+    const events = await queryCalendarPartition('CAL#00000000000000000000000000#EVENT');
     expect(events).toHaveLength(appointments.length);
     expect(events.every((e) => e.type === 'appointment.booked' && e.schemaVersion === 1)).toBe(true);
 
@@ -1041,7 +1041,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
     return res.body?.appointments as Record<string, unknown>[];
   };
   const eventsOf = async (id: string) =>
-    (await queryCalendarPartition('EVENT')).filter((e) => (e.appointment as { appointmentId?: string }).appointmentId === id);
+    (await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).filter((e) => (e.appointment as { appointmentId?: string }).appointmentId === id);
   const sk = (a: Record<string, unknown>) => `${a.start}#${a.appointmentId}`;
 
   let daveToken: string;
@@ -1114,7 +1114,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
       updatedBy: dave,
       cancellableUntil: null,
     });
-    const item = await getCalendarItem('APPT', sk(appts.t9!));
+    const item = await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.t9!));
     expect(item).toMatchObject({ status: 'cancelled', cancelledAt, cancelledBy: dave, cancelReason: 'cancelled', updatedAt: cancelledAt, updatedBy: dave, version: 2, userId: subOf(daveToken) });
     const events = await eventsOf(ids.t9!);
     expect(events.map((e) => e.type)).toEqual(['appointment.booked', 'appointment.cancelled']);
@@ -1133,7 +1133,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
       const res = await cancel(daveToken, ids.t10!);
       expect(res.status).toBe(403);
       expect(res.body).toEqual({ error: 'cancellation_notice_too_short', message: 'Too late to cancel this appointment' });
-      expect(await getCalendarItem('APPT', sk(appts.t10!))).toMatchObject({ status: 'booked', version: 1 });
+      expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.t10!))).toMatchObject({ status: 'booked', version: 1 });
       const admin = await cancel(adminToken, ids.t10!);
       expect(admin.status).toBe(200);
       expect(admin.body).toMatchObject({ status: 'cancelled', cancelledBy: { username: 'admin', role: 'admin' }, cancelReason: 'cancelled', cancellableUntil: null });
@@ -1147,7 +1147,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
       expect(res.status).toBe(404);
       expect(res.body).toEqual({ error: 'appointment_not_found', message: 'No appointment with this id' });
     }
-    expect(await getCalendarItem('APPT', sk(appts.t2!))).toMatchObject({ status: 'booked', note: null, version: 1 });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.t2!))).toMatchObject({ status: 'booked', note: null, version: 1 });
     const unknown = ulid();
     for (const token of [daveToken, adminToken]) {
       expect((await cancel(token, unknown)).status).toBe(404);
@@ -1163,17 +1163,17 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
     const by = { username: 'dave', role: 'user' };
     const created = new Date(Date.parse(start) - 7 * 24 * HOUR_MS).toISOString();
     await putCalendarItem({
-      PK: 'APPT', SK: `${start}#${id}`, userId: subOf(daveToken), username: 'dave', start, end: plus(start, 60), date: yesterday,
+      PK: 'CAL#00000000000000000000000000#APPT', SK: `${start}#${id}`, userId: subOf(daveToken), username: 'dave', start, end: plus(start, 60), date: yesterday,
       typeId, typeNameAtBooking: 'Listing room', note: null, status: 'booked', createdAt: created, createdBy: by, updatedAt: created,
       updatedBy: by, cancelledAt: null, cancelledBy: null, cancelReason: null, replaces: null, replacedBy: null, version: 1,
     });
-    await putCalendarItem({ PK: `APPTID#${id}`, SK: 'APPTID', sk: `${start}#${id}` });
+    await putCalendarItem({ PK: `CAL#00000000000000000000000000#APPTID#${id}`, SK: 'APPTID', sk: `${start}#${id}` });
     ids.ended = id;
     for (const res of [await cancel(adminToken, id), await note(adminToken, id, 'late'), await cancel(daveToken, id)]) {
       expect(res.status).toBe(409);
       expect(res.body).toEqual({ error: 'appointment_not_active', message: 'The appointment is cancelled or has ended' });
     }
-    expect(await getCalendarItem('APPT', `${start}#${id}`)).toMatchObject({ status: 'booked', note: null, version: 1 });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', `${start}#${id}`)).toMatchObject({ status: 'booked', note: null, version: 1 });
     expect(await eventsOf(id)).toEqual([]);
   });
 
@@ -1182,7 +1182,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
     expect(set.status).toBe(200);
     expect(set.body).toMatchObject({ note: 'Bring the music', status: 'booked', updatedBy: { username: 'dave', role: 'user' } });
     expect(set.body?.cancellableUntil).toBe(new Date(Date.parse(at(T2(), '09:00')) - 24 * HOUR_MS).toISOString());
-    expect(await getCalendarItem('APPT', sk(appts.t2!))).toMatchObject({ note: 'Bring the music', version: 2 });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.t2!))).toMatchObject({ note: 'Bring the music', version: 2 });
     let events = await eventsOf(ids.t2!);
     expect(events.map((e) => e.type)).toEqual(['appointment.booked', 'appointment.note_updated']);
     expect((events[1]!.appointment as { note: string }).note).toBe('Bring the music');
@@ -1197,7 +1197,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
     expect(cleared.body).toMatchObject({ note: null, updatedBy: { username: 'admin', role: 'admin' }, cancellableUntil: null });
     events = await eventsOf(ids.t2!);
     expect(events.map((e) => e.type)).toEqual(['appointment.booked', 'appointment.note_updated', 'appointment.note_updated']);
-    expect(await getCalendarItem('APPT', sk(appts.t2!))).toMatchObject({ note: null, version: 3 });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.t2!))).toMatchObject({ note: null, version: 3 });
 
     const tooLong = await note(daveToken, ids.t2!, 'a'.repeat(501));
     expect(tooLong.status).toBe(400);
@@ -1231,7 +1231,7 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
   it('the Administrator’s list: everything without username; username=dave includes the earlier dave’s appointments; an unknown name is empty', async () => {
     const range = `from=${addDays(today(), -1)}&to=${addDays(today(), 28)}`;
     const inRange = (date: string) => date >= addDays(today(), -1) && date <= addDays(today(), 28);
-    const stored = (await queryCalendarPartition('APPT')).filter((a) => inRange(a.date as string));
+    const stored = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).filter((a) => inRange(a.date as string));
     const earlierDave = stored.filter((a) => a.username === 'dave' && a.userId !== subOf(daveToken));
     expect(earlierDave.length).toBeGreaterThan(0);
 
@@ -1298,11 +1298,11 @@ describe('change (route 20)', () => {
   const changeOf = (token: string, id: string, body: Record<string, unknown>) => api('POST', `/calendar/appointments/${id}/change`, token, body);
   const sk = (a: Record<string, unknown>) => `${a.start}#${a.appointmentId}`;
   const stored = async (a: Record<string, unknown>) => {
-    const item = await getCalendarItem('APPT', sk(a));
+    const item = await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(a));
     return item && { appointmentId: a.appointmentId, ...Object.fromEntries(Object.entries(item).filter(([key]) => key !== 'PK' && key !== 'SK')) };
   };
   const changedEvents = async (oldId: string) =>
-    (await queryCalendarPartition('EVENT')).filter((e) => e.type === 'appointment.changed' && (e.previous as { appointmentId: string }).appointmentId === oldId);
+    (await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).filter((e) => e.type === 'appointment.changed' && (e.previous as { appointmentId: string }).appointmentId === oldId);
   const viewOfF = async (token: string) => {
     const res = await api('GET', `/calendar?from=${F()}&to=${F()}`, token);
     const day = (res.body?.days as { slots: { start: string }[]; busy: { start: string }[] }[])[0]!;
@@ -1376,7 +1376,7 @@ describe('change (route 20)', () => {
     const newItem = await stored(booked!);
     expect(oldItem).toMatchObject({ status: 'cancelled', cancelReason: 'changed', replacedBy: booked!.appointmentId, version: 2 });
     expect(newItem).toMatchObject({ status: 'booked', replaces: appts.d1!.appointmentId, userId: subOf(daveToken), version: 1 });
-    expect(await getCalendarItem(`APPTID#${booked!.appointmentId as string}`, 'APPTID')).toMatchObject({ sk: sk(booked!) });
+    expect(await getCalendarItem(`CAL#00000000000000000000000000#APPTID#${booked!.appointmentId as string}`, 'APPTID')).toMatchObject({ sk: sk(booked!) });
     const events = await changedEvents(appts.d1!.appointmentId as string);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ occurredAt: changedAt, actor: DAVE, recipients: { userId: subOf(daveToken), username: 'dave', administrator: true } });
@@ -1388,7 +1388,7 @@ describe('change (route 20)', () => {
 
   it('AC-23: erin holds 11:00; dave changing 10:00 to 11:00 is 409 slot_taken, and nothing is written', async () => {
     expect((await api('POST', '/calendar/appointments', erinToken, { start: at('11:00') })).status).toBe(201);
-    const counts = async () => [(await queryCalendarPartition('APPT')).length, (await queryCalendarPartition('EVENT')).length];
+    const counts = async () => [(await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length, (await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).length];
     const before = await counts();
     const res = await changeOf(daveToken, appts.c1!.appointmentId as string, { start: at('11:00') });
     expect(res.status).toBe(409);
@@ -1531,12 +1531,12 @@ describe('users (route 21, deletion)', () => {
     const id = ulid();
     const created = new Date(Date.parse(start) - 7 * 24 * HOUR_MS).toISOString();
     const item = {
-      PK: 'APPT', SK: `${start}#${id}`, userId: daveSub, username: 'dave', start, end, date: localDateOf(start, ZONE),
+      PK: 'CAL#00000000000000000000000000#APPT', SK: `${start}#${id}`, userId: daveSub, username: 'dave', start, end, date: localDateOf(start, ZONE),
       typeId, typeNameAtBooking: 'Users room', note: null, status: 'booked', createdAt: created, createdBy: DAVE, updatedAt: created,
       updatedBy: DAVE, cancelledAt: null, cancelledBy: null, cancelReason: null, replaces: null, replacedBy: null, version: 1,
     };
     await putCalendarItem(item);
-    await putCalendarItem({ PK: `APPTID#${id}`, SK: 'APPTID', sk: item.SK });
+    await putCalendarItem({ PK: `CAL#00000000000000000000000000#APPTID#${id}`, SK: 'APPTID', sk: item.SK });
     return { appointmentId: id, start };
   };
 
@@ -1602,22 +1602,22 @@ describe('users (route 21, deletion)', () => {
     appts.ended = await writeDirectly(at(yesterday, '09:00'), at(yesterday, '10:00'));
     appts.inProgress = await writeDirectly(new Date(now - 30 * 60_000).toISOString(), new Date(now + 60 * 60_000).toISOString());
 
-    earlierDaves = (await queryCalendarPartition('APPT')).filter(
+    earlierDaves = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).filter(
       (a) => a.username === 'dave' && a.userId !== daveSub && a.status === 'booked' && (a.end as string) > new Date().toISOString(),
     );
     expect(earlierDaves.length).toBeGreaterThan(0);
   });
 
   it('AC-29: DELETE /users/dave: 204; the future one and the one in progress cancelled/user_deleted by the Administrator with their events; the ended one, erin’s and the earlier daves’ untouched; the marker written', async () => {
-    const endedBefore = await getCalendarItem('APPT', sk(appts.ended!));
-    const erinBefore = await getCalendarItem('APPT', sk(appts.e1!));
+    const endedBefore = await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.ended!));
+    const erinBefore = await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.e1!));
 
     const res = await api('DELETE', '/users/dave', adminToken);
     expect(res.status).toBe(204);
 
-    const events = await queryCalendarPartition('EVENT');
+    const events = await queryCalendarPartition('CAL#00000000000000000000000000#EVENT');
     for (const name of ['d1', 'd2', 'inProgress']) {
-      const item = await getCalendarItem('APPT', sk(appts[name]!));
+      const item = await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts[name]!));
       expect(item).toMatchObject({ status: 'cancelled', cancelReason: 'user_deleted', cancelledBy: ADMIN, updatedBy: ADMIN, version: 2 });
       expect(item!.cancelledAt).toBe(item!.updatedAt);
       const own = events.filter((e) => (e.appointment as { appointmentId: string }).appointmentId === appts[name]!.appointmentId && e.type === 'appointment.cancelled');
@@ -1629,21 +1629,21 @@ describe('users (route 21, deletion)', () => {
         appointment: { status: 'cancelled', cancelReason: 'user_deleted' },
       });
     }
-    expect(await getCalendarItem('APPT', sk(appts.ended!))).toEqual(endedBefore);
-    expect(await getCalendarItem('APPT', sk(appts.e1!))).toEqual(erinBefore);
+    expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.ended!))).toEqual(endedBefore);
+    expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.e1!))).toEqual(erinBefore);
     for (const earlier of earlierDaves) expect(await getCalendarItem(earlier.PK as string, earlier.SK as string)).toEqual(earlier);
 
-    const marker = await getCalendarItem(`DELETEDUSER#${daveSub}`, 'DELETEDUSER');
+    const marker = await getCalendarItem(`CAL#00000000000000000000000000#DELETEDUSER#${daveSub}`, 'DELETEDUSER');
     expect(marker).toMatchObject({ username: 'dave', deletedBy: ADMIN });
-    expect(marker!.deletedAt).toBe((await getCalendarItem('APPT', sk(appts.d1!)))!.cancelledAt);
+    expect(marker!.deletedAt).toBe((await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.d1!)))!.cancelledAt);
   });
 
   it('AC-29: dave’s still-valid token booking a free slot answers 404 user_not_found, and nothing is written', async () => {
-    const before = (await queryCalendarPartition('APPT')).length;
+    const before = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length;
     const res = await book(daveToken, { start: at(U(), '11:00') });
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: 'user_not_found', message: 'The user has been deleted' });
-    expect((await queryCalendarPartition('APPT')).length).toBe(before);
+    expect((await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length).toBe(before);
   });
 
   it('the freed slots appear in erin’s view; dave is no longer listed; deleting dave again is 404', async () => {
@@ -1713,7 +1713,7 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
   };
   const slotAt = (day: ViewDay, time: string) => day.slots.find((s) => s.start === at(time));
   const bookedAt = async (time: string) =>
-    (await queryCalendarPartition('APPT')).filter((a) => a.start === at(time) && a.status === 'booked').map((a) => a.username).sort();
+    (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).filter((a) => a.start === at(time) && a.status === 'booked').map((a) => a.username).sort();
 
   beforeAll(async () => {
     for (const username of PEOPLE) {
@@ -1739,7 +1739,7 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
       expect(type.status).toBe(201);
       expect(type.body).toMatchObject({ name, capacity });
       types[name] = type.body?.typeId as string;
-      expect(await getCalendarItem('TYPE', types[name]!)).toMatchObject({ name, capacity });
+      expect(await getCalendarItem('CAL#00000000000000000000000000#TYPE', types[name]!)).toMatchObject({ name, capacity });
       const pattern = await api('POST', '/calendar/patterns', adminToken, { weekday: 6, start, end, typeId: types[name], validFrom: S(), validUntil: S() });
       expect(pattern.status).toBe(201);
       patterns.push(pattern.body?.patternId as string);
@@ -1785,10 +1785,10 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
     expect(slotAt(await dayOf(adminToken), '14:00')).toMatchObject({ capacity: 3, placesLeft: 0 });
     // Nothing about the force is stored, on the appointment or on its event
     // (docs/SHARED_CALENDAR_SPEC.md decision D31).
-    const item = await getCalendarItem('APPT', `${forced.body?.start}#${forced.body?.appointmentId}`);
+    const item = await getCalendarItem('CAL#00000000000000000000000000#APPT', `${forced.body?.start}#${forced.body?.appointmentId}`);
     expect(item).toMatchObject({ username: 'cap-dan', createdBy: { username: 'admin', role: 'admin' } });
     expect(item).not.toHaveProperty('overbook');
-    const events = (await queryCalendarPartition('EVENT')).filter((e) => (e.appointment as { appointmentId: string }).appointmentId === forced.body?.appointmentId);
+    const events = (await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).filter((e) => (e.appointment as { appointmentId: string }).appointmentId === forced.body?.appointmentId);
     expect(events.map((e) => e.type)).toEqual(['appointment.booked']);
     expect(JSON.stringify(events)).not.toContain('overbook');
   });
@@ -1803,7 +1803,7 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
   });
 
   it('AC-41: a User sending overbook: true is 403 forbidden, in a booking and in a change, and nothing is written', async () => {
-    const before = (await queryCalendarPartition('APPT')).length;
+    const before = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length;
     const booking = await book(tokens['cap-alice'], { start: at('15:00'), overbook: true });
     expect(booking.status).toBe(403);
     expect(booking.body).toEqual({ error: 'forbidden', message: 'Only the Administrator can book over the capacity' });
@@ -1811,7 +1811,7 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
     const change = await api('POST', `/calendar/appointments/${id}/change`, tokens['cap-alice'], { start: at('15:00'), overbook: true });
     expect(change.status).toBe(403);
     expect(change.body).toMatchObject({ error: 'forbidden' });
-    expect((await queryCalendarPartition('APPT')).length).toBe(before);
+    expect((await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length).toBe(before);
   });
 
   it('AC-42: in the Pair (capacity 2), cap-alice 09:00–09:30 and cap-bob 09:30–10:00 are never there together: cap-carol books 09:00, then cap-dan is refused', async () => {
@@ -1868,7 +1868,7 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({ name: 'Capacity plain', capacity: 1 });
     const id = created.body?.typeId as string;
-    expect(await getCalendarItem('TYPE', id)).toMatchObject({ capacity: 1 });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#TYPE', id)).toMatchObject({ capacity: 1 });
     const steps: [Record<string, unknown>, string, number][] = [
       [{ name: 'Capacity plain 2' }, 'Capacity plain 2', 1],
       [{ name: 'Capacity plain 2', capacity: 3 }, 'Capacity plain 2', 3],
@@ -1879,7 +1879,7 @@ describe('the capacity of a type (AC-37 to AC-44)', () => {
       expect(res.status).toBe(200);
       expect(res.body).toMatchObject({ typeId: id, name, capacity });
     }
-    expect(await getCalendarItem('TYPE', id)).toMatchObject({ name: 'Capacity plain 3', capacity: 3 });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#TYPE', id)).toMatchObject({ name: 'Capacity plain 3', capacity: 3 });
     expect((await api('DELETE', `/calendar/types/${id}`, adminToken)).status).toBe(204);
   });
 
@@ -1943,7 +1943,7 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
     return (res.body?.days as ViewDay[])[0]!;
   };
   const bookedOnS = async () =>
-    (await queryCalendarPartition('APPT'))
+    (await queryCalendarPartition('CAL#00000000000000000000000000#APPT'))
       .filter((a) => a.username === USER && a.status === 'booked')
       .map((a) => [a.start, a.end])
       .sort();
@@ -1975,12 +1975,12 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
     const notWhole = await api('POST', '/calendar/patterns', adminToken, { ...pattern, end: '12:00' });
     expect(notWhole.status).toBe(400);
     expect(notWhole.body).toEqual({ error: 'invalid_request', message: 'Invalid input: end' });
-    expect(await queryCalendarPartition('PATTERN')).not.toContainEqual(expect.objectContaining({ typeId }));
+    expect(await queryCalendarPartition('CAL#00000000000000000000000000#PATTERN')).not.toContainEqual(expect.objectContaining({ typeId }));
     const created = await api('POST', '/calendar/patterns', adminToken, pattern);
     expect(created.status).toBe(201);
     expect(created.body).toMatchObject({ start: '08:05', end: '12:05' });
     patternId = created.body?.patternId as string;
-    expect(await getCalendarItem('PATTERN', patternId)).toMatchObject({ start: '08:05', end: '12:05' });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#PATTERN', patternId)).toMatchObject({ start: '08:05', end: '12:05' });
   });
 
   it('AC-45: step-alice sees the window 08:05–12:05 and the slots 08:05, 09:05, 10:05 and 11:05, counted from its start', async () => {
@@ -2009,8 +2009,8 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
     expect(offOverride.status).toBe(400);
     expect(offOverride.body).toMatchObject({ error: 'invalid_request' });
 
-    expect(await getCalendarItem('OVERRIDE', S())).toBeUndefined();
-    expect((await queryCalendarPartition('WINDOW')).filter((w) => w.SK.startsWith(S()))).toEqual([]);
+    expect(await getCalendarItem('CAL#00000000000000000000000000#OVERRIDE', S())).toBeUndefined();
+    expect((await queryCalendarPartition('CAL#00000000000000000000000000#WINDOW')).filter((w) => w.SK.startsWith(S()))).toEqual([]);
     expect((await dayOf(userToken)).windows).toHaveLength(1);
   });
 
@@ -2035,7 +2035,7 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
     const res = await book(adminToken, { username: USER, start: at('10:10'), end: at('10:35') });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ username: USER, start: at('10:10'), end: at('10:35') });
-    expect(await getCalendarItem('APPT', `${at('10:10')}#${res.body?.appointmentId}`)).toMatchObject({ start: at('10:10'), end: at('10:35') });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', `${at('10:10')}#${res.body?.appointmentId}`)).toMatchObject({ start: at('10:10'), end: at('10:35') });
     // The 25 minutes count one person in the hour that holds them (docs/SHARED_CALENDAR_SPEC.md
     // R-SLOT-05).
     const admin = await dayOf(adminToken);

@@ -8,6 +8,7 @@ import { log } from '../lib/logger';
 import { finishDailyMark, getMailSettings, takeDailyMark, type DailyTake } from '../lib/mailDb';
 import { DailyEvent, isDailyEvent, MailerEvent } from '../lib/mailerEvent';
 import { sendMail, XLSX_CONTENT_TYPE } from '../lib/ses';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 /** What one run on demand ends with: the outcome of the log line, and the count of appointments sent. */
 export type MailerResult = { outcome: 'sent' | 'invalid_event' | 'user_not_found' | 'no_email_address'; appointmentCount?: number };
@@ -105,7 +106,7 @@ export const handler = async (event: unknown, context?: Pick<Context, 'awsReques
 
     const owner = kind === 'mine' ? { userId: sub } : null;
     const [{ appointments }, names] = await Promise.all([
-      listAppointments({ from, to }, { owner, status: 'all' }, now),
+      listAppointments(INTERIM_CALENDAR_ID, { from, to }, { owner, status: 'all' }, now),
       kind === 'calendar' ? namesBySub() : Promise.resolve(null),
     ]);
     const files = mailTexts(language).files;
@@ -184,12 +185,12 @@ async function daily(event: unknown, context?: Pick<Context, 'awsRequestId'>): P
     const { timeZone } = calendarConfig();
     date = localDateOf(now, timeZone);
     const hour = Number(localTimeOf(now, timeZone).slice(0, 2));
-    const settings = await getMailSettings();
+    const settings = await getMailSettings(INTERIM_CALENDAR_ID);
     if (!settings.dailyEnabled) return done({ outcome: 'switched_off', date, hour });
     if (hour < settings.dailyHour) return done({ outcome: 'not_the_hour', date, hour });
 
     const take: DailyTake = hour === settings.dailyHour ? 'hour' : 'retry';
-    const taken = await takeDailyMark(date, take, now);
+    const taken = await takeDailyMark(INTERIM_CALENDAR_ID, date, take, now);
     if (!taken.taken) {
       const outcome = taken.state === 'sent' ? 'already_sent' : taken.state === 'sending' ? 'in_progress' : 'not_the_hour';
       return done({ outcome, date, hour });
@@ -200,13 +201,13 @@ async function daily(event: unknown, context?: Pick<Context, 'awsRequestId'>): P
     const recipients = admins.flatMap((a) => (a.email === null ? [] : [{ address: a.email, language: a.language ?? defaultLanguage() }]));
     const skipped = admins.filter((a) => a.email === null).map((a) => a.username);
     if (recipients.length === 0) {
-      await finishDailyMark(date, mark.startedAt, { state: 'sent', sesMessageIds: [], appointmentCount: 0, backupCount: 0 }, finished());
+      await finishDailyMark(INTERIM_CALENDAR_ID, date, mark.startedAt, { state: 'sent', sesMessageIds: [], appointmentCount: 0, backupCount: 0 }, finished());
       return done({ outcome: 'no_recipient', date, hour, mailCount: 0, skipped });
     }
 
     const lastOfNext = addDays(date, 6);
     const backupFrom = firstOfLastMonth(date);
-    const [{ appointments }, names] = await Promise.all([listAppointments({ from: backupFrom, to: addDays(date, 366) }, { owner: null, status: 'all' }, now), namesBySub()]);
+    const [{ appointments }, names] = await Promise.all([listAppointments(INTERIM_CALENDAR_ID, { from: backupFrom, to: addDays(date, 366) }, { owner: null, status: 'all' }, now), namesBySub()]);
     const next = appointments.filter(({ appointment: a }) => a.status === 'booked' && a.date >= date! && a.date <= lastOfNext);
     // The mail and its two files in one language, made once for all who read it.
     const today = date;
@@ -234,14 +235,14 @@ async function daily(event: unknown, context?: Pick<Context, 'awsRequestId'>): P
       mailCount += 1;
     }
     const counts = { appointmentCount: next.length, backupCount: appointments.length };
-    const kept = await finishDailyMark(date, mark.startedAt, { state: 'sent', sesMessageIds, ...counts }, finished());
+    const kept = await finishDailyMark(INTERIM_CALENDAR_ID, date, mark.startedAt, { state: 'sent', sesMessageIds, ...counts }, finished());
     return done({ outcome: 'sent', date, hour, mailCount, skipped, ...counts }, { languages, sesMessageIds, ...(!kept && { markTakenOver: true }) });
   } catch (err) {
     const name = nameOf(err);
     if (date !== undefined && mark !== undefined) {
       // The mark goes to `failed`, so that the retry takes it at once; should that write fail too,
       // the mark stays `sending` and is taken again after ten minutes.
-      await finishDailyMark(date, mark.startedAt, { state: 'failed' }, finished()).catch(() => false);
+      await finishDailyMark(INTERIM_CALENDAR_ID, date, mark.startedAt, { state: 'failed' }, finished()).catch(() => false);
     }
     log('error', { requestId: invocationId, invocationId, kind: 'daily', date, mailCount, outcome: 'error', reason: name, durationMs: Date.now() - started });
     throw new Error(`The daily mail was not sent: ${name}`);

@@ -6,6 +6,7 @@ import { checkTypeName, typeNameKey } from '../lib/calendarRules';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3): the type in the path is
 // a 404.
@@ -58,7 +59,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const { name, capacity } = body.value;
 
   try {
-    const { result, attempts } = await renameType(typeId, { name, nameKey: typeNameKey(name), capacity }, now, (types) =>
+    const { result, attempts } = await renameType(INTERIM_CALENDAR_ID, typeId, { name, nameKey: typeNameKey(name), capacity }, now, (types) =>
       checkTypeName(name, types, typeId),
     );
     const fields = { ...caller, typeId, lockAttempts: attempts };

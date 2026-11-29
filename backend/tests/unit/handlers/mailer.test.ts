@@ -39,8 +39,8 @@ beforeEach(async () => {
   ses.reset();
   ddb.on(GetCommand).resolves({});
   ddb.on(QueryCommand).resolves({ Items: [] });
-  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'TYPE' } }).resolves({ Items: [{ PK: 'TYPE', SK: ALICE_APPT.typeId, name: 'Studio', nameKey: 'studio' }] });
-  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'APPT' } }).resolves({ Items: [ALICE_APPT, BOB_APPT] });
+  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#TYPE' } }).resolves({ Items: [{ PK: 'CAL#00000000000000000000000000#TYPE', SK: ALICE_APPT.typeId, name: 'Studio', nameKey: 'studio' }] });
+  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } }).resolves({ Items: [ALICE_APPT, BOB_APPT] });
   cognito.on(AdminGetUserCommand).resolves(profile('anna@example.com'));
   cognito.on(ListUsersInGroupCommand).resolves({
     Users: [{ Username: 'alice', Attributes: [{ Name: 'sub', Value: 'sub-alice' }, { Name: 'given_name', Value: 'Alice' }, { Name: 'family_name', Value: 'Liddell' }] }],
@@ -91,7 +91,7 @@ describe('mailer handler', () => {
       ['alice', 'Alice', 'Liddell', 'booked'],
       ['bob', null, null, 'cancelled'],
     ]);
-    const appt = ddb.commandCalls(QueryCommand).map((c) => c.args[0].input).find((q) => q.ExpressionAttributeValues![':pk'] === 'APPT')!;
+    const appt = ddb.commandCalls(QueryCommand).map((c) => c.args[0].input).find((q) => q.ExpressionAttributeValues![':pk'] === 'CAL#00000000000000000000000000#APPT')!;
     expect(appt.ExpressionAttributeValues).toMatchObject({ ':from': '2026-11-15T23:00:00.000Z', ':to': '2026-11-22T23:00:00.000Z' });
   });
 
@@ -209,7 +209,7 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
     vi.stubEnv('MAIL_STAGE', 'on');
     vi.stubEnv('MAIL_TABLE', 'mail');
     vi.stubEnv('MAIL_ALLOW_NOW', 'true');
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'APPT' } }).resolves({ Items: [ALICE_APPT, BOB_APPT, CAROL_APPT] });
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } }).resolves({ Items: [ALICE_APPT, BOB_APPT, CAROL_APPT] });
     ddb.on(GetCommand, { TableName: 'mail' }).resolves({});
     ddb.on(PutCommand).resolves({});
     ddb.on(UpdateCommand).resolves({});
@@ -221,9 +221,9 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
       outcome: 'sent', date: '2026-11-16', hour: 7, mailCount: 1, skipped: ['nomail'], appointmentCount: 1, backupCount: 3,
     });
 
-    expect(ddb.commandCalls(PutCommand)[0]!.args[0].input.Item).toMatchObject({ PK: 'DAILY', SK: '2026-11-16', state: 'sending', startedAt: AT_SEVEN });
+    expect(ddb.commandCalls(PutCommand)[0]!.args[0].input.Item).toMatchObject({ PK: 'CAL#00000000000000000000000000#DAILY', SK: '2026-11-16', state: 'sending', startedAt: AT_SEVEN });
     expect(ddb.commandCalls(PutCommand)[0]!.args[0].input.ConditionExpression).toMatch(/^attribute_not_exists\(PK\) OR /);
-    const appt = ddb.commandCalls(QueryCommand).map((c) => c.args[0].input).find((q) => q.ExpressionAttributeValues![':pk'] === 'APPT')!;
+    const appt = ddb.commandCalls(QueryCommand).map((c) => c.args[0].input).find((q) => q.ExpressionAttributeValues![':pk'] === 'CAL#00000000000000000000000000#APPT')!;
     expect(appt.ExpressionAttributeValues).toMatchObject({ ':from': '2026-09-30T22:00:00.000Z', ':to': '2027-11-17T23:00:00.000Z' });
 
     expect(mails()).toHaveLength(1);
@@ -241,7 +241,7 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
 
     expect(finish()).toEqual([
       expect.objectContaining({
-        Key: { PK: 'DAILY', SK: '2026-11-16' },
+        Key: { PK: 'CAL#00000000000000000000000000#DAILY', SK: '2026-11-16' },
         ExpressionAttributeValues: expect.objectContaining({ ':state': 'sent', ':startedAt': AT_SEVEN, ':ids': ['ses-1'], ':count': 1, ':backup': 3 }),
       }),
     ]);
@@ -302,7 +302,7 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
     ['sending', 'in_progress'],
   ])('a mark %s at the chosen hour stops the run: %s, nothing sent', async (state, outcome) => {
     ddb.on(PutCommand).rejects(conditionFailed());
-    ddb.on(GetCommand, { TableName: 'mail', Key: { PK: 'DAILY', SK: '2026-11-16' } }).resolves({ Item: { state } });
+    ddb.on(GetCommand, { TableName: 'mail', Key: { PK: 'CAL#00000000000000000000000000#DAILY', SK: '2026-11-16' } }).resolves({ Item: { state } });
     await expect(handler(DAILY)).resolves.toEqual({ outcome, date: '2026-11-16', hour: 7 });
     expect(mails()).toHaveLength(0);
     expect(cognito.calls()).toHaveLength(0);
@@ -310,14 +310,14 @@ describe('mailer handler, the daily mail (6.2, 6.3)', () => {
 
   it('an earlier hour, or the mail switched off, stops before the mark', async () => {
     await expect(handler({ kind: 'daily', now: '2026-11-16T05:00:00.000Z' })).resolves.toEqual({ outcome: 'not_the_hour', date: '2026-11-16', hour: 6 });
-    ddb.on(GetCommand, { TableName: 'mail', Key: { PK: 'SETTINGS', SK: 'SETTINGS' } }).resolves({ Item: { dailyEnabled: false, dailyHour: 7 } });
+    ddb.on(GetCommand, { TableName: 'mail', Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves({ Item: { dailyEnabled: false, dailyHour: 7 } });
     await expect(handler(DAILY)).resolves.toEqual({ outcome: 'switched_off', date: '2026-11-16', hour: 7 });
     expect(ddb.commandCalls(PutCommand)).toHaveLength(0);
     expect(mails()).toHaveLength(0);
   });
 
   it('the hour is read in the calendar\'s zone, and the chosen hour in the settings', async () => {
-    ddb.on(GetCommand, { TableName: 'mail', Key: { PK: 'SETTINGS', SK: 'SETTINGS' } }).resolves({ Item: { dailyEnabled: true, dailyHour: 0 } });
+    ddb.on(GetCommand, { TableName: 'mail', Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves({ Item: { dailyEnabled: true, dailyHour: 0 } });
     // 23:00 UTC on 15 November is midnight of the 16th in Rome.
     await expect(handler({ kind: 'daily', now: '2026-11-15T23:00:00.000Z' })).resolves.toMatchObject({ outcome: 'sent', date: '2026-11-16', hour: 0 });
   });

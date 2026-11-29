@@ -3,6 +3,9 @@ import { DynamoDBDocumentClient, GetCommand, QueryCommand, TransactWriteCommand 
 import { localDateOf } from '@shared-calendar/shared';
 import { mockClient } from 'aws-sdk-client-mock';
 
+// The calendar every call of these tests names.
+const CAL = '00000000000000000000000000';
+
 // The module reads its configuration once per container, so every test imports a fresh copy
 // after setting the environment.
 type CalendarDb = typeof import('../../../src/lib/calendarDb');
@@ -33,7 +36,7 @@ async function load(env: Record<string, string> = {}): Promise<CalendarDb> {
   return import('../../../src/lib/calendarDb');
 }
 
-const lockItem = (version: number) => ({ Item: { PK: 'LOCK', SK: 'LOCK', version } });
+const lockItem = (version: number) => ({ Item: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK', version } });
 const transactions = () => ddb.commandCalls(TransactWriteCommand).map((call) => call.args[0].input);
 
 beforeEach(async () => {
@@ -92,18 +95,18 @@ describe('calendarConfig', () => {
 
   it('makes every read and write fail before calling DynamoDB', async () => {
     const broken = await load({ CALENDAR_TIME_ZONE: 'Not/AZone' });
-    await expect(broken.getSettings()).rejects.toThrow(broken.CalendarConfigError);
-    await expect(broken.putSettings(VALUES, ADMIN, NOW)).rejects.toThrow(broken.CalendarConfigError);
-    await expect(broken.listTypes()).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.getSettings(CAL)).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.putSettings(CAL, VALUES, ADMIN, NOW)).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.listTypes(CAL)).rejects.toThrow(broken.CalendarConfigError);
     const pass = () => null;
-    await expect(broken.createType({ typeId: 'T', name: 'n', nameKey: 'n' }, NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
-    await expect(broken.renameType('T', { name: 'n', nameKey: 'n' }, NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
-    await expect(broken.deleteType('T', '2026-11-12', NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
-    await expect(broken.listPatterns()).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.createType(CAL, { typeId: 'T', name: 'n', nameKey: 'n' }, NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.renameType(CAL, 'T', { name: 'n', nameKey: 'n' }, NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.deleteType(CAL, 'T', '2026-11-12', NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.listPatterns(CAL)).rejects.toThrow(broken.CalendarConfigError);
     const p = { patternId: 'P', weekday: 1, start: '08:00', end: '09:00', typeId: 'T', validFrom: '2026-11-01', validUntil: null };
-    await expect(broken.createPattern(p, '2026-11-12', NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
-    await expect(broken.updatePattern(p, '2026-11-12', NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
-    await expect(broken.deletePattern('P', '2026-11-12', NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.createPattern(CAL, p, '2026-11-12', NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.updatePattern(CAL, p, '2026-11-12', NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.deletePattern(CAL, 'P', '2026-11-12', NOW, pass)).rejects.toThrow(broken.CalendarConfigError);
     expect(ddb.calls()).toHaveLength(0);
   });
 });
@@ -112,16 +115,16 @@ describe('withCalendarLock', () => {
   const write = [{ Put: { TableName: TABLE, Item: { PK: 'X', SK: 'X' } } }];
 
   it('reads the lock with a consistent read', async () => {
-    await db.withCalendarLock(async () => ({ write, result: 'done' }));
+    await db.withCalendarLock(CAL, async () => ({ write, result: 'done' }));
     expect(ddb.commandCalls(GetCommand)[0]!.args[0].input).toEqual({
       TableName: TABLE,
-      Key: { PK: 'LOCK', SK: 'LOCK' },
+      Key: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' },
       ConsistentRead: true,
     });
   });
 
   it('creates the lock on first use, before the operation’s writes', async () => {
-    const locked = await db.withCalendarLock(async () => ({ write, result: 'done' }));
+    const locked = await db.withCalendarLock(CAL, async () => ({ write, result: 'done' }));
     expect(locked).toEqual({ result: 'done', attempts: 1 });
     expect(transactions()).toEqual([
       {
@@ -129,7 +132,7 @@ describe('withCalendarLock', () => {
           {
             Update: {
               TableName: TABLE,
-              Key: { PK: 'LOCK', SK: 'LOCK' },
+              Key: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' },
               UpdateExpression: 'SET #version = :next',
               ConditionExpression: 'attribute_not_exists(PK)',
               ExpressionAttributeNames: { '#version': 'version' },
@@ -143,15 +146,15 @@ describe('withCalendarLock', () => {
   });
 
   it('moves the version on by one if it is unchanged, on a later use', async () => {
-    ddb.on(GetCommand, { Key: { PK: 'LOCK', SK: 'LOCK' } }).resolves(lockItem(7));
-    await db.withCalendarLock(async () => ({ write, result: 'done' }));
+    ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' } }).resolves(lockItem(7));
+    await db.withCalendarLock(CAL, async () => ({ write, result: 'done' }));
     expect(transactions()).toEqual([
       {
         TransactItems: [
           {
             Update: {
               TableName: TABLE,
-              Key: { PK: 'LOCK', SK: 'LOCK' },
+              Key: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' },
               UpdateExpression: 'SET #version = :next',
               ConditionExpression: '#version = :current',
               ExpressionAttributeNames: { '#version': 'version' },
@@ -166,7 +169,7 @@ describe('withCalendarLock', () => {
 
   it('writes nothing when the operation stops after its checks', async () => {
     const attempt = vi.fn(async () => ({ write: null, result: 'type_name_exists' }));
-    expect(await db.withCalendarLock(attempt)).toEqual({ result: 'type_name_exists', attempts: 1 });
+    expect(await db.withCalendarLock(CAL, attempt)).toEqual({ result: 'type_name_exists', attempts: 1 });
     expect(transactions()).toHaveLength(0);
   });
 
@@ -180,7 +183,7 @@ describe('withCalendarLock', () => {
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).rejectsOnce(lockBusy()).resolves({});
     const attempt = vi.fn(async () => ({ write, result: 'done' }));
 
-    const locked = db.withCalendarLock(attempt);
+    const locked = db.withCalendarLock(CAL, attempt);
     await vi.runAllTimersAsync();
 
     expect(await locked).toEqual({ result: 'done', attempts: 3 });
@@ -197,7 +200,7 @@ describe('withCalendarLock', () => {
     vi.useFakeTimers();
     ddb.on(TransactWriteCommand).rejects(lockBusy());
 
-    const locked = db.withCalendarLock(async () => ({ write, result: 'done' }));
+    const locked = db.withCalendarLock(CAL, async () => ({ write, result: 'done' }));
     const failed = expect(locked).rejects.toEqual(expect.objectContaining({ name: 'ConcurrentUpdateError', attempts: 3 }));
     await vi.runAllTimersAsync();
     await failed;
@@ -210,7 +213,7 @@ describe('withCalendarLock', () => {
   it('also retries when real DynamoDB reports the lock item in another transaction', async () => {
     vi.useFakeTimers();
     ddb.on(TransactWriteCommand).rejectsOnce(cancelled('TransactionConflict', 'None')).resolves({});
-    const locked = db.withCalendarLock(async () => ({ write, result: 'done' }));
+    const locked = db.withCalendarLock(CAL, async () => ({ write, result: 'done' }));
     await vi.runAllTimersAsync();
     expect(await locked).toEqual({ result: 'done', attempts: 2 });
   });
@@ -218,7 +221,7 @@ describe('withCalendarLock', () => {
   it('does not retry a condition that failed on another item', async () => {
     const otherItem = cancelled('None', 'ConditionalCheckFailed');
     ddb.on(TransactWriteCommand).rejects(otherItem);
-    await expect(db.withCalendarLock(async () => ({ write, result: 'done' }))).rejects.toBe(otherItem);
+    await expect(db.withCalendarLock(CAL, async () => ({ write, result: 'done' }))).rejects.toBe(otherItem);
     expect(transactions()).toHaveLength(1);
   });
 
@@ -228,14 +231,14 @@ describe('withCalendarLock', () => {
 
     it('answers its result at once, without a retry, when that item’s condition fails (reason index item + 1)', async () => {
       ddb.on(TransactWriteCommand).rejects(cancelled('None', 'None', 'ConditionalCheckFailed'));
-      expect(await db.withCalendarLock(plan)).toEqual({ result: 'refused', attempts: 1 });
+      expect(await db.withCalendarLock(CAL, plan)).toEqual({ result: 'refused', attempts: 1 });
       expect(transactions()).toHaveLength(1);
     });
 
     it('retries when the lock was lost too: the lock is looked at first', async () => {
       vi.useFakeTimers();
       ddb.on(TransactWriteCommand).rejectsOnce(cancelled('ConditionalCheckFailed', 'None', 'ConditionalCheckFailed')).resolves({});
-      const locked = db.withCalendarLock(plan);
+      const locked = db.withCalendarLock(CAL, plan);
       await vi.runAllTimersAsync();
       expect(await locked).toEqual({ result: 'done', attempts: 2 });
     });
@@ -243,34 +246,34 @@ describe('withCalendarLock', () => {
     it('throws a condition failure on another item', async () => {
       const other = cancelled('None', 'ConditionalCheckFailed', 'None');
       ddb.on(TransactWriteCommand).rejects(other);
-      await expect(db.withCalendarLock(plan)).rejects.toBe(other);
+      await expect(db.withCalendarLock(CAL, plan)).rejects.toBe(other);
     });
 
     it('throws any other failure', async () => {
       const throttled = Object.assign(new Error('Rate exceeded'), { name: 'ProvisionedThroughputExceededException' });
       ddb.on(TransactWriteCommand).rejects(throttled);
-      await expect(db.withCalendarLock(plan)).rejects.toBe(throttled);
+      await expect(db.withCalendarLock(CAL, plan)).rejects.toBe(throttled);
     });
   });
 
   it('does not retry a cancellation without reasons', async () => {
     const noReasons = new TransactionCanceledException({ message: 'cancelled', $metadata: {} });
     ddb.on(TransactWriteCommand).rejects(noReasons);
-    await expect(db.withCalendarLock(async () => ({ write, result: 'done' }))).rejects.toBe(noReasons);
+    await expect(db.withCalendarLock(CAL, async () => ({ write, result: 'done' }))).rejects.toBe(noReasons);
     expect(transactions()).toHaveLength(1);
   });
 
   it('does not retry a plain SDK error', async () => {
     const throttled = Object.assign(new Error('Rate exceeded'), { name: 'ProvisionedThroughputExceededException' });
     ddb.on(TransactWriteCommand).rejects(throttled);
-    await expect(db.withCalendarLock(async () => ({ write, result: 'done' }))).rejects.toBe(throttled);
+    await expect(db.withCalendarLock(CAL, async () => ({ write, result: 'done' }))).rejects.toBe(throttled);
     expect(transactions()).toHaveLength(1);
   });
 
   it('does not retry when reading the lock fails', async () => {
     ddb.on(GetCommand).rejects(new Error('network down'));
     const attempt = vi.fn(async () => ({ write, result: 'done' }));
-    await expect(db.withCalendarLock(attempt)).rejects.toThrow('network down');
+    await expect(db.withCalendarLock(CAL, attempt)).rejects.toThrow('network down');
     expect(attempt).not.toHaveBeenCalled();
   });
 
@@ -282,7 +285,7 @@ describe('withCalendarLock', () => {
     vi.spyOn(Math, 'random').mockReturnValue(random);
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).resolves({});
 
-    const locked = db.withCalendarLock(async () => ({ write, result: 'done' }));
+    const locked = db.withCalendarLock(CAL, async () => ({ write, result: 'done' }));
     await vi.advanceTimersByTimeAsync(waitMs - 1);
     expect(transactions()).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -304,7 +307,7 @@ describe('lockWaitMs', () => {
 // Test names: R-… rules are those of docs/SHARED_CALENDAR_SPEC.md.
 describe('getSettings', () => {
   it('answers the defaults with no author until the first save (R-SET-01)', async () => {
-    expect(await db.getSettings()).toEqual({
+    expect(await db.getSettings(CAL)).toEqual({
       timeZone: 'Europe/Rome',
       cancellationNoticeHours: 24,
       minBookingNoticeHours: 0,
@@ -315,49 +318,49 @@ describe('getSettings', () => {
     });
     expect(ddb.commandCalls(GetCommand)[0]!.args[0].input).toEqual({
       TableName: TABLE,
-      Key: { PK: 'SETTINGS', SK: 'SETTINGS' },
+      Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' },
       ConsistentRead: true,
     });
   });
 
   it('answers the saved item without its keys, with the zone of the configuration', async () => {
     ddb.on(GetCommand).resolves({
-      Item: { PK: 'SETTINGS', SK: 'SETTINGS', ...VALUES, updatedAt: NOW, updatedBy: ADMIN },
+      Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', ...VALUES, updatedAt: NOW, updatedBy: ADMIN },
     });
-    expect(await db.getSettings()).toEqual({ timeZone: 'Europe/Rome', ...VALUES, updatedAt: NOW, updatedBy: ADMIN });
+    expect(await db.getSettings(CAL)).toEqual({ timeZone: 'Europe/Rome', ...VALUES, updatedAt: NOW, updatedBy: ADMIN });
   });
 
   it('propagates a DynamoDB failure', async () => {
     ddb.on(GetCommand).rejects(new Error('network down'));
-    await expect(db.getSettings()).rejects.toThrow('network down');
+    await expect(db.getSettings(CAL)).rejects.toThrow('network down');
   });
 });
 
 describe('putSettings', () => {
   it('writes the settings item after the lock, and answers what it stored', async () => {
-    const locked = await db.putSettings(VALUES, ADMIN, NOW);
+    const locked = await db.putSettings(CAL, VALUES, ADMIN, NOW);
     expect(locked).toEqual({
       result: { timeZone: 'Europe/Rome', ...VALUES, updatedAt: NOW, updatedBy: ADMIN },
       attempts: 1,
     });
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(2);
-    expect(items[0]!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
+    expect(items[0]!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
     // The time zone is a deployment parameter, never stored.
     expect(items[1]).toEqual({
-      Put: { TableName: TABLE, Item: { PK: 'SETTINGS', SK: 'SETTINGS', ...VALUES, updatedAt: NOW, updatedBy: ADMIN } },
+      Put: { TableName: TABLE, Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', ...VALUES, updatedAt: NOW, updatedBy: ADMIN } },
     });
   });
 
   it('stores an unlimited appointment count as null', async () => {
-    await db.putSettings({ ...VALUES, maxFutureAppointmentsPerUser: null }, ADMIN, NOW);
+    await db.putSettings(CAL, { ...VALUES, maxFutureAppointmentsPerUser: null }, ADMIN, NOW);
     expect(transactions()[0]!.TransactItems![1]!.Put!.Item!.maxFutureAppointmentsPerUser).toBeNull();
   });
 
   it('throws ConcurrentUpdateError when the lock stays busy', async () => {
     vi.useFakeTimers();
     ddb.on(TransactWriteCommand).rejects(lockBusy());
-    const locked = db.putSettings(VALUES, ADMIN, NOW);
+    const locked = db.putSettings(CAL, VALUES, ADMIN, NOW);
     const failed = expect(locked).rejects.toBeInstanceOf(db.ConcurrentUpdateError);
     await vi.runAllTimersAsync();
     await failed;
@@ -374,7 +377,7 @@ const EARLIER = '2026-11-01T08:00:00.000Z';
 // A TYPE item without `capacity`, as written before the capacity existed: it reads as 1
 // (docs/SHARED_CALENDAR_SPEC.md section 13.2). `capacity` gives it one.
 const typeItem = (typeId: string, name: string, at = EARLIER, capacity?: number) => ({
-  PK: 'TYPE',
+  PK: 'CAL#00000000000000000000000000#TYPE',
   SK: typeId,
   name,
   nameKey: name.toLowerCase(),
@@ -398,19 +401,19 @@ const rangeQuery = (pk: string, from: string) => ({
   ExclusiveStartKey: undefined,
 });
 const onTypes = (...items: object[]) =>
-  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'TYPE' } }).resolves({ Items: items });
+  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#TYPE' } }).resolves({ Items: items });
 
 // Test names: section numbers, R-… rules and decisions D… are those of
 // docs/SHARED_CALENDAR_SPEC.md.
 describe('listTypes', () => {
   it('reads the TYPE partition with one consistent query', async () => {
-    await db.listTypes();
-    expect(queries()).toEqual([partitionQuery('TYPE')]);
+    await db.listTypes(CAL);
+    expect(queries()).toEqual([partitionQuery('CAL#00000000000000000000000000#TYPE')]);
   });
 
   it('answers the types sorted by nameKey, without PK, SK or nameKey', async () => {
     onTypes(typeItem(STUDIO, 'Studio'), typeItem(POOL, 'alpha'), typeItem(NEW_ID, 'Beta'));
-    expect(await db.listTypes()).toEqual([
+    expect(await db.listTypes(CAL)).toEqual([
       { typeId: POOL, name: 'alpha', capacity: 1, createdAt: EARLIER, updatedAt: EARLIER },
       { typeId: NEW_ID, name: 'Beta', capacity: 1, createdAt: EARLIER, updatedAt: EARLIER },
       { typeId: STUDIO, name: 'Studio', capacity: 1, createdAt: EARLIER, updatedAt: EARLIER },
@@ -419,7 +422,7 @@ describe('listTypes', () => {
 
   it('answers the stored capacity, and 1 for an item written without one (13.2)', async () => {
     onTypes(typeItem(POOL, 'Pool', EARLIER, 3), typeItem(STUDIO, 'Studio'));
-    expect((await db.listTypes()).map((t) => [t.name, t.capacity])).toEqual([
+    expect((await db.listTypes(CAL)).map((t) => [t.name, t.capacity])).toEqual([
       ['Pool', 3],
       ['Studio', 1],
     ]);
@@ -427,23 +430,23 @@ describe('listTypes', () => {
 
   it('answers an empty list when there is no type (no Items in the answer)', async () => {
     ddb.on(QueryCommand).resolves({});
-    expect(await db.listTypes()).toEqual([]);
+    expect(await db.listTypes(CAL)).toEqual([]);
   });
 
   it('follows LastEvaluatedKey to the last page', async () => {
     ddb
       .on(QueryCommand)
-      .resolvesOnce({ Items: [typeItem(STUDIO, 'Studio')], LastEvaluatedKey: { PK: 'TYPE', SK: STUDIO } })
-      .resolvesOnce({ Items: [typeItem(POOL, 'Pool')], LastEvaluatedKey: { PK: 'TYPE', SK: POOL } })
+      .resolvesOnce({ Items: [typeItem(STUDIO, 'Studio')], LastEvaluatedKey: { PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO } })
+      .resolvesOnce({ Items: [typeItem(POOL, 'Pool')], LastEvaluatedKey: { PK: 'CAL#00000000000000000000000000#TYPE', SK: POOL } })
       .resolvesOnce({ Items: [] });
-    expect((await db.listTypes()).map((t) => t.name)).toEqual(['Pool', 'Studio']);
-    expect(queries().map((q) => q.ExclusiveStartKey)).toEqual([undefined, { PK: 'TYPE', SK: STUDIO }, { PK: 'TYPE', SK: POOL }]);
+    expect((await db.listTypes(CAL)).map((t) => t.name)).toEqual(['Pool', 'Studio']);
+    expect(queries().map((q) => q.ExclusiveStartKey)).toEqual([undefined, { PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO }, { PK: 'CAL#00000000000000000000000000#TYPE', SK: POOL }]);
     expect(queries().every((q) => q.ConsistentRead === true)).toBe(true);
   });
 
   it('propagates a DynamoDB failure', async () => {
     ddb.on(QueryCommand).rejects(new Error('network down'));
-    await expect(db.listTypes()).rejects.toThrow('network down');
+    await expect(db.listTypes(CAL)).rejects.toThrow('network down');
   });
 });
 
@@ -454,27 +457,27 @@ describe('createType', () => {
 
   it('reads the types after the lock, then writes the lock update and the whole TYPE item', async () => {
     const check = vi.fn(() => null);
-    const locked = await db.createType(studio, NOW, check);
+    const locked = await db.createType(CAL, studio, NOW, check);
     expect(locked).toEqual({
       result: { ok: true, value: { typeId: NEW_ID, name: 'Studio', capacity: 1, createdAt: NOW, updatedAt: NOW } },
       attempts: 1,
     });
     // Lock first, then the types (inside the attempt).
     expect(ddb.calls().map((call) => call.args[0].constructor.name)).toEqual(['GetCommand', 'QueryCommand', 'TransactWriteCommand']);
-    expect(queries()).toEqual([partitionQuery('TYPE')]);
+    expect(queries()).toEqual([partitionQuery('CAL#00000000000000000000000000#TYPE')]);
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(2);
-    expect(items[0]!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
+    expect(items[0]!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
     expect(items[1]).toEqual({
       Put: {
         TableName: TABLE,
-        Item: { PK: 'TYPE', SK: NEW_ID, name: 'Studio', nameKey: 'studio', capacity: 1, createdAt: NOW, updatedAt: NOW },
+        Item: { PK: 'CAL#00000000000000000000000000#TYPE', SK: NEW_ID, name: 'Studio', nameKey: 'studio', capacity: 1, createdAt: NOW, updatedAt: NOW },
       },
     });
   });
 
   it('writes and answers the capacity given (R-TYPE-05)', async () => {
-    const locked = await db.createType({ ...studio, capacity: 3 }, NOW, () => null);
+    const locked = await db.createType(CAL, { ...studio, capacity: 3 }, NOW, () => null);
     expect(locked.result).toEqual({ ok: true, value: { typeId: NEW_ID, name: 'Studio', capacity: 3, createdAt: NOW, updatedAt: NOW } });
     expect(transactions()[0]!.TransactItems![1]!.Put!.Item).toMatchObject({ capacity: 3 });
   });
@@ -482,12 +485,12 @@ describe('createType', () => {
   it('gives the check every type read inside the attempt, with its nameKey', async () => {
     onTypes(typeItem(POOL, 'Pool'));
     const check = vi.fn(() => null);
-    await db.createType(studio, NOW, check);
+    await db.createType(CAL, studio, NOW, check);
     expect(check).toHaveBeenCalledWith([{ typeId: POOL, name: 'Pool', nameKey: 'pool', capacity: 1, createdAt: EARLIER, updatedAt: EARLIER }]);
   });
 
   it('writes nothing when the check refuses', async () => {
-    const locked = await db.createType(studio, NOW, () => ({ error: 'limit_reached' as const }));
+    const locked = await db.createType(CAL, studio, NOW, () => ({ error: 'limit_reached' as const }));
     expect(locked).toEqual({ result: { ok: false, error: 'limit_reached' }, attempts: 1 });
     expect(transactions()).toHaveLength(0);
   });
@@ -503,7 +506,7 @@ describe('createType', () => {
     const { checkTypeName } = await import('../../../src/lib/calendarRules');
     const check = vi.fn((types: { typeId: string; nameKey: string }[]) => checkTypeName('Studio', types));
 
-    const pending = db.createType(studio, NOW, check);
+    const pending = db.createType(CAL, studio, NOW, check);
     await vi.runAllTimersAsync();
 
     expect(await pending).toEqual({ result: { ok: false, error: 'type_name_exists' }, attempts: 2 });
@@ -516,7 +519,7 @@ describe('createType', () => {
   it('writes the same typeId on every attempt', async () => {
     vi.useFakeTimers();
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).resolves({});
-    const pending = db.createType(studio, NOW, () => null);
+    const pending = db.createType(CAL, studio, NOW, () => null);
     await vi.runAllTimersAsync();
     await pending;
     expect(transactions().map((t) => t.TransactItems![1]!.Put!.Item!.SK)).toEqual([NEW_ID, NEW_ID]);
@@ -531,12 +534,12 @@ describe('renameType', () => {
   it('writes the whole item again with the new name, keeping createdAt', async () => {
     onTypes(typeItem(STUDIO, 'Studio'), typeItem(POOL, 'Pool'));
     const check = vi.fn(() => null);
-    const locked = await db.renameType(STUDIO, rename, NOW, check);
+    const locked = await db.renameType(CAL, STUDIO, rename, NOW, check);
     expect(locked).toEqual({
       result: { ok: true, value: { typeId: STUDIO, name: 'Gym', capacity: 1, createdAt: EARLIER, updatedAt: NOW } },
       attempts: 1,
     });
-    expect(queries()).toEqual([partitionQuery('TYPE')]);
+    expect(queries()).toEqual([partitionQuery('CAL#00000000000000000000000000#TYPE')]);
     expect(check).toHaveBeenCalledWith([
       { typeId: STUDIO, name: 'Studio', nameKey: 'studio', capacity: 1, createdAt: EARLIER, updatedAt: EARLIER },
       { typeId: POOL, name: 'Pool', nameKey: 'pool', capacity: 1, createdAt: EARLIER, updatedAt: EARLIER },
@@ -545,16 +548,16 @@ describe('renameType', () => {
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(2);
     expect(items[1]).toEqual({
-      Put: { TableName: TABLE, Item: { PK: 'TYPE', SK: STUDIO, name: 'Gym', nameKey: 'gym', createdAt: EARLIER, updatedAt: NOW } },
+      Put: { TableName: TABLE, Item: { PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO, name: 'Gym', nameKey: 'gym', createdAt: EARLIER, updatedAt: NOW } },
     });
   });
 
   it('keeps the stored capacity when the edit has none (11.4)', async () => {
     onTypes(typeItem(STUDIO, 'Studio', EARLIER, 3));
-    const locked = await db.renameType(STUDIO, rename, NOW, () => null);
+    const locked = await db.renameType(CAL, STUDIO, rename, NOW, () => null);
     expect(locked.result).toEqual({ ok: true, value: { typeId: STUDIO, name: 'Gym', capacity: 3, createdAt: EARLIER, updatedAt: NOW } });
     expect(transactions()[0]!.TransactItems![1]!.Put!.Item).toEqual({
-      PK: 'TYPE',
+      PK: 'CAL#00000000000000000000000000#TYPE',
       SK: STUDIO,
       name: 'Gym',
       nameKey: 'gym',
@@ -566,9 +569,9 @@ describe('renameType', () => {
 
   it('writes the capacity of the edit, also on an item that had none, and also lowered (R-TYPE-05, D28)', async () => {
     onTypes(typeItem(STUDIO, 'Studio'), typeItem(POOL, 'Pool', EARLIER, 5));
-    const first = await db.renameType(STUDIO, { ...rename, capacity: 4 }, NOW, () => null);
+    const first = await db.renameType(CAL, STUDIO, { ...rename, capacity: 4 }, NOW, () => null);
     expect(first.result).toMatchObject({ ok: true, value: { capacity: 4 } });
-    const second = await db.renameType(POOL, { name: 'Pool', nameKey: 'pool', capacity: 2 }, NOW, () => null);
+    const second = await db.renameType(CAL, POOL, { name: 'Pool', nameKey: 'pool', capacity: 2 }, NOW, () => null);
     expect(second.result).toMatchObject({ ok: true, value: { capacity: 2 } });
     expect(transactions().map((t) => t.TransactItems![1]!.Put!.Item!.capacity)).toEqual([4, 2]);
     // Only the TYPE item and the lock: no appointment is touched.
@@ -578,14 +581,14 @@ describe('renameType', () => {
   it('answers type_not_found, without calling the check or writing, when the type is not there', async () => {
     onTypes(typeItem(POOL, 'Pool'));
     const check = vi.fn(() => null);
-    expect(await db.renameType(STUDIO, rename, NOW, check)).toEqual({ result: { ok: false, error: 'type_not_found' }, attempts: 1 });
+    expect(await db.renameType(CAL, STUDIO, rename, NOW, check)).toEqual({ result: { ok: false, error: 'type_not_found' }, attempts: 1 });
     expect(check).not.toHaveBeenCalled();
     expect(transactions()).toHaveLength(0);
   });
 
   it('writes nothing when the check refuses', async () => {
     onTypes(typeItem(STUDIO, 'Studio'), typeItem(POOL, 'Pool'));
-    const locked = await db.renameType(STUDIO, { name: 'pool', nameKey: 'pool' }, NOW, () => ({ error: 'type_name_exists' as const }));
+    const locked = await db.renameType(CAL, STUDIO, { name: 'pool', nameKey: 'pool' }, NOW, () => ({ error: 'type_name_exists' as const }));
     expect(locked).toEqual({ result: { ok: false, error: 'type_name_exists' }, attempts: 1 });
     expect(transactions()).toHaveLength(0);
   });
@@ -597,7 +600,7 @@ describe('renameType', () => {
       .resolvesOnce({ Items: [typeItem(STUDIO, 'Studio')] })
       .resolves({ Items: [] });
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).resolves({});
-    const pending = db.renameType(STUDIO, rename, NOW, () => null);
+    const pending = db.renameType(CAL, STUDIO, rename, NOW, () => null);
     await vi.runAllTimersAsync();
     expect(await pending).toEqual({ result: { ok: false, error: 'type_not_found' }, attempts: 2 });
     expect(transactions()).toHaveLength(1);
@@ -619,40 +622,40 @@ describe('the state read inside a locked attempt', () => {
   });
 
   it('runs five consistent queries: types and patterns whole, overrides and windows from today, appointments from now − 24 h', async () => {
-    await db.deleteType(STUDIO, TODAY, LATE, () => null);
+    await db.deleteType(CAL, STUDIO, TODAY, LATE, () => null);
     expect(ddb.commandCalls(GetCommand).map((call) => call.args[0].input)).toEqual([
-      { TableName: TABLE, Key: { PK: 'LOCK', SK: 'LOCK' }, ConsistentRead: true },
+      { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' }, ConsistentRead: true },
     ]);
     expect(queries()).toEqual([
-      partitionQuery('TYPE'),
-      partitionQuery('PATTERN'),
-      rangeQuery('OVERRIDE', '2026-11-17'),
+      partitionQuery('CAL#00000000000000000000000000#TYPE'),
+      partitionQuery('CAL#00000000000000000000000000#PATTERN'),
+      rangeQuery('CAL#00000000000000000000000000#OVERRIDE', '2026-11-17'),
       // A window's SK is <date>#<windowId>: every one dated today or later sorts at or after today.
-      rangeQuery('WINDOW', '2026-11-17'),
-      rangeQuery('APPT', '2026-11-15T23:30:00.000Z'),
+      rangeQuery('CAL#00000000000000000000000000#WINDOW', '2026-11-17'),
+      rangeQuery('CAL#00000000000000000000000000#APPT', '2026-11-15T23:30:00.000Z'),
     ]);
   });
 
   it('maps only the fields the rules read: ids from the SK, an override’s date from its SK', async () => {
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'PATTERN' } }).resolves({
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#PATTERN' } }).resolves({
       Items: [
-        { PK: 'PATTERN', SK: 'P1', weekday: 1, start: '08:00', end: '12:00', typeId: STUDIO, validFrom: '2026-01-01', validUntil: '2026-02-01', createdAt: EARLIER, updatedAt: EARLIER },
-        { PK: 'PATTERN', SK: 'P2', weekday: 2, start: '08:00', end: '12:00', typeId: STUDIO, validFrom: '2026-01-01', validUntil: null, createdAt: EARLIER, updatedAt: EARLIER },
+        { PK: 'CAL#00000000000000000000000000#PATTERN', SK: 'P1', weekday: 1, start: '08:00', end: '12:00', typeId: STUDIO, validFrom: '2026-01-01', validUntil: '2026-02-01', createdAt: EARLIER, updatedAt: EARLIER },
+        { PK: 'CAL#00000000000000000000000000#PATTERN', SK: 'P2', weekday: 2, start: '08:00', end: '12:00', typeId: STUDIO, validFrom: '2026-01-01', validUntil: null, createdAt: EARLIER, updatedAt: EARLIER },
       ],
     });
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'OVERRIDE' } }).resolves({
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#OVERRIDE' } }).resolves({
       Items: [
-        { PK: 'OVERRIDE', SK: '2026-11-20', windows: [{ start: '09:00', end: '10:00', typeId: POOL }], updatedAt: EARLIER },
-        { PK: 'OVERRIDE', SK: '2026-11-21', updatedAt: EARLIER },
+        { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: '2026-11-20', windows: [{ start: '09:00', end: '10:00', typeId: POOL }], updatedAt: EARLIER },
+        { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: '2026-11-21', updatedAt: EARLIER },
       ],
     });
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'WINDOW' } }).resolves({
-      Items: [{ PK: 'WINDOW', SK: '2026-11-18#W1', date: '2026-11-18', start: '09:00', end: '10:00', typeId: STUDIO, createdAt: EARLIER }],
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#WINDOW' } }).resolves({
+      Items: [{ PK: 'CAL#00000000000000000000000000#WINDOW', SK: '2026-11-18#W1', date: '2026-11-18', start: '09:00', end: '10:00', typeId: STUDIO, createdAt: EARLIER }],
     });
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'APPT' } }).resolves({
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } }).resolves({
       Items: [
         {
-          PK: 'APPT',
+          PK: 'CAL#00000000000000000000000000#APPT',
           SK: '2026-11-18T08:00:00.000Z#A1',
           userId: 'sub-alice',
           username: 'alice',
@@ -666,7 +669,7 @@ describe('the state read inside a locked attempt', () => {
       ],
     });
     const check = vi.fn(() => null);
-    await db.deleteType(STUDIO, TODAY, LATE, check);
+    await db.deleteType(CAL, STUDIO, TODAY, LATE, check);
     expect(check).toHaveBeenCalledWith({
       types: [{ typeId: STUDIO, name: 'Studio', nameKey: 'studio', capacity: 1, createdAt: EARLIER, updatedAt: EARLIER }],
       patterns: [
@@ -695,27 +698,27 @@ describe('the state read inside a locked attempt', () => {
   });
 
   it('reads a pattern stored without validUntil as open-ended', async () => {
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'PATTERN' } }).resolves({
-      Items: [{ PK: 'PATTERN', SK: 'P1', weekday: 1, start: '08:00', end: '12:00', typeId: STUDIO, validFrom: '2026-01-01' }],
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#PATTERN' } }).resolves({
+      Items: [{ PK: 'CAL#00000000000000000000000000#PATTERN', SK: 'P1', weekday: 1, start: '08:00', end: '12:00', typeId: STUDIO, validFrom: '2026-01-01' }],
     });
     const check = vi.fn(() => null);
-    await db.deleteType(STUDIO, TODAY, LATE, check);
+    await db.deleteType(CAL, STUDIO, TODAY, LATE, check);
     expect(check).toHaveBeenCalledWith(expect.objectContaining({ patterns: [expect.objectContaining({ validUntil: null })] }));
   });
 
   it('follows LastEvaluatedKey on every query', async () => {
     ddb
-      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'APPT' } })
-      .resolvesOnce({ Items: [{ PK: 'APPT', SK: 'a#1', typeId: POOL, status: 'booked', end: LATE }], LastEvaluatedKey: { PK: 'APPT', SK: 'a#1' } })
-      .resolvesOnce({ Items: [{ PK: 'APPT', SK: 'b#2', typeId: STUDIO, status: 'booked', end: LATE }] });
+      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } })
+      .resolvesOnce({ Items: [{ PK: 'CAL#00000000000000000000000000#APPT', SK: 'a#1', typeId: POOL, status: 'booked', end: LATE }], LastEvaluatedKey: { PK: 'CAL#00000000000000000000000000#APPT', SK: 'a#1' } })
+      .resolvesOnce({ Items: [{ PK: 'CAL#00000000000000000000000000#APPT', SK: 'b#2', typeId: STUDIO, status: 'booked', end: LATE }] });
     const check = vi.fn(() => null);
-    await db.deleteType(STUDIO, TODAY, LATE, check);
+    await db.deleteType(CAL, STUDIO, TODAY, LATE, check);
     expect(check).toHaveBeenCalledWith(
       expect.objectContaining({ appointments: [expect.objectContaining({ appointmentId: '1' }), expect.objectContaining({ appointmentId: '2' })] }),
     );
-    expect(queries().filter((q) => q.ExpressionAttributeValues![':pk'] === 'APPT').map((q) => q.ExclusiveStartKey)).toEqual([
+    expect(queries().filter((q) => q.ExpressionAttributeValues![':pk'] === 'CAL#00000000000000000000000000#APPT').map((q) => q.ExclusiveStartKey)).toEqual([
       undefined,
-      { PK: 'APPT', SK: 'a#1' },
+      { PK: 'CAL#00000000000000000000000000#APPT', SK: 'a#1' },
     ]);
   });
 });
@@ -728,24 +731,24 @@ describe('deleteType', () => {
   });
 
   it('deletes the TYPE item after the lock, with no condition', async () => {
-    const locked = await db.deleteType(STUDIO, TODAY, NOW, () => null);
+    const locked = await db.deleteType(CAL, STUDIO, TODAY, NOW, () => null);
     expect(locked).toEqual({ result: { ok: true, value: null }, attempts: 1 });
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(2);
-    expect(items[0]!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
+    expect(items[0]!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
     // No condition: the lock already serializes every calendar write.
-    expect(items[1]).toEqual({ Delete: { TableName: TABLE, Key: { PK: 'TYPE', SK: STUDIO } } });
+    expect(items[1]).toEqual({ Delete: { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO } } });
   });
 
   it('answers type_not_found, without calling the check or writing, when the type is not there', async () => {
     const check = vi.fn(() => null);
-    expect(await db.deleteType(POOL, TODAY, NOW, check)).toEqual({ result: { ok: false, error: 'type_not_found' }, attempts: 1 });
+    expect(await db.deleteType(CAL, POOL, TODAY, NOW, check)).toEqual({ result: { ok: false, error: 'type_not_found' }, attempts: 1 });
     expect(check).not.toHaveBeenCalled();
     expect(transactions()).toHaveLength(0);
   });
 
   it('writes nothing when the check refuses', async () => {
-    const locked = await db.deleteType(STUDIO, TODAY, NOW, () => ({ error: 'type_in_use' as const }));
+    const locked = await db.deleteType(CAL, STUDIO, TODAY, NOW, () => ({ error: 'type_in_use' as const }));
     expect(locked).toEqual({ result: { ok: false, error: 'type_in_use' }, attempts: 1 });
     expect(transactions()).toHaveLength(0);
   });
@@ -754,13 +757,13 @@ describe('deleteType', () => {
     vi.useFakeTimers();
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).resolves({});
     ddb
-      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'PATTERN' } })
+      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#PATTERN' } })
       .resolvesOnce({ Items: [] })
-      .resolves({ Items: [{ PK: 'PATTERN', SK: 'P1', typeId: STUDIO }] });
+      .resolves({ Items: [{ PK: 'CAL#00000000000000000000000000#PATTERN', SK: 'P1', typeId: STUDIO }] });
     const check = vi.fn((refs: { patterns: readonly { typeId: string }[] }) =>
       refs.patterns.length > 0 ? { error: 'type_in_use' as const } : null,
     );
-    const pending = db.deleteType(STUDIO, TODAY, NOW, check);
+    const pending = db.deleteType(CAL, STUDIO, TODAY, NOW, check);
     await vi.runAllTimersAsync();
     expect(await pending).toEqual({ result: { ok: false, error: 'type_in_use' }, attempts: 2 });
     expect(check).toHaveBeenCalledTimes(2);
@@ -775,7 +778,7 @@ const P2 = '01JC00000000000000000000P2';
 const P3 = '01JC00000000000000000000P3';
 const fields = { weekday: 1, start: '08:00', end: '12:00', typeId: STUDIO, validFrom: '2026-11-01', validUntil: null };
 const patternItem = (patternId: string, more: Record<string, unknown> = {}) => ({
-  PK: 'PATTERN',
+  PK: 'CAL#00000000000000000000000000#PATTERN',
   SK: patternId,
   ...fields,
   createdAt: EARLIER,
@@ -783,12 +786,12 @@ const patternItem = (patternId: string, more: Record<string, unknown> = {}) => (
   ...more,
 });
 const onPatterns = (...items: object[]) =>
-  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'PATTERN' } }).resolves({ Items: items });
+  ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#PATTERN' } }).resolves({ Items: items });
 
 describe('listPatterns', () => {
   it('reads the PATTERN partition with one consistent query', async () => {
-    await db.listPatterns();
-    expect(queries()).toEqual([partitionQuery('PATTERN')]);
+    await db.listPatterns(CAL);
+    expect(queries()).toEqual([partitionQuery('CAL#00000000000000000000000000#PATTERN')]);
   });
 
   it('answers the patterns by weekday, then start, then validity and id, without PK and SK', async () => {
@@ -799,7 +802,7 @@ describe('listPatterns', () => {
       patternItem('01JC00000000000000000000P4', { start: '07:00', end: '08:00', validFrom: '2026-01-01', validUntil: '2026-06-30' }),
       patternItem('01JC00000000000000000000P6', { start: '07:00', end: '08:00', validFrom: '2026-01-01', validUntil: '2026-06-30' }),
     );
-    const listed = await db.listPatterns();
+    const listed = await db.listPatterns(CAL);
     expect(listed.map((p) => p.patternId)).toEqual([
       '01JC00000000000000000000P4',
       '01JC00000000000000000000P6',
@@ -816,23 +819,23 @@ describe('createPattern', () => {
 
   it('reads the state after the lock, then writes the lock update and the whole PATTERN item', async () => {
     const check = vi.fn(() => null);
-    const locked = await db.createPattern({ patternId: P1, ...fields }, TODAY, NOW, check);
+    const locked = await db.createPattern(CAL, { patternId: P1, ...fields }, TODAY, NOW, check);
     expect(locked).toEqual({ result: { ok: true, value: { patternId: P1, ...fields, createdAt: NOW, updatedAt: NOW } }, attempts: 1 });
     expect(check).toHaveBeenCalledTimes(1);
-    expect(queries().map((q) => q.ExpressionAttributeValues![':pk'])).toEqual(['TYPE', 'PATTERN', 'OVERRIDE', 'WINDOW', 'APPT']);
+    expect(queries().map((q) => q.ExpressionAttributeValues![':pk'])).toEqual(['CAL#00000000000000000000000000#TYPE', 'CAL#00000000000000000000000000#PATTERN', 'CAL#00000000000000000000000000#OVERRIDE', 'CAL#00000000000000000000000000#WINDOW', 'CAL#00000000000000000000000000#APPT']);
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(2);
-    expect(items[0]!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
+    expect(items[0]!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
     // validUntil null is stored as null: the item always has every field of 13.2.
     expect(items[1]).toEqual({
-      Put: { TableName: TABLE, Item: { PK: 'PATTERN', SK: P1, ...fields, createdAt: NOW, updatedAt: NOW } },
+      Put: { TableName: TABLE, Item: { PK: 'CAL#00000000000000000000000000#PATTERN', SK: P1, ...fields, createdAt: NOW, updatedAt: NOW } },
     });
   });
 
   it('writes nothing and passes the check’s message and conflicts on when it refuses', async () => {
     const conflicts = [{ appointmentId: 'A1', username: 'alice', start: NOW, end: NOW }];
     const refusal = { error: 'availability_conflict' as const, message: '1 appointment would fall outside the availability', conflicts };
-    const locked = await db.createPattern({ patternId: P1, ...fields }, TODAY, NOW, () => refusal);
+    const locked = await db.createPattern(CAL, { patternId: P1, ...fields }, TODAY, NOW, () => refusal);
     expect(locked).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
     expect(transactions()).toHaveLength(0);
   });
@@ -842,10 +845,10 @@ describe('createPattern', () => {
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).resolves({});
     const check = vi.fn((state: { patterns: readonly unknown[] }) => (state.patterns.length > 0 ? { error: 'availability_overlap' as const } : null));
     ddb
-      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'PATTERN' } })
+      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#PATTERN' } })
       .resolvesOnce({ Items: [] })
       .resolves({ Items: [patternItem(P2)] });
-    const pending = db.createPattern({ patternId: P1, ...fields }, TODAY, NOW, check);
+    const pending = db.createPattern(CAL, { patternId: P1, ...fields }, TODAY, NOW, check);
     await vi.runAllTimersAsync();
     expect(await pending).toEqual({ result: { ok: false, error: 'availability_overlap' }, attempts: 2 });
     expect(check).toHaveBeenCalledTimes(2);
@@ -860,20 +863,20 @@ describe('updatePattern', () => {
   it('writes the whole item again, keeping createdAt', async () => {
     onPatterns(patternItem(P1), patternItem(P2, { weekday: 2 }));
     const check = vi.fn(() => null);
-    const locked = await db.updatePattern({ patternId: P1, ...changed }, TODAY, NOW, check);
+    const locked = await db.updatePattern(CAL, { patternId: P1, ...changed }, TODAY, NOW, check);
     expect(locked).toEqual({
       result: { ok: true, value: { patternId: P1, ...changed, createdAt: EARLIER, updatedAt: NOW } },
       attempts: 1,
     });
     expect(transactions()[0]!.TransactItems![1]).toEqual({
-      Put: { TableName: TABLE, Item: { PK: 'PATTERN', SK: P1, ...changed, createdAt: EARLIER, updatedAt: NOW } },
+      Put: { TableName: TABLE, Item: { PK: 'CAL#00000000000000000000000000#PATTERN', SK: P1, ...changed, createdAt: EARLIER, updatedAt: NOW } },
     });
   });
 
   it('answers pattern_not_found, without calling the check or writing, when the pattern is not there', async () => {
     onPatterns(patternItem(P2));
     const check = vi.fn(() => null);
-    expect(await db.updatePattern({ patternId: P1, ...changed }, TODAY, NOW, check)).toEqual({
+    expect(await db.updatePattern(CAL, { patternId: P1, ...changed }, TODAY, NOW, check)).toEqual({
       result: { ok: false, error: 'pattern_not_found' },
       attempts: 1,
     });
@@ -884,7 +887,7 @@ describe('updatePattern', () => {
   it('writes nothing when the check refuses', async () => {
     onPatterns(patternItem(P1));
     const refusal = { error: 'availability_overlap' as const, message: 'On 2026-11-16 …' };
-    expect(await db.updatePattern({ patternId: P1, ...changed }, TODAY, NOW, () => refusal)).toEqual({
+    expect(await db.updatePattern(CAL, { patternId: P1, ...changed }, TODAY, NOW, () => refusal)).toEqual({
       result: { ok: false, ...refusal },
       attempts: 1,
     });
@@ -897,15 +900,15 @@ describe('deletePattern', () => {
 
   it('deletes the PATTERN item after the lock, with no condition', async () => {
     onPatterns(patternItem(P1));
-    expect(await db.deletePattern(P1, TODAY, NOW, () => null)).toEqual({ result: { ok: true, value: null }, attempts: 1 });
+    expect(await db.deletePattern(CAL, P1, TODAY, NOW, () => null)).toEqual({ result: { ok: true, value: null }, attempts: 1 });
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(2);
-    expect(items[1]).toEqual({ Delete: { TableName: TABLE, Key: { PK: 'PATTERN', SK: P1 } } });
+    expect(items[1]).toEqual({ Delete: { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#PATTERN', SK: P1 } } });
   });
 
   it('answers pattern_not_found when the pattern is not there', async () => {
     const check = vi.fn(() => null);
-    expect(await db.deletePattern(P1, TODAY, NOW, check)).toEqual({ result: { ok: false, error: 'pattern_not_found' }, attempts: 1 });
+    expect(await db.deletePattern(CAL, P1, TODAY, NOW, check)).toEqual({ result: { ok: false, error: 'pattern_not_found' }, attempts: 1 });
     expect(check).not.toHaveBeenCalled();
     expect(transactions()).toHaveLength(0);
   });
@@ -913,7 +916,7 @@ describe('deletePattern', () => {
   it('writes nothing when the check refuses', async () => {
     onPatterns(patternItem(P1));
     const refusal = { error: 'availability_conflict' as const, message: '1 appointment would fall outside the availability', conflicts: [] };
-    expect(await db.deletePattern(P1, TODAY, NOW, () => refusal)).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
+    expect(await db.deletePattern(CAL, P1, TODAY, NOW, () => refusal)).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
     expect(transactions()).toHaveLength(0);
   });
 });
@@ -923,7 +926,7 @@ describe('deletePattern', () => {
 const W1 = '01JC00000000000000000000W1';
 const W2 = '01JC00000000000000000000W2';
 const windowItem = (windowId: string, date: string, more: Record<string, unknown> = {}) => ({
-  PK: 'WINDOW',
+  PK: 'CAL#00000000000000000000000000#WINDOW',
   SK: `${date}#${windowId}`,
   date,
   start: '12:00',
@@ -945,38 +948,38 @@ describe('setOverride', () => {
 
   it('reads the state after the lock, then puts the whole OVERRIDE item with updatedBy, windows sorted by start', async () => {
     const check = vi.fn(() => null);
-    const locked = await db.setOverride(DATE, [pool, studio], ADMIN, TODAY, NOW, check);
+    const locked = await db.setOverride(CAL, DATE, [pool, studio], ADMIN, TODAY, NOW, check);
     // The answer has no updatedBy (docs/SHARED_CALENDAR_SPEC.md section 11.5).
     expect(locked).toEqual({ result: { ok: true, value: { date: DATE, windows: [studio, pool], updatedAt: NOW } }, attempts: 1 });
     expect(check).toHaveBeenCalledTimes(1);
-    expect(queries().map((q) => q.ExpressionAttributeValues![':pk'])).toEqual(['TYPE', 'PATTERN', 'OVERRIDE', 'WINDOW', 'APPT']);
+    expect(queries().map((q) => q.ExpressionAttributeValues![':pk'])).toEqual(['CAL#00000000000000000000000000#TYPE', 'CAL#00000000000000000000000000#PATTERN', 'CAL#00000000000000000000000000#OVERRIDE', 'CAL#00000000000000000000000000#WINDOW', 'CAL#00000000000000000000000000#APPT']);
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(2);
-    expect(items[0]!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
+    expect(items[0]!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
     expect(items[1]).toEqual({
-      Put: { TableName: TABLE, Item: { PK: 'OVERRIDE', SK: DATE, windows: [studio, pool], updatedAt: NOW, updatedBy: ADMIN } },
+      Put: { TableName: TABLE, Item: { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: DATE, windows: [studio, pool], updatedAt: NOW, updatedBy: ADMIN } },
     });
   });
 
   it('stores an empty list for a closed day, and picks only the actor’s and the windows’ own fields', async () => {
-    await db.setOverride(DATE, [], { ...ADMIN, extra: 'x' } as unknown as typeof ADMIN, TODAY, NOW, () => null);
-    expect(transactions()[0]!.TransactItems![1]!.Put!.Item).toEqual({ PK: 'OVERRIDE', SK: DATE, windows: [], updatedAt: NOW, updatedBy: ADMIN });
-    await db.setOverride(DATE, [{ ...studio, extra: 'x' } as unknown as typeof studio], ADMIN, TODAY, NOW, () => null);
+    await db.setOverride(CAL, DATE, [], { ...ADMIN, extra: 'x' } as unknown as typeof ADMIN, TODAY, NOW, () => null);
+    expect(transactions()[0]!.TransactItems![1]!.Put!.Item).toEqual({ PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: DATE, windows: [], updatedAt: NOW, updatedBy: ADMIN });
+    await db.setOverride(CAL, DATE, [{ ...studio, extra: 'x' } as unknown as typeof studio], ADMIN, TODAY, NOW, () => null);
     expect(transactions()[1]!.TransactItems![1]!.Put!.Item!.windows).toEqual([studio]);
   });
 
   it('replaces an existing override with the same Put (R-OVR-02)', async () => {
-    onPartition('OVERRIDE', { PK: 'OVERRIDE', SK: DATE, windows: [pool], updatedAt: EARLIER, updatedBy: ADMIN });
+    onPartition('CAL#00000000000000000000000000#OVERRIDE', { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: DATE, windows: [pool], updatedAt: EARLIER, updatedBy: ADMIN });
     const check = vi.fn(() => null);
-    await db.setOverride(DATE, [studio], ADMIN, TODAY, NOW, check);
+    await db.setOverride(CAL, DATE, [studio], ADMIN, TODAY, NOW, check);
     expect(check).toHaveBeenCalledWith(expect.objectContaining({ overrides: [{ date: DATE, windows: [pool] }] }));
-    expect(transactions()[0]!.TransactItems![1]!.Put!.Item).toEqual({ PK: 'OVERRIDE', SK: DATE, windows: [studio], updatedAt: NOW, updatedBy: ADMIN });
+    expect(transactions()[0]!.TransactItems![1]!.Put!.Item).toEqual({ PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: DATE, windows: [studio], updatedAt: NOW, updatedBy: ADMIN });
   });
 
   it('writes nothing and passes the check’s refusal on', async () => {
     const conflicts = [{ appointmentId: 'A1', username: 'alice', start: NOW, end: NOW }];
     const refusal = { error: 'availability_conflict' as const, message: '1 appointment would fall outside the availability', conflicts };
-    expect(await db.setOverride(DATE, [], ADMIN, TODAY, NOW, () => refusal)).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
+    expect(await db.setOverride(CAL, DATE, [], ADMIN, TODAY, NOW, () => refusal)).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
     expect(transactions()).toHaveLength(0);
   });
 
@@ -984,11 +987,11 @@ describe('setOverride', () => {
     vi.useFakeTimers();
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).resolves({});
     ddb
-      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'WINDOW' } })
+      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#WINDOW' } })
       .resolvesOnce({ Items: [] })
       .resolves({ Items: [windowItem(W1, DATE, { start: '10:00', end: '11:00' })] });
     const check = vi.fn((state: { oneOffs: readonly unknown[] }) => (state.oneOffs.length > 0 ? { error: 'availability_overlap' as const } : null));
-    const pending = db.setOverride(DATE, [studio], ADMIN, TODAY, NOW, check);
+    const pending = db.setOverride(CAL, DATE, [studio], ADMIN, TODAY, NOW, check);
     await vi.runAllTimersAsync();
     expect(await pending).toEqual({ result: { ok: false, error: 'availability_overlap' }, attempts: 2 });
     expect(check).toHaveBeenCalledTimes(2);
@@ -1001,28 +1004,28 @@ describe('deleteOverride', () => {
   const DATE = '2026-11-16';
 
   it('deletes the OVERRIDE item after the lock, with no condition', async () => {
-    onPartition('OVERRIDE', { PK: 'OVERRIDE', SK: DATE, windows: [], updatedAt: EARLIER, updatedBy: ADMIN });
+    onPartition('CAL#00000000000000000000000000#OVERRIDE', { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: DATE, windows: [], updatedAt: EARLIER, updatedBy: ADMIN });
     const check = vi.fn(() => null);
-    expect(await db.deleteOverride(DATE, TODAY, NOW, check)).toEqual({ result: { ok: true, value: null }, attempts: 1 });
+    expect(await db.deleteOverride(CAL, DATE, TODAY, NOW, check)).toEqual({ result: { ok: true, value: null }, attempts: 1 });
     expect(check).toHaveBeenCalledTimes(1);
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(2);
-    expect(items[0]!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
-    expect(items[1]).toEqual({ Delete: { TableName: TABLE, Key: { PK: 'OVERRIDE', SK: DATE } } });
+    expect(items[0]!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
+    expect(items[1]).toEqual({ Delete: { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: DATE } } });
   });
 
   it('answers override_not_found, without calling the check or writing, when the date has none', async () => {
-    onPartition('OVERRIDE', { PK: 'OVERRIDE', SK: '2026-11-23', windows: [], updatedAt: EARLIER });
+    onPartition('CAL#00000000000000000000000000#OVERRIDE', { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: '2026-11-23', windows: [], updatedAt: EARLIER });
     const check = vi.fn(() => null);
-    expect(await db.deleteOverride(DATE, TODAY, NOW, check)).toEqual({ result: { ok: false, error: 'override_not_found' }, attempts: 1 });
+    expect(await db.deleteOverride(CAL, DATE, TODAY, NOW, check)).toEqual({ result: { ok: false, error: 'override_not_found' }, attempts: 1 });
     expect(check).not.toHaveBeenCalled();
     expect(transactions()).toHaveLength(0);
   });
 
   it('writes nothing when the check refuses', async () => {
-    onPartition('OVERRIDE', { PK: 'OVERRIDE', SK: DATE, windows: [], updatedAt: EARLIER });
+    onPartition('CAL#00000000000000000000000000#OVERRIDE', { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: DATE, windows: [], updatedAt: EARLIER });
     const refusal = { error: 'availability_overlap' as const, message: 'On 2026-11-16 …' };
-    expect(await db.deleteOverride(DATE, TODAY, NOW, () => refusal)).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
+    expect(await db.deleteOverride(CAL, DATE, TODAY, NOW, () => refusal)).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
     expect(transactions()).toHaveLength(0);
   });
 
@@ -1030,10 +1033,10 @@ describe('deleteOverride', () => {
     vi.useFakeTimers();
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).resolves({});
     ddb
-      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'OVERRIDE' } })
-      .resolvesOnce({ Items: [{ PK: 'OVERRIDE', SK: DATE, windows: [], updatedAt: EARLIER }] })
+      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#OVERRIDE' } })
+      .resolvesOnce({ Items: [{ PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: DATE, windows: [], updatedAt: EARLIER }] })
       .resolves({ Items: [] });
-    const pending = db.deleteOverride(DATE, TODAY, NOW, () => null);
+    const pending = db.deleteOverride(CAL, DATE, TODAY, NOW, () => null);
     await vi.runAllTimersAsync();
     expect(await pending).toEqual({ result: { ok: false, error: 'override_not_found' }, attempts: 2 });
     expect(transactions()).toHaveLength(1);
@@ -1046,24 +1049,24 @@ describe('createOneOffWindow', () => {
 
   it('reads the state after the lock, then puts the WINDOW item <date>#<windowId> with createdBy', async () => {
     const check = vi.fn(() => null);
-    const locked = await db.createOneOffWindow(window, ADMIN, TODAY, NOW, check);
+    const locked = await db.createOneOffWindow(CAL, window, ADMIN, TODAY, NOW, check);
     // The answer has no createdBy (docs/SHARED_CALENDAR_SPEC.md section 11.5).
     expect(locked).toEqual({ result: { ok: true, value: { ...window, createdAt: NOW } }, attempts: 1 });
     expect(check).toHaveBeenCalledTimes(1);
-    expect(queries().map((q) => q.ExpressionAttributeValues![':pk'])).toEqual(['TYPE', 'PATTERN', 'OVERRIDE', 'WINDOW', 'APPT']);
+    expect(queries().map((q) => q.ExpressionAttributeValues![':pk'])).toEqual(['CAL#00000000000000000000000000#TYPE', 'CAL#00000000000000000000000000#PATTERN', 'CAL#00000000000000000000000000#OVERRIDE', 'CAL#00000000000000000000000000#WINDOW', 'CAL#00000000000000000000000000#APPT']);
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(2);
-    expect(items[0]!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
+    expect(items[0]!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
     expect(items[1]).toEqual({
       Put: {
         TableName: TABLE,
-        Item: { PK: 'WINDOW', SK: `2026-11-16#${W1}`, date: '2026-11-16', start: '12:00', end: '13:00', typeId: STUDIO, createdAt: NOW, createdBy: ADMIN },
+        Item: { PK: 'CAL#00000000000000000000000000#WINDOW', SK: `2026-11-16#${W1}`, date: '2026-11-16', start: '12:00', end: '13:00', typeId: STUDIO, createdAt: NOW, createdBy: ADMIN },
       },
     });
   });
 
   it('writes nothing when the check refuses', async () => {
-    expect(await db.createOneOffWindow(window, ADMIN, TODAY, NOW, () => ({ error: 'limit_reached' as const }))).toEqual({
+    expect(await db.createOneOffWindow(CAL, window, ADMIN, TODAY, NOW, () => ({ error: 'limit_reached' as const }))).toEqual({
       result: { ok: false, error: 'limit_reached' },
       attempts: 1,
     });
@@ -1074,7 +1077,7 @@ describe('createOneOffWindow', () => {
     vi.useFakeTimers();
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).resolves({});
     const check = vi.fn(() => null);
-    const pending = db.createOneOffWindow(window, ADMIN, TODAY, NOW, check);
+    const pending = db.createOneOffWindow(CAL, window, ADMIN, TODAY, NOW, check);
     await vi.runAllTimersAsync();
     expect((await pending).attempts).toBe(2);
     expect(check).toHaveBeenCalledTimes(2);
@@ -1086,63 +1089,63 @@ describe('deleteOneOffWindow', () => {
   const TODAY = '2026-11-12';
 
   it('finds the window among those from today on and deletes its item, with one read of the state', async () => {
-    onPartition('WINDOW', windowItem(W2, '2026-11-12'), windowItem(W1, '2026-11-16'));
+    onPartition('CAL#00000000000000000000000000#WINDOW', windowItem(W2, '2026-11-12'), windowItem(W1, '2026-11-16'));
     const check = vi.fn(() => null);
-    expect(await db.deleteOneOffWindow(W1, TODAY, NOW, check)).toEqual({ result: { ok: true, value: null }, attempts: 1 });
+    expect(await db.deleteOneOffWindow(CAL, W1, TODAY, NOW, check)).toEqual({ result: { ok: true, value: null }, attempts: 1 });
     expect(check).toHaveBeenCalledTimes(1);
-    expect(queries().filter((q) => q.ExpressionAttributeValues![':pk'] === 'WINDOW')).toEqual([rangeQuery('WINDOW', TODAY)]);
+    expect(queries().filter((q) => q.ExpressionAttributeValues![':pk'] === 'CAL#00000000000000000000000000#WINDOW')).toEqual([rangeQuery('CAL#00000000000000000000000000#WINDOW', TODAY)]);
     const items = transactions()[0]!.TransactItems!;
     expect(items).toHaveLength(2);
-    expect(items[0]!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
-    expect(items[1]).toEqual({ Delete: { TableName: TABLE, Key: { PK: 'WINDOW', SK: `2026-11-16#${W1}` } } });
+    expect(items[0]!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
+    expect(items[1]).toEqual({ Delete: { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#WINDOW', SK: `2026-11-16#${W1}` } } });
   });
 
   it('accepts a window dated today', async () => {
-    onPartition('WINDOW', windowItem(W1, TODAY));
-    expect((await db.deleteOneOffWindow(W1, TODAY, NOW, () => null)).result).toEqual({ ok: true, value: null });
+    onPartition('CAL#00000000000000000000000000#WINDOW', windowItem(W1, TODAY));
+    expect((await db.deleteOneOffWindow(CAL, W1, TODAY, NOW, () => null)).result).toEqual({ ok: true, value: null });
   });
 
   it('answers date_in_past for a window dated before today, found in the whole partition', async () => {
     ddb
-      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'WINDOW', ':from': TODAY } })
+      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#WINDOW', ':from': TODAY } })
       .resolves({ Items: [windowItem(W2, '2026-11-16')] });
-    ddb.on(QueryCommand, { KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': 'WINDOW' } }).resolves({
+    ddb.on(QueryCommand, { KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#WINDOW' } }).resolves({
       Items: [windowItem(W1, '2026-11-11'), windowItem(W2, '2026-11-16')],
     });
     const check = vi.fn(() => null);
-    expect(await db.deleteOneOffWindow(W1, TODAY, NOW, check)).toEqual({ result: { ok: false, error: 'date_in_past' }, attempts: 1 });
-    expect(queries().filter((q) => q.ExpressionAttributeValues![':pk'] === 'WINDOW')).toEqual([rangeQuery('WINDOW', TODAY), partitionQuery('WINDOW')]);
+    expect(await db.deleteOneOffWindow(CAL, W1, TODAY, NOW, check)).toEqual({ result: { ok: false, error: 'date_in_past' }, attempts: 1 });
+    expect(queries().filter((q) => q.ExpressionAttributeValues![':pk'] === 'CAL#00000000000000000000000000#WINDOW')).toEqual([rangeQuery('CAL#00000000000000000000000000#WINDOW', TODAY), partitionQuery('CAL#00000000000000000000000000#WINDOW')]);
     expect(check).not.toHaveBeenCalled();
     expect(transactions()).toHaveLength(0);
   });
 
   it('answers window_not_found for an id that is nowhere', async () => {
-    onPartition('WINDOW', windowItem(W2, '2026-11-16'));
+    onPartition('CAL#00000000000000000000000000#WINDOW', windowItem(W2, '2026-11-16'));
     const check = vi.fn(() => null);
-    expect(await db.deleteOneOffWindow(W1, TODAY, NOW, check)).toEqual({ result: { ok: false, error: 'window_not_found' }, attempts: 1 });
+    expect(await db.deleteOneOffWindow(CAL, W1, TODAY, NOW, check)).toEqual({ result: { ok: false, error: 'window_not_found' }, attempts: 1 });
     expect(check).not.toHaveBeenCalled();
     expect(transactions()).toHaveLength(0);
   });
 
   it('writes nothing when the check refuses', async () => {
-    onPartition('WINDOW', windowItem(W1, '2026-11-16'));
+    onPartition('CAL#00000000000000000000000000#WINDOW', windowItem(W1, '2026-11-16'));
     const refusal = { error: 'availability_conflict' as const, message: '1 appointment would fall outside the availability', conflicts: [] };
-    expect(await db.deleteOneOffWindow(W1, TODAY, NOW, () => refusal)).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
+    expect(await db.deleteOneOffWindow(CAL, W1, TODAY, NOW, () => refusal)).toEqual({ result: { ok: false, ...refusal }, attempts: 1 });
     expect(transactions()).toHaveLength(0);
   });
 
   it('re-reads and re-checks on a retry', async () => {
     vi.useFakeTimers();
-    onPartition('WINDOW', windowItem(W1, '2026-11-16'));
+    onPartition('CAL#00000000000000000000000000#WINDOW', windowItem(W1, '2026-11-16'));
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).resolves({});
     ddb
-      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'APPT' } })
+      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } })
       .resolvesOnce({ Items: [] })
-      .resolves({ Items: [{ PK: 'APPT', SK: 'x#A1', status: 'booked' }] });
+      .resolves({ Items: [{ PK: 'CAL#00000000000000000000000000#APPT', SK: 'x#A1', status: 'booked' }] });
     const check = vi.fn((state: { appointments: readonly unknown[] }) =>
       state.appointments.length > 0 ? { error: 'availability_conflict' as const, conflicts: [] } : null,
     );
-    const pending = db.deleteOneOffWindow(W1, TODAY, NOW, check);
+    const pending = db.deleteOneOffWindow(CAL, W1, TODAY, NOW, check);
     await vi.runAllTimersAsync();
     expect(await pending).toEqual({ result: { ok: false, error: 'availability_conflict', conflicts: [] }, attempts: 2 });
     expect(check).toHaveBeenCalledTimes(2);
@@ -1163,7 +1166,7 @@ describe('readCalendarRange', () => {
   const ALICE = { username: 'alice', role: 'user' } as const;
   /** Every attribute of the appointment item (docs/ARCHITECTURE.md section 5.3), as a booking writes it. */
   const apptItem = (more: Record<string, unknown> = {}) => ({
-    PK: 'APPT',
+    PK: 'CAL#00000000000000000000000000#APPT',
     SK: '2026-11-16T08:00:00.000Z#01M70NR5E0Q7R2C9T5XH3KD8MV',
     userId: 'sub-alice',
     username: 'alice',
@@ -1186,43 +1189,43 @@ describe('readCalendarRange', () => {
     version: 1,
     ...more,
   });
-  const onAppts = (...items: object[]) => ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'APPT' } }).resolves({ Items: items });
+  const onAppts = (...items: object[]) => ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } }).resolves({ Items: items });
 
   it('reads the settings and five consistent queries, the range bounded exactly (November, UTC+1)', async () => {
-    await db.readCalendarRange('2026-11-16', '2026-11-22');
+    await db.readCalendarRange(CAL, '2026-11-16', '2026-11-22');
     expect(ddb.commandCalls(GetCommand).map((call) => call.args[0].input)).toEqual([
-      { TableName: TABLE, Key: { PK: 'SETTINGS', SK: 'SETTINGS' }, ConsistentRead: true },
+      { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' }, ConsistentRead: true },
     ]);
     expect(queries()).toEqual([
-      partitionQuery('TYPE'),
-      partitionQuery('PATTERN'),
-      between('OVERRIDE', '2026-11-16', '2026-11-22'),
+      partitionQuery('CAL#00000000000000000000000000#TYPE'),
+      partitionQuery('CAL#00000000000000000000000000#PATTERN'),
+      between('CAL#00000000000000000000000000#OVERRIDE', '2026-11-16', '2026-11-22'),
       // A window's SK is <date>#<windowId>; '~' sorts after every id character.
-      between('WINDOW', '2026-11-16', '2026-11-22#~'),
+      between('CAL#00000000000000000000000000#WINDOW', '2026-11-16', '2026-11-22#~'),
       // Local midnight of from, and the local midnight after to: exclusive, since every SK is
       // `<start>#<id>` and so sorts after the bare instant.
-      between('APPT', '2026-11-15T23:00:00.000Z', '2026-11-22T23:00:00.000Z'),
+      between('CAL#00000000000000000000000000#APPT', '2026-11-15T23:00:00.000Z', '2026-11-22T23:00:00.000Z'),
     ]);
     expect(ddb.commandCalls(TransactWriteCommand)).toHaveLength(0);
   });
 
   it('bounds a range across the spring-forward night by its local midnights (UTC+1 at the start, UTC+2 at the end)', async () => {
-    await db.readCalendarRange('2027-03-22', '2027-03-28');
-    expect(queries().at(-1)).toEqual(between('APPT', '2027-03-21T23:00:00.000Z', '2027-03-28T22:00:00.000Z'));
+    await db.readCalendarRange(CAL, '2027-03-22', '2027-03-28');
+    expect(queries().at(-1)).toEqual(between('CAL#00000000000000000000000000#APPT', '2027-03-21T23:00:00.000Z', '2027-03-28T22:00:00.000Z'));
   });
 
   it('answers the settings (defaults until saved), the types and patterns, overrides and one-off windows as the rules read them', async () => {
     onTypes(typeItem(STUDIO, 'Studio'));
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'PATTERN' } }).resolves({
-      Items: [{ PK: 'PATTERN', SK: 'P1', weekday: 1, start: '08:00', end: '12:00', typeId: STUDIO, validFrom: '2026-11-01', validUntil: null, createdAt: EARLIER, updatedAt: EARLIER }],
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#PATTERN' } }).resolves({
+      Items: [{ PK: 'CAL#00000000000000000000000000#PATTERN', SK: 'P1', weekday: 1, start: '08:00', end: '12:00', typeId: STUDIO, validFrom: '2026-11-01', validUntil: null, createdAt: EARLIER, updatedAt: EARLIER }],
     });
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'OVERRIDE' } }).resolves({
-      Items: [{ PK: 'OVERRIDE', SK: '2026-11-17', windows: [], updatedAt: EARLIER }],
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#OVERRIDE' } }).resolves({
+      Items: [{ PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: '2026-11-17', windows: [], updatedAt: EARLIER }],
     });
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'WINDOW' } }).resolves({
-      Items: [{ PK: 'WINDOW', SK: '2026-11-18#W1', date: '2026-11-18', start: '12:00', end: '13:00', typeId: STUDIO, createdAt: EARLIER }],
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#WINDOW' } }).resolves({
+      Items: [{ PK: 'CAL#00000000000000000000000000#WINDOW', SK: '2026-11-18#W1', date: '2026-11-18', start: '12:00', end: '13:00', typeId: STUDIO, createdAt: EARLIER }],
     });
-    const range = await db.readCalendarRange('2026-11-16', '2026-11-22');
+    const range = await db.readCalendarRange(CAL, '2026-11-16', '2026-11-22');
     expect(range).toEqual({
       settings: {
         timeZone: 'Europe/Rome',
@@ -1244,7 +1247,7 @@ describe('readCalendarRange', () => {
   it('maps every field of the appointment (8.1): the type’s current name, the owner’s sub apart, nothing internal', async () => {
     onTypes(typeItem(STUDIO, 'Studio'));
     onAppts(apptItem());
-    const { appointments } = await db.readCalendarRange('2026-11-16', '2026-11-16');
+    const { appointments } = await db.readCalendarRange(CAL, '2026-11-16', '2026-11-16');
     expect(appointments).toEqual([
       {
         userId: 'sub-alice',
@@ -1287,7 +1290,7 @@ describe('readCalendarRange', () => {
         updatedBy: cancelledBy,
       }),
     );
-    const { appointment } = (await db.readCalendarRange('2026-11-16', '2026-11-16')).appointments[0]!;
+    const { appointment } = (await db.readCalendarRange(CAL, '2026-11-16', '2026-11-16')).appointments[0]!;
     expect(appointment).toEqual(
       expect.objectContaining({
         typeName: 'Old studio name',
@@ -1306,7 +1309,7 @@ describe('readCalendarRange', () => {
     const item: Record<string, unknown> = apptItem();
     for (const key of ['note', 'cancelledAt', 'cancelledBy', 'cancelReason', 'replaces', 'replacedBy']) delete item[key];
     onAppts(item);
-    const { appointment } = (await db.readCalendarRange('2026-11-16', '2026-11-16')).appointments[0]!;
+    const { appointment } = (await db.readCalendarRange(CAL, '2026-11-16', '2026-11-16')).appointments[0]!;
     expect(appointment).toEqual(
       expect.objectContaining({ note: null, cancelledAt: null, cancelledBy: null, cancelReason: null, replaces: null, replacedBy: null }),
     );
@@ -1314,21 +1317,21 @@ describe('readCalendarRange', () => {
 
   it('follows LastEvaluatedKey on the bounded query', async () => {
     ddb
-      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'APPT' } })
-      .resolvesOnce({ Items: [apptItem({ SK: 'a#1' })], LastEvaluatedKey: { PK: 'APPT', SK: 'a#1' } })
+      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } })
+      .resolvesOnce({ Items: [apptItem({ SK: 'a#1' })], LastEvaluatedKey: { PK: 'CAL#00000000000000000000000000#APPT', SK: 'a#1' } })
       .resolvesOnce({ Items: [apptItem({ SK: 'b#2' })] });
-    const { appointments } = await db.readCalendarRange('2026-11-16', '2026-11-16');
+    const { appointments } = await db.readCalendarRange(CAL, '2026-11-16', '2026-11-16');
     expect(appointments.map((a) => a.appointment.appointmentId)).toEqual(['1', '2']);
-    const appt = queries().filter((q) => q.ExpressionAttributeValues![':pk'] === 'APPT');
-    expect(appt.map((q) => q.ExclusiveStartKey)).toEqual([undefined, { PK: 'APPT', SK: 'a#1' }]);
+    const appt = queries().filter((q) => q.ExpressionAttributeValues![':pk'] === 'CAL#00000000000000000000000000#APPT');
+    expect(appt.map((q) => q.ExclusiveStartKey)).toEqual([undefined, { PK: 'CAL#00000000000000000000000000#APPT', SK: 'a#1' }]);
     expect(appt.every((q) => q.KeyConditionExpression === 'PK = :pk AND SK BETWEEN :from AND :to' && q.ConsistentRead)).toBe(true);
   });
 
   it('propagates a DynamoDB failure and throws CalendarConfigError when the zone is broken', async () => {
     ddb.on(QueryCommand).rejects(new Error('network down'));
-    await expect(db.readCalendarRange('2026-11-16', '2026-11-16')).rejects.toThrow('network down');
+    await expect(db.readCalendarRange(CAL, '2026-11-16', '2026-11-16')).rejects.toThrow('network down');
     const broken = await load({ CALENDAR_TIME_ZONE: 'Not/AZone' });
-    await expect(broken.readCalendarRange('2026-11-16', '2026-11-16')).rejects.toThrow(broken.CalendarConfigError);
+    await expect(broken.readCalendarRange(CAL, '2026-11-16', '2026-11-16')).rejects.toThrow(broken.CalendarConfigError);
   });
 });
 
@@ -1380,24 +1383,24 @@ describe('bookAppointment', () => {
   };
 
   beforeEach(() => {
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'TYPE' } }).resolves({
-      Items: [{ PK: 'TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio', createdAt: NOW, updatedAt: NOW }],
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#TYPE' } }).resolves({
+      Items: [{ PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio', createdAt: NOW, updatedAt: NOW }],
     });
   });
 
   it('writes the exact five-item transaction: lock, APPT, APPTID, EVENT, the marker check', async () => {
-    await db.bookAppointment(booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
+    await db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
     expect(transactions()).toHaveLength(1);
     const [lock, appt, pointer, event, marker, ...rest] = transactions()[0]!.TransactItems!;
     expect(rest).toEqual([]);
-    expect(lock!.Update!.Key).toEqual({ PK: 'LOCK', SK: 'LOCK' });
-    expect(appt).toEqual({ Put: { TableName: TABLE, Item: { PK: 'APPT', SK: `${START}#${APPT_ID}`, ...stored } } });
-    expect(pointer).toEqual({ Put: { TableName: TABLE, Item: { PK: `APPTID#${APPT_ID}`, SK: 'APPTID', sk: `${START}#${APPT_ID}` } } });
+    expect(lock!.Update!.Key).toEqual({ PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' });
+    expect(appt).toEqual({ Put: { TableName: TABLE, Item: { PK: 'CAL#00000000000000000000000000#APPT', SK: `${START}#${APPT_ID}`, ...stored } } });
+    expect(pointer).toEqual({ Put: { TableName: TABLE, Item: { PK: `CAL#00000000000000000000000000#APPTID#${APPT_ID}`, SK: 'APPTID', sk: `${START}#${APPT_ID}` } } });
     expect(event).toEqual({
       Put: {
         TableName: TABLE,
         Item: {
-          PK: 'EVENT',
+          PK: 'CAL#00000000000000000000000000#EVENT',
           SK: `${BOOK_NOW}#${EVENT_ID}`,
           eventId: EVENT_ID,
           type: 'appointment.booked',
@@ -1410,13 +1413,13 @@ describe('bookAppointment', () => {
       },
     });
     expect(marker).toEqual({
-      ConditionCheck: { TableName: TABLE, Key: { PK: 'DELETEDUSER#sub-alice', SK: 'DELETEDUSER' }, ConditionExpression: 'attribute_not_exists(PK)' },
+      ConditionCheck: { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#DELETEDUSER#sub-alice', SK: 'DELETEDUSER' }, ConditionExpression: 'attribute_not_exists(PK)' },
     });
   });
 
   it('answers the stored appointment as response fields (no userId, no version) and the settings it read', async () => {
-    ddb.on(GetCommand, { Key: { PK: 'SETTINGS', SK: 'SETTINGS' } }).resolves({ Item: { PK: 'SETTINGS', SK: 'SETTINGS', ...VALUES, updatedAt: NOW, updatedBy: ADMIN } });
-    const { result, attempts } = await db.bookAppointment(booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
+    ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves({ Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', ...VALUES, updatedAt: NOW, updatedBy: ADMIN } });
+    const { result, attempts } = await db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
     expect(attempts).toBe(1);
     expect(result).toEqual({
       ok: true,
@@ -1448,13 +1451,13 @@ describe('bookAppointment', () => {
 
   it('stores the date as the local date of start (a 00:30 local start is the next UTC day’s date)', async () => {
     const late = { ...booking, start: '2026-11-15T23:30:00.000Z', end: '2026-11-16T00:30:00.000Z' };
-    await db.bookAppointment(late, BOOK_TODAY, BOOK_NOW, () => studioWindow);
+    await db.bookAppointment(CAL, late, BOOK_TODAY, BOOK_NOW, () => studioWindow);
     expect(transactions()[0]!.TransactItems![1]!.Put!.Item!.date).toBe('2026-11-16');
   });
 
   it('copies the actor field by field and stores a null note as null', async () => {
     const by = { username: 'admin', role: 'admin', extra: 'x' } as unknown as typeof ALICE;
-    await db.bookAppointment({ ...booking, note: null, by }, BOOK_TODAY, BOOK_NOW, () => studioWindow);
+    await db.bookAppointment(CAL, { ...booking, note: null, by }, BOOK_TODAY, BOOK_NOW, () => studioWindow);
     const item = transactions()[0]!.TransactItems![1]!.Put!.Item!;
     expect(item.note).toBeNull();
     expect(item.createdBy).toEqual(ADMIN);
@@ -1462,22 +1465,22 @@ describe('bookAppointment', () => {
   });
 
   it('reads the settings and the state inside the attempt, consistently, appointments from now − 24 h', async () => {
-    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'APPT' } }).resolves({
-      Items: [{ PK: 'APPT', SK: `${START}#A9`, userId: 'sub-bob', username: 'bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked', note: 'private' }],
+    ddb.on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } }).resolves({
+      Items: [{ PK: 'CAL#00000000000000000000000000#APPT', SK: `${START}#A9`, userId: 'sub-bob', username: 'bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked', note: 'private' }],
     });
     const check = vi.fn(() => studioWindow);
-    await db.bookAppointment(booking, BOOK_TODAY, BOOK_NOW, check);
+    await db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, check);
     expect(ddb.commandCalls(GetCommand).map((c) => c.args[0].input)).toEqual([
-      { TableName: TABLE, Key: { PK: 'LOCK', SK: 'LOCK' }, ConsistentRead: true },
-      { TableName: TABLE, Key: { PK: 'SETTINGS', SK: 'SETTINGS' }, ConsistentRead: true },
+      { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#LOCK', SK: 'LOCK' }, ConsistentRead: true },
+      { TableName: TABLE, Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' }, ConsistentRead: true },
     ]);
     const conditions = Object.fromEntries(queries().map((q) => [q.ExpressionAttributeValues![':pk'], [q.KeyConditionExpression, q.ExpressionAttributeValues![':from']]]));
     expect(conditions).toEqual({
-      TYPE: ['PK = :pk', undefined],
-      PATTERN: ['PK = :pk', undefined],
-      OVERRIDE: ['PK = :pk AND SK >= :from', BOOK_TODAY],
-      WINDOW: ['PK = :pk AND SK >= :from', BOOK_TODAY],
-      APPT: ['PK = :pk AND SK >= :from', '2026-11-09T09:00:00.000Z'],
+      'CAL#00000000000000000000000000#TYPE': ['PK = :pk', undefined],
+      'CAL#00000000000000000000000000#PATTERN': ['PK = :pk', undefined],
+      'CAL#00000000000000000000000000#OVERRIDE': ['PK = :pk AND SK >= :from', BOOK_TODAY],
+      'CAL#00000000000000000000000000#WINDOW': ['PK = :pk AND SK >= :from', BOOK_TODAY],
+      'CAL#00000000000000000000000000#APPT': ['PK = :pk AND SK >= :from', '2026-11-09T09:00:00.000Z'],
     });
     expect(queries().every((q) => q.ConsistentRead)).toBe(true);
     // The check gets the state with the owner's userId, never the note, and the default settings.
@@ -1490,7 +1493,7 @@ describe('bookAppointment', () => {
   });
 
   it('writes nothing and answers the refusal when the check fails', async () => {
-    const { result } = await db.bookAppointment(booking, BOOK_TODAY, BOOK_NOW, () => ({ error: 'slot_taken' as const, message: 'The time is already booked' }));
+    const { result } = await db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => ({ error: 'slot_taken' as const, message: 'The time is already booked' }));
     expect(result).toEqual({ ok: false, error: 'slot_taken', message: 'The time is already booked' });
     expect(transactions()).toHaveLength(0);
   });
@@ -1498,14 +1501,14 @@ describe('bookAppointment', () => {
   it('AC-34: after a lost lock it re-reads and re-checks; the slot is now taken, so nothing is written', async () => {
     vi.useFakeTimers();
     ddb
-      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'APPT' } })
+      .on(QueryCommand, { ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#APPT' } })
       .resolvesOnce({ Items: [] })
-      .resolves({ Items: [{ PK: 'APPT', SK: `${START}#B1`, userId: 'sub-bob', username: 'bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked' }] });
+      .resolves({ Items: [{ PK: 'CAL#00000000000000000000000000#APPT', SK: `${START}#B1`, userId: 'sub-bob', username: 'bob', start: START, end: END, date: '2026-11-16', typeId: STUDIO, status: 'booked' }] });
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy());
     const check = vi.fn((state: { appointments: readonly unknown[] }) =>
       state.appointments.length === 0 ? studioWindow : { error: 'slot_taken' as const, message: 'The time is already booked' },
     );
-    const pending = db.bookAppointment(booking, BOOK_TODAY, BOOK_NOW, check);
+    const pending = db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, check);
     await vi.runAllTimersAsync();
     expect(await pending).toEqual({ result: { ok: false, error: 'slot_taken', message: 'The time is already booked' }, attempts: 2 });
     expect(check).toHaveBeenCalledTimes(2);
@@ -1515,7 +1518,7 @@ describe('bookAppointment', () => {
   it('keeps the same ids across a retry', async () => {
     vi.useFakeTimers();
     ddb.on(TransactWriteCommand).rejectsOnce(lockBusy()).resolves({});
-    const pending = db.bookAppointment(booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
+    const pending = db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
     await vi.runAllTimersAsync();
     expect((await pending).attempts).toBe(2);
     expect(transactions().map((t) => [t.TransactItems![1]!.Put!.Item!.SK, t.TransactItems![3]!.Put!.Item!.SK])).toEqual([
@@ -1526,7 +1529,7 @@ describe('bookAppointment', () => {
 
   it('R-BOOK-10: a failed marker check answers user_not_found without a retry', async () => {
     ddb.on(TransactWriteCommand).rejects(cancelled('None', 'None', 'None', 'None', 'ConditionalCheckFailed'));
-    expect(await db.bookAppointment(booking, BOOK_TODAY, BOOK_NOW, () => studioWindow)).toEqual({
+    expect(await db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow)).toEqual({
       result: { ok: false, error: 'user_not_found' },
       attempts: 1,
     });
@@ -1536,7 +1539,7 @@ describe('bookAppointment', () => {
   it('three lost attempts throw ConcurrentUpdateError', async () => {
     vi.useFakeTimers();
     ddb.on(TransactWriteCommand).rejects(lockBusy());
-    const pending = db.bookAppointment(booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
+    const pending = db.bookAppointment(CAL, booking, BOOK_TODAY, BOOK_NOW, () => studioWindow);
     const failed = expect(pending).rejects.toEqual(expect.objectContaining({ name: 'ConcurrentUpdateError', attempts: 3 }));
     await vi.runAllTimersAsync();
     await failed;

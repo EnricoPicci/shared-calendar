@@ -6,6 +6,7 @@ import { checkAvailabilityWrite } from '../lib/calendarRules';
 import { error, noContent, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status and default text of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3). A
 // delete brings in no type, adds no pattern and cannot create an overlap
@@ -61,7 +62,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const { patternId } = param.value;
 
   try {
-    const { result, attempts } = await deletePattern(patternId, today, now, (state) =>
+    const { result, attempts } = await deletePattern(INTERIM_CALENDAR_ID, patternId, today, now, (state) =>
       checkAvailabilityWrite({ kind: 'pattern', patternId, pattern: null }, state, today, now, timeZone),
     );
     const fields = { ...caller, patternId, lockAttempts: attempts };

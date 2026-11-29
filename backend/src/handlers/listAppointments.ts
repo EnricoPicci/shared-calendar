@@ -6,6 +6,7 @@ import { cancellableUntilFor, toResponse } from '../lib/calendarRules';
 import { error, ok, parseQuery, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // GET /calendar/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16, and section
 // 8.6): the Administrator and Users. Exactly one selection, `from` and `to` (at most 92 days, by
@@ -60,7 +61,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   let body: ListAppointmentsResponse;
   try {
-    const { appointments, settings } = await listAppointments(selection, filter, now);
+    const { appointments, settings } = await listAppointments(INTERIM_CALENDAR_ID, selection, filter, now);
     body = { appointments: appointments.map((a) => toResponse(a.appointment, cancellableUntilFor(a.appointment, role, settings))) };
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not list the appointments'), { ...fields, ...target, reason: err });

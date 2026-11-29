@@ -1,6 +1,7 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v3 (2026-11-29): step cal2 done, the contract of several calendars in `shared/`.
+**Version:** v4 (2026-11-29): step cal3 done, every key of the tables `calendar` and `mail`
+carries its calendar. v3 (2026-11-29): step cal2 done, the contract of several calendars in `shared/`.
 v2 (2026-11-29): step cal1 done, the facts tried and every one holding; item R12
 written by what the trial's deletion showed; finding F10's base measured. v1 (2026-11-28): the
 plan, after the Product Owner's decisions of the brief, the confirmation of K26 to K32 and the
@@ -337,7 +338,30 @@ Three Italian wordings in section 7. Step cal3 finds the names it needs: `Calend
 - **Documents:** `docs/ARCHITECTURE.md` sections 5.3 and 5.5 (the keys);
   `docs/SHARED_CALENDAR_SPEC.md` section 13.
 
-**As done (step cal3).**
+**As done (step cal3).** Done on 2026-11-29. One function builds every partition key of a
+calendar, `calendarPartition` of the new `backend/src/lib/calendarKeys.ts`
+(`CAL#<calendarId>#<kind>`); `calendarDb.ts`, `calendarEvents.ts` and `mailDb.ts` take their
+keys from it and write none themselves. Every exported function of `calendarDb.ts` that touches
+the table takes the calendar's identifier first, `withCalendarLock` among them, so each calendar
+has its own lock; `appointmentEvent` takes it too; in `mailDb.ts` the settings and the daily
+mark take it, the person's count does not. `backend/src/lib/interimCalendar.ts` holds
+`INTERIM_CALENDAR_ID`, twenty-six zeros, a ULID no calendar made by the API can get; the 24
+handlers pass it (the mailer in seven calls). No route, answer, permission or template line
+changed. **Differed from the plan**: the keys' one place is a module of its own and not a part
+of `calendarDb.ts`, since `mailDb.ts` needs it too; the deleted-user marker, which the design's
+section 10.1 removes, is still in use and so moved into its calendar
+(`CAL#<calendarId>#DELETEDUSER#<sub>`) until step cal6 removes it; the items written before
+this step are not read any more, which matters only to a local table (the journeys empty it)
+and to nothing in the cloud, where nothing is carried over. New tests:
+`tests/unit/lib/calendarKeys.test.ts` and `tests/unit/lib/calendarIsolation.test.ts`, which
+calls each of the 26 functions that take a calendar for calendar A and for calendar B and finds
+every partition touched to be the caller's own, and fails when a new such function is not in
+its list. Back end 2146 unit tests, 100 % lines; `calendar.test.ts` (97) and `mail.test.ts`
+(16) green, run whole, with only the keys they read in the tables changed, so no journey's page
+changed but `docs/journeys/concepts.md`, which explains the prefix once. Merged:
+`docs/ARCHITECTURE.md` v20 (sections 5.3 and 5.5), `docs/SHARED_CALENDAR_SPEC.md` v22
+(section 13), `backend/CLAUDE.md`, `docs/FOLDER_STRUCTURE.md`. Step cal4 finds every function
+of the library already asking for its calendar.
 
 ### Step cal4 — A person is named by their identifier
 

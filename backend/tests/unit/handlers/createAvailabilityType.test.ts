@@ -33,7 +33,7 @@ const asCaller = (username: string, groups: string[], body?: string) =>
 const asAdmin = (body = JSON.stringify({ name: '  Studio ' })) => asCaller('admin', ['admin'], body);
 
 const typeItem = (n: number, name: string) => ({
-  PK: 'TYPE',
+  PK: 'CAL#00000000000000000000000000#TYPE',
   SK: `01JC00000000000000000000${String(n).padStart(2, '0')}`,
   name,
   nameKey: name.toLowerCase(),
@@ -85,7 +85,7 @@ describe('createAvailabilityType handler', () => {
     expect(transactions()[0]!.TransactItems![1]).toEqual({
       Put: {
         TableName: 'calendar-test',
-        Item: { PK: 'TYPE', SK: created.typeId, name: 'Studio', nameKey: 'studio', capacity: 1, createdAt: NOW, updatedAt: NOW },
+        Item: { PK: 'CAL#00000000000000000000000000#TYPE', SK: created.typeId, name: 'Studio', nameKey: 'studio', capacity: 1, createdAt: NOW, updatedAt: NOW },
       },
     });
   });

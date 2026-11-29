@@ -45,7 +45,7 @@ const put = (date: string, body: unknown = AC06, claims = admin) =>
 beforeEach(async () => {
   reset();
   // The pattern of docs/SHARED_CALENDAR_SPEC.md AC-04, Mon 08:00–12:00 Studio from 2026-11-01.
-  onPartition('PATTERN', [patternItem(P1)]);
+  onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
   handler = await load();
 });
 afterEach(cleanUp);
@@ -61,7 +61,7 @@ describe('setOverride handler', () => {
     expect(transactions()[0]!.TransactItems![1]).toEqual({
       Put: {
         TableName: 'calendar-test',
-        Item: { PK: 'OVERRIDE', SK: MONDAY, windows: [w('09:00', '12:00')], updatedAt: NOW, updatedBy: { username: 'admin', role: 'admin' } },
+        Item: { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: MONDAY, windows: [w('09:00', '12:00')], updatedAt: NOW, updatedBy: { username: 'admin', role: 'admin' } },
       },
     });
   });
@@ -78,7 +78,7 @@ describe('setOverride handler', () => {
   });
 
   it('replaces an override the date already has (R-OVR-02)', async () => {
-    onPartition('OVERRIDE', [{ PK: 'OVERRIDE', SK: MONDAY, windows: [w('14:00', '15:00', POOL)], updatedAt: '2026-11-01T08:00:00.000Z' }]);
+    onPartition('CAL#00000000000000000000000000#OVERRIDE', [{ PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: MONDAY, windows: [w('14:00', '15:00', POOL)], updatedAt: '2026-11-01T08:00:00.000Z' }]);
     expect((await put(MONDAY, { windows: [w('14:30', '16:30')] })).statusCode).toBe(200);
   });
 
@@ -132,7 +132,7 @@ describe('setOverride handler', () => {
     });
 
     it('refuses a window that overlaps a one-off window of the date', async () => {
-      onPartition('WINDOW', [windowItem(W1, MONDAY, '12:00', '13:00', STUDIO)]);
+      onPartition('CAL#00000000000000000000000000#WINDOW', [windowItem(W1, MONDAY, '12:00', '13:00', STUDIO)]);
       const response = await put(MONDAY, { windows: [w('11:00', '13:00')] });
       expect(response.statusCode).toBe(409);
       expect(bodyOf(response)).toEqual({
@@ -142,7 +142,7 @@ describe('setOverride handler', () => {
     });
 
     it('allows touching windows, also of different types, and a one-off window it touches', async () => {
-      onPartition('WINDOW', [windowItem(W1, MONDAY, '12:00', '13:00', STUDIO)]);
+      onPartition('CAL#00000000000000000000000000#WINDOW', [windowItem(W1, MONDAY, '12:00', '13:00', STUDIO)]);
       expect((await put(MONDAY, { windows: [w('09:00', '10:00'), w('10:00', '12:00', POOL), w('13:00', '14:00', POOL)] })).statusCode).toBe(200);
     });
 
@@ -153,7 +153,7 @@ describe('setOverride handler', () => {
 
   describe('conflicts with appointments (R-AV-03, R-AV-04)', () => {
     // alice holds 2026-11-16 09:00–10:00 local Studio (08:00Z–09:00Z).
-    beforeEach(() => onPartition('APPT', [aliceItem]));
+    beforeEach(() => onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]));
     const aliceConflict = { appointmentId: 'A1', username: 'alice', start: aliceItem.start, end: aliceItem.end };
 
     it('AC-25: an empty override under alice’s appointment is 409 with conflicts', async () => {
@@ -184,7 +184,7 @@ describe('setOverride handler', () => {
     });
 
     it('a cancelled appointment never conflicts', async () => {
-      onPartition('APPT', [{ ...aliceItem, status: 'cancelled' }]);
+      onPartition('CAL#00000000000000000000000000#APPT', [{ ...aliceItem, status: 'cancelled' }]);
       expect((await put(MONDAY, { windows: [] })).statusCode).toBe(200);
     });
 
@@ -194,7 +194,7 @@ describe('setOverride handler', () => {
     });
 
     it('lists the conflicts by start', async () => {
-      onPartition('APPT', [bobItem, aliceItem]);
+      onPartition('CAL#00000000000000000000000000#APPT', [bobItem, aliceItem]);
       const response = await put(MONDAY, { windows: [] });
       expect(bodyOf(response)).toEqual({
         error: 'availability_conflict',
@@ -295,7 +295,7 @@ describe('setOverride handler logging (AC-36)', () => {
   });
 
   it('logs a conflict with conflictCount, never the conflicts or the usernames in them', async () => {
-    onPartition('APPT', [aliceItem, bobItem]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem, bobItem]);
     await put(MONDAY, { windows: [] });
     expect(logLines()).toEqual([expect.objectContaining({ outcome: 'conflict', status: 409, date: MONDAY, lockAttempts: 1, conflictCount: 2 })]);
     expect(output.join('')).not.toContain('conflicts');

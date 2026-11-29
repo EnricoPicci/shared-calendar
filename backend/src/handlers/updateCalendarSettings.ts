@@ -5,6 +5,7 @@ import { calendarConfig, ConcurrentUpdateError, putSettings } from '../lib/calen
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // PUT /calendar/settings (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 2): the Administrator
 // only. Replaces the four editable values together (docs/SHARED_CALENDAR_SPEC.md R-SET-02) under
@@ -43,7 +44,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   if (!body.ok) return done('invalid_request', body.response, caller);
 
   try {
-    const { result, attempts } = await putSettings(body.value, { username: caller.username, role: 'admin' }, now);
+    const { result, attempts } = await putSettings(INTERIM_CALENDAR_ID, body.value, { username: caller.username, role: 'admin' }, now);
     return done('updated', ok(200, result), { ...caller, lockAttempts: attempts });
   } catch (err) {
     if (err instanceof ConcurrentUpdateError) {

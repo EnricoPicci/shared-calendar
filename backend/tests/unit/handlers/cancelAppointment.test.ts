@@ -125,7 +125,7 @@ describe('cancelAppointment handler', () => {
   });
 
   it('follows the saved notice: 720 h makes alice’s cancel too late', async () => {
-    ddb.on(GetCommand, { Key: { PK: 'SETTINGS', SK: 'SETTINGS' } }).resolves({
+    ddb.on(GetCommand, { Key: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS' } }).resolves({
       Item: { cancellationNoticeHours: 720, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: BOOKED_AT, updatedBy: admin },
     });
     expect((await cancel()).statusCode).toBe(403);
@@ -140,7 +140,7 @@ describe('cancelAppointment handler', () => {
   });
 
   it('an unknown id is 404 for both roles', async () => {
-    ddb.on(GetCommand, { Key: { PK: `APPTID#${APPT_ID}`, SK: 'APPTID' } }).resolves({});
+    ddb.on(GetCommand, { Key: { PK: `CAL#00000000000000000000000000#APPTID#${APPT_ID}`, SK: 'APPTID' } }).resolves({});
     for (const claims of [alice, admin]) expect((await cancel(claims)).statusCode).toBe(404);
   });
 

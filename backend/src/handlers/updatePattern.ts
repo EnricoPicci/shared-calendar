@@ -6,6 +6,7 @@ import { checkAvailabilityWrite } from '../lib/calendarRules';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status and default text of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3): the
 // pattern in the path is a 404, and a refusal's own message (overlap, conflict) replaces the
@@ -66,7 +67,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   const pattern = { patternId, ...body.value };
   try {
-    const { result, attempts } = await updatePattern(pattern, today, now, (state) =>
+    const { result, attempts } = await updatePattern(INTERIM_CALENDAR_ID, pattern, today, now, (state) =>
       checkAvailabilityWrite({ kind: 'pattern', patternId, pattern }, state, today, now, timeZone),
     );
     const fields = { ...caller, patternId, lockAttempts: attempts };

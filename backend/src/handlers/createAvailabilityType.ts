@@ -7,6 +7,7 @@ import { checkTypeName, typeNameKey } from '../lib/calendarRules';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 const REFUSALS = {
   type_name_exists: 'A type with this name already exists',
@@ -54,7 +55,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   // Generated once, outside the lock loop: a retry writes the same id.
   const typeId = ulid();
   try {
-    const { result, attempts } = await createType({ typeId, name, nameKey: typeNameKey(name), capacity }, now, (types) =>
+    const { result, attempts } = await createType(INTERIM_CALENDAR_ID, { typeId, name, nameKey: typeNameKey(name), capacity }, now, (types) =>
       checkTypeName(name, types),
     );
     const fields = { ...caller, typeId, lockAttempts: attempts };

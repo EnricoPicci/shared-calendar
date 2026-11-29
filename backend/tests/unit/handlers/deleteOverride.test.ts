@@ -39,8 +39,8 @@ beforeEach(async () => {
   reset();
   // The pattern of docs/SHARED_CALENDAR_SPEC.md AC-04 (Mon 08:00–12:00 Studio) and the override of
   // docs/SHARED_CALENDAR_SPEC.md AC-06 on 2026-11-16.
-  onPartition('PATTERN', [patternItem(P1)]);
-  onPartition('OVERRIDE', [overrideItem(MONDAY, [{ start: '09:00', end: '12:00', typeId: STUDIO }])]);
+  onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
+  onPartition('CAL#00000000000000000000000000#OVERRIDE', [overrideItem(MONDAY, [{ start: '09:00', end: '12:00', typeId: STUDIO }])]);
   handler = await load();
 });
 afterEach(cleanUp);
@@ -50,7 +50,7 @@ describe('deleteOverride handler', () => {
   it('deletes the override and answers 204 with no body; the patterns apply again (R-OVR-02)', async () => {
     const response = await del(MONDAY);
     expect(response).toEqual({ statusCode: 204 });
-    expect(transactions()[0]!.TransactItems![1]).toEqual({ Delete: { TableName: 'calendar-test', Key: { PK: 'OVERRIDE', SK: MONDAY } } });
+    expect(transactions()[0]!.TransactItems![1]).toEqual({ Delete: { TableName: 'calendar-test', Key: { PK: 'CAL#00000000000000000000000000#OVERRIDE', SK: MONDAY } } });
   });
 
   it('answers 404 override_not_found for a date without one', async () => {
@@ -62,7 +62,7 @@ describe('deleteOverride handler', () => {
 
   describe('date_in_past (R-AV-02), before the lock', () => {
     it('refuses yesterday with 409, whether it has an override or not, and touches nothing', async () => {
-      onPartition('OVERRIDE', [overrideItem(YESTERDAY, [])]);
+      onPartition('CAL#00000000000000000000000000#OVERRIDE', [overrideItem(YESTERDAY, [])]);
       const response = await del(YESTERDAY);
       expect(response.statusCode).toBe(409);
       expect(bodyOf(response)).toEqual({ error: 'date_in_past', message: 'The date is in the past' });
@@ -70,14 +70,14 @@ describe('deleteOverride handler', () => {
     });
 
     it('accepts today', async () => {
-      onPartition('OVERRIDE', [overrideItem(TODAY, [])]);
+      onPartition('CAL#00000000000000000000000000#OVERRIDE', [overrideItem(TODAY, [])]);
       expect((await del(TODAY)).statusCode).toBe(204);
     });
   });
 
   it('refuses with 409 availability_overlap when the returning pattern window overlaps a one-off window (6.5, last row)', async () => {
-    onPartition('OVERRIDE', [overrideItem(MONDAY, [])]);
-    onPartition('WINDOW', [windowItem(W1, MONDAY, '09:00', '10:00', POOL)]);
+    onPartition('CAL#00000000000000000000000000#OVERRIDE', [overrideItem(MONDAY, [])]);
+    onPartition('CAL#00000000000000000000000000#WINDOW', [windowItem(W1, MONDAY, '09:00', '10:00', POOL)]);
     const response = await del(MONDAY);
     expect(response.statusCode).toBe(409);
     expect(bodyOf(response)).toEqual({
@@ -88,15 +88,15 @@ describe('deleteOverride handler', () => {
   });
 
   it('allows it when the one-off window only touches the returning pattern window', async () => {
-    onPartition('OVERRIDE', [overrideItem(MONDAY, [])]);
-    onPartition('WINDOW', [windowItem(W1, MONDAY, '12:00', '13:00', POOL)]);
+    onPartition('CAL#00000000000000000000000000#OVERRIDE', [overrideItem(MONDAY, [])]);
+    onPartition('CAL#00000000000000000000000000#WINDOW', [windowItem(W1, MONDAY, '12:00', '13:00', POOL)]);
     expect((await del(MONDAY)).statusCode).toBe(204);
   });
 
   it('refuses with 409 availability_conflict when the override held an appointment the patterns do not', async () => {
     // The override gives 08:00–12:00 Pool; alice's 09:00–10:00 is a Pool appointment; the pattern is Studio.
-    onPartition('OVERRIDE', [overrideItem(MONDAY, [{ start: '08:00', end: '12:00', typeId: POOL }])]);
-    onPartition('APPT', [{ ...aliceItem, typeId: POOL }]);
+    onPartition('CAL#00000000000000000000000000#OVERRIDE', [overrideItem(MONDAY, [{ start: '08:00', end: '12:00', typeId: POOL }])]);
+    onPartition('CAL#00000000000000000000000000#APPT', [{ ...aliceItem, typeId: POOL }]);
     const response = await del(MONDAY);
     expect(response.statusCode).toBe(409);
     expect(bodyOf(response)).toEqual({
@@ -107,7 +107,7 @@ describe('deleteOverride handler', () => {
   });
 
   it('passes an appointment that the returning patterns still hold', async () => {
-    onPartition('APPT', [aliceItem]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]);
     expect((await del(MONDAY)).statusCode).toBe(204);
   });
 
@@ -178,8 +178,8 @@ describe('deleteOverride handler logging (AC-36)', () => {
 
   it('logs not_found, and a conflict with conflictCount but never the conflicts', async () => {
     await del('2026-11-23');
-    onPartition('OVERRIDE', [overrideItem(MONDAY, [{ start: '08:00', end: '12:00', typeId: POOL }])]);
-    onPartition('APPT', [{ ...aliceItem, typeId: POOL }]);
+    onPartition('CAL#00000000000000000000000000#OVERRIDE', [overrideItem(MONDAY, [{ start: '08:00', end: '12:00', typeId: POOL }])]);
+    onPartition('CAL#00000000000000000000000000#APPT', [{ ...aliceItem, typeId: POOL }]);
     await del(MONDAY);
     expect(logLines()).toEqual([
       expect.objectContaining({ outcome: 'not_found', status: 404, date: '2026-11-23' }),

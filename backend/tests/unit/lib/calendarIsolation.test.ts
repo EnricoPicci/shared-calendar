@@ -1,0 +1,100 @@
+import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import { mockClient } from 'aws-sdk-client-mock';
+import * as calendarDb from '../../../src/lib/calendarDb';
+import * as mailDb from '../../../src/lib/mailDb';
+
+// Two calendars in one table (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 10.1 and 10.5): every
+// function of the two modules that know the tables, called for calendar A, reads and writes
+// partitions of A only, and the same call for calendar B touches none of them.
+const ddb = mockClient(DynamoDBDocumentClient);
+const A = '01M6DMBE008N3QKX5R2D7W9VT4';
+const B = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
+const TODAY = '2026-11-10';
+const NOW = '2026-11-10T09:00:00.000Z';
+const ADMIN = { username: 'admin', role: 'admin' } as const;
+const ID = '01M70NR5E0Q7R2C9T5XH3KD8MV';
+const allow = () => null;
+const refuse = () => ({ error: 'slot_taken' as const });
+
+// One call of each function, by its name, for the calendar given.
+const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
+  getSettings: (c) => calendarDb.getSettings(c),
+  putSettings: (c) => calendarDb.putSettings(c, { cancellationNoticeHours: 1, minBookingNoticeHours: 0, bookingHorizonDays: 7, maxFutureAppointmentsPerUser: null }, ADMIN, NOW),
+  listTypes: (c) => calendarDb.listTypes(c),
+  createType: (c) => calendarDb.createType(c, { typeId: ID, name: 'Visit', nameKey: 'visit' }, NOW, allow),
+  renameType: (c) => calendarDb.renameType(c, ID, { name: 'Visit', nameKey: 'visit' }, NOW, allow),
+  deleteType: (c) => calendarDb.deleteType(c, ID, TODAY, NOW, allow),
+  listPatterns: (c) => calendarDb.listPatterns(c),
+  createPattern: (c) => calendarDb.createPattern(c, { patternId: ID, weekday: 1, start: '09:00', end: '10:00', typeId: ID, validFrom: TODAY, validUntil: null }, TODAY, NOW, allow),
+  updatePattern: (c) => calendarDb.updatePattern(c, { patternId: ID, weekday: 1, start: '09:00', end: '10:00', typeId: ID, validFrom: TODAY, validUntil: null }, TODAY, NOW, allow),
+  deletePattern: (c) => calendarDb.deletePattern(c, ID, TODAY, NOW, allow),
+  setOverride: (c) => calendarDb.setOverride(c, TODAY, [], ADMIN, TODAY, NOW, allow),
+  deleteOverride: (c) => calendarDb.deleteOverride(c, TODAY, TODAY, NOW, allow),
+  createOneOffWindow: (c) => calendarDb.createOneOffWindow(c, { windowId: ID, date: TODAY, start: '09:00', end: '10:00', typeId: ID }, ADMIN, TODAY, NOW, allow),
+  deleteOneOffWindow: (c) => calendarDb.deleteOneOffWindow(c, ID, TODAY, NOW, allow),
+  readCalendarRange: (c) => calendarDb.readCalendarRange(c, TODAY, TODAY),
+  bookAppointment: (c) =>
+    calendarDb.bookAppointment(c, { appointmentId: ID, eventId: ID, userId: 'sub-alice', username: 'alice', start: NOW, end: NOW, note: null, by: ADMIN }, TODAY, NOW, refuse),
+  listAppointments: (c) => calendarDb.listAppointments(c, { upcoming: true }, { owner: null, status: 'all' }, NOW),
+  cancelAppointment: (c) => calendarDb.cancelAppointment(c, { appointmentId: ID, eventId: ID, by: ADMIN }, NOW, refuse),
+  updateAppointmentNote: (c) => calendarDb.updateAppointmentNote(c, { appointmentId: ID, eventId: ID, by: ADMIN, note: null }, NOW, () => ({ error: 'appointment_not_found' as const })),
+  changeAppointment: (c) => calendarDb.changeAppointment(c, { appointmentId: ID, newAppointmentId: ID, eventId: ID, start: NOW, end: NOW, note: undefined, by: ADMIN }, TODAY, NOW, refuse),
+  markUserDeleted: (c) => calendarDb.markUserDeleted(c, { userId: 'sub-alice', username: 'alice' }, ADMIN, NOW, () => ID),
+  withCalendarLock: (c) => calendarDb.withCalendarLock(c, async () => ({ write: [], result: null })),
+  getMailSettings: (c) => mailDb.getMailSettings(c),
+  putMailSettings: (c) => mailDb.putMailSettings(c, { dailyEnabled: true, dailyHour: 7 }, 'admin', NOW),
+  takeDailyMark: (c) => mailDb.takeDailyMark(c, TODAY, 'hour', NOW),
+  finishDailyMark: (c) => mailDb.finishDailyMark(c, TODAY, NOW, { state: 'failed' }, NOW),
+};
+
+// Every partition key a call sent to DynamoDB: of a key, of an item, of a query, of each item of a
+// transaction.
+function partitions(): string[] {
+  const of = (input: { Key?: { PK?: unknown }; Item?: { PK?: unknown }; ExpressionAttributeValues?: Record<string, unknown> }) =>
+    [input.Key?.PK, input.Item?.PK, input.ExpressionAttributeValues?.[':pk']].filter((pk): pk is string => typeof pk === 'string');
+  const single = [GetCommand, PutCommand, UpdateCommand, QueryCommand].flatMap((command) => ddb.commandCalls(command as typeof GetCommand).flatMap((call) => of(call.args[0].input)));
+  const transacted = ddb
+    .commandCalls(TransactWriteCommand)
+    .flatMap((call) => call.args[0].input.TransactItems ?? [])
+    .flatMap((item) => [item.Put, item.Update, item.Delete, item.ConditionCheck].flatMap((part) => (part ? of(part) : [])));
+  return [...single, ...transacted];
+}
+
+beforeEach(() => {
+  ddb.reset();
+  ddb.onAnyCommand().resolves({});
+  vi.stubEnv('CALENDAR_TABLE', 'calendar');
+  vi.stubEnv('MAIL_TABLE', 'mail');
+  vi.stubEnv('CALENDAR_TIME_ZONE', 'Europe/Rome');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+describe('two calendars in one table', () => {
+  it('every function that takes a calendar is tried here', () => {
+    const takesCalendar = (module: object) =>
+      Object.entries(module)
+        .filter(([, value]) => typeof value === 'function' && /^(async )?(function \w*)?\(?calendarId\b/.test(String(value)))
+        .map(([name]) => name);
+    expect([...takesCalendar(calendarDb), ...takesCalendar(mailDb)].sort()).toEqual(Object.keys(CALLS).sort());
+  });
+
+  it.each(Object.keys(CALLS))('%s for calendar A touches partitions of A alone', async (name) => {
+    await CALLS[name]!(A);
+    const touched = partitions();
+    expect(touched.length).toBeGreaterThan(0);
+    for (const pk of touched) expect(pk.startsWith(`CAL#${A}#`), pk).toBe(true);
+  });
+
+  it.each(Object.keys(CALLS))('%s for calendar B touches nothing that the same call for A touched', async (name) => {
+    await CALLS[name]!(A);
+    const ofA = new Set(partitions());
+    ddb.resetHistory();
+    await CALLS[name]!(B);
+    const ofB = partitions();
+    expect(ofB.length).toBe(ofA.size > 0 ? ofB.length : -1);
+    for (const pk of ofB) expect(ofA.has(pk), pk).toBe(false);
+  });
+});

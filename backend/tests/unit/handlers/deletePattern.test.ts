@@ -29,8 +29,8 @@ beforeEach(async () => {
   ddb.reset();
   ddb.on(GetCommand).resolves({});
   ddb.on(QueryCommand).resolves({ Items: [] });
-  onPartition('TYPE', typeItems);
-  onPartition('PATTERN', [patternItem(P1)]);
+  onPartition('CAL#00000000000000000000000000#TYPE', typeItems);
+  onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
   ddb.on(TransactWriteCommand).resolves({});
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -53,11 +53,11 @@ const transactions = () => ddb.commandCalls(TransactWriteCommand).map((call) => 
 describe('deletePattern handler', () => {
   it('deletes the pattern and answers 204 with no body', async () => {
     expect(await handler(asAdmin())).toEqual({ statusCode: 204 });
-    expect(transactions()[0]!.TransactItems![1]).toEqual({ Delete: { TableName: 'calendar-test', Key: { PK: 'PATTERN', SK: P1 } } });
+    expect(transactions()[0]!.TransactItems![1]).toEqual({ Delete: { TableName: 'calendar-test', Key: { PK: 'CAL#00000000000000000000000000#PATTERN', SK: P1 } } });
   });
 
   it('answers 409 availability_conflict with the conflicts when an appointment depends on it', async () => {
-    onPartition('APPT', [aliceItem]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]);
     const response = await handler(asAdmin());
     expect(response.statusCode).toBe(409);
     expect(body(response)).toEqual({
@@ -70,7 +70,7 @@ describe('deletePattern handler', () => {
 
   it('deletes it when the appointment has ended', async () => {
     vi.setSystemTime(new Date('2026-11-16T09:00:00.000Z'));
-    onPartition('APPT', [aliceItem]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]);
     expect((await handler(asAdmin())).statusCode).toBe(204);
   });
 
@@ -143,7 +143,7 @@ describe('deletePattern handler logging', () => {
   });
 
   it('logs a conflict with its count, never the conflicts or their usernames', async () => {
-    onPartition('APPT', [aliceItem]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]);
     await handler(asAdmin());
     expect(logLines()).toEqual([expect.objectContaining({ outcome: 'conflict', status: 409, conflictCount: 1 })]);
     expect(output.join('')).not.toContain('alice');

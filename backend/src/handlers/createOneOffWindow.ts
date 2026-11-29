@@ -7,6 +7,7 @@ import { checkAvailabilityWrite } from '../lib/calendarRules';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The default text of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3); a refusal's own
 // message (an overlap names the date and both windows) replaces it. A new window only adds
@@ -72,7 +73,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const window = { windowId, ...body.value };
   const by = { username: caller.username, role: 'admin' as const };
   try {
-    const { result, attempts } = await createOneOffWindow(window, by, today, now, (state) =>
+    const { result, attempts } = await createOneOffWindow(INTERIM_CALENDAR_ID, window, by, today, now, (state) =>
       checkAvailabilityWrite({ kind: 'one_off', windowId, window }, state, today, now, timeZone),
     );
     const fields = { ...caller, windowId, date, lockAttempts: attempts };

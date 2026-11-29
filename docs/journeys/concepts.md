@@ -108,8 +108,15 @@ events and the deleted-user markers of removed Users stay in the table as histor
 The whole calendar lives in one DynamoDB table, `calendar` (`docs/SHARED_CALENDAR_SPEC.md`
 sections 13.1 and 13.2). Every item has two keys:
 
-- `PK`, the partition: which kind of item it is, such as `APPT` for every appointment;
+- `PK`, the partition: whose calendar the item is, then which kind of item it is, such as
+  `CAL#<calendarId>#APPT` for every appointment of one calendar;
 - `SK`, the sort key: which one it is. The items of one partition come back sorted by `SK`.
+
+Every `PK` starts with `CAL#<calendarId>#`, the identifier of the item's calendar, so two
+calendars in the table never share a partition. This page, like the journeys' pages, names a
+partition by its kind alone for short: "the partition `APPT`" is `CAL#<calendarId>#APPT` of the
+calendar the journey works on, and the table below leaves the prefix out. The same holds for the
+settings and the day's mark of the daily mail, in the table `mail`.
 
 The back end's journeys read the items directly, next to the API answers, with the helpers of
 `backend/tests/integration/setup.ts`: `getCalendarItem(PK, SK)` for one item,

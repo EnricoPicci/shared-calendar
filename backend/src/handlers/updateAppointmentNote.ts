@@ -7,6 +7,7 @@ import { cancellableUntilFor, checkNote, toResponse } from '../lib/calendarRules
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3); the message is the
 // check's.
@@ -68,7 +69,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   try {
     // The event id is made once, outside the lock loop: a retry writes the same one.
     const change = { appointmentId, eventId: ulid(), note, by: { username: caller.username, role: role as Role } };
-    const { result, attempts } = await updateAppointmentNote(change, now, (appointment) => checkNote(appointment, note, who, now));
+    const { result, attempts } = await updateAppointmentNote(INTERIM_CALENDAR_ID, change, now, (appointment) => checkNote(appointment, note, who, now));
     const fields = { ...caller, appointmentId, lockAttempts: attempts };
     if (!result.ok) {
       const status = STATUS[result.error];

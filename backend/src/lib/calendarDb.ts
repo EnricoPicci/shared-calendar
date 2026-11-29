@@ -30,13 +30,15 @@ import {
   type WindowBody,
 } from '@shared-calendar/shared';
 import { appointmentEvent, type AppointmentSnapshot, type EventInput } from './calendarEvents';
+import { calendarPartition } from './calendarKeys';
 import type { CalendarState, NoteRefusal, Refusal, StateAppointment, ViewAppointment } from './calendarRules';
 import { documentClient } from './db';
 
 // The calendar table (docs/SHARED_CALENDAR_SPEC.md section 13). This is the only module that knows
 // its item layout (docs/SHARED_CALENDAR_SPEC.md section 13.2) and the lock
 // (docs/SHARED_CALENDAR_SPEC.md section 13.4). Every read is strongly consistent: the lock relies
-// on it.
+// on it. Every exported function takes the calendar's identifier first, and every item it reads or
+// writes lies in a partition of that calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.1).
 
 // ── Configuration ──────────────────────────────────────────────────────────────────────────────
 
@@ -71,6 +73,17 @@ export function calendarConfig(): CalendarConfig {
   return config;
 }
 
+// ── One calendar's place in the table ──────────────────────────────────────────────────────────
+
+// The table and the calendar a function works on. Every key below is built from a scope, through
+// `pk`, so no function can read or write another calendar's items.
+type Scope = { table: string; calendarId: string };
+
+const scopeOf = (calendarId: string): Scope => ({ table: calendarConfig().table, calendarId });
+
+// The partition key of one kind of item of the scope's calendar.
+const pk = (scope: Scope, kind: string) => calendarPartition(scope.calendarId, kind);
+
 // ── The calendar lock (docs/SHARED_CALENDAR_SPEC.md section 13.4) ──────────────────────────────
 
 export type TransactItem = NonNullable<TransactWriteCommandInput['TransactItems']>[number];
@@ -99,22 +112,22 @@ export class ConcurrentUpdateError extends Error {
 export const LOCK_MAX_ATTEMPTS = 3;
 export const LOCK_WAIT_MS = { min: 50, max: 150 } as const;
 
-const LOCK_KEY = { PK: 'LOCK', SK: 'LOCK' } as const;
+const lockKey = (scope: Scope) => ({ PK: pk(scope, 'LOCK'), SK: 'LOCK' });
 
 // Codes of CancellationReasons[0] that mean "another write took the lock first": the version
 // condition failed, or (real DynamoDB, two transactions at once) the item was being written.
 const LOCK_BUSY = new Set(['ConditionalCheckFailed', 'TransactionConflict']);
 
-async function readLockVersion(table: string): Promise<number> {
-  const { Item } = await documentClient.send(new GetCommand({ TableName: table, Key: LOCK_KEY, ConsistentRead: true }));
+async function readLockVersion(scope: Scope): Promise<number> {
+  const { Item } = await documentClient.send(new GetCommand({ TableName: scope.table, Key: lockKey(scope), ConsistentRead: true }));
   return (Item?.version as number | undefined) ?? 0;
 }
 
 // SET version = v + 1, if the version is still v. Version 0 means "no lock item yet".
-function lockUpdate(table: string, version: number): TransactItem {
+function lockUpdate(scope: Scope, version: number): TransactItem {
   const update = {
-    TableName: table,
-    Key: LOCK_KEY,
+    TableName: scope.table,
+    Key: lockKey(scope),
     UpdateExpression: 'SET #version = :next',
     ExpressionAttributeNames: { '#version': 'version' },
   };
@@ -153,14 +166,14 @@ export function lockWaitMs(random: () => number = Math.random): number {
 // it was lost, any other reason in the same answer is stale and the retry re-reads. Otherwise a
 // failed condition the plan named answers its result (`onConditionFailed`), and any other failure
 // is thrown at once.
-export async function withCalendarLock<T>(attempt: () => Promise<LockedPlan<T>>): Promise<Locked<T>> {
-  const { table } = calendarConfig();
+export async function withCalendarLock<T>(calendarId: string, attempt: () => Promise<LockedPlan<T>>): Promise<Locked<T>> {
+  const scope = scopeOf(calendarId);
   for (let attempts = 1; ; attempts++) {
-    const version = await readLockVersion(table);
+    const version = await readLockVersion(scope);
     const plan = await attempt();
     if (plan.write === null) return { result: plan.result, attempts };
     try {
-      await documentClient.send(new TransactWriteCommand({ TransactItems: [lockUpdate(table, version), ...plan.write] }));
+      await documentClient.send(new TransactWriteCommand({ TransactItems: [lockUpdate(scope, version), ...plan.write] }));
       return { result: plan.result, attempts };
     } catch (err) {
       if (lockWasBusy(err)) {
@@ -178,7 +191,7 @@ export async function withCalendarLock<T>(attempt: () => Promise<LockedPlan<T>>)
 
 // ── Settings (docs/SHARED_CALENDAR_SPEC.md section 9) ──────────────────────────────────────────
 
-const SETTINGS_KEY = { PK: 'SETTINGS', SK: 'SETTINGS' } as const;
+const settingsKey = (scope: Scope) => ({ PK: pk(scope, 'SETTINGS'), SK: 'SETTINGS' });
 
 type SettingsValues = Omit<CalendarSettings, 'timeZone'>;
 
@@ -195,25 +208,27 @@ function pickValues(values: SettingsValues): SettingsValues {
   };
 }
 
-async function readSettings(table: string, timeZone: string): Promise<CalendarSettings> {
-  const { Item } = await documentClient.send(new GetCommand({ TableName: table, Key: SETTINGS_KEY, ConsistentRead: true }));
+async function readSettings(scope: Scope, timeZone: string): Promise<CalendarSettings> {
+  const { Item } = await documentClient.send(new GetCommand({ TableName: scope.table, Key: settingsKey(scope), ConsistentRead: true }));
   const values = (Item as SettingsValues | undefined) ?? { ...DEFAULT_SETTINGS, updatedAt: null, updatedBy: null };
   return { timeZone, ...pickValues(values) };
 }
 
 // The saved settings, or the defaults until the first save (docs/SHARED_CALENDAR_SPEC.md R-SET-01).
-export async function getSettings(): Promise<CalendarSettings> {
-  const { table, timeZone } = calendarConfig();
-  return readSettings(table, timeZone);
+export async function getSettings(calendarId: string): Promise<CalendarSettings> {
+  const { timeZone } = calendarConfig();
+  const scope = scopeOf(calendarId);
+  return readSettings(scope, timeZone);
 }
 
 // Replaces the four editable values together (docs/SHARED_CALENDAR_SPEC.md R-SET-02), under the
 // lock. The time zone is a deployment parameter and is never stored.
-export async function putSettings(values: UpdateSettingsBody, by: Actor, now: string): Promise<Locked<CalendarSettings>> {
-  const { table, timeZone } = calendarConfig();
+export async function putSettings(calendarId: string, values: UpdateSettingsBody, by: Actor, now: string): Promise<Locked<CalendarSettings>> {
+  const { timeZone } = calendarConfig();
+  const scope = scopeOf(calendarId);
   const stored = pickValues({ ...values, updatedAt: now, updatedBy: by });
-  return withCalendarLock(async () => ({
-    write: [{ Put: { TableName: table, Item: { ...SETTINGS_KEY, ...stored } } }],
+  return withCalendarLock(calendarId, async () => ({
+    write: [{ Put: { TableName: scope.table, Item: { ...settingsKey(scope), ...stored } } }],
     result: { timeZone, ...stored },
   }));
 }
@@ -224,26 +239,26 @@ type Item = Record<string, unknown>;
 
 // The key condition of queryPartition: the whole partition, SK ≥ from, or SK BETWEEN from AND to
 // (both inclusive, as DynamoDB defines BETWEEN).
-function keyCondition(pk: string, fromSk?: string, toSk?: string): Pick<QueryCommandInput, 'KeyConditionExpression' | 'ExpressionAttributeValues'> {
-  if (fromSk === undefined) return { KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': pk } };
-  if (toSk === undefined) return { KeyConditionExpression: 'PK = :pk AND SK >= :from', ExpressionAttributeValues: { ':pk': pk, ':from': fromSk } };
+function keyCondition(partition: string, fromSk?: string, toSk?: string): Pick<QueryCommandInput, 'KeyConditionExpression' | 'ExpressionAttributeValues'> {
+  if (fromSk === undefined) return { KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': partition } };
+  if (toSk === undefined) return { KeyConditionExpression: 'PK = :pk AND SK >= :from', ExpressionAttributeValues: { ':pk': partition, ':from': fromSk } };
   return {
     KeyConditionExpression: 'PK = :pk AND SK BETWEEN :from AND :to',
-    ExpressionAttributeValues: { ':pk': pk, ':from': fromSk, ':to': toSk },
+    ExpressionAttributeValues: { ':pk': partition, ':from': fromSk, ':to': toSk },
   };
 }
 
-// Every item of one partition, or of its part from `fromSk` on (SK ≥ fromSk), or between `fromSk`
+// Every item of one partition of the calendar, named by its kind, or of its part from `fromSk` on (SK ≥ fromSk), or between `fromSk`
 // and `toSk` (both inclusive), in SK order: a consistent Query that follows LastEvaluatedKey to the
 // end. Every query of this module uses it.
-async function queryPartition(table: string, pk: string, fromSk?: string, toSk?: string): Promise<Item[]> {
+async function queryPartition(scope: Scope, kind: string, fromSk?: string, toSk?: string): Promise<Item[]> {
   const items: Item[] = [];
   let startKey: Item | undefined;
   do {
     const page = await documentClient.send(
       new QueryCommand({
-        TableName: table,
-        ...keyCondition(pk, fromSk, toSk),
+        TableName: scope.table,
+        ...keyCondition(pk(scope, kind), fromSk, toSk),
         ConsistentRead: true,
         ExclusiveStartKey: startKey,
       }),
@@ -290,12 +305,12 @@ function toAvailabilityType(type: TypeRecord): AvailabilityType {
 
 // The whole item, for create and edit alike: the id is the SK and is not repeated. `capacity` is
 // left off when `withCapacity` is false: an edit without one of an item that has none keeps it so.
-function putType(table: string, type: TypeRecord, withCapacity = true): TransactItem {
+function putType(scope: Scope, type: TypeRecord, withCapacity = true): TransactItem {
   return {
     Put: {
-      TableName: table,
+      TableName: scope.table,
       Item: {
-        PK: TYPE_PK,
+        PK: pk(scope, TYPE_PK),
         SK: type.typeId,
         name: type.name,
         nameKey: type.nameKey,
@@ -307,14 +322,14 @@ function putType(table: string, type: TypeRecord, withCapacity = true): Transact
   };
 }
 
-async function readTypes(table: string): Promise<TypeRecord[]> {
-  return (await queryPartition(table, TYPE_PK)).map(toTypeRecord);
+async function readTypes(scope: Scope): Promise<TypeRecord[]> {
+  return (await queryPartition(scope, TYPE_PK)).map(toTypeRecord);
 }
 
 /** Every type, sorted by `nameKey` (so `alpha` comes before `Beta`). */
-export async function listTypes(): Promise<AvailabilityType[]> {
-  const { table } = calendarConfig();
-  const types = await readTypes(table);
+export async function listTypes(calendarId: string): Promise<AvailabilityType[]> {
+  const scope = scopeOf(calendarId);
+  const types = await readTypes(scope);
   return types.sort((a, b) => (a.nameKey < b.nameKey ? -1 : a.nameKey > b.nameKey ? 1 : 0)).map(toAvailabilityType);
 }
 
@@ -328,17 +343,18 @@ export type TypeNameCheck<C extends ApiErrorCode> = (types: TypeRecord[]) => Ref
  * left out is the default, 1 (docs/SHARED_CALENDAR_SPEC.md R-TYPE-05).
  */
 export async function createType<C extends ApiErrorCode>(
+  calendarId: string,
   type: { typeId: string; name: string; nameKey: string; capacity?: number },
   now: string,
   check: TypeNameCheck<C>,
 ): Promise<Locked<Checked<AvailabilityType, C>>> {
-  const { table } = calendarConfig();
+  const scope = scopeOf(calendarId);
   const { capacity = TYPE_CAPACITY.default, ...named } = type;
   const created: TypeRecord = { ...named, capacity, createdAt: now, updatedAt: now };
-  return withCalendarLock<Checked<AvailabilityType, C>>(async () => {
-    const refusal = check(await readTypes(table));
+  return withCalendarLock<Checked<AvailabilityType, C>>(calendarId, async () => {
+    const refusal = check(await readTypes(scope));
     if (refusal) return { write: null, result: refused(refusal) };
-    return { write: [putType(table, created)], result: { ok: true, value: toAvailabilityType(created) } };
+    return { write: [putType(scope, created)], result: { ok: true, value: toAvailabilityType(created) } };
   });
 }
 
@@ -350,14 +366,15 @@ export async function createType<C extends ApiErrorCode>(
  * appointment (docs/SHARED_CALENDAR_SPEC.md decision D28).
  */
 export async function renameType<C extends ApiErrorCode>(
+  calendarId: string,
   typeId: string,
   rename: { name: string; nameKey: string; capacity?: number },
   now: string,
   check: TypeNameCheck<C>,
 ): Promise<Locked<Checked<AvailabilityType, C | 'type_not_found'>>> {
-  const { table } = calendarConfig();
-  return withCalendarLock<Checked<AvailabilityType, C | 'type_not_found'>>(async () => {
-    const items = await queryPartition(table, TYPE_PK);
+  const scope = scopeOf(calendarId);
+  return withCalendarLock<Checked<AvailabilityType, C | 'type_not_found'>>(calendarId, async () => {
+    const items = await queryPartition(scope, TYPE_PK);
     const types = items.map(toTypeRecord);
     const current = types.find((t) => t.typeId === typeId);
     if (!current) return { write: null, result: notFound('type_not_found') };
@@ -367,7 +384,7 @@ export async function renameType<C extends ApiErrorCode>(
     const renamed: TypeRecord = { ...current, ...named, capacity, updatedAt: now };
     const stored = items.find((item) => item.SK === typeId)!.capacity !== undefined;
     return {
-      write: [putType(table, renamed, stored || rename.capacity !== undefined)],
+      write: [putType(scope, renamed, stored || rename.capacity !== undefined)],
       result: { ok: true, value: toAvailabilityType(renamed) },
     };
   });
@@ -431,14 +448,14 @@ function toOneOff(item: Item): OneOffInput {
  */
 type ReadState = Omit<CalendarState, 'types' | 'patterns'> & { types: TypeRecord[]; patterns: WeeklyPattern[] };
 
-async function readState(table: string, today: string, now: string): Promise<ReadState> {
+async function readState(scope: Scope, today: string, now: string): Promise<ReadState> {
   const since = new Date(Date.parse(now) - DAY_MS).toISOString();
   const [types, patterns, overrides, oneOffs, appointments] = await Promise.all([
-    queryPartition(table, TYPE_PK),
-    queryPartition(table, PATTERN_PK),
-    queryPartition(table, OVERRIDE_PK, today),
-    queryPartition(table, WINDOW_PK, today),
-    queryPartition(table, 'APPT', since),
+    queryPartition(scope, TYPE_PK),
+    queryPartition(scope, PATTERN_PK),
+    queryPartition(scope, OVERRIDE_PK, today),
+    queryPartition(scope, WINDOW_PK, today),
+    queryPartition(scope, 'APPT', since),
   ]);
   return {
     types: types.map(toTypeRecord),
@@ -469,18 +486,19 @@ export type StateCheck<C extends ApiErrorCode> = (state: CalendarState) => Refus
  * attempt. The lock serializes every calendar write, so the delete needs no condition of its own.
  */
 export async function deleteType<C extends ApiErrorCode>(
+  calendarId: string,
   typeId: string,
   today: string,
   now: string,
   check: StateCheck<C>,
 ): Promise<Locked<Checked<null, C | 'type_not_found'>>> {
-  const { table } = calendarConfig();
-  return withCalendarLock<Checked<null, C | 'type_not_found'>>(async () => {
-    const state = await readState(table, today, now);
+  const scope = scopeOf(calendarId);
+  return withCalendarLock<Checked<null, C | 'type_not_found'>>(calendarId, async () => {
+    const state = await readState(scope, today, now);
     if (!state.types.some((t) => t.typeId === typeId)) return { write: null, result: notFound('type_not_found') };
     const refusal = check(state);
     if (refusal) return { write: null, result: refused(refusal) };
-    return { write: [{ Delete: { TableName: table, Key: { PK: TYPE_PK, SK: typeId } } }], result: { ok: true, value: null } };
+    return { write: [{ Delete: { TableName: scope.table, Key: { PK: pk(scope, TYPE_PK), SK: typeId } } }], result: { ok: true, value: null } };
   });
 }
 
@@ -497,18 +515,18 @@ function cmp(a: string, b: string): number {
  * Every pattern, by weekday, then start (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 7); then
  * validity and id, so the order is stable.
  */
-export async function listPatterns(): Promise<WeeklyPattern[]> {
-  const { table } = calendarConfig();
-  return (await queryPartition(table, PATTERN_PK)).map(toPattern).sort(byWeekdayThenStart);
+export async function listPatterns(calendarId: string): Promise<WeeklyPattern[]> {
+  const scope = scopeOf(calendarId);
+  return (await queryPartition(scope, PATTERN_PK)).map(toPattern).sort(byWeekdayThenStart);
 }
 
 // The whole item, for create and update alike: the id is the SK and is not repeated.
-function putPattern(table: string, p: WeeklyPattern): TransactItem {
+function putPattern(scope: Scope, p: WeeklyPattern): TransactItem {
   return {
     Put: {
-      TableName: table,
+      TableName: scope.table,
       Item: {
-        PK: PATTERN_PK,
+        PK: pk(scope, PATTERN_PK),
         SK: p.patternId,
         weekday: p.weekday,
         start: p.start,
@@ -529,17 +547,18 @@ function putPattern(table: string, p: WeeklyPattern): TransactItem {
  * is generated by the caller once per request.
  */
 export async function createPattern<C extends ApiErrorCode>(
+  calendarId: string,
   pattern: PatternInput,
   today: string,
   now: string,
   check: StateCheck<C>,
 ): Promise<Locked<Checked<WeeklyPattern, C>>> {
-  const { table } = calendarConfig();
+  const scope = scopeOf(calendarId);
   const created: WeeklyPattern = { ...pattern, createdAt: now, updatedAt: now };
-  return withCalendarLock<Checked<WeeklyPattern, C>>(async () => {
-    const refusal = check(await readState(table, today, now));
+  return withCalendarLock<Checked<WeeklyPattern, C>>(calendarId, async () => {
+    const refusal = check(await readState(scope, today, now));
     if (refusal) return { write: null, result: refused(refusal) };
-    return { write: [putPattern(table, created)], result: { ok: true, value: created } };
+    return { write: [putPattern(scope, created)], result: { ok: true, value: created } };
   });
 }
 
@@ -549,20 +568,21 @@ export async function createPattern<C extends ApiErrorCode>(
  * `createdAt` is kept.
  */
 export async function updatePattern<C extends ApiErrorCode>(
+  calendarId: string,
   pattern: PatternInput,
   today: string,
   now: string,
   check: StateCheck<C>,
 ): Promise<Locked<Checked<WeeklyPattern, C | 'pattern_not_found'>>> {
-  const { table } = calendarConfig();
-  return withCalendarLock<Checked<WeeklyPattern, C | 'pattern_not_found'>>(async () => {
-    const state = await readState(table, today, now);
+  const scope = scopeOf(calendarId);
+  return withCalendarLock<Checked<WeeklyPattern, C | 'pattern_not_found'>>(calendarId, async () => {
+    const state = await readState(scope, today, now);
     const current = state.patterns.find((p) => p.patternId === pattern.patternId);
     if (!current) return { write: null, result: notFound('pattern_not_found') };
     const refusal = check(state);
     if (refusal) return { write: null, result: refused(refusal) };
     const updated: WeeklyPattern = { ...pattern, createdAt: current.createdAt, updatedAt: now };
-    return { write: [putPattern(table, updated)], result: { ok: true, value: updated } };
+    return { write: [putPattern(scope, updated)], result: { ok: true, value: updated } };
   });
 }
 
@@ -571,18 +591,19 @@ export async function updatePattern<C extends ApiErrorCode>(
  * decides (docs/SHARED_CALENDAR_SPEC.md R-AV-03).
  */
 export async function deletePattern<C extends ApiErrorCode>(
+  calendarId: string,
   patternId: string,
   today: string,
   now: string,
   check: StateCheck<C>,
 ): Promise<Locked<Checked<null, C | 'pattern_not_found'>>> {
-  const { table } = calendarConfig();
-  return withCalendarLock<Checked<null, C | 'pattern_not_found'>>(async () => {
-    const state = await readState(table, today, now);
+  const scope = scopeOf(calendarId);
+  return withCalendarLock<Checked<null, C | 'pattern_not_found'>>(calendarId, async () => {
+    const state = await readState(scope, today, now);
     if (!state.patterns.some((p) => p.patternId === patternId)) return { write: null, result: notFound('pattern_not_found') };
     const refusal = check(state);
     if (refusal) return { write: null, result: refused(refusal) };
-    return { write: [{ Delete: { TableName: table, Key: { PK: PATTERN_PK, SK: patternId } } }], result: { ok: true, value: null } };
+    return { write: [{ Delete: { TableName: scope.table, Key: { PK: pk(scope, PATTERN_PK), SK: patternId } } }], result: { ok: true, value: null } };
   });
 }
 
@@ -602,6 +623,7 @@ const actorItem = (by: Actor): Actor => ({ username: by.username, role: by.role 
  * attempt holds the date's current override and one-off windows.
  */
 export async function setOverride<C extends ApiErrorCode>(
+  calendarId: string,
   date: string,
   windows: readonly WindowBody[],
   by: Actor,
@@ -609,14 +631,14 @@ export async function setOverride<C extends ApiErrorCode>(
   now: string,
   check: StateCheck<C>,
 ): Promise<Locked<Checked<DateOverride, C>>> {
-  const { table } = calendarConfig();
+  const scope = scopeOf(calendarId);
   const sorted = windows.map((w) => ({ start: w.start, end: w.end, typeId: w.typeId })).sort((a, b) => cmp(a.start, b.start));
   const stored: DateOverride = { date, windows: sorted, updatedAt: now };
-  return withCalendarLock<Checked<DateOverride, C>>(async () => {
-    const refusal = check(await readState(table, today, now));
+  return withCalendarLock<Checked<DateOverride, C>>(calendarId, async () => {
+    const refusal = check(await readState(scope, today, now));
     if (refusal) return { write: null, result: refused(refusal) };
     return {
-      write: [{ Put: { TableName: table, Item: { PK: OVERRIDE_PK, SK: date, windows: sorted, updatedAt: now, updatedBy: actorItem(by) } } }],
+      write: [{ Put: { TableName: scope.table, Item: { PK: pk(scope, OVERRIDE_PK), SK: date, windows: sorted, updatedAt: now, updatedBy: actorItem(by) } } }],
       result: { ok: true, value: stored },
     };
   });
@@ -629,18 +651,19 @@ export async function setOverride<C extends ApiErrorCode>(
  * `date` is today or later (date_in_past is the handler's, before the lock).
  */
 export async function deleteOverride<C extends ApiErrorCode>(
+  calendarId: string,
   date: string,
   today: string,
   now: string,
   check: StateCheck<C>,
 ): Promise<Locked<Checked<null, C | 'override_not_found'>>> {
-  const { table } = calendarConfig();
-  return withCalendarLock<Checked<null, C | 'override_not_found'>>(async () => {
-    const state = await readState(table, today, now);
+  const scope = scopeOf(calendarId);
+  return withCalendarLock<Checked<null, C | 'override_not_found'>>(calendarId, async () => {
+    const state = await readState(scope, today, now);
     if (!state.overrides.some((o) => o.date === date)) return { write: null, result: notFound('override_not_found') };
     const refusal = check(state);
     if (refusal) return { write: null, result: refused(refusal) };
-    return { write: [{ Delete: { TableName: table, Key: { PK: OVERRIDE_PK, SK: date } } }], result: { ok: true, value: null } };
+    return { write: [{ Delete: { TableName: scope.table, Key: { PK: pk(scope, OVERRIDE_PK), SK: date } } }], result: { ok: true, value: null } };
   });
 }
 
@@ -656,13 +679,14 @@ export async function deleteOverride<C extends ApiErrorCode>(
  * handler answers date_in_past before the lock).
  */
 export async function createOneOffWindow<C extends ApiErrorCode>(
+  calendarId: string,
   window: OneOffInput,
   by: Actor,
   today: string,
   now: string,
   check: StateCheck<C>,
 ): Promise<Locked<Checked<OneOffWindow, C>>> {
-  const { table } = calendarConfig();
+  const scope = scopeOf(calendarId);
   const created: OneOffWindow = {
     windowId: window.windowId,
     date: window.date,
@@ -671,12 +695,12 @@ export async function createOneOffWindow<C extends ApiErrorCode>(
     typeId: window.typeId,
     createdAt: now,
   };
-  return withCalendarLock<Checked<OneOffWindow, C>>(async () => {
-    const refusal = check(await readState(table, today, now));
+  return withCalendarLock<Checked<OneOffWindow, C>>(calendarId, async () => {
+    const refusal = check(await readState(scope, today, now));
     if (refusal) return { write: null, result: refused(refusal) };
     const { windowId, ...item } = created;
     return {
-      write: [{ Put: { TableName: table, Item: { PK: WINDOW_PK, SK: `${created.date}#${windowId}`, ...item, createdBy: actorItem(by) } } }],
+      write: [{ Put: { TableName: scope.table, Item: { PK: pk(scope, WINDOW_PK), SK: `${created.date}#${windowId}`, ...item, createdBy: actorItem(by) } } }],
       result: { ok: true, value: created },
     };
   });
@@ -690,23 +714,24 @@ export async function createOneOffWindow<C extends ApiErrorCode>(
  * availability is not edited); otherwise `window_not_found`. Only then does `check` decide.
  */
 export async function deleteOneOffWindow<C extends ApiErrorCode>(
+  calendarId: string,
   windowId: string,
   today: string,
   now: string,
   check: StateCheck<C>,
 ): Promise<Locked<Checked<null, C | 'window_not_found' | 'date_in_past'>>> {
-  const { table } = calendarConfig();
-  return withCalendarLock<Checked<null, C | 'window_not_found' | 'date_in_past'>>(async () => {
-    const state = await readState(table, today, now);
+  const scope = scopeOf(calendarId);
+  return withCalendarLock<Checked<null, C | 'window_not_found' | 'date_in_past'>>(calendarId, async () => {
+    const state = await readState(scope, today, now);
     const current = state.oneOffs.find((w) => w.windowId === windowId);
     if (!current) {
-      const past = (await queryPartition(table, WINDOW_PK)).some((item) => idOf(item.SK as string) === windowId);
+      const past = (await queryPartition(scope, WINDOW_PK)).some((item) => idOf(item.SK as string) === windowId);
       return { write: null, result: refused({ error: past ? ('date_in_past' as const) : ('window_not_found' as const) }) };
     }
     const refusal = check(state);
     if (refusal) return { write: null, result: refused(refusal) };
     return {
-      write: [{ Delete: { TableName: table, Key: { PK: WINDOW_PK, SK: `${current.date}#${windowId}` } } }],
+      write: [{ Delete: { TableName: scope.table, Key: { PK: pk(scope, WINDOW_PK), SK: `${current.date}#${windowId}` } } }],
       result: { ok: true, value: null },
     };
   });
@@ -779,17 +804,18 @@ export type CalendarRange = {
  * rangeStart ≤ start < rangeEnd: one starting at rangeEnd has the SK `<rangeEnd>#…`, which sorts
  * after `<rangeEnd>` (docs/SHARED_CALENDAR_SPEC.md section 13.2).
  */
-export async function readCalendarRange(from: string, to: string): Promise<CalendarRange> {
-  const { table, timeZone } = calendarConfig();
+export async function readCalendarRange(calendarId: string, from: string, to: string): Promise<CalendarRange> {
+  const { timeZone } = calendarConfig();
+  const scope = scopeOf(calendarId);
   const rangeStart = toInstant(from, '00:00', timeZone);
   const rangeEnd = toInstant(addDays(to, 1), '00:00', timeZone);
   const [settings, types, patterns, overrides, oneOffs, appointments] = await Promise.all([
-    readSettings(table, timeZone),
-    readTypes(table),
-    queryPartition(table, PATTERN_PK),
-    queryPartition(table, OVERRIDE_PK, from, to),
-    queryPartition(table, WINDOW_PK, from, `${to}#~`),
-    queryPartition(table, APPT_PK, rangeStart, rangeEnd),
+    readSettings(scope, timeZone),
+    readTypes(scope),
+    queryPartition(scope, PATTERN_PK),
+    queryPartition(scope, OVERRIDE_PK, from, to),
+    queryPartition(scope, WINDOW_PK, from, `${to}#~`),
+    queryPartition(scope, APPT_PK, rangeStart, rangeEnd),
   ]);
   const typeNames = new Map(types.map((t) => [t.typeId, t.name]));
   return {
@@ -832,7 +858,7 @@ export type BookingCheck<C extends ApiErrorCode> = (state: CalendarState, settin
  */
 export type StoredAppointment = { appointment: Omit<Appointment, 'cancellableUntil'>; settings: CalendarSettings };
 
-const deletedUserKey = (sub: string) => ({ PK: `DELETEDUSER#${sub}`, SK: 'DELETEDUSER' });
+const deletedUserKey = (scope: Scope, sub: string) => ({ PK: pk(scope, `DELETEDUSER#${sub}`), SK: 'DELETEDUSER' });
 
 /**
  * Books an appointment under the lock (docs/SHARED_CALENDAR_SPEC.md sections 8.2 and 13.4). Inside
@@ -846,16 +872,18 @@ const deletedUserKey = (sub: string) => ({ PK: `DELETEDUSER#${sub}`, SK: 'DELETE
  * without a retry. The type's name is the appointment's `typeName` and its snapshot.
  */
 export async function bookAppointment<C extends ApiErrorCode>(
+  calendarId: string,
   booking: NewBooking,
   today: string,
   now: string,
   check: BookingCheck<C>,
 ): Promise<Locked<Checked<StoredAppointment, C | 'user_not_found'>>> {
-  const { table, timeZone } = calendarConfig();
+  const { timeZone } = calendarConfig();
+  const scope = scopeOf(calendarId);
   const { appointmentId, eventId, userId, username, start, end, note, by } = booking;
   const date = localDateOf(start, timeZone);
-  return withCalendarLock<Checked<StoredAppointment, C | 'user_not_found'>>(async () => {
-    const [settings, state] = await Promise.all([readSettings(table, timeZone), readState(table, today, now)]);
+  return withCalendarLock<Checked<StoredAppointment, C | 'user_not_found'>>(calendarId, async () => {
+    const [settings, state] = await Promise.all([readSettings(scope, timeZone), readState(scope, today, now)]);
     const outcome = check(state, settings);
     if ('error' in outcome) return { write: null, result: refused(outcome) };
     // The check found the window among the existing types only, so the type is there.
@@ -864,9 +892,9 @@ export async function bookAppointment<C extends ApiErrorCode>(
     const marker = 3;
     return {
       write: [
-        ...putAppointment(table, stored),
-        eventPut(table, { type: 'appointment.booked', eventId, occurredAt: now, actor: by, appointment: stored }),
-        markerCheck(table, userId),
+        ...putAppointment(scope, stored),
+        eventPut(scope, { type: 'appointment.booked', eventId, occurredAt: now, actor: by, appointment: stored }),
+        markerCheck(scope, userId),
       ],
       onConditionFailed: { item: marker, result: notFound('user_not_found') },
       result: { ok: true, value: { appointment: toResponseFields(stored, type.name), settings } },
@@ -916,21 +944,21 @@ function newAppointment(a: {
 }
 
 // `Put APPT` (`SK` `<start>#<appointmentId>`, the id not repeated) and `Put APPTID` (the pointer).
-function putAppointment(table: string, stored: AppointmentSnapshot): TransactItem[] {
+function putAppointment(scope: Scope, stored: AppointmentSnapshot): TransactItem[] {
   const sk = `${stored.start}#${stored.appointmentId}`;
   const { appointmentId, ...attributes } = stored;
   return [
-    { Put: { TableName: table, Item: { PK: APPT_PK, SK: sk, ...attributes } } },
-    { Put: { TableName: table, Item: { PK: `APPTID#${appointmentId}`, SK: 'APPTID', sk } } },
+    { Put: { TableName: scope.table, Item: { PK: pk(scope, APPT_PK), SK: sk, ...attributes } } },
+    { Put: { TableName: scope.table, Item: { PK: pk(scope, `APPTID#${appointmentId}`), SK: 'APPTID', sk } } },
   ];
 }
 
-const eventPut = (table: string, event: EventInput): TransactItem => ({ Put: { TableName: table, Item: appointmentEvent(event) } });
+const eventPut = (scope: Scope, event: EventInput): TransactItem => ({ Put: { TableName: scope.table, Item: appointmentEvent(scope.calendarId, event) } });
 
 // The check of docs/SHARED_CALENDAR_SPEC.md R-BOOK-10: the User has not been deleted. Last item of
 // a booking and of a change.
-const markerCheck = (table: string, userId: string): TransactItem => ({
-  ConditionCheck: { TableName: table, Key: deletedUserKey(userId), ConditionExpression: 'attribute_not_exists(PK)' },
+const markerCheck = (scope: Scope, userId: string): TransactItem => ({
+  ConditionCheck: { TableName: scope.table, Key: deletedUserKey(scope, userId), ConditionExpression: 'attribute_not_exists(PK)' },
 });
 
 // The response fields of a stored appointment (docs/SHARED_CALENDAR_SPEC.md section 11.5) but
@@ -994,13 +1022,14 @@ export type AppointmentList = { appointments: ViewAppointment[]; settings: Calen
  *   `end > now` (a time selection only; `status` filters it as it filters a range).
  * Then the owner and the status filter, in code; sorted by start, then id (the SK order).
  */
-export async function listAppointments(selection: AppointmentSelection, filter: AppointmentFilter, now: string): Promise<AppointmentList> {
-  const { table, timeZone } = calendarConfig();
+export async function listAppointments(calendarId: string, selection: AppointmentSelection, filter: AppointmentFilter, now: string): Promise<AppointmentList> {
+  const { timeZone } = calendarConfig();
+  const scope = scopeOf(calendarId);
   const query =
     'upcoming' in selection
-      ? queryPartition(table, APPT_PK, new Date(Date.parse(now) - DAY_MS).toISOString())
-      : queryPartition(table, APPT_PK, toInstant(selection.from, '00:00', timeZone), toInstant(addDays(selection.to, 1), '00:00', timeZone));
-  const [settings, types, items] = await Promise.all([readSettings(table, timeZone), readTypes(table), query]);
+      ? queryPartition(scope, APPT_PK, new Date(Date.parse(now) - DAY_MS).toISOString())
+      : queryPartition(scope, APPT_PK, toInstant(selection.from, '00:00', timeZone), toInstant(addDays(selection.to, 1), '00:00', timeZone));
+  const [settings, types, items] = await Promise.all([readSettings(scope, timeZone), readTypes(scope), query]);
   const { owner, status } = filter;
   const kept = items
     .filter((item) => !('upcoming' in selection) || (item.end as string) > now)
@@ -1039,27 +1068,27 @@ function toSnapshot(item: Item): AppointmentSnapshot {
  * in one transaction and an appointment is never deleted), so it is treated as absent rather than
  * as an error.
  */
-async function readAppointment(table: string, appointmentId: string): Promise<AppointmentSnapshot | null> {
+async function readAppointment(scope: Scope, appointmentId: string): Promise<AppointmentSnapshot | null> {
   const pointer = await documentClient.send(
-    new GetCommand({ TableName: table, Key: { PK: `APPTID#${appointmentId}`, SK: 'APPTID' }, ConsistentRead: true }),
+    new GetCommand({ TableName: scope.table, Key: { PK: pk(scope, `APPTID#${appointmentId}`), SK: 'APPTID' }, ConsistentRead: true }),
   );
   if (!pointer.Item) return null;
   const { Item } = await documentClient.send(
-    new GetCommand({ TableName: table, Key: { PK: APPT_PK, SK: pointer.Item.sk as string }, ConsistentRead: true }),
+    new GetCommand({ TableName: scope.table, Key: { PK: pk(scope, APPT_PK), SK: pointer.Item.sk as string }, ConsistentRead: true }),
   );
   return Item ? toSnapshot(Item) : null;
 }
 
 // The type's current name, or the snapshot once the type is gone (docs/SHARED_CALENDAR_SPEC.md
 // R-TYPE-03 and section 8.1).
-async function typeNameOf(table: string, a: AppointmentSnapshot): Promise<string> {
-  const { Item } = await documentClient.send(new GetCommand({ TableName: table, Key: { PK: TYPE_PK, SK: a.typeId }, ConsistentRead: true }));
+async function typeNameOf(scope: Scope, a: AppointmentSnapshot): Promise<string> {
+  const { Item } = await documentClient.send(new GetCommand({ TableName: scope.table, Key: { PK: pk(scope, TYPE_PK), SK: a.typeId }, ConsistentRead: true }));
   return (Item?.name as string | undefined) ?? a.typeNameAtBooking;
 }
 
 // `Update APPT` with SET on the changed attributes only (an attribute this code does not know is
 // kept), no condition of its own (every appointment write takes the lock).
-function appointmentUpdate(table: string, after: AppointmentSnapshot, set: Record<string, unknown>): TransactItem {
+function appointmentUpdate(scope: Scope, after: AppointmentSnapshot, set: Record<string, unknown>): TransactItem {
   const names: Record<string, string> = {};
   const values: Record<string, unknown> = {};
   const parts = Object.entries(set).map(([attribute, value]) => {
@@ -1069,8 +1098,8 @@ function appointmentUpdate(table: string, after: AppointmentSnapshot, set: Recor
   });
   return {
     Update: {
-      TableName: table,
-      Key: { PK: APPT_PK, SK: `${after.start}#${after.appointmentId}` },
+      TableName: scope.table,
+      Key: { PK: pk(scope, APPT_PK), SK: `${after.start}#${after.appointmentId}` },
       UpdateExpression: `SET ${parts.join(', ')}`,
       ExpressionAttributeNames: names,
       ExpressionAttributeValues: values,
@@ -1081,8 +1110,8 @@ function appointmentUpdate(table: string, after: AppointmentSnapshot, set: Recor
 // The two items of a cancel or a note (docs/SHARED_CALENDAR_SPEC.md section 13.4) after the lock
 // update: the `Update APPT`, and `Put
 // EVENT` with the snapshot after the change.
-function appointmentWrite(table: string, after: AppointmentSnapshot, set: Record<string, unknown>, event: EventInput): TransactItem[] {
-  return [appointmentUpdate(table, after, set), eventPut(table, event)];
+function appointmentWrite(scope: Scope, after: AppointmentSnapshot, set: Record<string, unknown>, event: EventInput): TransactItem[] {
+  return [appointmentUpdate(scope, after, set), eventPut(scope, event)];
 }
 
 // The old appointment of a cancel or a change, or one cancelled by a user deletion, as stored after
@@ -1122,21 +1151,23 @@ export type CancelCheck<C extends ApiErrorCode> = (appointment: AppointmentSnaps
  * stored after the cancel.
  */
 export async function cancelAppointment<C extends ApiErrorCode>(
+  calendarId: string,
   change: AppointmentChange,
   now: string,
   check: CancelCheck<C>,
 ): Promise<Locked<Checked<StoredAppointment, C>>> {
-  const { table, timeZone } = calendarConfig();
-  return withCalendarLock<Checked<StoredAppointment, C>>(async () => {
-    const [settings, before] = await Promise.all([readSettings(table, timeZone), readAppointment(table, change.appointmentId)]);
+  const { timeZone } = calendarConfig();
+  const scope = scopeOf(calendarId);
+  return withCalendarLock<Checked<StoredAppointment, C>>(calendarId, async () => {
+    const [settings, before] = await Promise.all([readSettings(scope, timeZone), readAppointment(scope, change.appointmentId)]);
     const refusal = check(before, settings);
     if (refusal) return { write: null, result: refused(refusal) };
     const by = actorItem(change.by);
     // The check refuses a missing appointment, so it is there.
     const { after, set } = cancelled(before!, by, now, 'cancelled');
     return {
-      write: appointmentWrite(table, after, set, { type: 'appointment.cancelled', eventId: change.eventId, occurredAt: now, actor: by, appointment: after }),
-      result: { ok: true, value: { appointment: toResponseFields(after, await typeNameOf(table, after)), settings } },
+      write: appointmentWrite(scope, after, set, { type: 'appointment.cancelled', eventId: change.eventId, occurredAt: now, actor: by, appointment: after }),
+      result: { ok: true, value: { appointment: toResponseFields(after, await typeNameOf(scope, after)), settings } },
     };
   });
 }
@@ -1157,18 +1188,20 @@ export type NotedAppointment = StoredAppointment & { unchanged: boolean };
  * (docs/SHARED_CALENDAR_SPEC.md R-BOOK-11).
  */
 export async function updateAppointmentNote(
+  calendarId: string,
   change: AppointmentChange & { note: string | null },
   now: string,
   check: NoteCheck,
 ): Promise<Locked<Checked<NotedAppointment, NoteRefusal['error']>>> {
-  const { table, timeZone } = calendarConfig();
-  return withCalendarLock<Checked<NotedAppointment, NoteRefusal['error']>>(async () => {
-    const [settings, before] = await Promise.all([readSettings(table, timeZone), readAppointment(table, change.appointmentId)]);
+  const { timeZone } = calendarConfig();
+  const scope = scopeOf(calendarId);
+  return withCalendarLock<Checked<NotedAppointment, NoteRefusal['error']>>(calendarId, async () => {
+    const [settings, before] = await Promise.all([readSettings(scope, timeZone), readAppointment(scope, change.appointmentId)]);
     const outcome = check(before);
     if ('error' in outcome) return { write: null, result: refused(outcome) };
     // The check refuses a missing appointment, so it is there.
     const stored = before!;
-    const typeName = await typeNameOf(table, stored);
+    const typeName = await typeNameOf(scope, stored);
     if (outcome.unchanged) {
       return { write: null, result: { ok: true, value: { appointment: toResponseFields(stored, typeName), settings, unchanged: true } } };
     }
@@ -1176,7 +1209,7 @@ export async function updateAppointmentNote(
     const after: AppointmentSnapshot = { ...stored, note: change.note, updatedAt: now, updatedBy: by, version: stored.version + 1 };
     const set = { note: change.note, updatedAt: now, updatedBy: by, version: after.version };
     return {
-      write: appointmentWrite(table, after, set, { type: 'appointment.note_updated', eventId: change.eventId, occurredAt: now, actor: by, appointment: after }),
+      write: appointmentWrite(scope, after, set, { type: 'appointment.note_updated', eventId: change.eventId, occurredAt: now, actor: by, appointment: after }),
       result: { ok: true, value: { appointment: toResponseFields(after, typeName), settings, unchanged: false } },
     };
   });
@@ -1232,19 +1265,21 @@ export type ChangedAppointments = {
  * state's types, or the snapshot once the type is gone.
  */
 export async function changeAppointment<C extends ApiErrorCode>(
+  calendarId: string,
   change: NewChange,
   today: string,
   now: string,
   check: ChangeCheck<C>,
 ): Promise<Locked<Checked<ChangedAppointments, C | 'user_not_found'>>> {
-  const { table, timeZone } = calendarConfig();
+  const { timeZone } = calendarConfig();
+  const scope = scopeOf(calendarId);
   const { newAppointmentId, eventId, start, end } = change;
   const by = actorItem(change.by);
-  return withCalendarLock<Checked<ChangedAppointments, C | 'user_not_found'>>(async () => {
+  return withCalendarLock<Checked<ChangedAppointments, C | 'user_not_found'>>(calendarId, async () => {
     const [settings, state, before] = await Promise.all([
-      readSettings(table, timeZone),
-      readState(table, today, now),
-      readAppointment(table, change.appointmentId),
+      readSettings(scope, timeZone),
+      readState(scope, today, now),
+      readAppointment(scope, change.appointmentId),
     ]);
     const outcome = check(before, state, settings);
     if ('error' in outcome) return { write: null, result: refused(outcome) };
@@ -1269,10 +1304,10 @@ export async function changeAppointment<C extends ApiErrorCode>(
     const marker = 4;
     return {
       write: [
-        appointmentUpdate(table, after, set),
-        ...putAppointment(table, booked),
-        eventPut(table, { type: 'appointment.changed', eventId, occurredAt: now, actor: by, appointment: booked, previous: after }),
-        markerCheck(table, old.userId),
+        appointmentUpdate(scope, after, set),
+        ...putAppointment(scope, booked),
+        eventPut(scope, { type: 'appointment.changed', eventId, occurredAt: now, actor: by, appointment: booked, previous: after }),
+        markerCheck(scope, old.userId),
       ],
       onConditionFailed: { item: marker, result: notFound('user_not_found') },
       result: {
@@ -1317,8 +1352,8 @@ export const DELETION_CHUNK = 40;
  * written stay written, and a repeated deletion finds the rest (docs/SHARED_CALENDAR_SPEC.md
  * R-DEL-01).
  */
-export async function markUserDeleted(user: DeletedUser, by: Actor, now: string, newEventId: () => string): Promise<UserDeletion> {
-  const { table } = calendarConfig();
+export async function markUserDeleted(calendarId: string, user: DeletedUser, by: Actor, now: string, newEventId: () => string): Promise<UserDeletion> {
+  const scope = scopeOf(calendarId);
   const actor = actorItem(by);
   const since = new Date(Date.parse(now) - DAY_MS).toISOString();
   const eventIds = new Map<string, string>();
@@ -1327,13 +1362,13 @@ export async function markUserDeleted(user: DeletedUser, by: Actor, now: string,
     return eventIds.get(appointmentId)!;
   };
   const marker: TransactItem = {
-    Put: { TableName: table, Item: { ...deletedUserKey(user.userId), username: user.username, deletedAt: now, deletedBy: actor } },
+    Put: { TableName: scope.table, Item: { ...deletedUserKey(scope, user.userId), username: user.username, deletedAt: now, deletedBy: actor } },
   };
   let cancelledCount = 0;
   let attempts = 0;
   for (let first = true; ; first = false) {
-    const chunk = await withCalendarLock(async () => {
-      const items = await queryPartition(table, APPT_PK, since);
+    const chunk = await withCalendarLock(calendarId, async () => {
+      const items = await queryPartition(scope, APPT_PK, since);
       const active = items
         .filter((item) => item.userId === user.userId && item.status === 'booked' && (item.end as string) > now)
         .map(toSnapshot);
@@ -1341,7 +1376,7 @@ export async function markUserDeleted(user: DeletedUser, by: Actor, now: string,
       const writes = taken.flatMap((before) => {
         const { after, set } = cancelled(before, actor, now, 'user_deleted');
         const event: EventInput = { type: 'appointment.cancelled', eventId: eventIdOf(after.appointmentId), occurredAt: now, actor, appointment: after };
-        return appointmentWrite(table, after, set, event);
+        return appointmentWrite(scope, after, set, event);
       });
       const result = { count: taken.length, more: active.length > taken.length };
       return writes.length === 0 && !first ? { write: null, result } : { write: first ? [marker, ...writes] : writes, result };

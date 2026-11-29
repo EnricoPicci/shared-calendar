@@ -80,7 +80,7 @@ describe('getCalendarSettings handler', () => {
       updatedAt: '2026-11-12T09:30:00.000Z',
       updatedBy: { username: 'admin', role: 'admin' },
     };
-    ddb.on(GetCommand).resolves({ Item: { PK: 'SETTINGS', SK: 'SETTINGS', ...saved } });
+    ddb.on(GetCommand).resolves({ Item: { PK: 'CAL#00000000000000000000000000#SETTINGS', SK: 'SETTINGS', ...saved } });
     expect(body(await handler(caller('alice', ['user'])))).toEqual({ timeZone: 'Europe/Rome', ...saved });
   });
 

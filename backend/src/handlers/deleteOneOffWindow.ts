@@ -6,6 +6,7 @@ import { checkAvailabilityWrite } from '../lib/calendarRules';
 import { error, noContent, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status and default text of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3). A
 // delete brings in no type, adds no window and cannot create an overlap: only window_not_found,
@@ -62,7 +63,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const { windowId } = param.value;
 
   try {
-    const { result, attempts } = await deleteOneOffWindow(windowId, today, now, (state) =>
+    const { result, attempts } = await deleteOneOffWindow(INTERIM_CALENDAR_ID, windowId, today, now, (state) =>
       checkAvailabilityWrite({ kind: 'one_off', windowId, window: null }, state, today, now, timeZone),
     );
     const fields = { ...caller, windowId, lockAttempts: attempts };

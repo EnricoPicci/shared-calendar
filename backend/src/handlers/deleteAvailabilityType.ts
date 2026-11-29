@@ -6,6 +6,7 @@ import { checkTypeDelete } from '../lib/calendarRules';
 import { error, noContent, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3): the type in the path is
 // a 404.
@@ -53,7 +54,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   const { typeId } = param.value;
 
   try {
-    const { result, attempts } = await deleteType(typeId, today, now, (refs) => checkTypeDelete(typeId, refs, today, now));
+    const { result, attempts } = await deleteType(INTERIM_CALENDAR_ID, typeId, today, now, (refs) => checkTypeDelete(typeId, refs, today, now));
     const fields = { ...caller, typeId, lockAttempts: attempts };
     if (!result.ok) {
       const [status, message] = REFUSALS[result.error];

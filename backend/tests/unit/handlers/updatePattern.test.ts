@@ -32,8 +32,8 @@ beforeEach(async () => {
   ddb.reset();
   ddb.on(GetCommand).resolves({});
   ddb.on(QueryCommand).resolves({ Items: [] });
-  onPartition('TYPE', typeItems);
-  onPartition('PATTERN', [patternItem(P1)]);
+  onPartition('CAL#00000000000000000000000000#TYPE', typeItems);
+  onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
   ddb.on(TransactWriteCommand).resolves({});
   output = [];
   vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
@@ -58,17 +58,17 @@ const ALICE_CONFLICT = { appointmentId: 'A1', username: 'alice', start: aliceIte
 // 18.3).
 describe('updatePattern handler', () => {
   it('replaces every field, keeps createdAt, sets updatedAt to "now", and answers 200 (AC-27: extended)', async () => {
-    onPartition('APPT', [aliceItem]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]);
     const response = await handler(asAdmin());
     expect(response.statusCode).toBe(200);
     const updated = { patternId: P1, ...AC04, start: '07:00', createdAt: EARLIER, updatedAt: NOW };
     expect(body(response)).toEqual(updated);
     const { patternId, ...item } = updated;
-    expect(transactions()[0]!.TransactItems![1]).toEqual({ Put: { TableName: 'calendar-test', Item: { PK: 'PATTERN', SK: patternId, ...item } } });
+    expect(transactions()[0]!.TransactItems![1]).toEqual({ Put: { TableName: 'calendar-test', Item: { PK: 'CAL#00000000000000000000000000#PATTERN', SK: patternId, ...item } } });
   });
 
   it('answers 409 availability_conflict with the conflicts when the type changes under an appointment (AC-26)', async () => {
-    onPartition('APPT', [aliceItem]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]);
     const response = await handler(asAdmin(P1, JSON.stringify({ ...AC04, typeId: POOL })));
     expect(response.statusCode).toBe(409);
     expect(body(response)).toEqual({
@@ -80,7 +80,7 @@ describe('updatePattern handler', () => {
   });
 
   it('answers 409 availability_overlap when the new window overlaps another pattern', async () => {
-    onPartition('PATTERN', [patternItem(P1), patternItem(P2, { start: '13:00', end: '14:00' })]);
+    onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1), patternItem(P2, { start: '13:00', end: '14:00' })]);
     const response = await handler(asAdmin(P1, JSON.stringify({ ...AC04, end: '14:00' })));
     expect(response.statusCode).toBe(409);
     expect(body(response).error).toBe('availability_overlap');
@@ -176,7 +176,7 @@ describe('updatePattern handler logging', () => {
   });
 
   it('logs a conflict with the number of conflicts, never the conflicts, their usernames or the note', async () => {
-    onPartition('APPT', [aliceItem]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]);
     await handler(asAdmin(P1, JSON.stringify({ ...AC04, typeId: POOL })));
     expect(logLines()).toEqual([expect.objectContaining({ outcome: 'conflict', status: 409, patternId: P1, conflictCount: 1 })]);
     expect(output.join('')).not.toContain('alice');

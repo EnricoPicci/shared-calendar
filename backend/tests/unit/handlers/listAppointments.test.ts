@@ -39,7 +39,7 @@ const idsOf = (response: { body?: string }) => (bodyOf(response).appointments as
 beforeEach(async () => {
   reset();
   vi.setSystemTime(new Date(AC20_NOW));
-  onPartition('APPT', items);
+  onPartition('CAL#00000000000000000000000000#APPT', items);
   handler = await load();
 });
 afterEach(cleanUp);
@@ -62,7 +62,7 @@ describe('listAppointments handler', () => {
     it('upcoming: only those not yet ended; with status=all the cancelled future one too', async () => {
       expect(idsOf(await list({ upcoming: 'true' }))).toEqual(['A1BOOKED']);
       expect(idsOf(await list({ upcoming: 'true', status: 'all' }))).toEqual(['A1BOOKED', 'A2CANCELLED']);
-      const appt = ddb.commandCalls(QueryCommand).map((c) => c.args[0].input).find((q) => q.ExpressionAttributeValues![':pk'] === 'APPT')!;
+      const appt = ddb.commandCalls(QueryCommand).map((c) => c.args[0].input).find((q) => q.ExpressionAttributeValues![':pk'] === 'CAL#00000000000000000000000000#APPT')!;
       expect(appt.KeyConditionExpression).toBe('PK = :pk AND SK >= :from');
       expect(appt.ExpressionAttributeValues![':from']).toBe('2026-11-14T08:00:00.000Z');
     });

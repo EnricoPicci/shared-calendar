@@ -35,15 +35,15 @@ async function load(timeZone = 'Europe/Rome'): Promise<Handler> {
 const del = (windowId: string, claims = admin) => handler(eventAt(ROUTE, claims, { windowId }));
 // The windows from today on (the state) and the whole partition (the past lookup) are two queries.
 const onWindows = (fromToday: object[], all: object[] = fromToday) => {
-  ddb.on(QueryCommand, { KeyConditionExpression: 'PK = :pk AND SK >= :from', ExpressionAttributeValues: { ':pk': 'WINDOW' } }).resolves({ Items: fromToday });
-  ddb.on(QueryCommand, { KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': 'WINDOW' } }).resolves({ Items: all });
+  ddb.on(QueryCommand, { KeyConditionExpression: 'PK = :pk AND SK >= :from', ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#WINDOW' } }).resolves({ Items: fromToday });
+  ddb.on(QueryCommand, { KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': 'CAL#00000000000000000000000000#WINDOW' } }).resolves({ Items: all });
 };
 
 beforeEach(async () => {
   reset();
   // The pattern of docs/SHARED_CALENDAR_SPEC.md AC-04 (Mon 08:00–12:00 Studio) and the window of
   // docs/SHARED_CALENDAR_SPEC.md AC-08 (12:00–13:00 Studio on 2026-11-16).
-  onPartition('PATTERN', [patternItem(P1)]);
+  onPartition('CAL#00000000000000000000000000#PATTERN', [patternItem(P1)]);
   onWindows([windowItem(W1, MONDAY, '12:00', '13:00', STUDIO)]);
   handler = await load();
 });
@@ -53,7 +53,7 @@ afterEach(cleanUp);
 describe('deleteOneOffWindow handler', () => {
   it('deletes the window and answers 204 with no body', async () => {
     expect(await del(W1)).toEqual({ statusCode: 204 });
-    expect(transactions()[0]!.TransactItems![1]).toEqual({ Delete: { TableName: 'calendar-test', Key: { PK: 'WINDOW', SK: `${MONDAY}#${W1}` } } });
+    expect(transactions()[0]!.TransactItems![1]).toEqual({ Delete: { TableName: 'calendar-test', Key: { PK: 'CAL#00000000000000000000000000#WINDOW', SK: `${MONDAY}#${W1}` } } });
   });
 
   it('answers 404 window_not_found for an unknown id', async () => {
@@ -81,7 +81,7 @@ describe('deleteOneOffWindow handler', () => {
   it('refuses with 409 availability_conflict when the window carries an appointment (R-AV-03)', async () => {
     // alice's 12:00–13:00 local Studio lies in the one-off window only.
     const held = { ...aliceItem, SK: '2026-11-16T11:00:00.000Z#A1', start: '2026-11-16T11:00:00.000Z', end: '2026-11-16T12:00:00.000Z' };
-    onPartition('APPT', [held]);
+    onPartition('CAL#00000000000000000000000000#APPT', [held]);
     const response = await del(W1);
     expect(response.statusCode).toBe(409);
     expect(bodyOf(response)).toEqual({
@@ -93,12 +93,12 @@ describe('deleteOneOffWindow handler', () => {
 
   it('refuses when the appointment lies across the merged pattern and window (6.6)', async () => {
     // 11:00–13:00 local = 10:00Z–12:00Z: inside 08:00–13:00 only while the window is there.
-    onPartition('APPT', [{ ...aliceItem, SK: '2026-11-16T10:00:00.000Z#A1', start: '2026-11-16T10:00:00.000Z', end: '2026-11-16T12:00:00.000Z' }]);
+    onPartition('CAL#00000000000000000000000000#APPT', [{ ...aliceItem, SK: '2026-11-16T10:00:00.000Z#A1', start: '2026-11-16T10:00:00.000Z', end: '2026-11-16T12:00:00.000Z' }]);
     expect(bodyOf(await del(W1)).error).toBe('availability_conflict');
   });
 
   it('passes an appointment the pattern still holds', async () => {
-    onPartition('APPT', [aliceItem]);
+    onPartition('CAL#00000000000000000000000000#APPT', [aliceItem]);
     expect((await del(W1)).statusCode).toBe(204);
   });
 
@@ -172,7 +172,7 @@ describe('deleteOneOffWindow handler logging (AC-36)', () => {
     onWindows([], [windowItem(W2, YESTERDAY, '09:00', '10:00', STUDIO)]);
     await del(W2);
     onWindows([windowItem(W1, MONDAY, '12:00', '13:00', STUDIO)]);
-    onPartition('APPT', [{ ...aliceItem, SK: '2026-11-16T11:00:00.000Z#A1', start: '2026-11-16T11:00:00.000Z', end: '2026-11-16T12:00:00.000Z' }]);
+    onPartition('CAL#00000000000000000000000000#APPT', [{ ...aliceItem, SK: '2026-11-16T11:00:00.000Z#A1', start: '2026-11-16T11:00:00.000Z', end: '2026-11-16T12:00:00.000Z' }]);
     await del(W1);
     expect(logLines()).toEqual([
       expect.objectContaining({ outcome: 'not_found', status: 404, windowId: W2 }),

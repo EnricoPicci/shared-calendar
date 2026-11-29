@@ -1,6 +1,7 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { GetCommand, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { DEFAULT_MAIL_SETTINGS, isValidTimeZone, MAIL_LIMITS, type MailSettings } from '@shared-calendar/shared';
+import { calendarPartition } from './calendarKeys';
 import { documentClient } from './db';
 
 // The table `mail` (docs/EMAIL_ARCHITECTURE.md section 10.1). This is the only module that knows
@@ -67,16 +68,19 @@ export async function countMailRequest(sub: string, date: string, now: string): 
 
 // ── The daily mail's settings (docs/EMAIL_ARCHITECTURE.md sections 9.1 and 10.1) ─────────────────
 
-const SETTINGS_KEY = { PK: 'SETTINGS', SK: 'SETTINGS' } as const;
+// A calendar's daily mail has its own settings and its own mark of each day
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.5): both lie in partitions of the calendar.
+const settingsKey = (calendarId: string) => ({ PK: calendarPartition(calendarId, 'SETTINGS'), SK: 'SETTINGS' });
+const dailyKey = (calendarId: string, date: string) => ({ PK: calendarPartition(calendarId, 'DAILY'), SK: date });
 
 /**
  * The daily mail's settings: those saved last, or the defaults (switched on, at 07:00) until the
  * Administrator first saves them. Only the two values are answered: who saved them, and when, stay
  * in the table.
  */
-export async function getMailSettings(): Promise<MailSettings> {
+export async function getMailSettings(calendarId: string): Promise<MailSettings> {
   const { table } = mailConfig();
-  const { Item } = await documentClient.send(new GetCommand({ TableName: table, Key: SETTINGS_KEY, ConsistentRead: true }));
+  const { Item } = await documentClient.send(new GetCommand({ TableName: table, Key: settingsKey(calendarId), ConsistentRead: true }));
   if (!Item) return { ...DEFAULT_MAIL_SETTINGS };
   return { dailyEnabled: Item.dailyEnabled as boolean, dailyHour: Item.dailyHour as number };
 }
@@ -86,10 +90,10 @@ export async function getMailSettings(): Promise<MailSettings> {
  * that replaces the earlier ones: the last save wins, as two saves of the same form would. Answers
  * the settings saved.
  */
-export async function putMailSettings(settings: MailSettings, by: string, now: string): Promise<MailSettings> {
+export async function putMailSettings(calendarId: string, settings: MailSettings, by: string, now: string): Promise<MailSettings> {
   const { table } = mailConfig();
   const saved = { dailyEnabled: settings.dailyEnabled, dailyHour: settings.dailyHour };
-  await documentClient.send(new PutCommand({ TableName: table, Item: { ...SETTINGS_KEY, ...saved, updatedAt: now, updatedBy: by } }));
+  await documentClient.send(new PutCommand({ TableName: table, Item: { ...settingsKey(calendarId), ...saved, updatedAt: now, updatedBy: by } }));
   return saved;
 }
 
@@ -124,14 +128,14 @@ export type DailyTaken = { taken: true; startedAt: string } | { taken: false; st
  * `sending`, started now, only when the rule of `take` allows it. Two runs at the same moment
  * cannot both take it. When the condition fails, the mark is read to say what stopped the run.
  */
-export async function takeDailyMark(date: string, take: DailyTake, now: string): Promise<DailyTaken> {
+export async function takeDailyMark(calendarId: string, date: string, take: DailyTake, now: string): Promise<DailyTaken> {
   const { table } = mailConfig();
   const again = '#state = :failed OR (#state = :sending AND startedAt < :staleBefore)';
   try {
     await documentClient.send(
       new PutCommand({
         TableName: table,
-        Item: { PK: 'DAILY', SK: date, state: 'sending', startedAt: now, expiresAt: expiresAt(now) },
+        Item: { ...dailyKey(calendarId, date), state: 'sending', startedAt: now, expiresAt: expiresAt(now) },
         ConditionExpression: take === 'hour' ? `attribute_not_exists(PK) OR ${again}` : again,
         ExpressionAttributeNames: { '#state': 'state' },
         ExpressionAttributeValues: { ':failed': 'failed', ':sending': 'sending', ':staleBefore': new Date(Date.parse(now) - DAILY_STALE_MS).toISOString() },
@@ -141,7 +145,7 @@ export async function takeDailyMark(date: string, take: DailyTake, now: string):
   } catch (err) {
     if (!(err instanceof ConditionalCheckFailedException)) throw err;
   }
-  const { Item } = await documentClient.send(new GetCommand({ TableName: table, Key: { PK: 'DAILY', SK: date }, ConsistentRead: true }));
+  const { Item } = await documentClient.send(new GetCommand({ TableName: table, Key: dailyKey(calendarId, date), ConsistentRead: true }));
   return { taken: false, state: Item ? (Item.state as DailyState) : null };
 }
 
@@ -155,14 +159,14 @@ export type DailyOutcome =
  * this run's own, `sending` since `startedAt`. Answers false, writing nothing, when another run
  * took the mark meanwhile (this one was then more than ten minutes long).
  */
-export async function finishDailyMark(date: string, startedAt: string, outcome: DailyOutcome, now: string): Promise<boolean> {
+export async function finishDailyMark(calendarId: string, date: string, startedAt: string, outcome: DailyOutcome, now: string): Promise<boolean> {
   const { table } = mailConfig();
   const sent = outcome.state === 'sent';
   try {
     await documentClient.send(
       new UpdateCommand({
         TableName: table,
-        Key: { PK: 'DAILY', SK: date },
+        Key: dailyKey(calendarId, date),
         UpdateExpression: sent
           ? 'SET #state = :state, finishedAt = :now, expiresAt = :expiresAt, sesMessageIds = :ids, appointmentCount = :count, backupCount = :backup'
           : 'SET #state = :state, finishedAt = :now, expiresAt = :expiresAt',

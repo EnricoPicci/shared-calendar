@@ -6,6 +6,7 @@ import { checkAvailabilityWrite } from '../lib/calendarRules';
 import { error, noContent, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // The status and default text of each refusal (docs/SHARED_CALENDAR_SPEC.md section 11.3). A
 // delete brings in no type and adds no window: only override_not_found, availability_overlap (the
@@ -69,7 +70,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   }
 
   try {
-    const { result, attempts } = await deleteOverride(date, today, now, (state) =>
+    const { result, attempts } = await deleteOverride(INTERIM_CALENDAR_ID, date, today, now, (state) =>
       checkAvailabilityWrite({ kind: 'override', date, windows: null }, state, today, now, timeZone),
     );
     const fields = { ...caller, date, lockAttempts: attempts };

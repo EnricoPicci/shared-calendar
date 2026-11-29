@@ -363,7 +363,7 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
     new Date(Date.parse(toInstant(date, `${String(hour).padStart(2, '0')}:00`, zone)) + minutes * 60_000).toISOString();
   const runDaily = (date: string, hour: number) => runMailer({ kind: 'daily', now: at(date, hour) });
   const removeMarks = async () => {
-    for (const date of dates()) await deleteMailItem('DAILY', date);
+    for (const date of dates()) await deleteMailItem('CAL#00000000000000000000000000#DAILY', date);
   };
   const putSettings = (body: unknown) => api('PUT', '/mail/settings', adminToken, body);
   // A file of a mail, read back as this run's rows: the date, the start, the username, the status.
@@ -413,7 +413,7 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
     expect(mail!.attachments.map((a) => a.fileName)).toEqual([`calendar-next-7-days-${date}.xlsx`, expect.stringMatching(/^calendar-backup-from-\d{4}-\d{2}-01\.xlsx$/)]);
     expect(await fileRows(mail!, 0)).toEqual(byStart([asRow(booked[0]!), asRow(booked[1]!)]));
     expect(await fileRows(mail!, 1)).toEqual(byStart(booked.map(asRow)));
-    expect(await getMailItem('DAILY', date)).toMatchObject({ state: 'sent', startedAt: at(date, HOUR) });
+    expect(await getMailItem('CAL#00000000000000000000000000#DAILY', date)).toMatchObject({ state: 'sent', startedAt: at(date, HOUR) });
   });
 
   it("a day whose next 7 days end before the journey's day: its rows only in the backup", async () => {
@@ -443,23 +443,23 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
       expect((await putSettings({ dailyEnabled: true, dailyHour: HOUR })).status).toBe(200);
     }
     expect(await waitForMails(ADMIN, 0)).toEqual([]);
-    expect(await getMailItem('DAILY', date)).toBeUndefined();
+    expect(await getMailItem('CAL#00000000000000000000000000#DAILY', date)).toBeUndefined();
   });
 
   it('a mark left failed is taken again and sends, at the chosen hour and at a later hour of the same day', async () => {
     const [first, second] = [addDays(day, -3), addDays(day, -2)];
     for (const date of [first, second]) {
-      await putMailItem({ PK: 'DAILY', SK: date, state: 'failed', startedAt: at(date, HOUR), finishedAt: at(date, HOUR) });
+      await putMailItem({ PK: 'CAL#00000000000000000000000000#DAILY', SK: date, state: 'failed', startedAt: at(date, HOUR), finishedAt: at(date, HOUR) });
     }
     expect(await runDaily(first, HOUR)).toMatchObject({ outcome: 'sent', date: first, hour: HOUR });
     expect(await runDaily(second, HOUR + 2)).toMatchObject({ outcome: 'sent', date: second, hour: HOUR + 2 });
     expect(await waitForMails(ADMIN, 2)).toHaveLength(2);
-    expect(await getMailItem('DAILY', second)).toMatchObject({ state: 'sent', startedAt: at(second, HOUR + 2) });
+    expect(await getMailItem('CAL#00000000000000000000000000#DAILY', second)).toMatchObject({ state: 'sent', startedAt: at(second, HOUR + 2) });
   });
 
   it('a mark sending younger than 10 minutes is not taken; older, at a later hour, it is', async () => {
     const date = addDays(day, -1);
-    await putMailItem({ PK: 'DAILY', SK: date, state: 'sending', startedAt: at(date, HOUR, -5) });
+    await putMailItem({ PK: 'CAL#00000000000000000000000000#DAILY', SK: date, state: 'sending', startedAt: at(date, HOUR, -5) });
     expect(await runDaily(date, HOUR)).toEqual({ outcome: 'in_progress', date, hour: HOUR });
     expect(await waitForMails(ADMIN, 0)).toEqual([]);
     expect(await runDaily(date, HOUR + 1)).toMatchObject({ outcome: 'sent', hour: HOUR + 1 });

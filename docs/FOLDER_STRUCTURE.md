@@ -83,7 +83,8 @@ stays at the root.
 │   │   │                        # share), changeHandlers.ts (the handler of each change tool,
 │   │   │                        # imported by confirm.ts alone)
 │   │   └── lib/                 # the only place that touches the AWS SDK (calendarDb.ts:
-│   │                            # the calendar table's item layout and lock; calendarRules.ts:
+│   │                            # the calendar table's item layout and lock; calendarKeys.ts:
+│   │                            # a calendar's partition keys; calendarRules.ts:
 │   │                            # the calendar's checks, pure, no AWS; assistantDb.ts: the
 │   │                            # assistant table's item layout, its reads and conditional writes;
 │   │                            # anthropic.ts: the one door to Claude, the only file that imports

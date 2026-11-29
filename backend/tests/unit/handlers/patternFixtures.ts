@@ -19,11 +19,11 @@ export const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 export const AC04 = { weekday: 1, start: '08:00', end: '12:00', typeId: STUDIO, validFrom: '2026-11-01', validUntil: null };
 
 export const typeItems = [
-  { PK: 'TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio', createdAt: EARLIER, updatedAt: EARLIER },
-  { PK: 'TYPE', SK: POOL, name: 'Pool', nameKey: 'pool', createdAt: EARLIER, updatedAt: EARLIER },
+  { PK: 'CAL#00000000000000000000000000#TYPE', SK: STUDIO, name: 'Studio', nameKey: 'studio', createdAt: EARLIER, updatedAt: EARLIER },
+  { PK: 'CAL#00000000000000000000000000#TYPE', SK: POOL, name: 'Pool', nameKey: 'pool', createdAt: EARLIER, updatedAt: EARLIER },
 ];
 export const patternItem = (patternId: string, more: object = {}) => ({
-  PK: 'PATTERN',
+  PK: 'CAL#00000000000000000000000000#PATTERN',
   SK: patternId,
   ...AC04,
   createdAt: EARLIER,
@@ -35,7 +35,7 @@ export const patternItem = (patternId: string, more: object = {}) => ({
  * stored.
  */
 export const aliceItem = {
-  PK: 'APPT',
+  PK: 'CAL#00000000000000000000000000#APPT',
   SK: '2026-11-16T08:00:00.000Z#A1',
   username: 'alice',
   start: '2026-11-16T08:00:00.000Z',

@@ -4,6 +4,7 @@ import { getClaims, requireGroup } from '../lib/auth';
 import { error, ok, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { getMailSettings, mailConfig } from '../lib/mailDb';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // GET /mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1): the Administrator only. The daily
 // mail's settings, whether it is sent and at which hour, or the defaults (switched on, 07:00) until
@@ -31,7 +32,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   let settings: MailSettings;
   try {
     mailConfig();
-    settings = await getMailSettings();
+    settings = await getMailSettings(INTERIM_CALENDAR_ID);
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not read the mail settings'), { ...caller, reason: err });
   }

@@ -6,6 +6,7 @@ import { calendarView } from '../lib/calendarRules';
 import { error, ok, parseQuery, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
 import { validate } from '../lib/validation';
+import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
 
 // GET /calendar?from&to (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 15): the Administrator
 // and Users. The calendar view of a date range of at most 31 days, built for the caller's role
@@ -47,7 +48,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
 
   let view: CalendarView;
   try {
-    const range = await readCalendarRange(from, to);
+    const range = await readCalendarRange(INTERIM_CALENDAR_ID, from, to);
     view = calendarView({ from, to, now, zone: config.timeZone, role, callerSub: claims.value.sub, ...range });
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not read the calendar'), { ...caller, from, to, reason: err });

@@ -35,7 +35,7 @@ export const admin = claimsOf('admin', ['admin']);
 
 /** A one-off window item as stored (WINDOW / <date>#<windowId>). */
 export const windowItem = (windowId: string, date: string, start: string, end: string, typeId: string) => ({
-  PK: 'WINDOW',
+  PK: 'CAL#00000000000000000000000000#WINDOW',
   SK: `${date}#${windowId}`,
   date,
   start,
@@ -46,7 +46,7 @@ export const windowItem = (windowId: string, date: string, start: string, end: s
 });
 /** An override item as stored (OVERRIDE / <date>). */
 export const overrideItem = (date: string, windows: object[]) => ({
-  PK: 'OVERRIDE',
+  PK: 'CAL#00000000000000000000000000#OVERRIDE',
   SK: date,
   windows,
   updatedAt: NOW,
@@ -72,7 +72,7 @@ export function harness() {
     ddb.reset();
     ddb.on(GetCommand).resolves({});
     ddb.on(QueryCommand).resolves({ Items: [] });
-    onPartition('TYPE', typeItems);
+    onPartition('CAL#00000000000000000000000000#TYPE', typeItems);
     ddb.on(TransactWriteCommand).resolves({});
     output.length = 0;
     vi.spyOn(process.stdout, 'write').mockImplementation((chunk) => {
