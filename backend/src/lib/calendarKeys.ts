@@ -9,3 +9,19 @@
 export function calendarPartition(calendarId: string, kind: string): string {
   return `CAL#${calendarId}#${kind}`;
 }
+
+/**
+ * The partition of one kind of item of one person, whatever the calendar: `PERSON#<personId>#<kind>`
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2). It never starts as a calendar's does.
+ */
+export function personPartition(personId: string, kind: string): string {
+  return `PERSON#${personId}#${kind}`;
+}
+
+/** The one partition that lists every calendar, each under its identifier. */
+export const CALENDARS_PARTITION = 'CALENDARS';
+
+/** The partition of one calendar's name, in the form two calendars may not share: `CALNAME#<nameKey>`. */
+export function calendarNamePartition(nameKey: string): string {
+  return `CALNAME#${nameKey}`;
+}

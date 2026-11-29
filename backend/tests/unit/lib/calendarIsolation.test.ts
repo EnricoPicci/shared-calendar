@@ -5,7 +5,9 @@ import * as mailDb from '../../../src/lib/mailDb';
 
 // Two calendars in one table (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 10.1 and 10.5): every
 // function of the two modules that know the tables, called for calendar A, reads and writes
-// partitions of A only, and the same call for calendar B touches none of them.
+// partitions of A only, and the same call for calendar B touches none of them. The functions of
+// the links also touch what belongs to no calendar: the list of the calendars, where each has its
+// own item, and the person's own partitions (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2).
 const ddb = mockClient(DynamoDBDocumentClient);
 const A = '01M6DMBE008N3QKX5R2D7W9VT4';
 const B = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
@@ -13,6 +15,7 @@ const TODAY = '2026-11-10';
 const NOW = '2026-11-10T09:00:00.000Z';
 const ADMIN = { id: 'sub-admin', role: 'admin' } as const;
 const ID = '01M70NR5E0Q7R2C9T5XH3KD8MV';
+const PERSON = '22222222-2222-4222-8222-222222222222';
 const allow = () => null;
 const refuse = () => ({ error: 'slot_taken' as const });
 
@@ -41,6 +44,13 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
   changeAppointment: (c) => calendarDb.changeAppointment(c, { appointmentId: ID, newAppointmentId: ID, eventId: ID, start: NOW, end: NOW, note: undefined, by: ADMIN }, TODAY, NOW, refuse),
   markUserDeleted: (c) => calendarDb.markUserDeleted(c, { userId: 'sub-alice' }, ADMIN, NOW, () => ID),
   withCalendarLock: (c) => calendarDb.withCalendarLock(c, async () => ({ write: [], result: null })),
+  readCalendar: (c) => calendarDb.readCalendar(c),
+  readLink: (c) => calendarDb.readLink(c, PERSON),
+  linksOfCalendar: (c) => calendarDb.linksOfCalendar(c),
+  inviteUser: (c) => calendarDb.inviteUser(c, PERSON, ADMIN, NOW),
+  acceptLink: (c) => calendarDb.acceptLink(c, PERSON, NOW),
+  declineLink: (c) => calendarDb.declineLink(c, PERSON, NOW),
+  deleteLink: (c) => calendarDb.deleteLink(c, PERSON),
   getMailSettings: (c) => mailDb.getMailSettings(c),
   putMailSettings: (c) => mailDb.putMailSettings(c, { dailyEnabled: true, dailyHour: 7 }, 'admin', NOW),
   takeDailyMark: (c) => mailDb.takeDailyMark(c, TODAY, 'hour', NOW),
@@ -59,6 +69,9 @@ function partitions(): string[] {
     .flatMap((item) => [item.Put, item.Update, item.Delete, item.ConditionCheck].flatMap((part) => (part ? of(part) : [])));
   return [...single, ...transacted];
 }
+
+// A partition of some calendar. The others belong to no calendar: a person's, or the list of the calendars.
+const ofACalendar = (pk: string) => pk.startsWith('CAL#');
 
 beforeEach(() => {
   ddb.reset();
@@ -81,20 +94,20 @@ describe('two calendars in one table', () => {
     expect([...takesCalendar(calendarDb), ...takesCalendar(mailDb)].sort()).toEqual(Object.keys(CALLS).sort());
   });
 
-  it.each(Object.keys(CALLS))('%s for calendar A touches partitions of A alone', async (name) => {
+  it.each(Object.keys(CALLS))('%s for calendar A touches no partition of a calendar but those of A', async (name) => {
     await CALLS[name]!(A);
     const touched = partitions();
     expect(touched.length).toBeGreaterThan(0);
-    for (const pk of touched) expect(pk.startsWith(`CAL#${A}#`), pk).toBe(true);
+    for (const pk of touched.filter(ofACalendar)) expect(pk.startsWith(`CAL#${A}#`), pk).toBe(true);
   });
 
-  it.each(Object.keys(CALLS))('%s for calendar B touches nothing that the same call for A touched', async (name) => {
+  it.each(Object.keys(CALLS))('%s for calendar B touches no partition of a calendar that the same call for A touched', async (name) => {
     await CALLS[name]!(A);
     const ofA = new Set(partitions());
     ddb.resetHistory();
     await CALLS[name]!(B);
     const ofB = partitions();
     expect(ofB.length).toBe(ofA.size > 0 ? ofB.length : -1);
-    for (const pk of ofB) expect(ofA.has(pk), pk).toBe(false);
+    for (const pk of ofB.filter(ofACalendar)) expect(ofA.has(pk), pk).toBe(false);
   });
 });

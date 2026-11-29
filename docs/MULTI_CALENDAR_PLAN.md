@@ -1,6 +1,7 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v5 (2026-11-29): step cal4 done, a person is named by their identifier on today's
+**Version:** v6 (2026-11-29): step cal5 done, calendars, links and the gate in the library.
+v5 (2026-11-29): step cal4 done, a person is named by their identifier on today's
 pool. v4 (2026-11-29): step cal3 done, every key of the tables `calendar` and `mail`
 carries its calendar. v3 (2026-11-29): step cal2 done, the contract of several calendars in `shared/`.
 v2 (2026-11-29): step cal1 done, the facts tried and every one holding; item R12
@@ -459,7 +460,37 @@ v23, `docs/CONVERSATIONAL_ARCHITECTURE.md` v26, `docs/EMAIL_ARCHITECTURE.md` sec
 - **Documents:** `docs/ARCHITECTURE.md` section 5.3 (the new items);
   `docs/FOLDER_STRUCTURE.md`; `backend/CLAUDE.md`.
 
-**As done (step cal5).**
+**As done (step cal5).** Done on 2026-11-29. In `calendarDb.ts`: the calendar and its name,
+the link stored twice, the person's lock, and `createCalendar`, `readCalendar`,
+`listCalendars`, `readLink`, `linksOfCalendar`, `linksOfPerson`, `inviteUser`, `acceptLink`,
+`declineLink`, `deleteLink`. The lock's code is one, taken by a calendar or by a person. Every
+write of a link runs under its person's lock, reads the link inside the attempt, and (but the
+creation) carries the condition that the calendar exists and is `active`; a refusal writes
+nothing. `backend/src/lib/access.ts`: `resolveAccess` in the order of the design's section
+8.1, answering the role with the calendar as stored, and `isSuperuser`. The lint rule
+`local/calendar-gate` (`scripts/eslint-calendar-gate.mjs`): in a handler it is switched on for,
+a function of `calendarDb.ts` or `mailDb.ts` is called only after `resolveAccess`, and the
+interim calendar is not imported; `eslint.config.js` holds the list of such handlers,
+`GATED_HANDLERS`, empty until step cal8. No route, no template line and no journey changed.
+**Differed from the plan**, or decided in the work:
+- The person's booked times (`PERSON#<personId>#BUSY`) are not written yet: they belong to the
+  booking's transaction, which step cal9 changes. This step has the person's lock only.
+- `deleteLink` refuses the Administrator's link in the library itself (decision K9), and an
+  answer or a deletion on a calendar being deleted is refused as `calendar_not_found`.
+- A calendar is not renamed and not deleted here: those are step cal11's.
+- The rule reads one file: a handler calls the gate itself, never through a helper. It asks
+  for a call of the gate before the first call that touches a calendar; that the handler stops
+  on a `null` answer is for the journey of two Administrators to prove.
+- `calendarIsolation.test.ts` now lets a function touch what belongs to no calendar (a
+  person's partitions, the list of the calendars), and still refuses any partition of another
+  calendar.
+New tests: `calendarLinks.test.ts` and `access.test.ts`, against a table in memory whose
+transactions are all or nothing (`tests/unit/lib/tableFake.ts`): every row of the design's
+section 8.1, the state `deleting`, a link of each state, the two items of a link the same
+after every write and every refusal, a name refused without case;
+`tests/unit/lint/calendarGate.test.ts`, the rule on eleven small handlers. Back end 2236 unit
+tests, 100 % lines. Merged: `docs/ARCHITECTURE.md` section 5.3, `docs/FOLDER_STRUCTURE.md`,
+`backend/CLAUDE.md`.
 
 ### Step cal6 — The accounts: the new pool, the super-user, the roles from the links
 

@@ -1,0 +1,124 @@
+import { GetCommand } from '@aws-sdk/lib-dynamodb';
+import { tableFake } from './tableFake';
+
+// The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): what a caller is on a calendar.
+type CalendarDb = typeof import('../../../src/lib/calendarDb');
+type AccessModule = typeof import('../../../src/lib/access');
+let db: CalendarDb;
+let access: AccessModule;
+
+const table = tableFake();
+const X = '01M6DMBE008N3QKX5R2D7W9VT4';
+const Y = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
+const ADA = '11111111-1111-4111-8111-111111111111';
+const BOB = '22222222-2222-4222-8222-222222222222';
+const CARL = '33333333-3333-4333-8333-333333333333';
+const ROOT_ID = '99999999-9999-4999-8999-999999999999';
+const ROOT = { id: ROOT_ID, role: 'superuser' } as const;
+const NOW = '2026-11-29T09:00:00.000Z';
+
+const person = (sub: string) => ({ sub, groups: [] });
+const superuser = { sub: ROOT_ID, groups: ['superuser'] };
+const roleOf = async (calendarId: string, caller: { sub: string; groups: string[] }) => (await access.resolveAccess(calendarId, caller))?.role ?? null;
+const reads = () => table.ddb.commandCalls(GetCommand).map((call) => call.args[0].input);
+
+// Calendar X: ada its Administrator (accepted), bob a User (accepted), carl invited (pending).
+// Calendar Y: bob its Administrator (accepted), ada invited as a User and declined.
+beforeEach(async () => {
+  table.reset();
+  vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
+  vi.stubEnv('CALENDAR_TIME_ZONE', 'Europe/Rome');
+  vi.resetModules();
+  db = await import('../../../src/lib/calendarDb');
+  access = await import('../../../src/lib/access');
+  await db.createCalendar({ calendarId: X, name: 'X', administratorId: ADA, by: ROOT }, NOW);
+  await db.acceptLink(X, ADA, NOW);
+  await db.inviteUser(X, BOB, { id: ADA, role: 'admin' }, NOW);
+  await db.acceptLink(X, BOB, NOW);
+  await db.inviteUser(X, CARL, { id: ADA, role: 'admin' }, NOW);
+  await db.createCalendar({ calendarId: Y, name: 'Y', administratorId: BOB, by: ROOT }, NOW);
+  await db.acceptLink(Y, BOB, NOW);
+  await db.inviteUser(Y, ADA, { id: BOB, role: 'admin' }, NOW);
+  await db.declineLink(Y, ADA, NOW);
+  table.ddb.resetHistory();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+// Test names: the rows and the numbered steps are those of
+// docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1.
+describe('resolveAccess', () => {
+  it('row "in the group superuser": superuser on every calendar, with no read of a link', async () => {
+    expect(await roleOf(X, superuser)).toBe('superuser');
+    expect(await roleOf(Y, superuser)).toBe('superuser');
+    expect(reads().every((read) => read.Key?.PK === 'CALENDARS')).toBe(true);
+  });
+
+  it('row "accepted link, role admin": admin on that calendar', async () => {
+    expect(await roleOf(X, person(ADA))).toBe('admin');
+    expect(await roleOf(Y, person(BOB))).toBe('admin');
+  });
+
+  it('row "accepted link, role user": user; the same person is the Administrator of another calendar', async () => {
+    expect(await roleOf(X, person(BOB))).toBe('user');
+    expect(await roleOf(Y, person(BOB))).toBe('admin');
+  });
+
+  it('row "pending or declined link, or none": null', async () => {
+    expect(await roleOf(X, person(CARL))).toBeNull();
+    expect(await roleOf(Y, person(ADA))).toBeNull();
+    expect(await roleOf(Y, person(CARL))).toBeNull();
+  });
+
+  it('an Administrator whose own link is still pending has no access yet', async () => {
+    const Z = '01M70NR5E0Q7R2C9T5XH3KD8MV';
+    await db.createCalendar({ calendarId: Z, name: 'Z', administratorId: CARL, by: ROOT }, NOW);
+    expect(await roleOf(Z, person(CARL))).toBeNull();
+    expect(await roleOf(Z, superuser)).toBe('superuser');
+  });
+
+  it('step 1: a calendar that does not exist is null for everybody, the super-user too, after one read', async () => {
+    const NONE = '01M70NR5E0Q7R2C9T5XH3KD8MV';
+    expect(await roleOf(NONE, superuser)).toBeNull();
+    expect(await roleOf(NONE, person(ADA))).toBeNull();
+    expect(reads()).toHaveLength(2);
+  });
+
+  it('steps 2 and 3: a calendar being deleted is the super-user\'s alone, whatever the link', async () => {
+    table.put({ ...table.get('CALENDARS', X)!, state: 'deleting' });
+    expect(await roleOf(X, superuser)).toBe('superuser');
+    expect(await roleOf(X, person(ADA))).toBeNull();
+    expect(await roleOf(X, person(BOB))).toBeNull();
+    expect(reads().every((read) => read.Key?.PK === 'CALENDARS')).toBe(true);
+  });
+
+  it('step 4: the link is one consistent read of the item by calendar, and a link removed stops working at once', async () => {
+    expect(await roleOf(X, person(BOB))).toBe('user');
+    expect(reads()).toEqual([
+      { TableName: 'calendar-test', Key: { PK: 'CALENDARS', SK: X }, ConsistentRead: true },
+      { TableName: 'calendar-test', Key: { PK: `CAL#${X}#LINK`, SK: BOB }, ConsistentRead: true },
+    ]);
+    await db.deleteLink(X, BOB);
+    expect(await roleOf(X, person(BOB))).toBeNull();
+  });
+
+  it('a group of the old kind gives nothing: only the group superuser and the links count', async () => {
+    expect(await roleOf(X, { sub: CARL, groups: ['admin', 'user'] })).toBeNull();
+    expect(await roleOf(Y, { sub: ADA, groups: ['admin'] })).toBeNull();
+  });
+
+  it('the answer carries the calendar as stored', async () => {
+    expect(await access.resolveAccess(X, person(ADA))).toEqual({ role: 'admin', calendar: await db.readCalendar(X) });
+  });
+});
+
+describe('isSuperuser', () => {
+  it('is the group superuser in the token, and nothing else', () => {
+    expect(access.isSuperuser({ groups: ['superuser'] })).toBe(true);
+    expect(access.isSuperuser({ groups: ['admin', 'superuser'] })).toBe(true);
+    expect(access.isSuperuser({ groups: ['admin', 'user'] })).toBe(false);
+    expect(access.isSuperuser({ groups: [] })).toBe(false);
+  });
+});

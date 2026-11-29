@@ -42,8 +42,9 @@ stays at the root.
 ├── package.json                 # workspaces root: lists backend, frontend, shared; delegating scripts
 ├── package-lock.json            # the ONE lock file of the repository
 ├── tsconfig.base.json           # TypeScript strictness shared by every package (each extends it)
-├── eslint.config.js             # lint rules for every package
-├── scripts/                     # repository-wide: the comment rule of CLAUDE.md ("Comments"), and
+├── eslint.config.js             # lint rules for every package, with the list of the handlers held to the gate
+├── scripts/                     # repository-wide: the comment rule of CLAUDE.md ("Comments"),
+│                                # eslint-calendar-gate.mjs, the lint rule of the gate, and
 │                                # deploy-gate.sh, the deploy gate's check both deploy scripts source
 ├── .nvmrc  .editorconfig  .gitignore
 ├── CLAUDE.md                    # guidance for Claude Code (repository-wide, kept short; each
@@ -83,8 +84,10 @@ stays at the root.
 │   │   │                        # share), changeHandlers.ts (the handler of each change tool,
 │   │   │                        # imported by confirm.ts alone)
 │   │   └── lib/                 # the only place that touches the AWS SDK (calendarDb.ts:
-│   │                            # the calendar table's item layout and lock; calendarKeys.ts:
-│   │                            # a calendar's partition keys; calendarRules.ts:
+│   │                            # the calendar table's item layout and locks, the calendars and
+│   │                            # the links between people and calendars; calendarKeys.ts:
+│   │                            # a calendar's and a person's partition keys; access.ts: the
+│   │                            # gate, what a caller is on a calendar; calendarRules.ts:
 │   │                            # the calendar's checks, pure, no AWS; assistantDb.ts: the
 │   │                            # assistant table's item layout, its reads and conditional writes;
 │   │                            # anthropic.ts: the one door to Claude, the only file that imports

@@ -12,7 +12,9 @@ import {
   addDays,
   isValidTimeZone,
   localDateOf,
+  calendarNameKey,
   toInstant,
+  type AccessRole,
   type Actor,
   type ApiErrorCode,
   type AppointmentStatus,
@@ -23,21 +25,27 @@ import {
   type WeeklyPattern,
   type AvailabilityType,
   type CalendarSettings,
+  type CalendarState as CalendarLifeState,
   type DateOverride,
+  type LinkRole,
+  type LinkState,
   type OneOffWindow,
   type UpdateSettingsBody,
   type WindowBody,
 } from '@shared-calendar/shared';
 import { appointmentEvent, type AppointmentSnapshot, type EventInput } from './calendarEvents';
-import { calendarPartition } from './calendarKeys';
+import { CALENDARS_PARTITION, calendarNamePartition, calendarPartition, personPartition } from './calendarKeys';
 import type { CalendarState, NoteRefusal, Refusal, StateAppointment, StoredFields, ViewAppointment } from './calendarRules';
 import { documentClient } from './db';
 
 // The calendar table (docs/SHARED_CALENDAR_SPEC.md section 13). This is the only module that knows
 // its item layout (docs/SHARED_CALENDAR_SPEC.md section 13.2) and the lock
 // (docs/SHARED_CALENDAR_SPEC.md section 13.4). Every read is strongly consistent: the lock relies
-// on it. Every exported function takes the calendar's identifier first, and every item it reads or
-// writes lies in a partition of that calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.1).
+// on it. Every exported function that works inside one calendar takes the calendar's identifier
+// first, and every item of a calendar it reads or writes lies in a partition of that calendar
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.1). The last part of the module holds what lies
+// outside any one calendar: the list of the calendars, their names, and the links between people
+// and calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2).
 
 // ── Configuration ──────────────────────────────────────────────────────────────────────────────
 
@@ -103,7 +111,7 @@ export type Locked<T> = { result: T; attempts: number };
 // The lock was busy on every attempt. The handlers answer 409 concurrent_update.
 export class ConcurrentUpdateError extends Error {
   constructor(readonly attempts: number) {
-    super(`The calendar lock was busy ${attempts} times in a row`);
+    super(`The lock was busy ${attempts} times in a row`);
     this.name = 'ConcurrentUpdateError';
   }
 }
@@ -111,22 +119,26 @@ export class ConcurrentUpdateError extends Error {
 export const LOCK_MAX_ATTEMPTS = 3;
 export const LOCK_WAIT_MS = { min: 50, max: 150 } as const;
 
-const lockKey = (scope: Scope) => ({ PK: pk(scope, 'LOCK'), SK: 'LOCK' });
+// A lock is one item with a version: the calendar's, or a person's
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.4).
+type LockKey = { PK: string; SK: 'LOCK' };
+const lockKey = (scope: Scope): LockKey => ({ PK: pk(scope, 'LOCK'), SK: 'LOCK' });
+const personLockKey = (personId: string): LockKey => ({ PK: personPartition(personId, 'LOCK'), SK: 'LOCK' });
 
 // Codes of CancellationReasons[0] that mean "another write took the lock first": the version
 // condition failed, or (real DynamoDB, two transactions at once) the item was being written.
 const LOCK_BUSY = new Set(['ConditionalCheckFailed', 'TransactionConflict']);
 
-async function readLockVersion(scope: Scope): Promise<number> {
-  const { Item } = await documentClient.send(new GetCommand({ TableName: scope.table, Key: lockKey(scope), ConsistentRead: true }));
+async function readLockVersion(table: string, key: LockKey): Promise<number> {
+  const { Item } = await documentClient.send(new GetCommand({ TableName: table, Key: key, ConsistentRead: true }));
   return (Item?.version as number | undefined) ?? 0;
 }
 
 // SET version = v + 1, if the version is still v. Version 0 means "no lock item yet".
-function lockUpdate(scope: Scope, version: number): TransactItem {
+function lockUpdate(table: string, key: LockKey, version: number): TransactItem {
   const update = {
-    TableName: scope.table,
-    Key: lockKey(scope),
+    TableName: table,
+    Key: key,
     UpdateExpression: 'SET #version = :next',
     ExpressionAttributeNames: { '#version': 'version' },
   };
@@ -158,21 +170,20 @@ export function lockWaitMs(random: () => number = Math.random): number {
   return LOCK_WAIT_MS.min + Math.floor(random() * (LOCK_WAIT_MS.max - LOCK_WAIT_MS.min + 1));
 }
 
-// Runs one calendar write under the lock (docs/SHARED_CALENDAR_SPEC.md section 13.4): read the lock
+// Runs one write under a lock (docs/SHARED_CALENDAR_SPEC.md section 13.4): read the lock
 // version, let `attempt` read what its rules need and check them, then write the lock update and
 // the attempt's items in one transaction. If another write took the lock in between, wait and start
 // again from the reads, at most LOCK_MAX_ATTEMPTS times in total. The lock is looked at first: when
 // it was lost, any other reason in the same answer is stale and the retry re-reads. Otherwise a
 // failed condition the plan named answers its result (`onConditionFailed`), and any other failure
 // is thrown at once.
-export async function withCalendarLock<T>(calendarId: string, attempt: () => Promise<LockedPlan<T>>): Promise<Locked<T>> {
-  const scope = scopeOf(calendarId);
+async function withLock<T>(table: string, key: LockKey, attempt: () => Promise<LockedPlan<T>>): Promise<Locked<T>> {
   for (let attempts = 1; ; attempts++) {
-    const version = await readLockVersion(scope);
+    const version = await readLockVersion(table, key);
     const plan = await attempt();
     if (plan.write === null) return { result: plan.result, attempts };
     try {
-      await documentClient.send(new TransactWriteCommand({ TransactItems: [lockUpdate(scope, version), ...plan.write] }));
+      await documentClient.send(new TransactWriteCommand({ TransactItems: [lockUpdate(table, key, version), ...plan.write] }));
       return { result: plan.result, attempts };
     } catch (err) {
       if (lockWasBusy(err)) {
@@ -186,6 +197,12 @@ export async function withCalendarLock<T>(calendarId: string, attempt: () => Pro
       throw err;
     }
   }
+}
+
+// One calendar's writes take turns under the calendar's lock.
+export function withCalendarLock<T>(calendarId: string, attempt: () => Promise<LockedPlan<T>>): Promise<Locked<T>> {
+  const scope = scopeOf(calendarId);
+  return withLock(scope.table, lockKey(scope), attempt);
 }
 
 // ── Settings (docs/SHARED_CALENDAR_SPEC.md section 9) ──────────────────────────────────────────
@@ -250,14 +267,19 @@ function keyCondition(partition: string, fromSk?: string, toSk?: string): Pick<Q
 // Every item of one partition of the calendar, named by its kind, or of its part from `fromSk` on (SK ≥ fromSk), or between `fromSk`
 // and `toSk` (both inclusive), in SK order: a consistent Query that follows LastEvaluatedKey to the
 // end. Every query of this module uses it.
-async function queryPartition(scope: Scope, kind: string, fromSk?: string, toSk?: string): Promise<Item[]> {
+function queryPartition(scope: Scope, kind: string, fromSk?: string, toSk?: string): Promise<Item[]> {
+  return queryKey(scope.table, pk(scope, kind), fromSk, toSk);
+}
+
+// The same for a partition named by its whole key.
+async function queryKey(table: string, partition: string, fromSk?: string, toSk?: string): Promise<Item[]> {
   const items: Item[] = [];
   let startKey: Item | undefined;
   do {
     const page = await documentClient.send(
       new QueryCommand({
-        TableName: scope.table,
-        ...keyCondition(pk(scope, kind), fromSk, toSk),
+        TableName: table,
+        ...keyCondition(partition, fromSk, toSk),
         ConsistentRead: true,
         ExclusiveStartKey: startKey,
       }),
@@ -1377,4 +1399,227 @@ export async function markUserDeleted(calendarId: string, user: DeletedUser, by:
     attempts += chunk.attempts;
     if (!chunk.result.more) return { cancelledCount, attempts };
   }
+}
+
+// ── Calendars and links (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2) ──────────────────────
+// What lies outside any one calendar: the calendars there are, the name each one holds alone, and
+// the links that say who is what in which calendar. No name of a person and no address is stored.
+
+/** Who made a calendar or sent an invitation: a super-user, or a calendar's Administrator. */
+export type LinkActor = { id: string; role: AccessRole };
+
+/** A calendar as it is stored: item CALENDARS / <calendarId>. */
+export type CalendarRecord = {
+  calendarId: string;
+  name: string;
+  nameKey: string;
+  state: CalendarLifeState;
+  administratorId: string;
+  createdAt: string;
+  createdBy: LinkActor;
+};
+
+/**
+ * A link between a person and a calendar: one fact stored as two items, by calendar
+ * (CAL#<calendarId>#LINK / <personId>) and by person (PERSON#<personId>#LINK / <calendarId>), which
+ * are written, changed and deleted in one transaction and so never disagree.
+ */
+export type LinkRecord = {
+  calendarId: string;
+  personId: string;
+  role: LinkRole;
+  state: LinkState;
+  invitedAt: string;
+  invitedBy: LinkActor;
+  acceptedAt: string | null;
+  declinedAt: string | null;
+};
+
+const calendarKey = (calendarId: string) => ({ PK: CALENDARS_PARTITION, SK: calendarId });
+const linkByCalendarKey = (calendarId: string, personId: string) => ({ PK: calendarPartition(calendarId, 'LINK'), SK: personId });
+const linkByPersonKey = (calendarId: string, personId: string) => ({ PK: personPartition(personId, 'LINK'), SK: calendarId });
+
+const linkActor = (item: unknown): LinkActor => {
+  const { id, role } = item as LinkActor;
+  return { id, role };
+};
+
+function toCalendar(item: Item): CalendarRecord {
+  return {
+    calendarId: item.SK as string,
+    name: item.name as string,
+    nameKey: item.nameKey as string,
+    state: item.state as CalendarLifeState,
+    administratorId: item.administratorId as string,
+    createdAt: item.createdAt as string,
+    createdBy: linkActor(item.createdBy),
+  };
+}
+
+function toLink(item: Item): LinkRecord {
+  return {
+    calendarId: item.calendarId as string,
+    personId: item.personId as string,
+    role: item.role as LinkRole,
+    state: item.state as LinkState,
+    invitedAt: item.invitedAt as string,
+    invitedBy: linkActor(item.invitedBy),
+    acceptedAt: (item.acceptedAt as string | null | undefined) ?? null,
+    declinedAt: (item.declinedAt as string | null | undefined) ?? null,
+  };
+}
+
+// The two items of one link, each a whole Put: the same attributes under the two keys.
+function putLink(table: string, link: LinkRecord): TransactItem[] {
+  return [linkByCalendarKey(link.calendarId, link.personId), linkByPersonKey(link.calendarId, link.personId)].map((key) => ({
+    Put: { TableName: table, Item: { ...key, ...link } },
+  }));
+}
+
+// The two items of one link, deleted together.
+function deleteLinkItems(table: string, calendarId: string, personId: string): TransactItem[] {
+  return [linkByCalendarKey(calendarId, personId), linkByPersonKey(calendarId, personId)].map((key) => ({ Delete: { TableName: table, Key: key } }));
+}
+
+// The condition every write of a link carries: its calendar exists and is not being deleted.
+const calendarIsActive = (table: string, calendarId: string): TransactItem => ({
+  ConditionCheck: {
+    TableName: table,
+    Key: calendarKey(calendarId),
+    ConditionExpression: '#state = :active',
+    ExpressionAttributeNames: { '#state': 'state' },
+    ExpressionAttributeValues: { ':active': 'active' satisfies CalendarLifeState },
+  },
+});
+
+/** One calendar, or null when none has the identifier. A consistent read. */
+export async function readCalendar(calendarId: string): Promise<CalendarRecord | null> {
+  const { Item } = await documentClient.send(new GetCommand({ TableName: calendarConfig().table, Key: calendarKey(calendarId), ConsistentRead: true }));
+  return Item ? toCalendar(Item) : null;
+}
+
+/** Every calendar, in the order of the identifiers, which is the order they were made in. */
+export async function listCalendars(): Promise<CalendarRecord[]> {
+  return (await queryKey(calendarConfig().table, CALENDARS_PARTITION)).map(toCalendar);
+}
+
+export type NewCalendar = { calendarId: string; name: string; administratorId: string; by: LinkActor };
+
+/**
+ * Makes a calendar with the pending link of the person invited as its Administrator
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.1), in one transaction under that person's lock:
+ * the calendar, its name and the link's two items. The name's item is written only if no calendar
+ * holds the name, compared without case: otherwise nothing is written and the answer is
+ * `calendar_name_taken`.
+ */
+export async function createCalendar(calendar: NewCalendar, now: string): Promise<Locked<Checked<CalendarRecord, 'calendar_name_taken'>>> {
+  const table = calendarConfig().table;
+  const { calendarId, name, administratorId, by } = calendar;
+  const record: CalendarRecord = { calendarId, name, nameKey: calendarNameKey(name), state: 'active', administratorId, createdAt: now, createdBy: { id: by.id, role: by.role } };
+  const link: LinkRecord = { calendarId, personId: administratorId, role: 'admin', state: 'pending', invitedAt: now, invitedBy: record.createdBy, acceptedAt: null, declinedAt: null };
+  const unused = 'attribute_not_exists(PK)';
+  return withLock<Checked<CalendarRecord, 'calendar_name_taken'>>(table, personLockKey(administratorId), async () => ({
+    write: [
+      { Put: { TableName: table, Item: { PK: calendarNamePartition(record.nameKey), SK: 'CALNAME', calendarId }, ConditionExpression: unused } },
+      { Put: { TableName: table, Item: { ...calendarKey(calendarId), name, nameKey: record.nameKey, state: record.state, administratorId, createdAt: now, createdBy: record.createdBy }, ConditionExpression: unused } },
+      ...putLink(table, link),
+    ],
+    result: { ok: true as const, value: record },
+    onConditionFailed: { item: 0, result: refused({ error: 'calendar_name_taken' as const }) },
+  }));
+}
+
+/** A person's link to a calendar, or null. One consistent read, of the item by calendar. */
+export async function readLink(calendarId: string, personId: string): Promise<LinkRecord | null> {
+  const { Item } = await documentClient.send(
+    new GetCommand({ TableName: calendarConfig().table, Key: linkByCalendarKey(calendarId, personId), ConsistentRead: true }),
+  );
+  return Item ? toLink(Item) : null;
+}
+
+/** Every link of a calendar, whatever its state, in the order of the people's identifiers. */
+export async function linksOfCalendar(calendarId: string): Promise<LinkRecord[]> {
+  return (await queryKey(calendarConfig().table, calendarPartition(calendarId, 'LINK'))).map(toLink);
+}
+
+/** Every link of a person, whatever its state, in the order of the calendars' identifiers. */
+export async function linksOfPerson(personId: string): Promise<LinkRecord[]> {
+  return (await queryKey(calendarConfig().table, personPartition(personId, 'LINK'))).map(toLink);
+}
+
+/**
+ * What a write of a link answers: the link as it is after the write, or why nothing was written.
+ * `calendar_not_found`: the calendar does not exist or is being deleted. `no_link`: the person has
+ * no link to the calendar. `wrong_state`: the link is not in the state the write starts from, and
+ * `link` is the link as it is. `administrator`: the link is the calendar's Administrator's, which
+ * ends only with the calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K9).
+ */
+export type LinkWrite =
+  | { ok: true; link: LinkRecord }
+  | { ok: false; reason: 'calendar_not_found' | 'no_link' | 'administrator' }
+  | { ok: false; reason: 'wrong_state'; link: LinkRecord };
+
+// A write of one link, under its person's lock (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.4):
+// the link is read inside the attempt, `decide` answers a refusal or the items to write with the
+// link they leave, and the calendar's condition goes first among them.
+function writeLinkLocked(
+  calendarId: string,
+  personId: string,
+  decide: (table: string, link: LinkRecord | null) => Extract<LinkWrite, { ok: false }> | { write: TransactItem[]; link: LinkRecord },
+): Promise<Locked<LinkWrite>> {
+  const table = calendarConfig().table;
+  return withLock<LinkWrite>(table, personLockKey(personId), async () => {
+    const decided = decide(table, await readLink(calendarId, personId));
+    if ('ok' in decided) return { write: null, result: decided };
+    return {
+      write: [calendarIsActive(table, calendarId), ...decided.write],
+      result: { ok: true, link: decided.link },
+      onConditionFailed: { item: 0, result: { ok: false, reason: 'calendar_not_found' } },
+    };
+  });
+}
+
+/**
+ * Invites a person as a User of a calendar: writes the link `pending`
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 3.2, arrows 1 and 4). A person with no link, or
+ * with a declined one, is invited; a pending or an accepted link is left as it is (`wrong_state`).
+ */
+export function inviteUser(calendarId: string, personId: string, by: LinkActor, now: string): Promise<Locked<LinkWrite>> {
+  return writeLinkLocked(calendarId, personId, (table, link) => {
+    if (link && link.state !== 'declined') return { ok: false, reason: 'wrong_state', link };
+    const invited: LinkRecord = { calendarId, personId, role: 'user', state: 'pending', invitedAt: now, invitedBy: { id: by.id, role: by.role }, acceptedAt: null, declinedAt: null };
+    return { write: putLink(table, invited), link: invited };
+  });
+}
+
+// The invited person's answer: a pending link becomes `accepted` or `declined`, with its instant.
+function answerLink(calendarId: string, personId: string, state: 'accepted' | 'declined', now: string): Promise<Locked<LinkWrite>> {
+  return writeLinkLocked(calendarId, personId, (table, link) => {
+    if (!link) return { ok: false, reason: 'no_link' };
+    if (link.state !== 'pending') return { ok: false, reason: 'wrong_state', link };
+    const answered: LinkRecord = { ...link, state, ...(state === 'accepted' ? { acceptedAt: now } : { declinedAt: now }) };
+    return { write: putLink(table, answered), link: answered };
+  });
+}
+
+/** The invited person accepts: from the next request the calendar is theirs, with the link's role. */
+export function acceptLink(calendarId: string, personId: string, now: string): Promise<Locked<LinkWrite>> {
+  return answerLink(calendarId, personId, 'accepted', now);
+}
+
+/** The invited person declines: the link stays, shown to whoever invited, and gives no access. */
+export function declineLink(calendarId: string, personId: string, now: string): Promise<Locked<LinkWrite>> {
+  return answerLink(calendarId, personId, 'declined', now);
+}
+
+/**
+ * Deletes a User's link, whatever its state: both items, in one transaction. The answer's link is
+ * the one deleted. The Administrator's link is never deleted here.
+ */
+export function deleteLink(calendarId: string, personId: string): Promise<Locked<LinkWrite>> {
+  return writeLinkLocked(calendarId, personId, (table, link) => {
+    if (!link) return { ok: false, reason: 'no_link' };
+    if (link.role === 'admin') return { ok: false, reason: 'administrator' };
+    return { write: deleteLinkItems(table, calendarId, personId), link };
+  });
 }

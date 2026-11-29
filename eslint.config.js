@@ -1,5 +1,9 @@
 import tseslint from 'typescript-eslint';
+import calendarGate from './scripts/eslint-calendar-gate.mjs';
 import docReferences from './scripts/eslint-doc-references.mjs';
+
+// The handlers of the routes that name a calendar in their path (the rule local/calendar-gate below).
+const GATED_HANDLERS = [];
 
 const NODE_GLOBALS = ['process', 'Buffer', 'global', 'require', '__dirname', '__filename'].map((name) => ({
   name,
@@ -18,8 +22,17 @@ export default tseslint.config(
   },
   {
     // The comment rule of CLAUDE.md ("Comments"): a reference names its document; no history tags.
-    plugins: { local: docReferences },
+    plugins: { local: { rules: { ...docReferences.rules, 'calendar-gate': calendarGate } } },
     rules: { 'local/doc-references': 'error' },
+  },
+  {
+    // The gate (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 8.1 and 12.1): a handler of a route
+    // that names a calendar calls resolveAccess before any function that touches a calendar's
+    // tables, and never imports the calendar that stands in for all. The list holds the handlers
+    // of the routes that name a calendar in their path; it is empty while no route does, and the
+    // rule is checked by backend/tests/unit/lint/calendarGate.test.ts.
+    files: GATED_HANDLERS.length > 0 ? GATED_HANDLERS : ['backend/src/handlers/no-such-handler.ts'],
+    rules: { 'local/calendar-gate': ['error', { open: ['calendarConfig', 'mailConfig'] }] },
   },
   {
     // The Anthropic SDK is imported by one module only, backend/src/lib/anthropic.ts, the one door

@@ -37,7 +37,15 @@ Paths in this file are relative to `backend/`.
   container. Every exported function takes the calendar's identifier first.
 - `calendarKeys.ts`: `calendarPartition`, the one function that builds a partition key from a
   calendar's identifier (`CAL#<calendarId>#<kind>`), for `calendarDb.ts`, `calendarEvents.ts`
-  and `mailDb.ts`: none of them writes a partition key of a calendar itself.
+  and `mailDb.ts`: none of them writes a partition key of a calendar itself. Also
+  `personPartition` (`PERSON#<personId>#<kind>`) and the keys of the calendars' list and names.
+- `access.ts`: the gate (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 8.1).
+  `resolveAccess(calendarId, caller)` answers `{ role, calendar }` (`superuser`, `admin`,
+  `user`) or `null`, which a handler answers `404 calendar_not_found`; `isSuperuser`. **A
+  handler of a route that names a calendar calls it before any function of `calendarDb.ts` or
+  `mailDb.ts`**: the lint rule `local/calendar-gate` (`scripts/eslint-calendar-gate.mjs`, its
+  test `tests/unit/lint/calendarGate.test.ts`) refuses the others once the handler is in
+  `GATED_HANDLERS` of `eslint.config.js`.
 - `interimCalendar.ts`: `INTERIM_CALENDAR_ID`, the one calendar a handler passes while its
   route does not name a calendar (`docs/MULTI_CALENDAR_PLAN.md` decision D2).
   - Its locked writes take the rule check as a callback (`check`), run on the data read inside
@@ -62,6 +70,13 @@ Paths in this file are relative to `backend/`.
     `DELETION_CHUNK` = 40, each under the lock: the `sub`'s `booked` `APPT` with `end > now`;
     the first chunk also writes the `DELETEDUSER#<sub>` marker; per appointment an `Update`
     with `cancelReason` `user_deleted` and `Put EVENT`, its event id kept across retries).
+  - Calendars and links (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.2), the part that
+    lies outside any one calendar: `createCalendar` (the calendar, its name under the
+    condition that nobody holds it, the Administrator's pending link), `readCalendar`,
+    `listCalendars`, `readLink`, `linksOfCalendar`, `linksOfPerson`, `inviteUser`,
+    `acceptLink`, `declineLink`, `deleteLink` (never the Administrator's). A link is two
+    items written in one transaction; every write of a link runs under its person's lock and
+    the condition that the calendar is `active`, and answers a `LinkWrite`.
   - `listAppointments` (a read: a range as the view, or upcoming `SK ≥ now − 24 h` with
     `end > now`; owner by the stored `userId`; status; by start).
   - A person is stored by identifier only (`userId`, actors `{ id, role }`): no username and
