@@ -1,11 +1,13 @@
 import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, FORMER_USER, type AppointmentSummary, type MoveSummary, type NoteSummary } from '@shared-calendar/shared';
-import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 import { cancelAppointment, cancelAppointmentDefinition } from '../../../../src/assistant/tools/cancelAppointment';
 import { changeAppointment, changeAppointmentDefinition } from '../../../../src/assistant/tools/changeAppointment';
 import { setAppointmentNote, setAppointmentNoteDefinition } from '../../../../src/assistant/tools/setAppointmentNote';
 import { forClaude, isChange, type ChangeTool, type RouteAnswer, type ToolCall, type ToolContext } from '../../../../src/assistant/tools/tool';
 import { handler as getCalendar } from '../../../../src/handlers/getCalendar';
 import { handler as listAppointments } from '../../../../src/handlers/listAppointments';
+
+// The calendar every input of these tests names.
+const CALENDAR = '00000000000000000000000000';
 
 // The two routes the three tools read their facts through are replaced by `route`, the function
 // a confirmation is given to call a route with: no handler runs and nothing is read. The
@@ -51,6 +53,7 @@ const THURSDAY = {
       },
     ],
     appointments: [] as unknown[],
+    busyElsewhere: [] as { start: string; end: string }[],
   },
 };
 // Whose an appointment is, as the Administrator is answered it: the identifier and the names, or
@@ -100,23 +103,26 @@ describe('cancel_appointment, change_appointment and set_appointment_note: what 
   it("the schemas are the same for both roles, but for the Administrator's overbook of a move: an appointment is named by its id, never by a date", () => {
     for (const definition of [cancelAppointmentDefinition, setAppointmentNoteDefinition]) expect(forClaude(definition, 'admin')).toEqual(forClaude(definition, 'user'));
     const forAdmin = forClaude(changeAppointmentDefinition, 'admin');
-    expect(Object.keys(forAdmin.input_schema.properties as object)).toEqual(['appointmentId', 'date', 'time', 'occurrence', 'overbook']);
+    expect(Object.keys(forAdmin.input_schema.properties as object)).toEqual(['calendarId', 'appointmentId', 'date', 'time', 'occurrence', 'overbook']);
     expect(forAdmin.description).toContain('"overbook": true');
     expect(forClaude(changeAppointmentDefinition, 'user').description).not.toContain('overbook');
-    expect(changeAppointmentDefinition.input('user').safeParse({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00', overbook: true }).success).toBe(false);
-    expect(changeAppointmentDefinition.input('admin').safeParse({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00', overbook: true }).success).toBe(true);
+    expect(changeAppointmentDefinition.input('user').safeParse({ calendarId: CALENDAR, appointmentId: TUESDAY, date: '2026-11-26', time: '09:00', overbook: true }).success).toBe(false);
+    expect(changeAppointmentDefinition.input('admin').safeParse({ calendarId: CALENDAR, appointmentId: TUESDAY, date: '2026-11-26', time: '09:00', overbook: true }).success).toBe(true);
     expect(forClaude(cancelAppointmentDefinition, 'user').input_schema).toEqual({
       type: 'object',
-      properties: { appointmentId: { type: 'string', pattern: expect.any(String), description: expect.stringContaining('The id of the appointment') } },
-      required: ['appointmentId'],
+      properties: {
+        calendarId: { type: 'string', pattern: expect.any(String), description: expect.stringContaining('list_my_calendars') },
+        appointmentId: { type: 'string', pattern: expect.any(String), description: expect.stringContaining('The id of the appointment') },
+      },
+      required: ['calendarId', 'appointmentId'],
       additionalProperties: false,
     });
     const moving = forClaude(changeAppointmentDefinition, 'user').input_schema;
-    expect(Object.keys(moving.properties as object)).toEqual(['appointmentId', 'date', 'time', 'occurrence']);
-    expect(moving.required).toEqual(['appointmentId', 'date', 'time']);
+    expect(Object.keys(moving.properties as object)).toEqual(['calendarId', 'appointmentId', 'date', 'time', 'occurrence']);
+    expect(moving.required).toEqual(['calendarId', 'appointmentId', 'date', 'time']);
     const noting = forClaude(setAppointmentNoteDefinition, 'user').input_schema;
-    expect(Object.keys(noting.properties as object)).toEqual(['appointmentId', 'note']);
-    expect(noting.required).toEqual(['appointmentId', 'note']);
+    expect(Object.keys(noting.properties as object)).toEqual(['calendarId', 'appointmentId', 'note']);
+    expect(noting.required).toEqual(['calendarId', 'appointmentId', 'note']);
     // A text or null: the schema says so to Claude.
     expect((noting.properties as Record<string, unknown>).note).toMatchObject({ type: ['string', 'null'] });
   });
@@ -124,23 +130,23 @@ describe('cancel_appointment, change_appointment and set_appointment_note: what 
   it('refuse an id that is not one, a missing id and a field they do not have', () => {
     for (const [tool, input] of inputs(TUESDAY)) {
       const schema = tool.definition.input('user');
-      expect(schema.safeParse(input).success).toBe(true);
-      expect(schema.safeParse({ ...input, appointmentId: 'tuesday-at-ten' }).success).toBe(false);
-      expect(schema.safeParse({ ...input, appointmentId: undefined }).success).toBe(false);
-      expect(schema.safeParse({ ...input, username: 'bob' }).success).toBe(false);
-      expect(schema.safeParse({ ...input, userId: '11111111-1111-4111-8111-111111111111' }).success).toBe(false);
+      expect(schema.safeParse({ calendarId: CALENDAR, ...input }).success).toBe(true);
+      expect(schema.safeParse({ calendarId: CALENDAR, ...input, appointmentId: 'tuesday-at-ten' }).success).toBe(false);
+      expect(schema.safeParse({ calendarId: CALENDAR, ...input, appointmentId: undefined }).success).toBe(false);
+      expect(schema.safeParse({ calendarId: CALENDAR, ...input, username: 'bob' }).success).toBe(false);
+      expect(schema.safeParse({ calendarId: CALENDAR, ...input, userId: '11111111-1111-4111-8111-111111111111' }).success).toBe(false);
     }
   });
 
   it('a move takes no note, no end and no type; a note must be said: a text, or null to remove it, never an empty text or nothing', () => {
     const moving = changeAppointmentDefinition.input('user');
-    for (const extra of [{ note: 'x' }, { end: '11:00' }, { typeId: VISIT }]) expect(moving.safeParse({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00', ...extra }).success).toBe(false);
-    expect(moving.safeParse({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00', occurrence: 'second' }).success).toBe(true);
+    for (const extra of [{ note: 'x' }, { end: '11:00' }, { typeId: VISIT }]) expect(moving.safeParse({ calendarId: CALENDAR, appointmentId: TUESDAY, date: '2026-11-26', time: '09:00', ...extra }).success).toBe(false);
+    expect(moving.safeParse({ calendarId: CALENDAR, appointmentId: TUESDAY, date: '2026-11-26', time: '09:00', occurrence: 'second' }).success).toBe(true);
     const noting = setAppointmentNoteDefinition.input('admin');
-    expect(noting.safeParse({ appointmentId: TUESDAY, note: null }).success).toBe(true);
-    expect(noting.safeParse({ appointmentId: TUESDAY }).success).toBe(false);
-    expect(noting.safeParse({ appointmentId: TUESDAY, note: '' }).success).toBe(false);
-    expect(noting.safeParse({ appointmentId: TUESDAY, note: '  \n ' }).success).toBe(false);
+    expect(noting.safeParse({ calendarId: CALENDAR, appointmentId: TUESDAY, note: null }).success).toBe(true);
+    expect(noting.safeParse({ calendarId: CALENDAR, appointmentId: TUESDAY }).success).toBe(false);
+    expect(noting.safeParse({ calendarId: CALENDAR, appointmentId: TUESDAY, note: '' }).success).toBe(false);
+    expect(noting.safeParse({ calendarId: CALENDAR, appointmentId: TUESDAY, note: '  \n ' }).success).toBe(false);
   });
 });
 
@@ -150,14 +156,14 @@ describe('the appointment an id stands for (5.5 rule 2)', () => {
   it('is looked for among the appointments that have not ended, cancelled ones included, as GET /calendars/{calendarId}/appointments answers the person', async () => {
     for (const [tool, input] of inputs(TUESDAY)) {
       route.mockClear();
-      expect(await tool.confirmation.read(input, USER, route)).toMatchObject({ ok: true });
+      expect(await tool.confirmation.read({ calendarId: CALENDAR, ...input }, USER, route)).toMatchObject({ ok: true });
       expect(route).toHaveBeenCalledWith(listAppointments, LIST_CALL);
     }
   });
 
   it('an id that is not in that list gives no proposal: unknown, ended, or another person\'s for a User, whose list holds their own only (R-PERM-01)', async () => {
     for (const [tool, input] of inputs(UNKNOWN)) {
-      const result = await tool.confirmation.read(input, USER, route);
+      const result = await tool.confirmation.read({ calendarId: CALENDAR, ...input }, USER, route);
       expect(result).toMatchObject({ ok: false, error: 'appointment_not_found' });
       expect(result.ok === false && result.message).toContain('list_appointments');
     }
@@ -166,33 +172,33 @@ describe('the appointment an id stands for (5.5 rule 2)', () => {
   });
 
   it('a cancelled appointment gives no proposal, with the code its routes answer (R-CAN-02)', async () => {
-    for (const [tool, input] of inputs(CANCELLED)) expect(await tool.confirmation.read(input, USER, route)).toMatchObject({ ok: false, error: 'appointment_not_active' });
+    for (const [tool, input] of inputs(CANCELLED)) expect(await tool.confirmation.read({ calendarId: CALENDAR, ...input }, USER, route)).toMatchObject({ ok: false, error: 'appointment_not_active' });
   });
 
   it('no proposal when the appointments cannot be read: the refusal of the route, or a failure without one', async () => {
     route.mockResolvedValue({ status: 403, body: { error: 'forbidden', message: 'Not allowed for this account' } });
-    expect(await cancel.confirmation.read({ appointmentId: TUESDAY }, USER, route)).toEqual({ ok: false, error: 'forbidden', message: 'Not allowed for this account' });
+    expect(await cancel.confirmation.read({ calendarId: CALENDAR, appointmentId: TUESDAY }, USER, route)).toEqual({ ok: false, error: 'forbidden', message: 'Not allowed for this account' });
     route.mockResolvedValue({ status: 500, body: null });
-    expect(await cancel.confirmation.read({ appointmentId: TUESDAY }, USER, route)).toEqual({ ok: false, error: 'internal_error', message: 'The appointments could not be read.' });
+    expect(await cancel.confirmation.read({ calendarId: CALENDAR, appointmentId: TUESDAY }, USER, route)).toEqual({ ok: false, error: 'internal_error', message: 'The appointments could not be read.' });
   });
 });
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('cancel_appointment: the facts, the words and the result (5.5 rule 2, 8.3)', () => {
   it("gives what the route will be sent, no body, and the appointment's day, times and type; whose it is for the Administrator only", async () => {
-    expect(await cancel.confirmation.read({ appointmentId: TUESDAY }, USER, route)).toEqual({
+    expect(await cancel.confirmation.read({ calendarId: CALENDAR, appointmentId: TUESDAY }, USER, route)).toEqual({
       ok: true,
       call: { routeKey: 'POST /calendars/{calendarId}/appointments/{appointmentId}/cancel', path: `/calendars/${CALENDAR}/appointments/${TUESDAY}/cancel`, pathParameters: { appointmentId: TUESDAY, calendarId: CALENDAR } },
       subjects: [`appointment ${TUESDAY}`],
       facts: { date: '2026-11-24', start: '10:00', end: '11:00', type: 'Visit', person: null },
     });
     asAdmin();
-    expect(await cancel.confirmation.read({ appointmentId: TUESDAY }, ADMIN, route)).toMatchObject({ facts: { date: '2026-11-24', start: '10:00', person: 'Alice Rossi' } });
+    expect(await cancel.confirmation.read({ calendarId: CALENDAR, appointmentId: TUESDAY }, ADMIN, route)).toMatchObject({ facts: { date: '2026-11-24', start: '10:00', person: 'Alice Rossi' } });
   });
 
   it('for the Administrator, an appointment of an account that is gone is of a former user: the facts hold the mark, the sentence the words of the language', async () => {
     asAdmin(null);
-    const result = await cancel.confirmation.read({ appointmentId: TUESDAY }, ADMIN, route);
+    const result = await cancel.confirmation.read({ calendarId: CALENDAR, appointmentId: TUESDAY }, ADMIN, route);
     expect(result).toMatchObject({ ok: true, facts: { person: FORMER_USER } });
     expect(result.ok && cancel.confirmation.summary(ASSISTANT_TEXTS_EN, result.facts)).toBe('Cancel the appointment of a former user on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit).');
     expect(result.ok && cancel.confirmation.summary(ASSISTANT_TEXTS_IT, result.facts)).toBe("Annullare l'appuntamento di un ex utente di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit).");
@@ -225,7 +231,7 @@ describe('cancel_appointment: the facts, the words and the result (5.5 rule 2, 8
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md, and the R-… rules
 // are those of docs/SHARED_CALENDAR_SPEC.md.
 describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8.3)', () => {
-  const read = (input: Record<string, unknown>, context = USER) => move.confirmation.read(input, context, route);
+  const read = (input: Record<string, unknown>, context = USER) => move.confirmation.read({ calendarId: CALENDAR, ...input }, context, route);
 
   it('reads the appointment and the day it goes to, and gives the old time, the new slot with its end and its type, and a request with the new start alone (R-CHG-03: the note is kept)', async () => {
     const result = await read({ appointmentId: TUESDAY, date: '2026-11-26', time: '09:00' });
@@ -321,7 +327,7 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
     ['a time outside the open hours', '15:00'],
     ['a time on the 5-minute step that is no whole hour, inside the open hours', '09:10'],
   ])('no proposal for %s: Claude is told there is no free slot', async (_what, time) => {
-    expect(changeAppointmentDefinition.input('user').safeParse({ appointmentId: TUESDAY, date: '2026-11-26', time }).success).toBe(true);
+    expect(changeAppointmentDefinition.input('user').safeParse({ calendarId: CALENDAR, appointmentId: TUESDAY, date: '2026-11-26', time }).success).toBe(true);
     const result = await read({ appointmentId: TUESDAY, date: '2026-11-26', time });
     expect(result).toMatchObject({ ok: false, error: 'no_free_slot' });
     expect(result.ok === false && result.message).toContain('get_calendar');
@@ -388,7 +394,7 @@ describe('change_appointment: the facts, the words and the result (5.5 rule 2, 8
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('set_appointment_note: the facts, the words and the result (5.5 rule 2, 8.3)', () => {
-  const read = (input: Record<string, unknown>, context = USER) => note.confirmation.read(input, context, route);
+  const read = (input: Record<string, unknown>, context = USER) => note.confirmation.read({ calendarId: CALENDAR, ...input }, context, route);
   const call = (appointmentId: string, body: unknown) => ({ routeKey: 'PATCH /calendars/{calendarId}/appointments/{appointmentId}', path: `/calendars/${CALENDAR}/appointments/${appointmentId}`, pathParameters: { appointmentId, calendarId: CALENDAR }, body });
 
   it('gives the note as it would become, trimmed as the route takes it, and the note it replaces', async () => {

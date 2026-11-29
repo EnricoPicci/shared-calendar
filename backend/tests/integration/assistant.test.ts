@@ -3,21 +3,28 @@ import {
   addressOf,
   ADMIN,
   ADMIN_PASSWORD,
+  ALICE,
+  ALICE_PASSWORD,
   api,
   assistantStepCost,
   BRUNO,
   BRUNO_PASSWORD,
   calendarPath,
+  calendarPath as pathIn,
   createPerson,
   DARIO,
   DARIO_PASSWORD,
+  FIRST_CALENDAR,
   forgetDailyUse,
   forgetMailsTo,
   mailsTo,
   localDailyMessageLimit,
+  putLink,
   queryAssistantPartition,
+  removeLink,
   removePersonIfPresent,
   reportAssistantCosts,
+  SECOND_CALENDAR,
   setStoredPromptVersion,
   signIn,
   storedEntries,
@@ -35,7 +42,10 @@ import {
 // fake-claude/answers.json, beside this file.
 //
 // Each block plays its own throw-away User, made straight in the local stack as an accepted User
-// of the first calendar (createPerson), the calendar every route of the assistant works on. A new
+// of the first calendar (createPerson), or a seeded person. A conversation is its person's, over
+// all their calendars: every request for a tool the fake makes names its calendar, the first
+// calendar of the local stack unless the journey is about the second, and the blocks about several
+// calendars play a person linked to both. A new
 // account has a new `sub`, so it starts with no conversation and with all of today's messages. The
 // file writes the assistant table through the API only, with two exceptions. The count of the day
 // of a seeded account (forgetDailyUse): the blocks that talk as the seeded Administrator, the same
@@ -52,13 +62,35 @@ import {
 // end and, should an interrupted run have left them, before it starts; the appointments it booked
 // are cancelled first, so what stays in the table is those cancelled appointments and their
 // events, which keep no slot busy. Before any block starts, the file removes what an interrupted
-// run of any of them left, today or on a day still to come.
+// run of any of them left, today or on a day still to come. The blocks about several calendars do
+// the same in the second calendar, as its Administrator, and one of them makes the seeded
+// Administrator of the first calendar a User of the second for its own length, with a link written
+// straight in the table and deleted at its end and before any block starts.
 //
 // Secrets: tokens and passwords stay in variables; no assertion prints one.
 
 const LIMIT = localDailyMessageLimit();
 
 let adminToken: string;
+// The Administrator of the second calendar, for the blocks that open hours in it.
+let brunoToken: string;
+
+// The two calendars of the local stack, by the identifier the fake's answer file names them with.
+const ADA = FIRST_CALENDAR.id;
+const BRUNOS = SECOND_CALENDAR.id;
+// A change's sentence as a proposal shows it: after the name of its calendar, in the server's words.
+const inAda = (summary: string) => assistantTexts('en').inCalendar(FIRST_CALENDAR.name, summary);
+const inBrunos = (summary: string) => assistantTexts('en').inCalendar(SECOND_CALENDAR.name, summary);
+// What a tool is answered for a calendar that does not exist or is not the person's: the same
+// code and sentence as the calendar's own routes give.
+const NO_CALENDAR = { error: 'calendar_not_found', message: 'No calendar with this identifier' };
+// The tools a person is offered, in the order Claude is given them: the User's, and the
+// Administrator's after them for a person who administers a calendar and for a super-user.
+const FOR_A_USER = 'list_my_calendars, get_settings, list_types, get_calendar, list_appointments, book_appointment, cancel_appointment, change_appointment, set_appointment_note, send_calendar_mail';
+const FOR_AN_ADMINISTRATOR = `${FOR_A_USER}, list_users, list_patterns, update_settings, create_type, edit_type, delete_type, create_pattern, update_pattern, delete_pattern, set_date_override, delete_date_override, create_one_off_window, delete_one_off_window`;
+// What Claude is answered for a tool it does not have: one that does not exist, and one of the
+// Administrator asked by a person who is not the Administrator of the calendar it names.
+const noSuchTool = (tools: string) => ({ error: 'unknown_tool', message: `There is no tool with this name. The tools are: ${tools}.` });
 
 // Makes the throw-away User again (an earlier, interrupted run may have left it), an accepted User
 // of the first calendar named "Throw Away <name>", and signs in.
@@ -68,8 +100,10 @@ async function newUser(name: string): Promise<string> {
   return signIn(made.email, made.password);
 }
 
-// A message of the person, with the page's language when the test names one.
-const say = (token: string, text: string, language?: string) => api('POST', '/assistant/messages', token, language === undefined ? { text } : { text, language });
+// A message of the person, with the page's language when the test names one, and the calendar on
+// the person's screen when it names one.
+const say = (token: string, text: string, language?: string, calendarId?: string) =>
+  api('POST', '/assistant/messages', token, { text, ...(language !== undefined && { language }), ...(calendarId !== undefined && { calendarId }) });
 const conversation = (token: string) => api('GET', '/assistant/conversation', token);
 const startAgain = (token: string) => api('DELETE', '/assistant/conversation', token);
 const goOn = (token: string) => api('POST', '/assistant/continue', token);
@@ -123,14 +157,21 @@ const JOURNEY_TYPES = [
   'assistant filling journey',
   'assistant places journey',
   'assistant type capacity journey',
+  'assistant two calendars journey',
+  'assistant elsewhere journey',
 ];
+// The type names of the journeys that open hours in the second calendar, one per block.
+const SECOND_CALENDAR_TYPES = ['assistant other calendar journey', 'assistant two calendars journey', 'assistant elsewhere journey'];
 
 // Removes what the journeys made in the calendar under one of their type names, when it is there:
 // the appointments booked under that type are cancelled, then the hours of its own of a day that
 // hold the type, the weekly patterns of the type, its extra windows and the type are deleted. It
 // looks at every day a journey can have used and that has not passed, today to 28 days ahead, so
-// that what a run interrupted on an earlier date left is removed too.
-async function removeFromCalendar(typeName: string): Promise<void> {
+// that what a run interrupted on an earlier date left is removed too. In the first calendar as its
+// Administrator, unless another calendar and its Administrator's token are given.
+async function removeFromCalendar(typeName: string, calendar = FIRST_CALENDAR, administrator = adminToken): Promise<void> {
+  const adminToken = administrator;
+  const calendarPath = (rest: string) => pathIn(rest, calendar);
   const from = await dayOfJourney(0);
   const to = await dayOfJourney(28);
   const booked = await api('GET', calendarPath(`/appointments?from=${from}&to=${to}`), adminToken);
@@ -157,8 +198,11 @@ async function removeFromCalendar(typeName: string): Promise<void> {
   }
 }
 
-// Opens the journey's window on its day under a new type of the journey's name.
-async function openWindow(day: string, typeName: string, start: string, end: string): Promise<{ typeId: string; windowId: string }> {
+// Opens the journey's window on its day under a new type of the journey's name, in the first
+// calendar as its Administrator unless another calendar and its Administrator's token are given.
+async function openWindow(day: string, typeName: string, start: string, end: string, calendar = FIRST_CALENDAR, administrator = adminToken): Promise<{ typeId: string; windowId: string }> {
+  const adminToken = administrator;
+  const calendarPath = (rest: string) => pathIn(rest, calendar);
   const type = await api('POST', calendarPath('/types'), adminToken, { name: typeName });
   expect(type.status).toBe(201);
   const typeId = type.body?.typeId as string;
@@ -229,23 +273,27 @@ async function sayAndRead(token: string, text: string): Promise<{ body: Record<s
 
 const confirm = (token: string, proposalId: string) => api('POST', `/assistant/proposals/${proposalId}/confirm`, token);
 const decline = (token: string, proposalId: string) => api('POST', `/assistant/proposals/${proposalId}/decline`, token);
-// The person's own appointments that have not ended, booked ones only, as the calendar's route gives them.
-const appointmentsOf = async (token: string) => (await api('GET', calendarPath('/appointments?upcoming=true'), token)).body?.appointments as Booked[];
+// The person's own appointments that have not ended, booked ones only, as the calendar's route
+// gives them: those of the first calendar, unless another is given.
+const appointmentsOf = async (token: string, calendar = FIRST_CALENDAR) => (await api('GET', calendarPath('/appointments?upcoming=true', calendar), token)).body?.appointments as Booked[];
 
-// A proposal of one booking as the screen gets it: the question and the two labels are the fixed
-// texts of the conversation's language, the summary is the server's own sentence.
+// A proposal of one booking in the first calendar as the screen gets it: the question and the two
+// labels are the fixed texts of the conversation's language, the summary is the server's own
+// sentence, after the calendar's name.
 const bookingProposal = (day: string, start: string, end: string, type: string, outcome: string | null = null, error: string | null = null) => ({
   proposalId: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/),
   question: 'Make this change?',
   confirmLabel: 'Confirm',
   declineLabel: "Don't",
-  actions: [{ summary: assistantTexts('en').changes.bookAppointment({ date: day, start, end, type, note: null, secondTime: false, person: null }), outcome, error }],
+  actions: [{ summary: inAda(assistantTexts('en').changes.bookAppointment({ date: day, start, end, type, note: null, secondTime: false, person: null })), outcome, error }],
 });
 
 // Books, through the calendar's own route and as the person, the slot of the journey's type that
 // starts at each of the given places among that day's free slots in order of time (0 is the
-// first). The appointment is the person's own, made without the assistant.
-async function bookSlots(token: string, day: string, typeId: string, places: number[], note?: string): Promise<Booked[]> {
+// first). The appointment is the person's own, made without the assistant, in the first calendar
+// unless another is given.
+async function bookSlots(token: string, day: string, typeId: string, places: number[], note?: string, calendar = FIRST_CALENDAR): Promise<Booked[]> {
+  const calendarPath = (rest: string) => pathIn(rest, calendar);
   const days = (await api('GET', calendarPath(`/view?from=${day}&to=${day}`), token)).body?.days as { slots: { start: string; typeId: string }[] }[];
   const slots = days[0]!.slots.filter((slot) => slot.typeId === typeId);
   const booked: Booked[] = [];
@@ -258,14 +306,17 @@ async function bookSlots(token: string, day: string, typeId: string, places: num
 }
 
 // A proposal as the screen gets it, waiting: the question and the two labels are the fixed texts
-// of the conversation's language, each summary is the server's own sentence.
-const proposalOf = (summaries: string[], outcomes: [string | null, string | null][] = summaries.map(() => [null, null])) => ({
+// of the conversation's language, each summary is the server's own sentence, whole.
+const proposalAs = (summaries: string[], outcomes: [string | null, string | null][] = summaries.map(() => [null, null])) => ({
   proposalId: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/),
   question: summaries.length === 1 ? 'Make this change?' : `Make these ${summaries.length} changes?`,
   confirmLabel: 'Confirm',
   declineLabel: "Don't",
   actions: summaries.map((summary, index) => ({ summary, outcome: outcomes[index]![0], error: outcomes[index]![1] })),
 });
+// The same for changes that are all in the first calendar: each summary is the change's own
+// sentence, which the proposal shows after the calendar's name.
+const proposalOf = (summaries: string[], outcomes?: [string | null, string | null][]) => proposalAs(summaries.map(inAda), outcomes);
 
 // The results of tools Claude was given in the person's conversation, as stored, in order.
 const storedToolResults = async (token: string) =>
@@ -285,6 +336,10 @@ async function askForChange(token: string, text: string): Promise<Record<string,
   return second.body;
 }
 
+// The last text of Claude in a reply. The fake's closing answer of these journeys is the last
+// result of a tool, word for word: what Claude was given.
+const lastSaid = (body: Record<string, unknown> | undefined) => (body?.messages as { from: string; text: string }[]).filter((message) => message.from === 'assistant').at(-1)?.text ?? '';
+
 // A well-formed id that names no proposal.
 const NO_PROPOSAL = '01ARZ3NDEKTSV4RRFFQ69G5FAV';
 
@@ -293,9 +348,13 @@ const HELLO_ANSWER = 'Hello. I am the assistant of the shared calendar.';
 
 beforeAll(async () => {
   adminToken = await signIn(ADMIN, ADMIN_PASSWORD);
+  brunoToken = await signIn(BRUNO, BRUNO_PASSWORD);
+  // The link an interrupted run of the block about a person of two roles left.
+  await removeLink(BRUNOS, subOf(adminToken));
   // The blocks open the same early hours on neighbouring days, so what an interrupted run of one
   // left could stand in the way of another a day later: all of it is removed before any starts.
   for (const typeName of JOURNEY_TYPES) await removeFromCalendar(typeName);
+  for (const typeName of SECOND_CALENDAR_TYPES) await removeFromCalendar(typeName, SECOND_CALENDAR, brunoToken);
 });
 
 // Explained in simple words in docs/journeys/backend/assistant-text.md.
@@ -370,7 +429,7 @@ describe('a conversation in text (5.6, 6)', () => {
     const entries = items.slice(1).map((item) => JSON.parse(item.content as string) as { role: string; content: unknown });
     expect(entries.map((entry) => entry.role)).toEqual(['user', 'system', 'assistant']);
     expect(entries[0]?.content).toBe(HELLO);
-    expect(entries[1]?.content).toMatch(/^Now it is \w+ \d{1,2} \w+ \d{4} \(\d{4}-\d{2}-\d{2}\), \d{2}:\d{2}, in the calendar's time zone \(Europe\/Rome\)\. The language of this conversation is English/);
+    expect(entries[1]?.content).toMatch(/^Now it is \w+ \d{1,2} \w+ \d{4} \(\d{4}-\d{2}-\d{2}\), \d{2}:\d{2}, in the calendars' time zone \(Europe\/Rome\)\. The language of this conversation is English/);
     // Claude's answer as Anthropic gave it, its thinking block included.
     expect((entries[2]?.content as { type: string }[]).map((block) => block.type)).toEqual(['thinking', 'text']);
 
@@ -554,7 +613,7 @@ describe('reading the calendar (5.1, 8)', () => {
     const stored = await storedEntries(token);
     expect(stored.map((entry) => entry.role)).toEqual(['user', 'system', 'assistant', 'user', 'assistant']);
     // Claude's request for the tool, and its result in an entry of its own.
-    expect(stored[2]?.content).toContainEqual(expect.objectContaining({ type: 'tool_use', name: 'get_calendar', input: { from: day, to: day } }));
+    expect(stored[2]?.content).toContainEqual(expect.objectContaining({ type: 'tool_use', name: 'get_calendar', input: { calendarId: ADA, from: day, to: day } }));
     expect(stored[3]?.content).toEqual([expect.objectContaining({ type: 'tool_result', content: expect.stringContaining(TYPE) })]);
 
     const read = (await conversation(token)).body;
@@ -665,7 +724,7 @@ describe('booking through the assistant (5.4, 5.5, 6)', () => {
   it('stored the exchange as five entries, counted one message, and shows the settled proposal until the next message', async () => {
     const stored = await storedEntries(token);
     expect(stored.map((entry) => entry.role)).toEqual(['user', 'system', 'assistant', 'user', 'assistant']);
-    expect(stored[2]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'book_appointment', input: { date: day, time: '05:00' } })]);
+    expect(stored[2]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'book_appointment', input: { calendarId: ADA, date: day, time: '05:00' } })]);
     expect(stored[3]?.content).toEqual([expect.objectContaining({ type: 'tool_result', content: expect.stringContaining('"outcome":"done"') })]);
 
     expect((await conversation(token)).body).toMatchObject({ status: 'idle', proposal: { proposalId, actions: [{ outcome: 'done', error: null }] }, remainingToday: LIMIT - 1 });
@@ -900,8 +959,8 @@ describe('a note set through the assistant (5.4, 5.5)', () => {
   it('Claude asked for the change with the id of the list and the note, and nothing else', async () => {
     const stored = await storedEntries(token);
     expect(stored.map((entry) => entry.role)).toEqual(['user', 'system', 'assistant', 'user', 'assistant', 'user', 'assistant']);
-    expect(stored[2]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'list_appointments', input: { from: day, to: day } })]);
-    expect(stored[4]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'set_appointment_note', input: { appointmentId, note: 'bring the documents' } })]);
+    expect(stored[2]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'list_appointments', input: { calendarId: ADA, from: day, to: day } })]);
+    expect(stored[4]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'set_appointment_note', input: { calendarId: ADA, appointmentId, note: 'bring the documents' } })]);
   });
 });
 
@@ -970,7 +1029,7 @@ describe('an appointment moved through the assistant (5.4, 5.5)', () => {
 
   it('Claude asked for the move with the id of the list, a day and a time, and nothing else', async () => {
     const stored = await storedEntries(token);
-    expect(stored[4]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'change_appointment', input: { appointmentId: oldId, date: day, time: '06:00' } })]);
+    expect(stored[4]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'change_appointment', input: { calendarId: ADA, appointmentId: oldId, date: day, time: '06:00' } })]);
   });
 });
 
@@ -1015,8 +1074,8 @@ describe('two cancellations in one proposal (5.4, 5.5 rule 4)', () => {
     // One answer of Claude with the two requests, the ids those of the list it was given.
     const stored = await storedEntries(token);
     expect(stored[4]?.content).toEqual([
-      expect.objectContaining({ type: 'tool_use', name: 'cancel_appointment', input: { appointmentId: early.appointmentId } }),
-      expect.objectContaining({ type: 'tool_use', name: 'cancel_appointment', input: { appointmentId: late.appointmentId } }),
+      expect.objectContaining({ type: 'tool_use', name: 'cancel_appointment', input: { calendarId: ADA, appointmentId: early.appointmentId } }),
+      expect.objectContaining({ type: 'tool_use', name: 'cancel_appointment', input: { calendarId: ADA, appointmentId: late.appointmentId } }),
     ]);
   });
 
@@ -1194,7 +1253,7 @@ describe('when Claude cannot answer (6.1, 7.4)', () => {
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('who may talk to the assistant (6)', () => {
   // A person with an account and no link to any calendar, and one whose invitation to the first
-  // calendar still waits for their answer.
+  // calendar still waits for their answer: both converse, and neither has a calendar.
   let nobodyToken: string;
   let invitedToken: string;
 
@@ -1224,35 +1283,66 @@ describe('who may talk to the assistant (6)', () => {
     expect(res.status).toBe(401);
   });
 
-  it.each([
-    ['GET', '/assistant/conversation', undefined],
-    ['POST', '/assistant/messages', { text: HELLO }],
-    ['POST', '/assistant/continue', undefined],
-    ['POST', `/assistant/proposals/${NO_PROPOSAL}/confirm`, undefined],
-    ['POST', `/assistant/proposals/${NO_PROPOSAL}/decline`, undefined],
-  ])('%s %s with the token of a person with no link to the calendar is 404 calendar_not_found', async (method, path, body) => {
-    const res = await api(method, path, nobodyToken, body);
-    expect(res.status).toBe(404);
-    expect(res.body).toEqual({ error: 'calendar_not_found', message: 'No calendar with this identifier' });
-  });
-
-  it('"New conversation" is open to that person all the same: 204, with nothing to end', async () => {
+  it('a person with no link to any calendar is answered like anybody else: no conversation yet, nothing to continue, no proposal', async () => {
+    expect(await conversation(nobodyToken)).toEqual({ status: 200, body: none(LIMIT) });
+    expect(await goOn(nobodyToken)).toMatchObject({ status: 409, body: { error: 'nothing_to_continue' } });
+    expect(await confirm(nobodyToken, NO_PROPOSAL)).toMatchObject({ status: 404, body: { error: 'proposal_not_found' } });
+    expect(await decline(nobodyToken, NO_PROPOSAL)).toMatchObject({ status: 404, body: { error: 'proposal_not_found' } });
     expect(await startAgain(nobodyToken)).toEqual({ status: 204, body: undefined });
   });
 
-  it('a person whose invitation still waits, and the Administrator and a User of the second calendar alone, are answered the same 404', async () => {
-    const others = [invitedToken, await signIn(BRUNO, BRUNO_PASSWORD), await signIn(DARIO, DARIO_PASSWORD)];
-    for (const token of others) {
-      expect(await conversation(token)).toEqual({ status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } });
-      expect(await say(token, HELLO)).toEqual({ status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } });
-      expect(await queryAssistantPartition(`CONV#${subOf(token)}`)).toEqual([]);
-      expect(await queryAssistantPartition(`USAGE#${subOf(token)}`)).toEqual([]);
-    }
+  it("that person's message is answered, and counted", async () => {
+    const res = await say(nobodyToken, HELLO);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ language: 'en', status: 'idle', messages: [{ seq: 1, from: 'person' }, { seq: 3, from: 'assistant', text: HELLO_ANSWER }], remainingToday: LIMIT - 1 });
   });
 
-  it('stored nothing for the person with no link', async () => {
-    expect(await queryAssistantPartition(`CONV#${subOf(nobodyToken)}`)).toEqual([]);
-    expect(await queryAssistantPartition(`USAGE#${subOf(nobodyToken)}`)).toEqual([]);
+  it('that person has no calendar: list_my_calendars is empty, and a tool on any calendar is answered as for a calendar that does not exist', async () => {
+    const listed = await sayAndRead(nobodyToken, 'fake: which calendars do I have?');
+    expect(listed.reads).toBe(1);
+    // The fake answers with the result it was given, word for word.
+    expect(JSON.parse(lastSaid(listed.body))).toEqual({ calendars: [] });
+
+    const asked = await sayAndRead(nobodyToken, 'fake: what are the settings of the first calendar?');
+    expect(asked.reads).toBe(1);
+    expect(JSON.parse(lastSaid(asked.body))).toEqual(NO_CALENDAR);
+    expect(await storedToolRequests(nobodyToken)).toEqual([
+      { name: 'list_my_calendars', input: {} },
+      { name: 'get_settings', input: { calendarId: ADA } },
+    ]);
+    // Nothing of the first calendar is in what Claude was given.
+    expect(JSON.stringify(await storedEntries(nobodyToken))).not.toContain(FIRST_CALENDAR.name);
+  });
+
+  it("that person is offered the User's tools alone: a tool of the Administrator is answered as one that does not exist", async () => {
+    const asked = await sayAndRead(nobodyToken, 'fake: change a setting, which a User cannot');
+    expect(JSON.parse(lastSaid(asked.body))).toEqual(noSuchTool(FOR_A_USER));
+  });
+
+  it('a person whose invitation still waits has no calendar either: the calendar they are invited to is answered as one that does not exist', async () => {
+    const listed = await sayAndRead(invitedToken, 'fake: which calendars do I have?');
+    expect(JSON.parse(lastSaid(listed.body))).toEqual({ calendars: [] });
+    const asked = await sayAndRead(invitedToken, 'fake: what are the settings of the first calendar?');
+    expect(JSON.parse(lastSaid(asked.body))).toEqual(NO_CALENDAR);
+    expect(JSON.stringify(await storedEntries(invitedToken))).not.toContain(FIRST_CALENDAR.name);
+  });
+
+  it('the Administrator and a User of the second calendar alone converse too, and the first calendar is answered to them as one that does not exist', async () => {
+    for (const [address, password] of [
+      [BRUNO, BRUNO_PASSWORD],
+      [DARIO, DARIO_PASSWORD],
+    ] as const) {
+      const token = await signIn(address, password);
+      // A seeded person is the same account at every run: its count of today starts again.
+      await forgetDailyUse(subOf(token));
+      expect((await startAgain(token)).status).toBe(204);
+      const asked = await sayAndRead(token, 'fake: what are the settings of the first calendar?');
+      expect(asked.reads).toBe(1);
+      expect(JSON.parse(lastSaid(asked.body))).toEqual(NO_CALENDAR);
+      expect(await storedToolResults(token)).toEqual([NO_CALENDAR]);
+      expect(JSON.stringify(await storedEntries(token))).not.toContain(FIRST_CALENDAR.name);
+      expect((await startAgain(token)).status).toBe(204);
+    }
   });
 
   it('the Administrator has a conversation of their own, like a User', async () => {
@@ -1265,7 +1355,7 @@ describe('who may talk to the assistant (6)', () => {
     expect((await startAgain(adminToken)).status).toBe(204);
   });
 
-  it('the super-user, who holds no link, converses as the Administrator of the calendar: Claude is given the list of its Users, a read of the Administrator alone', async () => {
+  it('the super-user, who holds no link, converses as the Administrator of every calendar: Claude is given the list of the Users of the first, a read of the Administrator alone', async () => {
     const superToken = await signIn(SUPERUSER, SUPERUSER_PASSWORD);
     // The seeded super-user is the same account at every run: its count of today starts again.
     await forgetDailyUse(subOf(superToken));
@@ -1274,7 +1364,7 @@ describe('who may talk to the assistant (6)', () => {
     const res = await say(superToken, 'fake: book the slot of the journey for its User');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ status: 'working', proposal: null, remainingToday: LIMIT - 1 });
-    expect(await storedToolRequests(superToken)).toEqual([{ name: 'list_users', input: {} }]);
+    expect(await storedToolRequests(superToken)).toEqual([{ name: 'list_users', input: { calendarId: ADA } }]);
     // What Claude was given: the accepted Users of the first calendar, each an identifier and a
     // name. Nobody of the second calendar alone, no Administrator, and not the person invited.
     const [given] = (await storedToolResults(superToken)) as { users: { userId: string; name: string }[] }[];
@@ -1294,7 +1384,6 @@ describe('who may talk to the assistant (6)', () => {
 describe("a User is not offered the Administrator's tools (3, 7.4)", () => {
   // The fake answers this sentence with a request for update_settings, whoever sends it.
   const ASK = 'fake: change a setting, which a User cannot';
-  const FOR_A_USER = 'get_settings, list_types, get_calendar, list_appointments, book_appointment, cancel_appointment, change_appointment, set_appointment_note, send_calendar_mail';
   let token: string;
   let before: Record<string, unknown> | undefined;
 
@@ -1319,8 +1408,23 @@ describe("a User is not offered the Administrator's tools (3, 7.4)", () => {
     expect(res.body).toMatchObject({ status: 'idle', proposal: null });
     // The fake answers with the result it was given, word for word.
     const messages = res.body?.messages as { from: string; text: string }[];
-    expect(JSON.parse(messages[0]?.text ?? '')).toEqual({ error: 'unknown_tool', message: `There is no tool with this name. The tools are: ${FOR_A_USER}.` });
-    expect(await storedToolResults(token)).toEqual([{ error: 'unknown_tool', message: `There is no tool with this name. The tools are: ${FOR_A_USER}.` }]);
+    expect(JSON.parse(messages[0]?.text ?? '')).toEqual(noSuchTool(FOR_A_USER));
+    expect(await storedToolResults(token)).toEqual([noSuchTool(FOR_A_USER)]);
+  });
+
+  it('a tool that does not exist at all is answered with the same bytes', async () => {
+    const { body, reads } = await sayAndRead(token, 'fake: use a tool that does not exist');
+    expect(reads).toBe(1);
+    expect(body).toMatchObject({ status: 'idle', proposal: null });
+    // The two results as stored, as the texts Claude was given: the tool of the Administrator
+    // first, then the made-up one.
+    const results = (await storedEntries(token))
+      .filter((entry) => entry.role === 'user' && Array.isArray(entry.content))
+      .flatMap((entry) => entry.content as { content: string; is_error?: boolean }[]);
+    expect(results).toHaveLength(2);
+    expect(results[1]?.content).toBe(results[0]?.content);
+    expect(results.map((result) => result.is_error)).toEqual([true, true]);
+    expect((await storedToolRequests(token)).map((request) => request.name)).toEqual(['update_settings', 'erase_everything']);
   });
 
   it('the settings are as they were, and there is nothing to confirm', async () => {
@@ -1394,7 +1498,7 @@ describe('a setting changed through the assistant (3, 5.4, 5.5)', () => {
   it('Claude asked for the one setting, and nothing else', async () => {
     const stored = await storedEntries(adminToken);
     expect(stored.map((entry) => entry.role)).toEqual(['user', 'system', 'assistant', 'user', 'assistant']);
-    expect(stored[2]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'update_settings', input: { bookingHorizonDays: ASKED } })]);
+    expect(stored[2]?.content).toEqual([expect.objectContaining({ type: 'tool_use', name: 'update_settings', input: { calendarId: ADA, bookingHorizonDays: ASKED } })]);
   });
 
   it("put back through the calendar's own route, the settings are as before the journey", async () => {
@@ -1467,7 +1571,7 @@ describe('the Administrator books for a User through the assistant (3, 5.4, 5.5)
   it("Claude read the Users first, then asked for the booking with the User's identifier, a day and a time, and nothing else", async () => {
     const requests = await storedToolRequests(adminToken);
     expect(requests.map((request) => request.name)).toEqual(['list_users', 'book_appointment']);
-    expect(requests[1]?.input).toEqual({ userId: subOf(userToken), date: day, time: '05:00' });
+    expect(requests[1]?.input).toEqual({ calendarId: ADA, userId: subOf(userToken), date: day, time: '05:00' });
   });
 });
 
@@ -1554,10 +1658,10 @@ describe('time blocked through the assistant (3, 5.4, 5.5)', () => {
   it('Claude asked for the day, the types and the hours of the day with the id of the type it read in the list, then for the day again, and nothing else', async () => {
     const windows = LEFT.map(({ start, end }) => ({ start, end, typeId }));
     expect(await storedToolRequests(adminToken)).toEqual([
-      { name: 'get_calendar', input: { from: day, to: day } },
-      { name: 'list_types', input: {} },
-      { name: 'set_date_override', input: { date: day, windows } },
-      { name: 'get_calendar', input: { from: day, to: day } },
+      { name: 'get_calendar', input: { calendarId: ADA, from: day, to: day } },
+      { name: 'list_types', input: { calendarId: ADA } },
+      { name: 'set_date_override', input: { calendarId: ADA, date: day, windows } },
+      { name: 'get_calendar', input: { calendarId: ADA, from: day, to: day } },
     ]);
   });
 });
@@ -1709,10 +1813,10 @@ describe('a weekly pattern created and deleted through the assistant (3, 5.4, 5.
 
   it('Claude asked for the pattern with a weekday in words and the id of the type, and for the deletion with the id of the pattern, and nothing else', async () => {
     expect(await storedToolRequests(adminToken)).toEqual([
-      { name: 'list_types', input: {} },
-      { name: 'create_pattern', input: { weekday: 'Sunday', start: '04:00', end: '06:00', typeId, validFrom: from, validUntil: until } },
-      { name: 'list_patterns', input: {} },
-      { name: 'delete_pattern', input: { patternId } },
+      { name: 'list_types', input: { calendarId: ADA } },
+      { name: 'create_pattern', input: { calendarId: ADA, weekday: 'Sunday', start: '04:00', end: '06:00', typeId, validFrom: from, validUntil: until } },
+      { name: 'list_patterns', input: { calendarId: ADA } },
+      { name: 'delete_pattern', input: { calendarId: ADA, patternId } },
     ]);
   });
 });
@@ -1921,10 +2025,6 @@ describe('a conversation started under other instructions is over (4.3)', () => 
   });
 });
 
-// The last text of Claude in a reply. The fake's closing answer of these journeys is the last
-// result of a tool, word for word: what Claude was given.
-const lastSaid = (body: Record<string, unknown> | undefined) => (body?.messages as { from: string; text: string }[]).filter((message) => message.from === 'assistant').at(-1)?.text ?? '';
-
 // Explained in simple words in docs/journeys/backend/assistant-places.md.
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('the places of a type through the assistant (3, 5.5 rule 4, 7.3)', () => {
@@ -2086,7 +2186,7 @@ describe('a mail asked for through the assistant (3, 5.4, 5.5)', () => {
     expect(summary()).toMatch(/^Send your appointments from \w+ \d+ \w+ \d{4} to \w+ \d+ \w+ \d{4} to c•••@example\.com\.$/);
     expect(res.body).toMatchObject({ status: 'awaiting_confirmation', activity: null, proposal: proposalOf([summary()]) });
     expect(JSON.stringify(res.body)).not.toContain(ADDRESS);
-    expect(await storedToolRequests(token)).toEqual([{ name: 'send_calendar_mail', input: { from, to } }]);
+    expect(await storedToolRequests(token)).toEqual([{ name: 'send_calendar_mail', input: { calendarId: ADA, from, to } }]);
     await aMoment();
     expect(await mailsTo(ADDRESS)).toEqual([]);
   });
@@ -2115,5 +2215,532 @@ describe('a mail asked for through the assistant (3, 5.4, 5.5)', () => {
     expect(res.body).toMatchObject({ status: 'idle', proposal: null, messages: [{ from: 'notice', text: 'Nothing was changed.' }] });
     await aMoment();
     expect(await mailsTo(ADDRESS)).toEqual([]);
+  });
+});
+
+// The results of tools Claude was given in the person's conversation, as stored, in order: each as
+// the text Claude reads, and whether it was marked as an error.
+const storedResultTexts = async (token: string) =>
+  (await storedEntries(token))
+    .filter((entry) => entry.role === 'user' && Array.isArray(entry.content))
+    .flatMap((entry) => entry.content as { type: string; content: string; is_error?: boolean }[])
+    .map((block) => ({ text: block.content, error: block.is_error === true }));
+
+// Explained in simple words in docs/journeys/backend/assistant-my-calendars.md.
+// Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
+describe("the person's calendars: list_my_calendars (3, 5.1)", () => {
+  const ASK = 'fake: which calendars do I have?';
+  let aliceToken: string;
+  let superToken: string;
+
+  beforeAll(async () => {
+    aliceToken = await signIn(ALICE, ALICE_PASSWORD);
+    superToken = await signIn(SUPERUSER, SUPERUSER_PASSWORD);
+    // The seeded people are the same accounts at every run: their count of today starts again.
+    for (const token of [aliceToken, adminToken, superToken]) {
+      await forgetDailyUse(subOf(token));
+      expect((await startAgain(token)).status).toBe(204);
+    }
+  });
+
+  afterAll(async () => {
+    for (const token of [aliceToken, adminToken, superToken]) await startAgain(token);
+  });
+
+  it('a User of two calendars: the read has a line of progress of its own, and Claude is given both calendars, each with its name, its identifier and the role', async () => {
+    const first = await say(aliceToken, ASK);
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ status: 'working', activity: 'Looking at your calendars…', proposal: null });
+    const second = await goOn(aliceToken);
+    expect(second.status).toBe(200);
+    // The fake answers with the result it was given, word for word.
+    expect(JSON.parse(lastSaid(second.body))).toEqual({
+      calendars: [
+        { calendarId: ADA, name: FIRST_CALENDAR.name, role: 'user' },
+        { calendarId: BRUNOS, name: SECOND_CALENDAR.name, role: 'user' },
+      ],
+    });
+    // The tool names no calendar: its input is empty.
+    expect(await storedToolRequests(aliceToken)).toEqual([{ name: 'list_my_calendars', input: {} }]);
+  });
+
+  it('the Administrator of one calendar: that calendar alone, as its Administrator', async () => {
+    const { body, reads } = await sayAndRead(adminToken, ASK);
+    expect(reads).toBe(1);
+    expect(JSON.parse(lastSaid(body))).toEqual({ calendars: [{ calendarId: ADA, name: FIRST_CALENDAR.name, role: 'admin' }] });
+  });
+
+  it('a super-user, who holds no link: every calendar there is, each as its Administrator, and nothing else of a calendar', async () => {
+    const { body, reads } = await sayAndRead(superToken, ASK);
+    expect(reads).toBe(1);
+    const given = JSON.parse(lastSaid(body)) as { calendars: Record<string, unknown>[] };
+    expect(given.calendars).toEqual(
+      expect.arrayContaining([
+        { calendarId: ADA, name: FIRST_CALENDAR.name, role: 'admin' },
+        { calendarId: BRUNOS, name: SECOND_CALENDAR.name, role: 'admin' },
+      ]),
+    );
+    for (const calendar of given.calendars) {
+      expect(Object.keys(calendar).sort()).toEqual(['calendarId', 'name', 'role']);
+      expect(calendar.role).toBe('admin');
+    }
+    // The route a super-user's list comes from also answers each Administrator's address: none
+    // of it is in what Claude was given.
+    expect(lastSaid(body)).not.toContain('@');
+  });
+});
+
+// Explained in simple words in docs/journeys/backend/assistant-other-calendar.md.
+// Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
+describe("a calendar that is not the person's (7.4, 8)", () => {
+  const TYPE = 'assistant other calendar journey';
+  const USER = 'chat-other';
+  // An identifier of the right shape that no calendar has: the one the fake's answer file names.
+  const NO_SUCH_CALENDAR = '01ARZ3NDEKTSV4RRFFQ69G5FAW';
+  // The day the fake asks to book on in the second calendar: {{date+13}} of its answer file, at
+  // 05:00, an hour the second calendar's Administrator opens for this block.
+  let day: string;
+  let token: string;
+
+  const bookedInSecond = async () => {
+    const res = await api('GET', calendarPath(`/appointments?from=${day}&to=${day}&status=all`, SECOND_CALENDAR), brunoToken);
+    return (res.body?.appointments as Booked[]).filter((appointment) => appointment.typeName === TYPE);
+  };
+
+  beforeAll(async () => {
+    day = await dayOfJourney(13);
+    // A User of the first calendar alone.
+    token = await newUser(USER);
+    await removeFromCalendar(TYPE, SECOND_CALENDAR, brunoToken);
+    await openWindow(day, TYPE, '05:00', '07:00', SECOND_CALENDAR, brunoToken);
+  });
+
+  afterAll(async () => {
+    await removeFromCalendar(TYPE, SECOND_CALENDAR, brunoToken);
+    await removePersonIfPresent(USER);
+  });
+
+  it('a read on a calendar the person does not hold is answered as for a calendar that does not exist', async () => {
+    const { body, reads } = await sayAndRead(token, 'fake: what are the settings of the second calendar?');
+    expect(reads).toBe(1);
+    expect(body).toMatchObject({ status: 'idle', proposal: null });
+    // The fake answers with the result it was given, word for word.
+    expect(JSON.parse(lastSaid(body))).toEqual(NO_CALENDAR);
+  });
+
+  it('an identifier no calendar has is answered with the same bytes', async () => {
+    const { body } = await sayAndRead(token, 'fake: what are the settings of a calendar that does not exist?');
+    expect(JSON.parse(lastSaid(body))).toEqual(NO_CALENDAR);
+    const results = await storedResultTexts(token);
+    expect(results).toHaveLength(2);
+    expect(results[1]).toEqual(results[0]);
+    expect(results[0]?.error).toBe(true);
+  });
+
+  it('a change there is not proposed: the same answer, and nothing is booked in that calendar', async () => {
+    const { body, reads } = await sayAndRead(token, 'fake: book me a slot of the second calendar');
+    expect(reads).toBe(1);
+    expect(body).toMatchObject({ status: 'idle', proposal: null });
+    expect(JSON.parse(lastSaid(body))).toEqual(NO_CALENDAR);
+    expect(await bookedInSecond()).toEqual([]);
+  });
+
+  it("nothing of that calendar is in what the person read or in what Claude is sent: not its name, not the name of its type, only the identifier Claude's own requests named", async () => {
+    expect(await storedToolRequests(token)).toEqual([
+      { name: 'get_settings', input: { calendarId: BRUNOS } },
+      { name: 'get_settings', input: { calendarId: NO_SUCH_CALENDAR } },
+      { name: 'book_appointment', input: { calendarId: BRUNOS, date: day, time: '05:00' } },
+    ]);
+    expect((await storedResultTexts(token)).map((result) => JSON.parse(result.text) as unknown)).toEqual([NO_CALENDAR, NO_CALENDAR, NO_CALENDAR]);
+    for (const text of [JSON.stringify((await conversation(token)).body), JSON.stringify(await storedEntries(token))]) {
+      expect(text).not.toContain(SECOND_CALENDAR.name);
+      expect(text).not.toContain(TYPE);
+    }
+  });
+});
+
+// Explained in simple words in docs/journeys/backend/assistant-two-roles.md.
+// Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
+describe("an Administrator's tool on a calendar where the person is a User (3, 7.4)", () => {
+  // The seeded Administrator of the first calendar, made a User of the second for this block: a
+  // person of two roles, who is offered the tools of both.
+  let before: Record<string, unknown> | undefined;
+
+  beforeAll(async () => {
+    before = (await api('GET', calendarPath('/settings', SECOND_CALENDAR), brunoToken)).body;
+    await putLink(BRUNOS, subOf(adminToken));
+    await forgetDailyUse(subOf(adminToken));
+    expect((await startAgain(adminToken)).status).toBe(204);
+  });
+
+  afterAll(async () => {
+    await startAgain(adminToken);
+    await removeLink(BRUNOS, subOf(adminToken));
+  });
+
+  it('the person holds two calendars, the Administrator of one and a User of the other', async () => {
+    const { body } = await sayAndRead(adminToken, 'fake: which calendars do I have?');
+    expect(JSON.parse(lastSaid(body))).toEqual({
+      calendars: [
+        { calendarId: ADA, name: FIRST_CALENDAR.name, role: 'admin' },
+        { calendarId: BRUNOS, name: SECOND_CALENDAR.name, role: 'user' },
+      ],
+    });
+  });
+
+  it("a User's read works in the calendar where the person is a User", async () => {
+    const { body, reads } = await sayAndRead(adminToken, 'fake: what are the settings of the second calendar?');
+    expect(reads).toBe(1);
+    expect(JSON.parse(lastSaid(body))).toMatchObject({ timeZone: 'Europe/Rome', bookingHorizonDays: before?.bookingHorizonDays });
+  });
+
+  it("a change of the Administrator there is answered as a tool that does not exist, with the tools the person is offered, and nothing is proposed", async () => {
+    const { body, reads } = await sayAndRead(adminToken, 'fake: change a setting of the second calendar');
+    expect(reads).toBe(1);
+    expect(body).toMatchObject({ status: 'idle', proposal: null });
+    expect(JSON.parse(lastSaid(body))).toEqual(noSuchTool(FOR_AN_ADMINISTRATOR));
+  });
+
+  it('a read of the Administrator there is answered the same, and gives nobody of that calendar', async () => {
+    const { body, reads } = await sayAndRead(adminToken, 'fake: who are the Users of the second calendar?');
+    expect(reads).toBe(1);
+    expect(JSON.parse(lastSaid(body))).toEqual(noSuchTool(FOR_AN_ADMINISTRATOR));
+    expect(JSON.stringify(await storedEntries(adminToken))).not.toContain('Dario');
+  });
+
+  it('a tool that does not exist at all, asked on the same calendar, is answered with the same bytes as the two', async () => {
+    await sayAndRead(adminToken, 'fake: use a tool that does not exist on the second calendar');
+    expect((await storedToolRequests(adminToken)).map((request) => [request.name, (request.input as { calendarId?: string }).calendarId])).toEqual([
+      ['list_my_calendars', undefined],
+      ['get_settings', BRUNOS],
+      ['update_settings', BRUNOS],
+      ['list_users', BRUNOS],
+      ['erase_everything', BRUNOS],
+    ]);
+    const results = await storedResultTexts(adminToken);
+    expect(results).toHaveLength(5);
+    expect(results[2]?.error).toBe(true);
+    expect(results[3]).toEqual(results[2]);
+    expect(results[4]).toEqual(results[2]);
+  });
+
+  it('the settings of that calendar are as they were, and there is nothing to confirm', async () => {
+    expect((await api('GET', calendarPath('/settings', SECOND_CALENDAR), brunoToken)).body).toEqual(before);
+    expect((await conversation(adminToken)).body).toMatchObject({ status: 'idle', proposal: null });
+  });
+
+});
+
+// Explained in simple words in docs/journeys/backend/assistant-two-calendars.md.
+// Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
+describe('a proposal over two calendars (5.4, 5.5)', () => {
+  const TYPE = 'assistant two calendars journey';
+  const USER = 'chat-two';
+  // The day the fake asks to book on in both calendars: {{date+14}} of its answer file. Both
+  // calendars open 04:00 to 08:00 that day; the fake asks for 04:00 in the first and 05:00 in the
+  // second, then for 06:00 in the first and 07:00 in the second: four different hours, since a
+  // person holds one place at a time over all their calendars.
+  let day: string;
+  let token: string;
+  let sub: string;
+  let firstProposal: string;
+  let secondProposal: string;
+  const booking = (start: string, end: string) => assistantTexts('en').changes.bookAppointment({ date: day, start, end, type: TYPE, note: null, secondTime: false, person: null });
+  // The appointments booked under the journey's type in the second calendar, as its Administrator
+  // reads them: the start of each, in the calendar's time.
+  const bookedInSecond = async () => {
+    const res = await api('GET', calendarPath(`/appointments?from=${day}&to=${day}`, SECOND_CALENDAR), brunoToken);
+    const zone = (await dayOfCalendar(day)).zone;
+    return (res.body?.appointments as Booked[]).filter((appointment) => appointment.typeName === TYPE).map((appointment) => [localTimeOf(appointment.start, zone), appointment.createdBy]);
+  };
+
+  beforeAll(async () => {
+    day = await dayOfJourney(14);
+    // A User of both calendars.
+    token = await newUser(USER);
+    sub = subOf(token);
+    await putLink(BRUNOS, sub);
+    await removeFromCalendar(TYPE);
+    await removeFromCalendar(TYPE, SECOND_CALENDAR, brunoToken);
+    await openWindow(day, TYPE, '04:00', '08:00');
+    await openWindow(day, TYPE, '04:00', '08:00', SECOND_CALENDAR, brunoToken);
+  });
+
+  afterAll(async () => {
+    await removeFromCalendar(TYPE);
+    await removeFromCalendar(TYPE, SECOND_CALENDAR, brunoToken);
+    await removePersonIfPresent(USER);
+  });
+
+  it('two bookings in one answer, one in each calendar: one proposal holds both, each after the name of its calendar, and nothing is booked', async () => {
+    const res = await say(token, 'fake: book me a slot in each of my calendars');
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      status: 'awaiting_confirmation',
+      activity: null,
+      proposal: proposalAs([inAda(booking('04:00', '05:00')), inBrunos(booking('05:00', '06:00'))]),
+    });
+    const actions = (res.body?.proposal as { question: string; actions: { summary: string }[] }).actions;
+    expect(actions[0]?.summary).toMatch(/^In the calendar "Studio Ada": Book an appointment on /);
+    expect(actions[1]?.summary).toMatch(/^In the calendar "Studio Bruno": Book an appointment on /);
+    firstProposal = (res.body?.proposal as { proposalId: string }).proposalId;
+    expect(await appointmentsOf(token)).toEqual([]);
+    expect(await appointmentsOf(token, SECOND_CALENDAR)).toEqual([]);
+  });
+
+  it('confirm makes both, each in its own calendar, and Claude is given one result for each', async () => {
+    const res = await confirm(token, firstProposal);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      status: 'idle',
+      proposal: {
+        ...proposalAs(
+          [inAda(booking('04:00', '05:00')), inBrunos(booking('05:00', '06:00'))],
+          [
+            ['done', null],
+            ['done', null],
+          ],
+        ),
+        proposalId: firstProposal,
+      },
+    });
+    expect(await storedToolResults(token)).toMatchObject([
+      { outcome: 'done', appointment: { date: day, start: '04:00', end: '05:00', type: TYPE, status: 'booked' } },
+      { outcome: 'done', appointment: { date: day, start: '05:00', end: '06:00', type: TYPE, status: 'booked' } },
+    ]);
+  });
+
+  it("each calendar's own route shows its one appointment, booked by the User themself", async () => {
+    expect(await appointmentsOf(token)).toMatchObject([{ typeName: TYPE, status: 'booked', createdBy: { id: sub, role: 'user' } }]);
+    expect(await appointmentsOf(token, SECOND_CALENDAR)).toMatchObject([{ typeName: TYPE, status: 'booked', createdBy: { id: sub, role: 'user' } }]);
+    expect(await bookedInSecond()).toEqual([['05:00', { id: sub, role: 'user' }]]);
+  });
+
+  it('a second proposal over both waits, and the person stops being of the second calendar before they confirm: that change is refused as for a calendar that does not exist, and the other is made', async () => {
+    const asked = await say(token, 'fake: book me a later slot in each of my calendars');
+    expect(asked.status).toBe(200);
+    const summaries = [inAda(booking('06:00', '07:00')), inBrunos(booking('07:00', '08:00'))];
+    expect(asked.body).toMatchObject({ status: 'awaiting_confirmation', proposal: proposalAs(summaries) });
+    secondProposal = (asked.body?.proposal as { proposalId: string }).proposalId;
+
+    // The person's link to the second calendar is deleted, straight in the table.
+    await removeLink(BRUNOS, sub);
+
+    const res = await confirm(token, secondProposal);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      status: 'idle',
+      proposal: {
+        ...proposalAs(summaries, [
+          ['done', null],
+          ['refused', 'calendar_not_found'],
+        ]),
+        proposalId: secondProposal,
+      },
+    });
+    expect((res.body?.messages as { from: string }[]).map((message) => message.from)).toEqual(['assistant']);
+  });
+
+  it('Claude is given the appointment booked in the first calendar and, for the second, the answer of a calendar that does not exist', async () => {
+    const results = await storedToolResults(token);
+    expect(results).toHaveLength(4);
+    expect(results[2]).toMatchObject({ outcome: 'done', appointment: { date: day, start: '06:00', end: '07:00', type: TYPE, status: 'booked' } });
+    expect(results[3]).toEqual(NO_CALENDAR);
+  });
+
+  it('the first calendar holds the two appointments, and the second only the one booked while the person was its User', async () => {
+    const zone = (await dayOfCalendar(day)).zone;
+    expect((await appointmentsOf(token)).map((appointment) => localTimeOf(appointment.start, zone))).toEqual(['04:00', '06:00']);
+    expect(await bookedInSecond()).toEqual([['05:00', { id: sub, role: 'user' }]]);
+    // The person is answered nothing of the second calendar any more.
+    expect(await api('GET', calendarPath('/appointments?upcoming=true', SECOND_CALENDAR), token)).toEqual({ status: 404, body: NO_CALENDAR });
+  });
+});
+
+// Explained in simple words in docs/journeys/backend/assistant-busy-elsewhere.md.
+// Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
+describe('busy in another calendar, and a conversation in Italian (3, 5.5)', () => {
+  const TYPE = 'assistant elsewhere journey';
+  const USER = 'chat-altrove';
+  const NAME = `Throw Away ${USER}`;
+  // The fake asks the language question of each of these three sentences and answers Italian.
+  const ASK_FREE = 'finto: cosa è libero nel primo calendario il giorno del viaggio?';
+  const ASK_BUSY = 'finto: mi prenoti le 05:00 nel primo calendario';
+  const ASK_BOOK = 'finto: mi prenoti le 06:00 nel primo calendario';
+  // The day of the journey: {{date+15}} of the fake's answer file. Both calendars open 05:00 to
+  // 07:00 that day, and the person holds an appointment at 05:00 in the second.
+  let day: string;
+  let token: string;
+  let elsewhere: Booked;
+  const it_ = assistantTexts('it');
+  const booking = (start: string, end: string) => it_.changes.bookAppointment({ date: day, start, end, type: TYPE, note: null, secondTime: false, person: null });
+  // What must not be told of the appointment in the second calendar: the calendar's name, its
+  // identifier and the appointment's own.
+  const tellsWhere = (text: string) => [SECOND_CALENDAR.name, BRUNOS, elsewhere.appointmentId].filter((secret) => text.includes(secret));
+
+  beforeAll(async () => {
+    day = await dayOfJourney(15);
+    // A User of both calendars.
+    token = await newUser(USER);
+    await putLink(BRUNOS, subOf(token));
+    await removeFromCalendar(TYPE);
+    await removeFromCalendar(TYPE, SECOND_CALENDAR, brunoToken);
+    await openWindow(day, TYPE, '05:00', '07:00');
+    const second = await openWindow(day, TYPE, '05:00', '07:00', SECOND_CALENDAR, brunoToken);
+    // The person books 05:00 in the second calendar, through that calendar's own route.
+    [elsewhere] = (await bookSlots(token, day, second.typeId, [0], undefined, SECOND_CALENDAR)) as [Booked];
+    await forgetDailyUse(subOf(adminToken));
+    expect((await startAgain(adminToken)).status).toBe(204);
+  });
+
+  afterAll(async () => {
+    await startAgain(adminToken);
+    await removeFromCalendar(TYPE);
+    await removeFromCalendar(TYPE, SECOND_CALENDAR, brunoToken);
+    await removePersonIfPresent(USER);
+  });
+
+  it('asked in Italian what is free in the first calendar: the conversation is Italian, and the day gives the time the person is busy elsewhere as two times and nothing else', async () => {
+    const first = await say(token, ASK_FREE);
+    expect(first.status).toBe(200);
+    expect(first.body).toMatchObject({ language: 'it', status: 'working', activity: 'Sto guardando il calendario…', proposal: null });
+    const second = await goOn(token);
+    expect(second.status).toBe(200);
+    // The fake answers with the result it was given, word for word.
+    const given = JSON.parse(lastSaid(second.body)) as { days: { date: string; freeSlots: string[]; busyElsewhere?: unknown; appointments: unknown[] }[] };
+    const [ours] = given.days.filter((d) => d.date === day);
+    expect(ours?.busyElsewhere).toEqual([{ start: '05:00', end: '06:00' }]);
+    // No slot is offered over that time; the hour after it is free.
+    expect(ours?.freeSlots).not.toContain('05:00');
+    expect(ours?.freeSlots).toContain('06:00');
+    // The appointment is not among this calendar's.
+    expect(ours?.appointments).toEqual([]);
+    expect(tellsWhere(lastSaid(second.body))).toEqual([]);
+  });
+
+  it('asked to book the busy time: refused before any proposal, user_busy, with the words that the appointment is in another of their calendars and no calendar named', async () => {
+    const { body, reads } = await sayAndRead(token, ASK_BUSY);
+    expect(reads).toBe(1);
+    expect(body).toMatchObject({ language: 'it', status: 'idle', proposal: null });
+    expect(JSON.parse(lastSaid(body))).toEqual({ error: 'user_busy', message: expect.stringContaining(`already has an appointment in another of their calendars on ${day} at 05:00`) });
+    expect(tellsWhere(lastSaid(body))).toEqual([]);
+  });
+
+  it('asked to book the free hour: the proposal is in Italian, the change after the name of its calendar, and "Non lo faccia" changes nothing', async () => {
+    const res = await say(token, ASK_BOOK);
+    expect(res.status).toBe(200);
+    const summary = it_.inCalendar(FIRST_CALENDAR.name, booking('06:00', '07:00'));
+    expect(summary).toMatch(/^Nel calendario «Studio Ada»: Prenotare un appuntamento per /);
+    expect(res.body).toMatchObject({
+      language: 'it',
+      status: 'awaiting_confirmation',
+      proposal: { question: 'Conferma questa modifica?', confirmLabel: 'Conferma', declineLabel: 'Non lo faccia', actions: [{ summary, outcome: null, error: null }] },
+    });
+    const declined = await decline(token, (res.body?.proposal as { proposalId: string }).proposalId);
+    expect(declined.status).toBe(200);
+    expect(declined.body).toMatchObject({ status: 'idle', proposal: null, messages: [{ from: 'notice', text: 'Non è stato modificato nulla.' }] });
+    expect(await appointmentsOf(token)).toEqual([]);
+  });
+
+  it('nothing Claude was sent in that conversation tells where the person is busy', async () => {
+    expect(tellsWhere(JSON.stringify(await storedEntries(token)))).toEqual([]);
+  });
+
+  it('the Administrator of the first calendar books that User at the busy time: the proposal is made, since the Administrator is shown no time of another calendar', async () => {
+    const { body, reads } = await sayAndRead(adminToken, 'fake: book the busy User of the elsewhere journey');
+    expect(reads).toBe(1);
+    const summary = assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type: TYPE, note: null, secondTime: false, person: NAME });
+    expect(body).toMatchObject({ status: 'awaiting_confirmation', proposal: proposalOf([summary]) });
+  });
+
+  it('confirm: the calendar refuses, user_busy, and neither the proposal nor what Claude is given names a place', async () => {
+    const proposalId = ((await conversation(adminToken)).body?.proposal as { proposalId: string }).proposalId;
+    const res = await confirm(adminToken, proposalId);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ status: 'idle', proposal: { proposalId, actions: [{ outcome: 'refused', error: 'user_busy' }] } });
+    // The fake answers with the result it was given, word for word: the code and one sentence.
+    expect(JSON.parse(lastSaid(res.body))).toEqual({ error: 'user_busy', message: 'The User already has an appointment at this time' });
+    expect(tellsWhere(JSON.stringify(res.body))).toEqual([]);
+    expect(tellsWhere(JSON.stringify(await storedEntries(adminToken)))).toEqual([]);
+    // Nothing was booked for the User in the first calendar.
+    expect(await appointmentsOf(token)).toEqual([]);
+  });
+});
+
+// Explained in simple words in docs/journeys/backend/assistant-calendar-on-screen.md.
+// Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
+describe("the calendar on the person's screen (4.2, 6)", () => {
+  const USER = 'chat-screen';
+  // The fake answers this sentence with the line of the application it was given, word for word.
+  const LINE = 'fake: say the line of the application';
+  const NO_SUCH_CALENDAR = '01ARZ3NDEKTSV4RRFFQ69G5FAW';
+  let token: string;
+
+  // A new conversation of one message that names the given calendar as the one on screen, or none:
+  // what the person is answered and what Claude is sent, without what differs from one request to
+  // the next whatever the message (the conversation's id, the moments, the time of day in the line).
+  const exchange = async (calendarId?: string) => {
+    expect((await startAgain(token)).status).toBe(204);
+    const res = await say(token, LINE, undefined, calendarId);
+    expect(res.status).toBe(200);
+    const read = JSON.stringify({
+      answered: { ...res.body, conversationId: null, remainingToday: null, messages: (res.body?.messages as { seq: number; from: string; text: string }[]).map(({ seq, from, text }) => ({ seq, from, text })) },
+      sent: await storedEntries(token),
+    });
+    return read.replace(/\d{2}:\d{2}, in the calendars' time zone/g, "HH:MM, in the calendars' time zone");
+  };
+
+  beforeAll(async () => {
+    // A User of the first calendar alone.
+    token = await newUser(USER);
+  });
+
+  afterAll(async () => {
+    await startAgain(adminToken);
+    await removePersonIfPresent(USER);
+  });
+
+  it("a message that names the calendar on screen, one of the person's: the line Claude receives names it, with its identifier and what the person is in it", async () => {
+    const res = await say(token, LINE, undefined, ADA);
+    expect(res.status).toBe(200);
+    expect(lastSaid(res.body)).toContain(`The calendar on the person's screen is "Studio Ada" ("calendarId": "${ADA}"), where the person is a User.`);
+    // The line is stored with the conversation, so Claude is sent it again at every request.
+    const stored = await storedEntries(token);
+    expect(stored.map((entry) => entry.role)).toEqual(['user', 'system', 'assistant']);
+    expect(stored[1]?.content).toContain(`The calendar on the person's screen is "Studio Ada"`);
+    // The message itself is stored as the person wrote it, without the calendar.
+    expect(stored[0]?.content).toBe(LINE);
+  });
+
+  it("a calendar that is not the person's is dropped without a trace: the answer and what Claude is sent are those of a message that names none", async () => {
+    const plain = await exchange();
+    expect(plain).not.toContain('on the person');
+    expect(plain).toContain("in the calendars' time zone");
+    const others = await exchange(BRUNOS);
+    expect(others).toBe(plain);
+    expect(others).not.toContain(SECOND_CALENDAR.name);
+    expect(others).not.toContain(BRUNOS);
+  });
+
+  it('an identifier no calendar has is dropped the same way', async () => {
+    const plain = await exchange();
+    expect(await exchange(NO_SUCH_CALENDAR)).toBe(plain);
+  });
+
+  it('an identifier that is not one is refused, and nothing is started', async () => {
+    expect((await startAgain(token)).status).toBe(204);
+    const before = (await conversation(token)).body;
+    expect(await say(token, LINE, undefined, 'studio-ada')).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+    expect(await api('POST', '/assistant/messages', token, { text: LINE, calendarId: '' })).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
+    expect((await conversation(token)).body).toEqual(before);
+    expect(before?.conversationId).toBeNull();
+  });
+
+  it('for the Administrator the line says so', async () => {
+    await forgetDailyUse(subOf(adminToken));
+    expect((await startAgain(adminToken)).status).toBe(204);
+    const res = await say(adminToken, LINE, undefined, ADA);
+    expect(res.status).toBe(200);
+    expect(lastSaid(res.body)).toContain(`The calendar on the person's screen is "Studio Ada" ("calendarId": "${ADA}"), where the person is the Administrator.`);
   });
 });

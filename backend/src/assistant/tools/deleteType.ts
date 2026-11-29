@@ -1,6 +1,6 @@
 import { Ulid } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { presentTypes, typeById, typeSubject } from './facts';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
@@ -14,7 +14,7 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 // here: no route that only reads says it, and the route that deletes checks it under the
 // calendar's lock when the person confirms, so a type in use is proposed and then refused.
 
-const Input = z.object({ typeId: Ulid.describe('The id of the appointment type to delete, as list_types gave it. Never its name, and never a guess.') }).strict();
+const Input = z.object({ calendarId: CALENDAR_ID, typeId: Ulid.describe('The id of the appointment type to delete, as list_types gave it. Never its name, and never a guess.') }).strict();
 type Input = z.infer<typeof Input>;
 
 export const deleteTypeDefinition: ToolDefinition = {
@@ -34,14 +34,14 @@ const parts: ChangeTool<Input, { name: string }> = {
   definition: deleteTypeDefinition,
   confirmation: {
     // The facts of a deletion: the type the id stands for, by its name. The route takes no body.
-    read: async ({ typeId }, _context, route) => {
-      const present = await presentTypes(route);
+    read: async ({ calendarId, typeId }, _context, route) => {
+      const present = await presentTypes(route, calendarId);
       if (!present.ok) return present;
       const found = typeById(present.types, typeId);
       if (!found.ok) return found;
       return {
         ok: true,
-        call: calendarCall('DELETE', '/types/{typeId}', { pathParameters: { typeId } }),
+        call: calendarCall(calendarId, 'DELETE', '/types/{typeId}', { pathParameters: { typeId } }),
         subjects: [typeSubject(typeId)],
         facts: { name: found.type.name },
       };

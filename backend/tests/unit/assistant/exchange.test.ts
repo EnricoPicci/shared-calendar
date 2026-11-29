@@ -131,7 +131,7 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
       {
         tools: offered,
         instructions: prompt.INSTRUCTIONS,
-        context: "The person writing to you is a User. The calendar's time zone is Europe/Rome.",
+        context: "The person writing to you is a User in every calendar they have, and is offered the User's tools alone. The time zone of every calendar is Europe/Rome.",
         conversation: [
           { role: 'user', content: TEXT },
           { role: 'system', content: LINE_EN_FIRST },
@@ -520,8 +520,8 @@ const ADMIN = { sub: 'sub-admin', role: 'admin' as const, superuser: false };
 const calendarHandler = vi.fn();
 const appointmentsHandler = vi.fn();
 const everyoneHandler = vi.fn();
-const standIn = (name: string, handler: ReadTool['toHandler']['handler'], reads: Tool['definition']['reads'], roles: Tool['definition']['roles'] = ['admin', 'user']): Tool => ({
-  definition: { name, description: `The ${name} of the test.`, kind: 'read', roles, input: () => z.object({ from: z.string() }).strict(), reads },
+const standIn = (name: string, handler: ReadTool['toHandler']['handler'], reads: Tool['definition']['reads'], roles: Tool['definition']['roles'] = ['admin', 'user']): ReadTool => ({
+  definition: { name, description: `The ${name} of the test.`, kind: 'read', roles, noCalendar: true, input: () => z.object({ from: z.string() }).strict(), reads },
   toHandler: { handler, request: (input) => ({ routeKey: `GET /${name}`, path: `/${name}`, query: input as Record<string, string> }) },
   toModel: (body) => ({ fields: body as Record<string, unknown> }),
 });

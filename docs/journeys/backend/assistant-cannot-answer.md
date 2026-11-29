@@ -16,7 +16,8 @@ Ideas used here, explained once for all journeys:
 [the line of the application, and the gaps in `seq`](../concepts.md#the-line-of-the-application-and-the-gaps-in-seq),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit),
-[steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools).
+[steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation).
 
 ## What this block proves
 
@@ -43,8 +44,8 @@ Ideas used here, explained once for all journeys:
 
 ## Before the block starts
 
-The file's `beforeAll` signs in `admin`; what else it does concerns the blocks that use the
-calendar, not this one. The block's `beforeAll` makes `chat-down` again and
+The file's `beforeAll` signs in `admin` and the Administrator of the second calendar
+(`bruno@example.com`); what else it does concerns the blocks that use a calendar, not this one. The block's `beforeAll` makes `chat-down` again and
 signs it in (`newUser()`), then calls `DELETE /assistant/conversation` and checks `204`.
 
 ## Tests 1 and 2: a 503, twice
@@ -81,11 +82,14 @@ person, or to the screen.
 ## Test 3: an outage that passes
 
 The sentence is `fake: an outage after the read`. The fake's script gives it two steps: at the
-first Claude asks for the tool `get_settings`; the second is refused once, as overloaded, and
+first Claude asks for the tool `get_settings`, with the `calendarId` of the first calendar; the
+second is refused once, as overloaded, and
 answered when the same request comes again, with the result of the tool as its text.
 
 1. `chat-down` sends the sentence. The language question is answered, then the step: Claude asks
-   to read the settings, the server reads them and saves the request and its result. The test
+   to read the settings of the first calendar, the server finds that calendar among the person's
+   ([several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation)),
+   reads the settings and saves the request and its result. The test
    checks `200`, `status` `working` and `activity` "Looking at the calendar's settings…".
 2. `chat-down` calls `POST /assistant/continue`. The fake refuses this step. The test checks `503`
    and the code `assistant_unavailable`.
@@ -161,7 +165,7 @@ answered: the blocks after this one are not affected.
 |---|---|
 | The routes | `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts`; `POST /assistant/continue`: `backend/src/handlers/continueAssistant.ts`; the status of each code in `REFUSALS`, `backend/src/assistant/conversation.ts` |
 | Saving the message alone | `runStep()`, called by `sendMessage()` and by `continueExchange()`, in `backend/src/assistant/exchange.ts`: for the outcomes `budget_reached` and `unavailable` of `askStep()` it saves what the entry added (for `continue`, nothing) and leaves the status `working` |
-| The read of test 3 | the tool `get_settings`, `backend/src/assistant/tools/getSettings.ts`, run by `runRead()` in `backend/src/assistant/tools/run.ts` |
+| The read of test 3 | the tool `get_settings`, `backend/src/assistant/tools/getSettings.ts`, run by `runRead()` in `backend/src/assistant/tools/run.ts`, after `checkRequest()` found the calendar it names among the person's |
 | The line of progress after a read | `activityLine()` in `backend/src/assistant/conversation.ts`, with the texts `reading` of `shared/src/assistant/` |
 | Which error is which | `askStep()` and the `send()` it calls in `backend/src/lib/anthropic.ts`, with the memory of a spending limit and its variable `ASSISTANT_BUDGET_MEMORY_SECONDS` |
 | "Working…" | the text `working` of `assistantTexts()` in `shared/src/assistant/`, which `activityLine()` in `backend/src/assistant/conversation.ts` gives when no tool was asked for since the person's message; `showConversation()` passes it to `replyOf()` |

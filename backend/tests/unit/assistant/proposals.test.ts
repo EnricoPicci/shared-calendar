@@ -1,10 +1,9 @@
 import { assistantTexts } from '@shared-calendar/shared';
 import { z } from 'zod';
 import type { Proposal } from '../../../src/assistant/proposal';
-import { toolsForClaude, type ReadTool, type RouteHandler, type Tool } from '../../../src/assistant/tools/tool';
+import { toolsForClaude, type ChangeTool, type ReadTool, type RouteHandler, type Tool } from '../../../src/assistant/tools/tool';
 import type { Conversation, StoredMessage } from '../../../src/lib/assistantDb';
 import { getClaims } from '../../../src/lib/auth';
-import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../src/lib/interimCalendar';
 
 // Claude and the table are replaced, and so is every route of the calendar: the tools given to
 // the core are stand-ins whose handlers are mocks. Nothing reaches a network. The core reads its
@@ -24,7 +23,8 @@ const db = vi.hoisted(() => {
 const claude = vi.hoisted(() => ({ askStep: vi.fn(), askLanguage: vi.fn(), assistantModel: vi.fn(), assistantEffort: vi.fn(), STEP_TIMEOUT_MS: 22_000 }));
 // The routes the real tools read through, for the tests that give the core the tools of the
 // deployment.
-const readRoutes = vi.hoisted(() => ({ listAppointments: vi.fn(), getCalendar: vi.fn(), getSettings: vi.fn(), listTypes: vi.fn(), listUsers: vi.fn(), listPatterns: vi.fn() }));
+const readRoutes = vi.hoisted(() => ({ getMe: vi.fn(), listAppointments: vi.fn(), getCalendar: vi.fn(), getSettings: vi.fn(), listTypes: vi.fn(), listUsers: vi.fn(), listPatterns: vi.fn() }));
+vi.mock('../../../src/handlers/getMe', () => ({ handler: readRoutes.getMe }));
 vi.mock('../../../src/handlers/listAppointments', () => ({ handler: readRoutes.listAppointments }));
 vi.mock('../../../src/handlers/getCalendar', () => ({ handler: readRoutes.getCalendar }));
 vi.mock('../../../src/handlers/getCalendarSettings', () => ({ handler: readRoutes.getSettings }));
@@ -40,6 +40,18 @@ let decline: typeof import('../../../src/assistant/decline');
 let conversations: typeof import('../../../src/assistant/conversation');
 let prompt: typeof import('../../../src/assistant/prompt');
 
+// The one calendar of the tests that give the core the tools of the deployment: alice is a User
+// of it and the Administrator its Administrator, as GET /me answers each of them.
+const CALENDAR = '00000000000000000000000000';
+const CALENDAR_NAME = 'Studio Ada';
+const IN_CALENDAR = `Nel calendario «${CALENDAR_NAME}»: `;
+// The sentences of the changes without the calendar's name that opens each of them, and which each must carry.
+const inCalendar = (changes: Proposal['changes']) =>
+  changes.map((change) => {
+    expect(change.calendarId).toBe(CALENDAR);
+    expect(change.summary.startsWith(IN_CALENDAR)).toBe(true);
+    return change.summary.slice(IN_CALENDAR.length);
+  });
 const NOW = '2026-11-21T14:05:00.000Z';
 const AT = '2026-11-21T13:00:00.000Z';
 const ALICE = { sub: 'sub-alice', role: 'user' as const, superuser: false };
@@ -63,12 +75,12 @@ const factsHandler = vi.fn();
 const bookHandler = vi.fn();
 const blockHandler = vi.fn();
 const calendar: ReadTool = {
-  definition: { name: 'calendar', description: 'The calendar of the test.', kind: 'read', roles: ['admin', 'user'], input: () => z.object({ from: z.string() }).strict(), reads: 'calendar' },
+  definition: { name: 'calendar', description: 'The calendar of the test.', kind: 'read', roles: ['admin', 'user'], noCalendar: true, input: () => z.object({ from: z.string() }).strict(), reads: 'calendar' },
   toHandler: { handler: calendarHandler, request: (input) => ({ routeKey: 'GET /calendar', path: '/calendar', query: input as Record<string, string> }) },
   toModel: (body) => ({ fields: body as Record<string, unknown> }),
 };
-const change = (name: string, roles: Tool['definition']['roles']): Tool => ({
-  definition: { name, description: `The ${name} of the test.`, kind: 'change', roles, input: () => z.object({ date: z.string(), note: z.string().optional() }).strict(), reads: 'calendar' },
+const change = (name: string, roles: Tool['definition']['roles']): ChangeTool => ({
+  definition: { name, description: `The ${name} of the test.`, kind: 'change', roles, noCalendar: true, input: () => z.object({ date: z.string(), note: z.string().optional() }).strict(), reads: 'calendar' },
   confirmation: {
     read: async (input, _context, route) => {
       const { date, note } = input as { date: string; note?: string };
@@ -132,7 +144,7 @@ const SUMMARY = `${IT.confirmLabel}: 2026-11-24 (Visit) ${NOTE}`;
 const KEPT = { type: 'tool_result' as const, tool_use_id: 'toolu_look', content: '{"days":1}' };
 const STORED_PROPOSAL: Proposal = {
   proposalId: PROPOSAL,
-  changes: [{ toolUseId: 'toolu_book', tool: 'book', call: { routeKey: 'POST /book', path: '/book', body: { start: '2026-11-24', note: NOTE } }, summary: SUMMARY, outcome: null, error: null }],
+  changes: [{ toolUseId: 'toolu_book', tool: 'book', calendarId: null, call: { routeKey: 'POST /book', path: '/book', body: { start: '2026-11-24', note: NOTE } }, summary: SUMMARY, outcome: null, error: null }],
   keptBack: [KEPT],
 };
 const WAITING_MESSAGES: StoredMessage[] = [
@@ -183,6 +195,18 @@ beforeEach(async () => {
   );
   db.takeProposal.mockImplementation((_sub, read: Conversation, proposalId: string, now: string) =>
     Promise.resolve(read.proposal?.proposalId === proposalId && read.executing === null ? { ...read, executing: { proposalId, at: now }, version: read.version + 1 } : null),
+  );
+  readRoutes.getMe.mockImplementation((event: { requestContext: { authorizer: { lambda: { sub: string } } } }) =>
+    routeAnswer({
+      id: event.requestContext.authorizer.lambda.sub,
+      email: 'person@example.com',
+      givenName: null,
+      familyName: null,
+      address: null,
+      superuser: false,
+      calendars: [{ calendarId: CALENDAR, name: CALENDAR_NAME, role: event.requestContext.authorizer.lambda.sub === ADMIN.sub ? 'admin' : 'user' }],
+      invitations: [],
+    }),
   );
   calendarHandler.mockImplementation(() => routeAnswer({ days: 1 }));
   factsHandler.mockImplementation(() => routeAnswer({ type: 'Visit' }));
@@ -615,17 +639,17 @@ describe('the tools and the roles (3, 7.4)', () => {
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: real(ALICE) }), messages: EARLIER });
     await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
     const forUser = given();
-    expect(forUser.map((tool) => tool.name)).toEqual(['get_settings', 'list_types', 'get_calendar', 'list_appointments', 'book_appointment', 'cancel_appointment', 'change_appointment', 'set_appointment_note', 'send_calendar_mail']);
+    expect(forUser.map((tool) => tool.name)).toEqual(['list_my_calendars', 'get_settings', 'list_types', 'get_calendar', 'list_appointments', 'book_appointment', 'cancel_appointment', 'change_appointment', 'set_appointment_note', 'send_calendar_mail']);
     expect(JSON.stringify(forUser)).not.toContain('list_users');
-    expect(Object.keys(forUser[4]!.input_schema.properties)).not.toContain('userId');
+    expect(Object.keys(forUser[5]!.input_schema.properties)).not.toContain('userId');
     expect(JSON.stringify(forUser)).not.toContain('username');
 
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: real(ADMIN) }), messages: EARLIER });
     await exchange.sendMessage(ADMIN, { text: 'Book alice on Tuesday at 10' }, NOW);
     const forAdmin = given();
     expect(forAdmin.map((tool) => tool.name)).toEqual([...forUser.map((tool) => tool.name), ...ADMIN_ONLY]);
-    expect(Object.keys(forAdmin[4]!.input_schema.properties)).toContain('userId');
-    expect(Object.keys(forAdmin[4]!.input_schema.properties)).not.toContain('username');
+    expect(Object.keys(forAdmin[5]!.input_schema.properties)).toContain('userId');
+    expect(Object.keys(forAdmin[5]!.input_schema.properties)).not.toContain('username');
   });
 
   it.each([
@@ -639,7 +663,7 @@ describe('the tools and the roles (3, 7.4)', () => {
     const { DEFINITIONS, TOOLS: deployed } = await import('../../../src/assistant/tools/list');
     const mark = prompt.promptVersion(prompt.INSTRUCTIONS, prompt.contextBlock(ALICE, 'Europe/Rome'), toolsForClaude(DEFINITIONS, 'user'));
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: mark }), messages: EARLIER });
-    claude.askStep.mockResolvedValue(asksFor(use('toolu_admin', name, input)));
+    claude.askStep.mockResolvedValue(asksFor(use('toolu_admin', name, { calendarId: CALENDAR, ...input })));
 
     const result = await exchange.sendMessage(ALICE, { text: 'Change the cancellation notice to 1 hour' }, NOW, REQUEST, deployed);
 
@@ -651,22 +675,26 @@ describe('the tools and the roles (3, 7.4)', () => {
     // The very words a made-up name gets: the list of the tools of a User, which names none of the Administrator's.
     expect(JSON.parse(results[0]!.content)).toEqual({
       error: 'unknown_tool',
-      message: 'There is no tool with this name. The tools are: get_settings, list_types, get_calendar, list_appointments, book_appointment, cancel_appointment, change_appointment, set_appointment_note, send_calendar_mail.',
+      message: 'There is no tool with this name. The tools are: list_my_calendars, get_settings, list_types, get_calendar, list_appointments, book_appointment, cancel_appointment, change_appointment, set_appointment_note, send_calendar_mail.',
     });
     expect(result).toMatchObject({ ok: true, reply: { proposal: null }, log: { tools: [{ name, notRun: 'not_offered' }] } });
   });
 
-  it('an Administrator who asks to book without naming the User is refused by the schema: no handler is called, no proposal', async () => {
+  it("an Administrator who asks to book without naming the User is refused before anything of the calendar is read: only the person's calendars are, and there is no proposal", async () => {
     const { DEFINITIONS, TOOLS: deployed } = await import('../../../src/assistant/tools/list');
     const mark = prompt.promptVersion(prompt.INSTRUCTIONS, prompt.contextBlock(ADMIN, 'Europe/Rome'), toolsForClaude(DEFINITIONS, 'admin'));
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: mark }), messages: EARLIER });
-    claude.askStep.mockResolvedValue(asksFor(use('toolu_book', 'book_appointment', { date: '2026-11-24', time: '10:00' })));
+    claude.askStep.mockResolvedValue(asksFor(use('toolu_book', 'book_appointment', { calendarId: CALENDAR, date: '2026-11-24', time: '10:00' })));
 
     const result = await exchange.sendMessage(ADMIN, { text: 'Book Tuesday at 10' }, NOW, REQUEST, deployed);
 
-    for (const handler of Object.values(readRoutes)) expect(handler).not.toHaveBeenCalled();
+    const { getMe, ...ofCalendar } = readRoutes;
+    expect(getMe).toHaveBeenCalledTimes(1);
+    for (const handler of Object.values(ofCalendar)) expect(handler).not.toHaveBeenCalled();
     expect(steps()[0]).toMatchObject({ status: 'working', proposal: null });
-    expect(result).toMatchObject({ ok: true, reply: { proposal: null }, log: { tools: [{ name: 'book_appointment', notRun: 'invalid_input' }] } });
+    expect(result).toMatchObject({ ok: true, reply: { proposal: null }, log: { tools: [{ name: 'book_appointment', notRun: 'not_possible' }] } });
+    const told = (steps()[0]?.messages.at(-1)?.content as { content: { content: string }[] }).content[0]!.content;
+    expect(JSON.parse(told)).toMatchObject({ error: 'invalid_input' });
   });
 });
 
@@ -934,7 +962,7 @@ describe('confirming a proposal of several changes (5.5 rule 4, 5.4)', () => {
   const call = (day: number) => ({ routeKey: 'POST /book', path: '/book', body: { start: `2026-11-${day}` } });
   const SEVERAL: Proposal = {
     proposalId: PROPOSAL,
-    changes: [22, 23, 24].map((day) => ({ toolUseId: `toolu_book${day}`, tool: 'book', call: call(day), summary: `Summary of ${day}`, outcome: null, error: null })),
+    changes: [22, 23, 24].map((day) => ({ toolUseId: `toolu_book${day}`, tool: 'book', call: call(day), summary: `Summary of ${day}`, calendarId: null, outcome: null, error: null })),
     keptBack: [KEPT],
   };
   const started = (event: { body: string }) => (JSON.parse(event.body) as { start: string }).start;
@@ -1174,9 +1202,9 @@ describe('the log lines of a proposal (10.1)', () => {
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: mark }), messages: EARLIER });
     claude.askStep.mockResolvedValue(
       asksFor(
-        use('toolu_cancel', 'cancel_appointment', { appointmentId: FIRST }),
-        use('toolu_move', 'change_appointment', { appointmentId: SECOND, date: '2026-11-27', time: '09:00' }),
-        use('toolu_note', 'set_appointment_note', { appointmentId: THIRD, note: SECRET }),
+        use('toolu_cancel', 'cancel_appointment', { calendarId: CALENDAR, appointmentId: FIRST }),
+        use('toolu_move', 'change_appointment', { calendarId: CALENDAR, appointmentId: SECOND, date: '2026-11-27', time: '09:00' }),
+        use('toolu_note', 'set_appointment_note', { calendarId: CALENDAR, appointmentId: THIRD, note: SECRET }),
       ),
     );
     const forbidden = [FIRST, SECOND, THIRD, SECRET, 'An older note', 'alice', 'Visit', '2026-11-2', 'novembre', CLAUDE_SAID, TEXT];
@@ -1190,7 +1218,7 @@ describe('the log lines of a proposal (10.1)', () => {
     expect(readRoutes.listAppointments).toHaveBeenCalledTimes(1);
     expect(readRoutes.getCalendar).toHaveBeenCalledTimes(1);
     const stored = steps()[0]?.proposal as Proposal;
-    expect(stored.changes.map((change) => change.summary)).toEqual([
+    expect(inCalendar(stored.changes)).toEqual([
       "Annullare l'appuntamento di martedì 24 novembre 2026, dalle 10:00 alle 11:00 (Visit).",
       "Spostare l'appuntamento di mercoledì 25 novembre 2026, dalle 10:00 alle 11:00 (Visit), a venerdì 27 novembre 2026, dalle 09:00 alle 10:00 (Visit).",
       `Impostare la nota dell'appuntamento di giovedì 26 novembre 2026, dalle 10:00 alle 11:00 (Visit): «${SECRET}» Sostituisce la nota: «An older note»`,
@@ -1262,11 +1290,11 @@ describe('the log lines of a proposal (10.1)', () => {
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: mark }), messages: EARLIER });
     claude.askStep.mockResolvedValue(
       asksFor(
-        use('toolu_create', 'create_type', { name: 'Telefonata' }),
-        use('toolu_settings', 'update_settings', { bookingHorizonDays: 317 }),
-        use('toolu_book', 'book_appointment', { userId: ROBERTA, date: '2026-11-27', time: '09:00' }),
-        use('toolu_delete', 'delete_type', { typeId: VISIT }),
-        use('toolu_rename', 'edit_type', { typeId: CHECKUP, name: 'Controllo' }),
+        use('toolu_create', 'create_type', { calendarId: CALENDAR, name: 'Telefonata' }),
+        use('toolu_settings', 'update_settings', { calendarId: CALENDAR, bookingHorizonDays: 317 }),
+        use('toolu_book', 'book_appointment', { calendarId: CALENDAR, userId: ROBERTA, date: '2026-11-27', time: '09:00' }),
+        use('toolu_delete', 'delete_type', { calendarId: CALENDAR, typeId: VISIT }),
+        use('toolu_rename', 'edit_type', { calendarId: CALENDAR, typeId: CHECKUP, name: 'Controllo' }),
       ),
     );
     const forbidden = ['roberta', 'Roberta', 'Neri', ROBERTA, 'Telefonata', 'Controllo', 'Checkup', 'Visit', '317', VISIT, CHECKUP, MADE, '2026-11-2', 'novembre', 'impostazioni', CLAUDE_SAID, TEXT];
@@ -1282,7 +1310,7 @@ describe('the log lines of a proposal (10.1)', () => {
     expect(readRoutes.listUsers).toHaveBeenCalledTimes(1);
     expect(readRoutes.getCalendar).toHaveBeenCalledTimes(1);
     const stored = steps()[0]?.proposal as Proposal;
-    expect(stored.changes.map((change) => change.summary)).toEqual([
+    expect(inCalendar(stored.changes)).toEqual([
       'Creare il tipo di appuntamento «Telefonata».',
       'Modificare le impostazioni. Orizzonte di prenotazione: da 56 giorni a 317 giorni.',
       'Prenotare per Roberta Neri un appuntamento per venerdì 27 novembre 2026, dalle 09:00 alle 10:00 (Visit).',
@@ -1349,13 +1377,13 @@ describe('the log lines of a proposal (10.1)', () => {
       return (await exchange.sendMessage(ADMIN, { text: TEXT }, NOW, REQUEST)).log;
     };
 
-    expect(await ask(use('a', 'edit_type', { typeId: VISIT, name: 'Check-up' }), use('b', 'delete_type', { typeId: VISIT }))).toMatchObject({
+    expect(await ask(use('a', 'edit_type', { calendarId: CALENDAR, typeId: VISIT, name: 'Check-up' }), use('b', 'delete_type', { calendarId: CALENDAR, typeId: VISIT }))).toMatchObject({
       tools: [{ name: 'edit_type', notRun: 'not_proposed' }, { name: 'delete_type', notRun: 'same_thing_twice' }],
     });
-    expect(await ask(use('a', 'create_type', { name: 'Check-up' }), use('b', 'edit_type', { typeId: VISIT, name: 'check-UP' }))).toMatchObject({
+    expect(await ask(use('a', 'create_type', { calendarId: CALENDAR, name: 'Check-up' }), use('b', 'edit_type', { calendarId: CALENDAR, typeId: VISIT, name: 'check-UP' }))).toMatchObject({
       tools: [{ name: 'create_type', notRun: 'not_proposed' }, { name: 'edit_type', notRun: 'same_thing_twice' }],
     });
-    expect(await ask(use('a', 'update_settings', { bookingHorizonDays: 40 }), use('b', 'update_settings', { cancellationNoticeHours: 72 }))).toMatchObject({
+    expect(await ask(use('a', 'update_settings', { calendarId: CALENDAR, bookingHorizonDays: 40 }), use('b', 'update_settings', { calendarId: CALENDAR, cancellationNoticeHours: 72 }))).toMatchObject({
       tools: [{ name: 'update_settings', notRun: 'not_proposed' }, { name: 'update_settings', notRun: 'same_thing_twice' }],
     });
     expect(steps()[0]).toMatchObject({ status: 'working', proposal: null });
@@ -1378,9 +1406,9 @@ describe('the log lines of a proposal (10.1)', () => {
       { start: '09:00', end: '12:00', typeId: VISIT },
       { start: '17:00', end: '19:00', typeId: VISIT },
     ];
-    const OVERRIDE = use('toolu_override', 'set_date_override', { date: DAY, windows: LEFT });
-    const DELETE = use('toolu_delete', 'delete_one_off_window', { date: DAY, windowId: EXTRA });
-    const CREATE = use('toolu_create', 'create_one_off_window', { date: DAY, start: '14:00', end: '15:00', typeId: VISIT });
+    const OVERRIDE = use('toolu_override', 'set_date_override', { calendarId: CALENDAR, date: DAY, windows: LEFT });
+    const DELETE = use('toolu_delete', 'delete_one_off_window', { calendarId: CALENDAR, date: DAY, windowId: EXTRA });
+    const CREATE = use('toolu_create', 'create_one_off_window', { calendarId: CALENDAR, date: DAY, start: '14:00', end: '15:00', typeId: VISIT });
     const forbidden = ['roberta', 'Visit', VISIT, EXTRA, MADE, '2026-11-2', '09:00', '14:00', '17:00', 'novembre', 'orari', 'finestra', '01JD0000000000000000APPT', CLAUDE_SAID, TEXT];
     const clean = (log: unknown) => {
       for (const text of forbidden) expect(JSON.stringify(log)).not.toContain(text);
@@ -1404,7 +1432,7 @@ describe('the log lines of a proposal (10.1)', () => {
       expect(readRoutes.getCalendar).toHaveBeenCalledTimes(1);
       expect(readRoutes.listTypes).toHaveBeenCalledTimes(1);
       const stored = steps()[0]?.proposal as Proposal;
-      expect(stored.changes.map((change) => change.summary)).toEqual([
+      expect(inCalendar(stored.changes)).toEqual([
         "Impostare gli orari di martedì 24 novembre 2026, solo per questo giorno. Com'è ora (dagli orari settimanali): 09:00–12:00 (Visit), 16:00–19:00 (Visit). " +
           'Come diventerebbe: 09:00–12:00 (Visit), 17:00–19:00 (Visit). La finestra aggiuntiva 14:00–16:00 (Visit) di questo giorno non cambia.',
         'Eliminare la finestra aggiuntiva di martedì 24 novembre 2026, dalle 14:00 alle 16:00 (Visit).',
@@ -1469,10 +1497,10 @@ describe('the log lines of a proposal (10.1)', () => {
       const PATTERN = '01JD000000000000000000PAT1';
       readRoutes.listPatterns.mockImplementation(() => routeAnswer({ patterns: [{ patternId: PATTERN, weekday: 2, start: '09:00', end: '12:00', typeId: VISIT, validFrom: '2026-11-02', validUntil: null, createdAt: AT, updatedAt: AT }] }));
       claude.askStep.mockResolvedValue(
-        asksFor(use('toolu_new', 'create_pattern', { weekday: 'Thursday', start: '14:00', end: '17:00', typeId: VISIT, validFrom: '2026-11-26' }), use('toolu_old', 'delete_pattern', { patternId: PATTERN })),
+        asksFor(use('toolu_new', 'create_pattern', { calendarId: CALENDAR, weekday: 'Thursday', start: '14:00', end: '17:00', typeId: VISIT, validFrom: '2026-11-26' }), use('toolu_old', 'delete_pattern', { calendarId: CALENDAR, patternId: PATTERN })),
       );
       const proposed = await exchange.sendMessage(ADMIN, { text: TEXT }, NOW, REQUEST);
-      expect((steps()[0]?.proposal as Proposal).changes.map((change) => change.summary)).toEqual([
+      expect(inCalendar((steps()[0]?.proposal as Proposal).changes)).toEqual([
         'Creare un orario settimanale: ogni giovedì, dalle 14:00 alle 17:00 (Visit), valido da giovedì 26 novembre 2026, senza scadenza.',
         "Eliminare l'orario settimanale: ogni martedì, dalle 09:00 alle 12:00 (Visit), valido da lunedì 2 novembre 2026, senza scadenza.",
       ]);
@@ -1495,15 +1523,15 @@ describe('the log lines of a proposal (10.1)', () => {
         [second, 'same_thing_twice'],
       ];
 
-      expect(await ask(use('a', 'update_pattern', { patternId: PATTERN, ...pattern, end: '13:00' }), use('b', 'delete_pattern', { patternId: PATTERN }))).toEqual(refused('update_pattern', 'delete_pattern'));
-      expect(await ask(OVERRIDE, use('b', 'delete_date_override', { date: DAY }))).toEqual(refused('set_date_override', 'delete_date_override'));
-      expect(await ask(DELETE, use('b', 'delete_one_off_window', { date: DAY, windowId: EXTRA }))).toEqual(refused('delete_one_off_window', 'delete_one_off_window'));
-      expect(await ask(CREATE, use('b', 'create_one_off_window', { date: DAY, start: '14:00', end: '15:00', typeId: VISIT }))).toEqual(refused('create_one_off_window', 'create_one_off_window'));
-      const fresh = { ...pattern, weekday: 'Friday' };
+      expect(await ask(use('a', 'update_pattern', { calendarId: CALENDAR, patternId: PATTERN, ...pattern, end: '13:00' }), use('b', 'delete_pattern', { calendarId: CALENDAR, patternId: PATTERN }))).toEqual(refused('update_pattern', 'delete_pattern'));
+      expect(await ask(OVERRIDE, use('b', 'delete_date_override', { calendarId: CALENDAR, date: DAY }))).toEqual(refused('set_date_override', 'delete_date_override'));
+      expect(await ask(DELETE, use('b', 'delete_one_off_window', { calendarId: CALENDAR, date: DAY, windowId: EXTRA }))).toEqual(refused('delete_one_off_window', 'delete_one_off_window'));
+      expect(await ask(CREATE, use('b', 'create_one_off_window', { calendarId: CALENDAR, date: DAY, start: '14:00', end: '15:00', typeId: VISIT }))).toEqual(refused('create_one_off_window', 'create_one_off_window'));
+      const fresh = { calendarId: CALENDAR, ...pattern, weekday: 'Friday' };
       expect(await ask(use('a', 'create_pattern', fresh), use('b', 'create_pattern', fresh))).toEqual(refused('create_pattern', 'create_pattern'));
       expect(steps()[0]).toMatchObject({ status: 'working', proposal: null });
       // The same hours on another weekday, and another extra window of the same date, are two things.
-      expect(await ask(use('a', 'create_pattern', fresh), use('b', 'create_pattern', { ...fresh, weekday: 'Saturday' }), CREATE, use('d', 'create_one_off_window', { date: DAY, start: '20:00', end: '21:00', typeId: VISIT }))).toEqual([
+      expect(await ask(use('a', 'create_pattern', fresh), use('b', 'create_pattern', { ...fresh, weekday: 'Saturday' }), CREATE, use('d', 'create_one_off_window', { calendarId: CALENDAR, date: DAY, start: '20:00', end: '21:00', typeId: VISIT }))).toEqual([
         ['create_pattern', undefined],
         ['create_pattern', undefined],
         ['create_one_off_window', undefined],
@@ -1517,7 +1545,7 @@ describe('the log lines of a proposal (10.1)', () => {
 describe('rule 4 and the places of a slot (5.5)', () => {
   // A stand-in for a booking or a move: it takes a place in the slot it names, which had `left`
   // places when it was read, for `who`, over the capacity when `overbook` is true.
-  const seat: Tool = {
+  const seat: ChangeTool = {
     definition: {
       name: 'seat',
       description: 'A place of the test.',

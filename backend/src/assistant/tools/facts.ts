@@ -82,7 +82,7 @@ export const OVERBOOK = z
   .boolean()
   .optional()
   .describe(
-    'Only when the person asked to go over the capacity of a time that is full: true books it all the same. Set it only when the person asked for it, never on your own; leave it out otherwise.',
+    'Only in a calendar where the person is the Administrator, and only when the person asked to go over the capacity of a time that is full: true books it all the same. Set it only when the person asked for it, never on your own; leave it out otherwise.',
   );
 
 // What a booking or a move asks of the slot it goes to, besides its start. `overbook` is the
@@ -111,14 +111,23 @@ export type SlotFound = { ok: true; end: string; type: string; placesLeft: numbe
  * User, or moves a User's appointment, an active appointment of that User over the time is refused
  * with the route's code.
  */
-export async function freeSlotAt(route: CallRoute, date: string, time: string, start: string, timeZone: string, asked: SlotAsked = PLAIN_ASK): Promise<SlotFound | NotPossible> {
-  const answer = await route(getCalendar, calendarCall('GET', '/view', { query: { from: date, to: date } }));
+export async function freeSlotAt(route: CallRoute, calendarId: string, date: string, time: string, start: string, timeZone: string, asked: SlotAsked = PLAIN_ASK): Promise<SlotFound | NotPossible> {
+  const answer = await route(getCalendar, calendarCall(calendarId, 'GET', '/view', { query: { from: date, to: date } }));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The calendar could not be read.') };
   const view = answer.body as CalendarView;
   const day = view.days.find((candidate) => candidate.date === date);
   const slot = day?.slots.find((candidate) => candidate.start === start);
   const window = day?.windows.find((candidate) => candidate.typeId === slot?.typeId);
   if (!slot || !window) {
+    // A User's own appointment in another calendar takes the slot away
+    // (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K4): the view says when, never where.
+    if (view.busyElsewhere.some((busy) => overlaps(busy, { start, end: hoursAfter(start, 1) }))) {
+      return {
+        ok: false,
+        error: 'user_busy',
+        message: `The person already has an appointment in another of their calendars on ${date} at ${time}, and a person holds one place at a time. Use list_appointments on their other calendars to say which appointment it is, and offer another time, or to move that appointment.`,
+      };
+    }
     return {
       ok: false,
       error: 'no_free_slot',
@@ -166,8 +175,8 @@ export async function freeSlotAt(route: CallRoute, date: string, time: string, s
  * ended is not in the list either. A cancelled one is found and refused with the code its routes
  * answer (docs/SHARED_CALENDAR_SPEC.md R-CAN-02).
  */
-export async function appointmentById(route: CallRoute, appointmentId: string): Promise<{ ok: true; appointment: Appointment } | NotPossible> {
-  const answer = await route(listAppointments, calendarCall('GET', '/appointments', { query: { upcoming: 'true', status: 'all' } }));
+export async function appointmentById(route: CallRoute, calendarId: string, appointmentId: string): Promise<{ ok: true; appointment: Appointment } | NotPossible> {
+  const answer = await route(listAppointments, calendarCall(calendarId, 'GET', '/appointments', { query: { upcoming: 'true', status: 'all' } }));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The appointments could not be read.') };
   const appointment = (answer.body as ListAppointmentsResponse).appointments.find((candidate) => candidate.appointmentId === appointmentId);
   if (!appointment) {
@@ -207,8 +216,8 @@ export function summaryOf(appointment: Appointment, { timeZone, role }: ToolCont
  * calendar's Administrator, a person of another calendar, or one invited who has not accepted.
  * The answer does not tell them apart. Only the Administrator can ask: the route refuses a User.
  */
-export async function plainUser(route: CallRoute, userId: string): Promise<{ ok: true; name: string } | NotPossible> {
-  const answer = await route(listCalendarUsers, calendarCall('GET', '/users'));
+export async function plainUser(route: CallRoute, calendarId: string, userId: string): Promise<{ ok: true; name: string } | NotPossible> {
+  const answer = await route(listCalendarUsers, calendarCall(calendarId, 'GET', '/users'));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The users could not be read.') };
   const user = acceptedUsers(answer.body).find((candidate) => candidate.userId === userId);
   if (!user) {
@@ -218,15 +227,15 @@ export async function plainUser(route: CallRoute, userId: string): Promise<{ ok:
 }
 
 /** The settings as they are, as GET /calendars/{calendarId}/settings answers. */
-export async function presentSettings(route: CallRoute): Promise<{ ok: true; settings: CalendarSettings } | NotPossible> {
-  const answer = await route(getSettings, calendarCall('GET', '/settings'));
+export async function presentSettings(route: CallRoute, calendarId: string): Promise<{ ok: true; settings: CalendarSettings } | NotPossible> {
+  const answer = await route(getSettings, calendarCall(calendarId, 'GET', '/settings'));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The settings could not be read.') };
   return { ok: true, settings: answer.body as CalendarSettings };
 }
 
 /** The appointment types, as GET /calendars/{calendarId}/types answers. */
-export async function presentTypes(route: CallRoute): Promise<{ ok: true; types: AvailabilityType[] } | NotPossible> {
-  const answer = await route(listTypes, calendarCall('GET', '/types'));
+export async function presentTypes(route: CallRoute, calendarId: string): Promise<{ ok: true; types: AvailabilityType[] } | NotPossible> {
+  const answer = await route(listTypes, calendarCall(calendarId, 'GET', '/types'));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The appointment types could not be read.') };
   return { ok: true, types: (answer.body as ListTypesResponse).types };
 }
@@ -287,8 +296,8 @@ export const WHOLE_HOURS = {
 };
 
 /** The weekly patterns, as GET /calendars/{calendarId}/patterns answers the Administrator. */
-export async function presentPatterns(route: CallRoute): Promise<{ ok: true; patterns: WeeklyPattern[] } | NotPossible> {
-  const answer = await route(listPatterns, calendarCall('GET', '/patterns'));
+export async function presentPatterns(route: CallRoute, calendarId: string): Promise<{ ok: true; patterns: WeeklyPattern[] } | NotPossible> {
+  const answer = await route(listPatterns, calendarCall(calendarId, 'GET', '/patterns'));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The weekly patterns could not be read.') };
   return { ok: true, patterns: (answer.body as ListPatternsResponse).patterns };
 }
@@ -333,8 +342,8 @@ export type DayWindow = HoursSummary & { typeId: string; source: WindowSource | 
  * (docs/SHARED_CALENDAR_SPEC.md R-AV-02): "today" is the local date of the moment the route built
  * its answer at.
  */
-export async function presentDay(route: CallRoute, date: string, timeZone: string): Promise<{ ok: true; hasOverride: boolean; windows: DayWindow[] } | NotPossible> {
-  const answer = await route(getCalendar, calendarCall('GET', '/view', { query: { from: date, to: date } }));
+export async function presentDay(route: CallRoute, calendarId: string, date: string, timeZone: string): Promise<{ ok: true; hasOverride: boolean; windows: DayWindow[] } | NotPossible> {
+  const answer = await route(getCalendar, calendarCall(calendarId, 'GET', '/view', { query: { from: date, to: date } }));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The calendar could not be read.') };
   const view = answer.body as CalendarView;
   if (date < localDateOf(view.generatedAt, timeZone)) {

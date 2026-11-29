@@ -15,6 +15,7 @@ Ideas used here, explained once for all journeys:
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the Administrator's tools](../concepts.md#the-administrators-tools),
 [places through the assistant](../concepts.md#places-through-the-assistant),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation),
 [the Administrator's conversation in the journeys](../concepts.md#the-administrators-conversation-in-the-journeys),
 [the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
@@ -28,16 +29,20 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **The Administrator** (`admin@example.com`, `admin` on this page): talks to the assistant and confirms, in one conversation.
+- **The Administrator** of the first calendar, "Studio Ada" (`admin@example.com`, `admin` on this page): talks to the assistant and confirms, in one conversation.
 - **The fake Claude**: for the first sentence it asks for `create_type` with the name
   `assistant type capacity journey` and a capacity of 4; for the second it asks for `list_types`,
   then for `edit_type` with the id of that type, found by its name in the list, and a capacity
-  of 2. After each change it answers with the last result of a tool. These answers are written by
+  of 2. Every request carries the `calendarId` of the first calendar. After each change it
+  answers with the last result of a tool. These answers are written by
   hand for the journey.
 
 ## Before the block starts
 
-The block's `beforeAll` removes a type of its name an earlier run may have left
+The file's `beforeAll` signs in `admin` and removes what an interrupted run of any block left
+in the calendar (`removeFromCalendar()` for each name of `JOURNEY_TYPES`, this block's
+among them; it does the same in the second calendar, which this block does not use). The
+block's `beforeAll` removes again a type of its name an earlier run may have left
 (`removeFromCalendar()`), starts the Administrator's count of the day again (`forgetDailyUse()`)
 and ends their conversation (checked `204`). No type of that name exists.
 
@@ -46,8 +51,10 @@ and ends their conversation (checked `204`). No type of that name exists.
 The test first checks the sentence `assistantTexts('en').changes.createType` writes for the name
 and a capacity of 4: "Create the appointment type "assistant type capacity journey", for 4
 people at the same time." `admin` then sends
-`fake: create the type of the capacity journey for four people` (`sayAndRead()`). The test
-checks the conversation waits for a confirmation with a proposal of that one sentence, confirms
+`fake: create the type of the capacity journey for four people` (the block's
+`proposeAndConfirm()`, which sends with `sayAndRead()`). The test
+checks the conversation waits for a confirmation with a proposal of that one sentence after
+`In the calendar "Studio Ada": ` (`inAda()`, which `proposalOf()` applies), confirms
 it, and checks `idle` with the action `done`. `GET /calendars/{calendarId}/types` then holds the type with
 `capacity` 4.
 
@@ -58,7 +65,7 @@ The sentence of `changes.editType`, with the capacity going from 4 to 2 and no n
 sends `fake: let the type of the capacity journey hold two people`. The fake's `list_types` is a
 read, run by the server; `sayAndRead()` drives it with `continue`. Then `edit_type` is proposed:
 the server read the type's present name and capacity itself, and sends to
-`PUT /calendars/{calendarId}/types/{typeId}` at the confirmation the present name and the new capacity. The
+`PUT /calendars/{calendarId}/types/{typeId}` at the confirmation, for the calendar the request named, the present name and the new capacity. The
 test checks the proposal and its `done` outcome, as in test 1, then that the type has its name
 and `capacity` 2. In the table, the test checks that the conversation's requests for a tool were
 `create_type`, `list_types` and `edit_type`, in that order.
@@ -83,8 +90,9 @@ the Administrator's ended conversation stays, with one item of daily use countin
 | What | Where |
 |---|---|
 | The tools | `backend/src/assistant/tools/createType.ts` (`CAPACITY`), `backend/src/assistant/tools/editType.ts` (what changes, `type_unchanged`, `bookedAbove()`), `backend/src/assistant/tools/listTypes.ts` |
-| The sentences | `changes.createType`, `changes.editType` in `shared/src/assistant/texts.en.ts` |
+| The sentences | `changes.createType`, `changes.editType` and `inCalendar` in `shared/src/assistant/texts.en.ts` |
+| The check of a request, and the calendar's name | `checkRequest()` and `proposeChange()` in `backend/src/assistant/tools/run.ts` |
 | The routes run at the confirmation | `POST /calendars/{calendarId}/types`: `backend/src/handlers/createAvailabilityType.ts`; `PUT /calendars/{calendarId}/types/{typeId}`: `backend/src/handlers/renameAvailabilityType.ts`, through `CHANGE_HANDLERS` in `backend/src/assistant/tools/changeHandlers.ts` |
 | The fake's answers | the two sentences, `tool-create-type-with-capacity`, `tool-list-types`, `tool-edit-type-capacity` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the mark `{{id:types:NAME}}` in `backend/docker/fake-claude.mjs` |
-| Test helpers | in the file: `sayAndRead()`, `confirm()`, `startAgain()`, `proposalOf()`, `storedToolRequests()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `forgetDailyUse()`, `subOf()` |
+| Test helpers | in the block: `typeNamed()`, `proposeAndConfirm()`; in the file: `sayAndRead()`, `confirm()`, `startAgain()`, `proposalOf()`, `inAda()`, `storedToolRequests()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `calendarPath()`, `storedEntries()`, `forgetDailyUse()`, `subOf()`; from `shared/`: `assistantTexts()` |
 | Constants | the block's `TYPE`; `JOURNEY_TYPES` |

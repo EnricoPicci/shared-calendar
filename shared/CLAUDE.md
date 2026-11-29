@@ -36,10 +36,12 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
   hours (`lastsWholeHours`), `cancellableUntil`; `defaults.ts`, default
   settings, limits, settings ranges and the type's capacity range.
 - `src/assistant/`: the assistant's contract. `types.ts`, `AssistantReply` and its parts;
-  `schemas.ts`, the body of a message, with the page's language; `limits.ts`; `texts.ts`, the
+  `schemas.ts`, the body of a message, with the page's language and the calendar on the
+  person's screen (`calendarId`, optional); `limits.ts`; `texts.ts`, the
   type `AssistantTexts`, with one object per language in `texts.en.ts` and `texts.it.ts`,
-  the notes Claude gets of each language included, and `inCalendar`, a change's sentence with its
-  calendar's name.
+  the notes Claude gets of each language included, `inCalendar`, a change's sentence with its
+  calendar's name, and `ASSISTANT_READ_KINDS`, what a read tool looks at, each with its line of
+  progress (`reading`), `calendars` among them.
 - `src/language/`: `languages.ts`, the one list (`SUPPORTED_LANGUAGES`, `Language`, each
   language's own name, `readLanguage`, `chooseLanguage`); `formats.ts`, a language's date
   writers, with its names in `formats.en.ts` and `formats.it.ts`.

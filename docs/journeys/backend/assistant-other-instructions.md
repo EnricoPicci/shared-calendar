@@ -14,6 +14,7 @@ Ideas used here, explained once for all journeys:
 [the language of a conversation](../concepts.md#the-language-of-a-conversation),
 [the line of the application, and the gaps in `seq`](../concepts.md#the-line-of-the-application-and-the-gaps-in-seq),
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit).
 
@@ -32,9 +33,9 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **`chat-mark`**: a throw-away User, the person of this block.
+- **`chat-mark`**: a throw-away User of the first calendar, the person of this block.
 - **The Administrator** (`admin@example.com`, `admin` on this page): takes no part in this block. The file's `beforeAll` signs it in, and the block never uses its token.
-- **The fake Claude**: for the first sentence it asks for the tool `get_settings`, then answers
+- **The fake Claude**: for the first sentence it asks for the tool `get_settings` of the first calendar, then answers
   with the result of that tool, word for word. For the second sentence it answers with the last
   result of a tool that the request holds, or with "(no result of a tool in the request)" when
   the request holds none. That is how the block reads whether an earlier conversation was sent
@@ -54,8 +55,9 @@ The block prepares nothing in the calendar: it only reads the settings, whatever
 
 1. `chat-mark` sends `fake: read the settings of the mark journey` (the helper
    `sayAndRead()`). There is no conversation yet, so the server asks the language: English.
-   Then it asks Claude for the step; the fake asks for `get_settings`, the server runs the read
-   as `chat-mark` and leaves the conversation `working`. The helper checks that `proposal` is
+   Then it asks Claude for the step; the fake asks for `get_settings` with the input
+   `{ calendarId }`, the first calendar; the server checks that the calendar is one of the
+   person's (`checkRequest()`), runs the read as `chat-mark` and leaves the conversation `working`. The helper checks that `proposal` is
    `null`.
 2. The helper calls `POST /assistant/continue`. The fake answers with the settings as its text,
    and the helper checks `200`. The test checks that one step read, and keeps the
@@ -162,9 +164,9 @@ item of daily use with `messages` 3. Nothing is left in the `calendar` table.
 | The mark | `promptVersion()` in `backend/src/assistant/prompt.ts`: the first sixteen hexadecimal characters of a SHA-256 hash of the instructions, the block about the person and the tools offered |
 | The comparison | `currentConversation()` in `backend/src/assistant/conversation.ts`, called by `showConversation()`, by `sendMessage()` and `continueExchange()` of `backend/src/assistant/exchange.ts`, and by the confirmation and the decline of a proposal (`backend/src/assistant/confirm.ts`, `backend/src/assistant/decline.ts`), which this block does not call |
 | The new conversation | `runStep()` in `backend/src/assistant/exchange.ts`, which calls `startConversation()` of `backend/src/lib/assistantDb.ts` when the request has no conversation; `readConversation()` there asks only for the messages of the conversation `META` names |
-| The tool | `get_settings`, run by `runRead()` in `backend/src/assistant/tools/run.ts`; what Claude gets: `settingsForModel()` in `backend/src/assistant/tools/result.ts` |
+| The tool | `get_settings`, checked by `checkRequest()` and run by `runRead()` in `backend/src/assistant/tools/run.ts`; what Claude gets: `settingsForModel()` in `backend/src/assistant/tools/result.ts` |
 | The fake's answers | the two sentences, `tool-get-settings` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the mark `{{last-tool-result}}` in `backend/docker/fake-claude.mjs` |
-| Test helpers | in the block: `meta()`; in the file: `newUser()`, `say()`, `goOn()`, `sayAndRead()`, `conversation()`, `startAgain()`, `storedEntries()`, `none()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `setStoredPromptVersion()`, `localDailyMessageLimit()` |
+| Test helpers | in the block: `meta()`; in the file: `newUser()`, `say()`, `goOn()`, `sayAndRead()`, `conversation()`, `startAgain()`, `none()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `storedEntries()`, `queryAssistantPartition()`, `setStoredPromptVersion()`, `localDailyMessageLimit()` |
 | Constants | the block's `USER`, `ASK`, `ASK_LAST`, `NO_RESULT`, `OTHER_MARK`; `LIMIT` |
 
 ## Background: the mark, and why the test writes it

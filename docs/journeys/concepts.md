@@ -33,7 +33,9 @@ Each section explains one idea in simple words and names the document that defin
 | `chat-rival` | a second throw-away User of one assistant journey, who books through the calendar's own route | `backend/tests/integration/assistant.test.ts` |
 | `chat-booked` | the throw-away User the Administrator books for through the assistant; it only reads its own list | `backend/tests/integration/assistant.test.ts` |
 | `chat-in-the-way` | the throw-away User whose appointment lies in the hour the Administrator asks the assistant to block; it books through the calendar's own route | `backend/tests/integration/assistant.test.ts` |
-| `chat-nobody`, `chat-invited` | two throw-away people who may not enter the first calendar: one with an account and no link, one whose invitation still waits (a `pending` link) | `backend/tests/integration/assistant.test.ts` |
+| `chat-nobody`, `chat-invited` | two throw-away people who have no calendar: one with an account and no link, one whose invitation to the first calendar still waits (a `pending` link). Both talk to the assistant | `backend/tests/integration/assistant.test.ts` |
+| `chat-other`, `chat-screen` | two throw-away Users of the first calendar alone: one asks the assistant about the second calendar, the other sends the calendar on their screen with a message | `backend/tests/integration/assistant.test.ts` |
+| `chat-two`, `chat-altrove` | two throw-away Users of both calendars: one confirms proposals that hold a change in each, the other is busy in the second calendar and asks about the first, in Italian | `backend/tests/integration/assistant.test.ts` |
 | `chat-cap-one`, `chat-cap-two`, `chat-cap-three` | the throw-away Users the Administrator books into one slot through the assistant | `backend/tests/integration/assistant.test.ts` |
 | `chat-mail` | the throw-away User who asks the assistant for a mail | `backend/tests/integration/assistant.test.ts` |
 | `mail-bob` | a throw-away User of the mail journeys, made straight in the local stack (`createPerson()`): books one of their appointments, then, made again with a new identifier, asks for mails through the route | `backend/tests/integration/mail.test.ts` |
@@ -159,11 +161,13 @@ calendar)` of `backend/tests/integration/setup.ts`: `rest` is what follows the c
 unless another is given. On a page, a route written `GET /calendars/{calendarId}/settings` is
 called on the first calendar unless the page says otherwise.
 
-One part of the back end is given no calendar, and works on the first one
-(`INTERIM_CALENDAR_ID` in `backend/src/lib/interimCalendar.ts`): the assistant, whose routes
-under `/assistant` name none (`assistantCalendar()` and `calendarCall()` in
-`backend/src/assistant/tools/calendarPath.ts`). The mailer's daily run is given none either, and
-goes over every calendar ([the daily mail in the journeys](#the-daily-mail-in-the-journeys)).
+Two parts of the back end are given no calendar in a path. The assistant's routes under
+`/assistant` name none: a conversation is its person's, over all their calendars, and each tool
+Claude asks for names its own calendar, which `calendarCall()` of
+`backend/src/assistant/tools/calendarPath.ts` puts into the path of the route the tool stands for
+([several calendars in one conversation](#several-calendars-in-one-conversation)). The mailer's
+daily run is given none either, and goes over every calendar
+([the daily mail in the journeys](#the-daily-mail-in-the-journeys)).
 
 A path that no route has (`/calendar/settings`, with no calendar) reaches no function: the local
 API (`sam local`) answers it `403 { message: 'Missing Authentication Token' }`, with a valid
@@ -960,11 +964,11 @@ defined in `docs/ARCHITECTURE.md` section 4 ("The assistant's routes"); the desi
 - **`AssistantReply`** is the answer of `GET` and of the four `POST`s: `conversationId`, `language`, `status`,
   `messages`, `activity`, `proposal`, `remainingToday`. With no conversation, the first two are
   `null`, `status` is `idle` and `messages` is empty.
-- **Who may.** The routes work on the first calendar, and a person is what their link to it
-  says, read in the table at every request: its Administrator, or one of its Users; a super-user
-  converses as its Administrator. A person with no accepted link to it is answered
-  `404 calendar_not_found` by every route but `DELETE /assistant/conversation`, which any valid
-  token may call (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 8.1;
+- **Who may.** Every person with a valid token: the six routes name no calendar and ask no gate.
+  A person with no calendar converses too, and simply has nothing to read. What a person may do
+  is decided tool by tool, by the calendar each tool names
+  ([several calendars in one conversation](#several-calendars-in-one-conversation);
+  `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1;
   `docs/journeys/backend/assistant-who-may.md`).
 - **A new account starts clean.** A conversation and the day's count are stored under the `sub`,
   and an account created again has a new `sub`. So each block plays its own throw-away User and
@@ -977,7 +981,10 @@ The local stack does not call Anthropic. A small server of the Docker stack, the
 (`docs/ARCHITECTURE.md` section 8). What it answers is scripted in
 `backend/tests/integration/fake-claude/answers.json`, by **the exact text of the person's
 message**, one answer per step of the exchange that message starts (see "Steps, `continue` and
-the tools" below). The texts the journeys send:
+the tools" below). Every request for a tool the fake makes names its calendar, `calendarId`, but
+the one for `list_my_calendars`: the first calendar of the local stack, unless the row says the
+second. Both identifiers are fixed by `backend/scripts/local-seed.sh`, so the file can hold them.
+The texts the journeys send:
 
 | The person writes | The fake answers |
 |---|---|
@@ -1002,10 +1009,20 @@ the tools" below). The texts the journeys send:
 | `fake: read the month of the filling journey six times over` | at every step, six requests for `get_calendar` in one answer, each from the day after today to the day 31 days after: an answer written by hand, which no model would send |
 | `fake: read the settings of the mark journey` | first a request for the tool `get_settings`; then, as its text, the result of that tool word for word |
 | `fake: what was the last result you were given?` | as its text, the last result of a tool that the request holds, or "(no result of a tool in the request)" when it holds none |
+| `fake: which calendars do I have?` | first a request for the tool `list_my_calendars`, with an empty input; then, as its text, the result of that tool word for word |
+| `fake: what are the settings of the first calendar?`, `fake: what are the settings of the second calendar?`, `fake: what are the settings of a calendar that does not exist?` | first a request for `get_settings`, for the first calendar, for the second, or for an identifier no calendar has (`01ARZ3NDEKTSV4RRFFQ69G5FAW`); then the result as its text |
+| `fake: book me a slot of the second calendar` | first a request for `book_appointment` in the second calendar, for the day 13 days after today at 05:00; then the last result of a tool as its text |
+| `fake: use a tool that does not exist`, `fake: use a tool that does not exist on the second calendar` | first a request for a tool nobody has, `erase_everything`, naming the first calendar or the second; then the result as its text |
+| `fake: change a setting of the second calendar`, `fake: who are the Users of the second calendar?` | first a request for `update_settings` (a booking horizon of 57 days), or for `list_users`, in the second calendar; then the result as its text |
+| `fake: book me a slot in each of my calendars`, `fake: book me a later slot in each of my calendars` | first two requests for `book_appointment` in one answer, for the day 14 days after today: 04:00 in the first calendar and 05:00 in the second, or 06:00 in the first and 07:00 in the second; then the last result of a tool as its text |
+| `finto: cosa è libero nel primo calendario il giorno del viaggio?` | first a request for `get_calendar` in the first calendar, for the day 15 days after today; then the result as its text |
+| `finto: mi prenoti le 05:00 nel primo calendario`, `finto: mi prenoti le 06:00 nel primo calendario` | first a request for `book_appointment` in the first calendar, for the day 15 days after today at that hour; then the last result of a tool as its text |
+| `fake: book the busy User of the elsewhere journey` | first a request for `list_users`; then a request for `book_appointment` in the first calendar with the `userId` of the User named "Throw Away chat-altrove" in that list, for the day 15 days after today at 05:00; then the last result of a tool as its text |
 | a text the file does not hold | "Fake Claude: no answer is scripted for this message." |
 
 The language question (below) is scripted the same way: of the texts the journeys send,
-`Buongiorno, mi sente?` is Italian and every other one is English.
+`Buongiorno, mi sente?` and the three that start with `finto:` are Italian, and every other one
+is English.
 
 ### The language of a conversation
 
@@ -1020,7 +1037,9 @@ section 9).
 ### The line of the application, and the gaps in `seq`
 
 After each message of the person the server adds one line of its own to what Claude receives: the
-date and time now in the calendar's time zone, and the conversation's language as an instruction.
+date and time now in the calendars' time zone, and the conversation's language as an instruction.
+When the message named the calendar on the person's screen, and that calendar is the person's,
+the line also names it ([several calendars in one conversation](#several-calendars-in-one-conversation)).
 After the first message only, it also carries the notes of that language: how to address the
 person, and the application's own words for the opening hours. It is stored as a message of the conversation, with its own `seq`, but a person never reads it.
 That is why the messages of a reply are numbered 1 and 3, then 4 and 6: 2 and 5 are lines of the
@@ -1039,10 +1058,11 @@ One HTTP request asks Claude for at most one step (`docs/CONVERSATIONAL_ARCHITEC
 An answer that needs the calendar therefore takes several requests:
 
 1. `POST /assistant/messages`: Claude does not answer in words but asks for a **tool**, one of
-   four reads (`get_settings`, `list_types`, `get_calendar`, `list_appointments`; the
-   Administrator has two more, `list_users` and `list_patterns`). The server runs
-   it: it calls the code of the calendar's own route, with the identity of the person, so the
-   person gets from the assistant exactly what they may see in the pages. It saves Claude's
+   five reads (`list_my_calendars`, `get_settings`, `list_types`, `get_calendar`,
+   `list_appointments`; the Administrator of a calendar has two more, `list_users` and
+   `list_patterns`). Every tool but `list_my_calendars` names its calendar, `calendarId`. The
+   server runs the read: it calls the code of that calendar's own route, with the identity of the
+   person, so the person gets from the assistant exactly what they may see in the pages. It saves Claude's
    request and the result, and answers `status` `working` with `activity`, a line such as
    "Looking at the calendar…".
 2. `POST /assistant/continue`, with no body: the server asks Claude again, now with the result.
@@ -1103,8 +1123,11 @@ proposal: { proposalId, question, confirmLabel, declineLabel,
 ```
 
 `question` and the two labels are fixed texts ("Make this change?", "Confirm", "Don't").
-`summary` is the server's own sentence, written from the facts it read, not Claude's words:
-"Book an appointment on Tuesday 24 November 2026, from 10:00 to 11:00 (Visit)." While the
+`summary` is the server's own sentence, written from the facts it read, not Claude's words. It
+opens with the name of the calendar the change is for, as the server read it:
+"In the calendar "Studio Ada": Book an appointment on Tuesday 24 November 2026, from 10:00 to
+11:00 (Visit)." (in Italian: "Nel calendario «Studio Ada»: …"). The pages below quote a change's
+sentence without that opening where the calendar is the first one. While the
 proposal waits, `outcome` and `error` are `null`. What happens next is the person's choice:
 
 - **`POST /assistant/proposals/{proposalId}/confirm`** is the only way the change is made. The
@@ -1135,17 +1158,20 @@ answered, and the words that the person pressed the button), `declined` after a 
 
 ### The Administrator's tools
 
-A tool belongs to one role or to both (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 3). Eight
-are offered to everybody: the four reads and the four changes of an appointment. The
-Administrator is offered more: the reads `list_users` and `list_patterns`, the changes
-`update_settings`, `create_type`, `edit_type` and `delete_type`, and the seven changes of the
-opening hours (see "The opening hours through the assistant" below). The server names to Claude
-only the tools of the person's role.
+A tool belongs to one role or to both (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 3). Ten
+are offered to everybody, the User's tools: the five reads, the four changes of an appointment
+and `send_calendar_mail`. Thirteen more are the Administrator's: the reads `list_users` and
+`list_patterns`, the changes `update_settings`, `create_type`, `edit_type` and `delete_type`, and
+the seven changes of the opening hours (see "The opening hours through the assistant" below).
+The server names to Claude the User's tools alone for a person who administers no calendar, and
+all twenty-three for a person who is the Administrator of at least one calendar and for a
+super-user (`widestRole()` of `backend/src/lib/me.ts`).
 
-Should Claude ask for a tool the person's role is not offered, the server answers exactly as for
-a tool that does not exist: the error `unknown_tool` and a sentence that lists the tools of the
-role, so that the name is not confirmed. No handler is called and nothing is proposed
-(`docs/CONVERSATIONAL_ARCHITECTURE.md` section 7.4).
+Should Claude ask for a tool the person is not offered, or for a tool of the Administrator on a
+calendar where the person is a User, the server answers exactly as for a tool that does not
+exist: the error `unknown_tool` and a sentence that lists the tools the person is offered, so
+that neither the name nor the person's role in a calendar is confirmed. No handler is called and
+nothing is proposed (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 7.4).
 
 `book_appointment` is offered to both roles with a different input. A User gives a day and a
 time and books for themself. The Administrator must also give the `userId` of the User the
@@ -1176,8 +1202,8 @@ reads it and keeps to it (`docs/CONVERSATIONAL_ARCHITECTURE.md` sections 5.5 and
   proposal. The Administrator's input has one more field, `overbook`: with `true` the full time
   is proposed all the same, the sentence says how many people it will hold, and the route is
   called with `overbook: true` at the confirmation. For the Administrator, a User who already
-  holds an appointment at that time is refused at the proposal with `user_busy`, naming that
-  appointment.
+  holds an appointment of that calendar at that time is refused at the proposal with
+  `user_busy`, naming that appointment.
 - Several changes of one answer into one slot are proposed while they fit its places left
   (rule 4 of `docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.5): the first that does not fit,
   and the same User twice, are refused with `same_thing_twice`, and then none is proposed. A
@@ -1240,16 +1266,76 @@ after today: a weekday on which the calendar's journeys leave no day with hours 
 while they leave one on a Monday. `removeFromCalendar()` removes, under a journey's type name, the day's own hours
 that hold the type, the weekly patterns of the type and its extra windows, before the type.
 
+### Several calendars in one conversation
+
+A person has one conversation, over all their calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`
+section 11.1). The routes under `/assistant` name no calendar; each tool does.
+
+- **`list_my_calendars`** is the one tool that names none. It gives `calendars`, each as
+  `calendarId`, `name` and `role` (`admin` or `user`): the person's accepted links, through the
+  code of `GET /me`; for a super-user every calendar that is not being deleted, each as `admin`,
+  through the code of `GET /calendars`, whose other fields (the Administrator's address) are left
+  out. A person with no accepted link gets an empty list. Its line of progress is "Looking at
+  your calendars…".
+- **Every other tool takes `calendarId`**, and Claude chose it, so the server trusts it for
+  nothing. `checkRequest()` of `backend/src/assistant/tools/run.ts` checks a request in this
+  order, before any handler of a calendar is called: the tool exists and is one the person is
+  offered ([the Administrator's tools](#the-administrators-tools)); the calendar it names is in
+  the person's own list, read once a step through the same two routes as `list_my_calendars`;
+  the tool is one of the role the person has **in that calendar**; the input fits the schema of
+  that role. `list_my_calendars`, which names no calendar, skips the two checks in the middle. The route's handler then asks [the gate](#the-gate-of-a-calendar) again, as for a
+  request of the pages.
+- **A calendar that is not the person's** is answered to Claude with the error
+  `calendar_not_found` and the sentence "No calendar with this identifier", the same bytes as for
+  an identifier no calendar has, and the gate's own words. Nothing of that calendar is read.
+- **A tool of the Administrator on a calendar where the person is a User** is answered as a tool
+  that does not exist (`unknown_tool`), the same bytes as for a made-up name. A person who is the
+  Administrator of one calendar and a User of another is offered all the tools, so the sentence
+  lists all of them; what each may do is decided by the calendar it names. The list offered is
+  part of the mark a conversation starts under, so a person who becomes, or stops being, the
+  Administrator of a calendar starts a new conversation at their next message.
+- **The calendar on the screen.** The body of `POST /assistant/messages` may carry `calendarId`,
+  the calendar the page shows. The handler asks `resolveAccess()` of `backend/src/lib/access.ts`
+  about it. When it is the person's, the line of the application ends with: The calendar on the
+  person's screen is "Studio Ada" ("calendarId": "…"), where the person is a User (or: is the
+  Administrator). When it is not, or no calendar has that identifier, the message is handled
+  exactly as one that names none: `200`, and nothing of it in what Claude is sent. Only a value
+  that is not an identifier is refused, `400 invalid_request`. The message is stored as the
+  person wrote it, without the calendar.
+- **A proposal names the calendar of each change**, and may hold changes in several calendars
+  ([a proposal, and its two buttons](#a-proposal-and-its-two-buttons)). At the confirmation each
+  change runs through its own calendar's route, with its own outcome: a change in a calendar
+  that is not the person's any more is `refused` with `calendar_not_found`, and the others are
+  made.
+- **Busy elsewhere.** A User's `get_calendar` gives a day the times the person is busy in their
+  other calendars, `busyElsewhere`, as a start and an end and nothing else
+  ([busy in another calendar](#busy-in-another-calendar)). A booking the person asks for over
+  such a time is refused before any proposal with `user_busy`, in words that name no calendar.
+  The Administrator is shown no time of another calendar: a booking for a User who is busy
+  elsewhere is proposed, and the route refuses it at the confirmation with `user_busy` and one
+  sentence, "The User already has an appointment at this time".
+
+In the journeys the two calendars are the seeded ones, "Studio Ada" and "Studio Bruno"
+([the gate of a calendar](#the-gate-of-a-calendar)). The blocks about several
+calendars open hours in the second one as its Administrator, Bruno (`removeFromCalendar()` and
+`openWindow()` of `backend/tests/integration/assistant.test.ts` take a calendar and its
+Administrator's token), and give a throw-away User a second link with `putLink()`. One block
+makes the seeded Administrator of the first calendar a User of the second for its own length,
+with a link written straight in the table and deleted at its end; the file's `beforeAll` deletes
+it too, should an interrupted run have left it.
+
 ### The Administrator's conversation in the journeys
 
-Eight blocks of `backend/tests/integration/assistant.test.ts` talk to the assistant as the
+Twelve blocks of `backend/tests/integration/assistant.test.ts` talk to the assistant as the
 seeded Administrator, `admin@example.com`. Unlike a throw-away User, that account keeps its `sub` from one
 run to the next, so it does not start clean by itself. Each of those blocks first deletes the
 Administrator's items of daily use (`forgetDailyUse()` of `backend/tests/integration/setup.ts`,
 one of the two writes a journey makes to the `assistant` table directly) and ends their conversation
 (`DELETE /assistant/conversation`); it sends one or two messages, and ends the conversation
-again when it is done. One test does the same for the seeded super-user, who converses as the
-Administrator (`docs/journeys/backend/assistant-who-may.md`). The other direct write is `setStoredPromptVersion()`, in the one block
+again when it is done. The tests that talk as another seeded person do the same for that
+person: the super-user, who converses as the Administrator of every calendar
+(`docs/journeys/backend/assistant-who-may.md`, `docs/journeys/backend/assistant-my-calendars.md`),
+Alice Liddell, a User of both calendars, and Bruno and Dario of the second calendar. The other direct write is `setStoredPromptVersion()`, in the one block
 that shows what a deployment with other instructions does to a conversation in progress: it
 writes another mark of the instructions on that person's `META` item, a state no route can
 produce.

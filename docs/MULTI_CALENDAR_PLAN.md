@@ -1,6 +1,7 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v13 (2026-11-29): step cal11 done, a calendar's life. v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
+**Version:** v14 (2026-11-29): step cal12 done, the assistant over every calendar: Stop 3.
+v13 (2026-11-29): step cal11 done, a calendar's life. v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
 (the note under step cal9); the design at v6; part C starts. v10 (2026-11-29): step cal9 done, busy elsewhere, the removal of a User and the
 leaving, and the journey of two Administrators green: Stop 2. v9 (2026-11-29): step cal8 done, every route of the calendar and of e-mail under
 its calendar. v8 (2026-11-29): step cal7 done, the invitations, accepting and declining, and a
@@ -996,7 +997,57 @@ What differs from the plan and the design, or is left open:
 - **Documents:** `docs/CONVERSATIONAL_ARCHITECTURE.md` sections 3, 4.2, 6, 7, 8, 9, 10 and 12.
 - **Stop 3.**
 
-**As done (step cal12).**
+**As done (step cal12).** Done on 2026-11-29. **23 tools:** `list_my_calendars`, first in
+both lists, and a required `calendarId` in the other 22. **The lists offered:** the User's 10
+to a person who administers no calendar, all 23 to the Administrator of at least one calendar
+and to a super-user; what a call may do is decided by the calendar it names. A calendar that
+is not the person's is answered to Claude as one that does not exist; an Administrator's tool
+on a calendar where the person is a User is answered with the bytes of a tool that does not
+exist. **The message's `calendarId`**, the calendar on screen: named to Claude when it is the
+person's, dropped without a trace when it is not. **A proposal** names the calendar of each
+change in the server's words (`In the calendar "Studio Ada": …`, `Nel calendario «Studio
+Ada»: …`) and may hold changes in several calendars, each with its own outcome at Confirm.
+**The instructions** gain a paragraph on the calendars. `backend/src/lib/interimCalendar.ts`
+is deleted, and nothing in the code names it. **Check:** typecheck and lint green; unit tests
+724 (shared), 3009 (back end), 3327 (front end), 100 % lines; `sam validate --lint` green
+(a comment alone changed in the template); every journey file green, each run alone:
+`assistant` 144 in 29 blocks, `journeys` 47, `calendar` 105, `mail` 28,
+`two-administrators` 10, `calendar-life` 13. Six new pages under `docs/journeys/backend/`:
+`assistant-my-calendars.md`, `assistant-other-calendar.md`, `assistant-two-roles.md`,
+`assistant-two-calendars.md`, `assistant-busy-elsewhere.md`,
+`assistant-calendar-on-screen.md`.
+
+What differs from the plan and the design, or is left open:
+
+- **The evaluation's requests are written and were not played (decision D9 cannot be kept
+  as written):** the evaluation's command refuses to start unless the real Claude is wired,
+  as it always did, so "against the fake Claude only" does not exist. 90 requests (46
+  English, 42 Italian, 2 German), 21 of them new, with a new check, the wrong calendar
+  chosen; held by typecheck, lint and their unit tests. Their seeding of three calendars has
+  never run. **They are first played at the release's paid run.**
+- **A person with no calendar may talk to the assistant** (it answered 404): they get the
+  User's tools, an empty list of calendars, and "no such calendar" from every other tool.
+  The design is silent.
+- **The calendar on screen is in the application's line of each message**, not in the block
+  about the person: the block is part of the conversation's mark and cannot change from one
+  message to the next.
+- **Becoming or ceasing to be an Administrator ends the conversation in progress**, since the
+  tools offered are part of the mark. The design does not say so.
+- **`book_appointment`'s `userId` is optional in the Administrator's schema**: a person of
+  both roles has one schema for both calendars. An Administrator's booking that names nobody
+  is refused before a proposal.
+- **Busy elsewhere:** for a person's own booking the assistant is given the times and not the
+  place, and reads the other calendars to say where; the design says it "may say where". An
+  Administrator booking a User busy in a calendar the Administrator does not hold is shown a
+  proposal and refused at Confirm with `user_busy`, no place named (decision K4).
+- **The proposal's sentence starts with the calendar** where the design's example ends with
+  it; the change's own sentence keeps its capital after the colon (section 7).
+- **A super-user's `list_my_calendars` leaves out a calendar being deleted**: every tool on
+  it would answer "no such calendar".
+- Each step that names a calendar costs one more handler call, the person's links.
+- **The page's assistant journey will fail until step cal13** (it expects a proposal without
+  the calendar's name), as the page's other journeys do (decision D4).
+
 
 ### Part D. The page, and the release prepared
 
@@ -1216,6 +1267,7 @@ Each line: the text's key, the English, the Italian written, the doubt.
 | `MailTexts.invitation`, what follows | You will be asked to choose your own password, then you can accept or decline the invitation. The temporary password works once and expires in 7 days. | Le verrà chiesto di scegliere una password sua, poi potrà accettare o rifiutare l'invito. La password temporanea vale una sola volta e scade dopo 7 giorni. | Approved as written by the Product Owner, 2026-11-29 |
 | `MailTexts.daily`, subject | Calendar "{name}": next 7 days and backup, {date} | Calendario «{name}»: prossimi 7 giorni e copia di sicurezza, {date} | The name between « »; a long name pushes the date out of sight in a mail program |
 | `MailTexts.calendar`, subject | Calendar "{name}", {from} to {to} | Calendario «{name}», dal {from} al {to} | The same |
+| `AssistantTexts.reading.calendars` | Looking at your calendars… | Sto guardando i suoi calendari… | None |
 
 ---
 

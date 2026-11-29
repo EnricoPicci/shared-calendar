@@ -39,8 +39,8 @@ Ideas used here, explained once for all journeys:
 
 ## Before the block starts
 
-The file's `beforeAll` signs in `admin`; what else it does concerns the blocks that use the
-calendar, not this one. The block's `beforeAll` makes `chat-lingua` again and
+The file's `beforeAll` signs in `admin` and the Administrator of the second calendar
+(`bruno@example.com`); what else it does concerns the blocks that use a calendar, not this one. The block's `beforeAll` makes `chat-lingua` again and
 signs it in (`newUser()`: `removePersonIfPresent()`, `createPerson()`, which makes the account
 and its accepted link to the first calendar straight in the local stack, `signIn()`), then
 calls `DELETE /assistant/conversation` and checks `204`. A new account has no conversation, so the
@@ -134,6 +134,6 @@ one item of daily use with `messages` 5 (the refused message of test 6 is not co
 | The language question | `askLanguage()` in `backend/src/lib/anthropic.ts`, which answers null for `none` |
 | The page's language | the optional field `language` of `AssistantMessageBody` in `shared/src/assistant/schemas.ts` |
 | The line of the application | `timeLine()` in `backend/src/assistant/prompt.ts`; the notes of each language in `shared/src/assistant/texts.en.ts` and `texts.it.ts` |
-| The fake's part | `withApplicationLine()` in `backend/docker/fake-claude.mjs`; the texts and the languages in `backend/tests/integration/fake-claude/answers.json` |
+| The fake's part | `withMarks()` in `backend/docker/fake-claude.mjs`; the texts and the languages in `backend/tests/integration/fake-claude/answers.json` |
 | Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()` |
 | Constants | `HELLO`, `HELLO_ANSWER` |

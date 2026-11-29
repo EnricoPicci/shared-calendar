@@ -1,6 +1,6 @@
 import { LocalDate, LocalTime, Note, PersonId, type Appointment, type BookingSummary, type Role } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { freeSlotAt, instantOf, OVERBOOK, plainUser, slotKey } from './facts';
 import { appointmentForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
@@ -15,7 +15,9 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 //
 // The input differs by role, as the route's body does (docs/SHARED_CALENDAR_SPEC.md R-BOOK-01):
 // the Administrator must name the User the appointment is for, by identifier, and a User's input
-// names nobody. The Administrator books a free slot of one hour, like a User: the custom times
+// names nobody. A person may be the Administrator of one calendar and a User of another, and is
+// then given the Administrator's schema for both: so `userId` is optional in it, and the
+// confirmation refuses an Administrator's booking that names nobody. The Administrator books a free slot of one hour, like a User: the custom times
 // the route also takes from the Administrator stay in the web pages. The Administrator's input also
 // has `overbook`, to book a time that is full over its capacity (docs/SHARED_CALENDAR_SPEC.md
 // R-BOOK-13); a User's has none, as the route refuses it from a User.
@@ -34,9 +36,16 @@ const fields = {
     ),
   note: z.string().optional().describe('A short note of the person for this appointment, at most 500 characters. Leave it out when the person gave none.'),
 };
-const UserInput = z.object(fields).strict();
+const UserInput = z.object({ calendarId: CALENDAR_ID, ...fields }).strict();
 const AdminInput = z
-  .object({ userId: PersonId.describe('The "userId" of the User the appointment is for, exactly as list_users gives it. Never a guess, never a name.'), ...fields, overbook: OVERBOOK })
+  .object({
+    calendarId: CALENDAR_ID,
+    userId: PersonId.optional().describe(
+      'In a calendar where the person is the Administrator, always: the "userId" of the User the appointment is for, exactly as list_users gives it for that calendar. Never a guess, never a name. In a calendar where the person is a User, leave it out: a User books for themself.',
+    ),
+    ...fields,
+    overbook: OVERBOOK,
+  })
   .strict();
 const INPUTS: Record<Role, z.ZodType> = { user: UserInput, admin: AdminInput };
 // What either schema gives: `userId` and `overbook` are there for the Administrator only.
@@ -50,8 +59,8 @@ export const bookAppointmentDefinition: ToolDefinition = {
     'and books only when the person presses the confirm button. To book several appointments, call this tool once for each in the same answer: they are shown and confirmed together. Use get_calendar first when you do not know which times are free. ' +
     "All dates and times are in the calendar's time zone.",
   descriptionForAdmin:
-    'As the Administrator you book for a User, never for yourself: give the "userId" of that User, exactly as list_users gives it. ' +
-    'The limits a User books under (the minimum notice, the booking horizon, the highest number of future appointments) do not apply to a booking you make. ' +
+    'In a calendar where the person is the Administrator they book for a User, never for themself: give the "userId" of that User, exactly as list_users gives it for that calendar. ' +
+    'The limits a User books under (the minimum notice, the booking horizon, the highest number of future appointments) do not apply to a booking the Administrator makes. ' +
     'A time that is full ("fullSlots" in get_calendar) is refused, unless the person asked to book it over the capacity: only then give "overbook": true.',
   kind: 'change',
   roles: ['admin', 'user'],
@@ -67,7 +76,10 @@ const parts: ChangeTool<Input, BookingSummary> = {
     // for that day. For the Administrator also the person: that the identifier names a User of the
     // calendar, and holds no appointment at that time; and, over the capacity, how many people the
     // time will hold. `overbook` is sent to the route as asked, also for a time with a place left.
-    read: async ({ date, time, occurrence, note: written, userId, overbook }, { timeZone }, route) => {
+    read: async ({ calendarId, date, time, occurrence, note: written, userId, overbook }, { timeZone, role }, route) => {
+      if (role === 'admin' && userId === undefined) {
+        return { ok: false, error: 'invalid_input', message: 'In this calendar the person is the Administrator, who books for a User: give the "userId" of that User, as list_users gives it for this calendar.' };
+      }
       const when = instantOf(date, time, occurrence, timeZone);
       if (!when.ok) return when;
       const { start } = when;
@@ -80,16 +92,16 @@ const parts: ChangeTool<Input, BookingSummary> = {
 
       let person: string | null = null;
       if (userId !== undefined) {
-        const user = await plainUser(route, userId);
+        const user = await plainUser(route, calendarId, userId);
         if (!user.ok) return user;
         person = user.name;
       }
       const forced = overbook === true;
-      const slot = await freeSlotAt(route, date, time, start, timeZone, { overbook: forced, userId: userId ?? null, leaveOut: null });
+      const slot = await freeSlotAt(route, calendarId, date, time, start, timeZone, { overbook: forced, userId: userId ?? null, leaveOut: null });
       if (!slot.ok) return slot;
       return {
         ok: true,
-        call: calendarCall('POST', '/appointments', {
+        call: calendarCall(calendarId, 'POST', '/appointments', {
           body: { start, ...(userId !== undefined && { userId }), ...(note.data !== null && { note: note.data }), ...(forced && { overbook: true }) },
         }),
         place: { slot: slotKey(start), left: slot.placesLeft, who: userId ?? '', overbook: forced },

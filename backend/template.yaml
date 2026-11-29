@@ -3802,8 +3802,8 @@ Resources:
   # what the function above does after a message, without a new message: it asks Claude once and
   # runs the reads Claude asks for. So it is given exactly the same: 29 seconds, the assistant's
   # table to read and write, the calendar's table to read only, the one parameter that holds the
-  # Anthropic key, the user pool's id with the permissions to list the members of its groups and to
-  # read the caller's own account (for the proposal of a mail), the stack's mail stage, and the
+  # Anthropic key, the user pool's id with the permission to read an account (the caller's own, for
+  # the proposal of a mail, and those of a calendar's people, for their names), the stack's mail stage, and the
   # variables that only the local stack fills.
   ContinueAssistantFunction:
     Type: AWS::Serverless::Function

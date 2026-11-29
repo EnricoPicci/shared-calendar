@@ -1,6 +1,6 @@
 import { LocalDate, Ulid, type PatternSummary, type WeeklyPattern } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { patternInput, UNTIL_NOT_BEFORE_FROM, untilNotBeforeFrom } from './createPattern';
 import { END_AFTER_START, endsAfterStart, lastsWholeHoursOf, WHOLE_HOURS, patternById, patternSubject, patternSummaryOf, presentPatterns, presentTypes } from './facts';
 import { patternForModel, WEEKDAY_NAMES } from './result';
@@ -18,6 +18,7 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
 const Input = z
   .object({
+    calendarId: CALENDAR_ID,
     patternId: Ulid.describe('The id of the weekly pattern to change, as list_patterns gave it. Never a guess.'),
     ...patternInput,
     // Required, so that an end is never removed by leaving the field out.
@@ -51,8 +52,8 @@ const parts: ChangeTool<Input, { from: PatternSummary; to: PatternSummary }> = {
     // The facts of a change to a pattern: the pattern the id stands for, as it is, and the names
     // of the type it has and of the type it would get. A pattern that would stay exactly as it is
     // is not proposed.
-    read: async ({ patternId, weekday, ...rest }, _context, route) => {
-      const present = await presentPatterns(route);
+    read: async ({ calendarId, patternId, weekday, ...rest }, _context, route) => {
+      const present = await presentPatterns(route, calendarId);
       if (!present.ok) return present;
       const found = patternById(present.patterns, patternId);
       if (!found.ok) return found;
@@ -60,7 +61,7 @@ const parts: ChangeTool<Input, { from: PatternSummary; to: PatternSummary }> = {
       if (SAME_FIELDS.every((field) => found.pattern[field] === body[field])) {
         return { ok: false, error: 'pattern_unchanged', message: 'The pattern already is exactly this: there is nothing to change.' };
       }
-      const types = await presentTypes(route);
+      const types = await presentTypes(route, calendarId);
       if (!types.ok) return types;
       const from = patternSummaryOf(found.pattern, types.types);
       if (!from.ok) return from;
@@ -68,7 +69,7 @@ const parts: ChangeTool<Input, { from: PatternSummary; to: PatternSummary }> = {
       if (!to.ok) return to;
       return {
         ok: true,
-        call: calendarCall('PUT', '/patterns/{patternId}', { pathParameters: { patternId }, body }),
+        call: calendarCall(calendarId, 'PUT', '/patterns/{patternId}', { pathParameters: { patternId }, body }),
         subjects: [patternSubject(patternId)],
         facts: { from: from.summary, to: to.summary },
       };

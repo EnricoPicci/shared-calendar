@@ -7,10 +7,7 @@ import type { AwsClientStub } from 'aws-sdk-client-mock';
 // `CALENDAR_ID`, with the people of `LINKS`; the last part is the same for a calendar given by
 // its identifier, for the tests that play two calendars.
 
-/**
- * The calendar the tests put in a route's path unless they say otherwise; the same identifier as
- * `INTERIM_CALENDAR_ID` of src/lib/interimCalendar.ts.
- */
+/** The calendar the tests put in a route's path unless they say otherwise. */
 export const CALENDAR_ID = '00000000000000000000000000';
 export const CALENDAR_KEY = { PK: 'CALENDARS', SK: CALENDAR_ID };
 export const LINK_PARTITION = `CAL#${CALENDAR_ID}#LINK`;

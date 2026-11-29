@@ -12,6 +12,7 @@ import { editType, editTypeDefinition } from './editType';
 import { getCalendar, getCalendarDefinition } from './getCalendar';
 import { getSettings, getSettingsDefinition } from './getSettings';
 import { listAppointments, listAppointmentsDefinition } from './listAppointments';
+import { listMyCalendars, listMyCalendarsDefinition } from './listMyCalendars';
 import { listPatterns, listPatternsDefinition } from './listPatterns';
 import { listTypes, listTypesDefinition } from './listTypes';
 import { listUsers, listUsersDefinition } from './listUsers';
@@ -23,12 +24,14 @@ import { updatePattern, updatePatternDefinition } from './updatePattern';
 import { updateSettings, updateSettingsDefinition } from './updateSettings';
 
 // The tools of the assistant (docs/CONVERSATIONAL_ARCHITECTURE.md section 3), in the order Claude
-// is given them. The order is part of what a conversation started with: changing it, like changing
+// is given them: first the one that lists the person's calendars, whose identifiers every other
+// tool takes. The order is part of what a conversation started with: changing it, like changing
 // a description or a schema, ends the conversations in progress.
 
 // The definitions alone, for the functions that never run a tool: they need them to work out the
 // mark of a conversation and its line of progress, and must not carry the calendar's handlers.
 export const DEFINITIONS: readonly ToolDefinition[] = [
+  listMyCalendarsDefinition,
   getSettingsDefinition,
   listTypesDefinition,
   getCalendarDefinition,
@@ -56,6 +59,7 @@ export const DEFINITIONS: readonly ToolDefinition[] = [
 // The tools whole, for the functions that run the reads and build the proposals. A tool that
 // changes the calendar is here without the handler of its route, which is in `changeHandlers.ts`.
 export const TOOLS: readonly Tool[] = [
+  listMyCalendars,
   getSettings,
   listTypes,
   getCalendar,

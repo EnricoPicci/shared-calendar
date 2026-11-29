@@ -1,13 +1,13 @@
 import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import { handler } from '../../../src/handlers/confirmProposal';
-import { CALENDAR_ID, gateFake, tokenOf } from '../assistant/gate';
+import { CALENDAR_ID, OTHER_CALENDAR_ID, gateFake, tokenOf } from '../assistant/gate';
 
 // The core is replaced: these tests are about what the handler makes of a request and of the
 // core's answer, and about its log line.
 const core = vi.hoisted(() => ({ confirmProposal: vi.fn() }));
 vi.mock('../../../src/assistant/confirm', () => core);
 
-// The table the gate reads: the calendar, and alice linked to it as a User unless a test says otherwise.
+// The table the handler reads: two calendars, and alice linked to the first as a User unless a test says otherwise.
 const gate = gateFake();
 
 const ROUTE = 'POST /assistant/proposals/{proposalId}/confirm';
@@ -71,13 +71,13 @@ const logLine = () => {
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('confirmProposal handler (5.5, 6)', () => {
-  // What the gate finds in the table decides: a super-user holds no link and converses as the
-  // Administrator, and the log line says what the caller is.
+  // The person's links decide which tools they are offered: a super-user holds no link and is
+  // offered the Administrator's, and the log line says what the caller is offered.
   it.each([
     { is: 'user', groups: [], link: 'user', role: 'user', superuser: false },
     { is: 'admin', groups: [], link: 'admin', role: 'admin', superuser: false },
     { is: 'superuser', groups: ['superuser'], link: null, role: 'admin', superuser: true },
-  ] as const)("gives the core who the gate found ($is), the proposal's id and the request's now, and answers its reply", async ({ is, groups, link, role, superuser }) => {
+  ] as const)("gives the core who the person is ($is), the proposal's id and the request's now, and answers its reply", async ({ groups, link, role, superuser }) => {
     if (link) gate.link('sub-alice', link);
     const response = await handler(caller('alice', [...groups]));
 
@@ -85,7 +85,7 @@ describe('confirmProposal handler (5.5, 6)', () => {
     expect(response.statusCode).toBe(200);
     expect(response.headers).toEqual({ 'content-type': 'application/json' });
     expect(body(response)).toEqual(REPLY);
-    expect(logLine()).toEqual({ timestamp: NOW, level: 'info', requestId: 'req-1', route: ROUTE, userId: 'sub-alice', calendarId: CALENDAR_ID, role: is, ...CORE_LOG, status: 200, durationMs: 0 });
+    expect(logLine()).toEqual({ timestamp: NOW, level: 'info', requestId: 'req-1', route: ROUTE, userId: 'sub-alice', superuser, offered: role, ...CORE_LOG, status: 200, durationMs: 0 });
   });
 
   it('tells the core how long the function may still run, so that the closing words can be left to `continue`', async () => {
@@ -106,7 +106,7 @@ describe('confirmProposal handler (5.5, 6)', () => {
     expect(response.statusCode).toBe(400);
     expect(body(response)).toEqual({ error: 'invalid_request', message: 'Invalid input: proposalId' });
     expect(core.confirmProposal).not.toHaveBeenCalled();
-    expect(logLine()).toMatchObject({ outcome: 'invalid_request', userId: 'sub-alice', role: 'user', status: 400 });
+    expect(logLine()).toMatchObject({ outcome: 'invalid_request', userId: 'sub-alice', offered: 'user', status: 400 });
   });
 
   it.each([
@@ -121,7 +121,7 @@ describe('confirmProposal handler (5.5, 6)', () => {
 
     expect(response.statusCode).toBe(status);
     expect(body(response)).toEqual({ error: refusal, message: expect.any(String) });
-    expect(logLine()).toMatchObject({ level, userId: 'sub-alice', role: 'user', conversationId: null, outcome, proposalId: PROPOSAL, status });
+    expect(logLine()).toMatchObject({ level, userId: 'sub-alice', offered: 'user', conversationId: null, outcome, proposalId: PROPOSAL, status });
   });
 
   it('answers 401 without the identity of the authorizer', async () => {
@@ -131,30 +131,44 @@ describe('confirmProposal handler (5.5, 6)', () => {
     expect(logLine()).toMatchObject({ outcome: 'unauthorized', status: 401 });
   });
 
-  // A calendar that is not the caller's is answered as one that does not exist
-  // (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K17).
+  // The route names no calendar, so nobody is refused for a calendar they lack
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1): a person who administers none is offered
+  // the User's tools alone, whatever else the table holds of them.
   it.each([
-    ['no link to the calendar', () => undefined],
-    ['an invitation not accepted yet', () => gate.link('sub-mallory', 'user', 'pending')],
-    ['an invitation declined', () => gate.link('sub-mallory', 'admin', 'declined')],
-    ['a calendar that is not there', () => gate.calendarIs(null)],
-    ['a calendar being deleted', () => gate.calendarIs('deleting')],
-  ])('answers 404 calendar_not_found to a person with %s, before anything else of the request is looked at, and the core is not called', async (_what, given) => {
+    ['no calendar at all', () => undefined],
+    ['an invitation as Administrator not accepted yet', () => gate.link('sub-mallory', 'admin', 'pending')],
+    ['an invitation as Administrator declined', () => gate.link('sub-mallory', 'admin', 'declined')],
+    ['a calendar of their own that is not there', () => (gate.link('sub-mallory', 'admin'), gate.calendarIs(null))],
+    ['a calendar of their own being deleted', () => (gate.link('sub-mallory', 'admin'), gate.calendarIs('deleting'))],
+    ['two calendars, a User in both', () => (gate.link('sub-mallory', 'user'), gate.link('sub-mallory', 'user', 'accepted', OTHER_CALENDAR_ID))],
+  ])("serves a person with %s as one offered the User's tools alone", async (_what, given) => {
     given();
-    const response = await handler(caller('mallory', [], 'not-a-ulid'));
-    expect(response.statusCode).toBe(404);
-    expect(body(response)).toEqual({ error: 'calendar_not_found', message: 'No calendar with this identifier' });
-    expect(core.confirmProposal).not.toHaveBeenCalled();
-    const line = logLine();
-    expect(line).toMatchObject({ outcome: 'not_found', userId: 'sub-mallory', calendarId: CALENDAR_ID, status: 404 });
-    expect(line).not.toHaveProperty('role');
+    const response = await handler(caller('mallory', []));
+    expect(response.statusCode).toBe(200);
+    expect(core.confirmProposal.mock.calls[0]?.[0]).toEqual({ sub: 'sub-mallory', role: 'user', superuser: false });
+    expect(logLine()).toMatchObject({ userId: 'sub-mallory', superuser: false, offered: 'user', status: 200 });
   });
 
-  it('answers 500 when the calendar cannot be read, and the core is not called', async () => {
+  it("offers the Administrator's tools too to a person who administers one calendar and is a User of another, and reads nothing of the table for a super-user", async () => {
+    gate.link('sub-alice', 'admin', 'accepted', OTHER_CALENDAR_ID);
+    await handler(caller('alice', []));
+    expect(core.confirmProposal.mock.calls[0]?.[0]).toEqual({ sub: 'sub-alice', role: 'admin', superuser: false });
+    expect(logLine()).toMatchObject({ userId: 'sub-alice', superuser: false, offered: 'admin' });
+    expect(output.join('')).not.toContain(CALENDAR_ID);
+    expect(output.join('')).not.toContain('Studio');
+
+    output.length = 0;
+    const before = gate.reads();
+    await handler(caller('root', ['superuser']));
+    expect(core.confirmProposal.mock.calls[1]?.[0]).toEqual({ sub: 'sub-root', role: 'admin', superuser: true });
+    expect(gate.reads()).toBe(before);
+  });
+
+  it('answers 500 when the calendars cannot be read, and the core is not called', async () => {
     gate.fails();
     const response = await handler(caller('alice', [], 'not-a-ulid'));
     expect(response.statusCode).toBe(500);
-    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendars' });
     expect(core.confirmProposal).not.toHaveBeenCalled();
     expect(logLine()).toMatchObject({ level: 'error', outcome: 'error', userId: 'sub-alice', status: 500, reason: { message: 'DynamoDB is down' } });
   });

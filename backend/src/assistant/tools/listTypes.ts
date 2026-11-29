@@ -1,14 +1,14 @@
 import type { ListTypesResponse } from '@shared-calendar/shared';
 import { z } from 'zod';
 import { handler } from '../../handlers/listAvailabilityTypes';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { typeForModel } from './result';
 import type { ReadTool, ToolDefinition } from './tool';
 
 // The tool for GET /calendars/{calendarId}/types (docs/CONVERSATIONAL_ARCHITECTURE.md section 3):
 // the kinds of appointment the Administrator offers. Both roles; the route answers them alike.
 
-const Input = z.object({}).strict();
+const Input = z.object({ calendarId: CALENDAR_ID }).strict();
 
 export const listTypesDefinition: ToolDefinition = {
   name: 'list_types',
@@ -23,7 +23,7 @@ export const listTypesDefinition: ToolDefinition = {
 
 const parts: ReadTool<z.infer<typeof Input>> = {
   definition: listTypesDefinition,
-  toHandler: { handler, request: () => calendarCall('GET', '/types') },
+  toHandler: { handler, request: ({ calendarId }) => calendarCall(calendarId, 'GET', '/types') },
   toModel: (body) => ({
     fields: {},
     list: { name: 'types', items: (body as ListTypesResponse).types.map(typeForModel) },

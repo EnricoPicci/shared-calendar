@@ -1,6 +1,6 @@
 import { LocalDate, LocalTime, Ulid, type ChangeAppointmentResponse, type MoveSummary, type Role } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { appointmentById, appointmentSubject, freeSlotAt, instantOf, OVERBOOK, slotKey, summaryOf } from './facts';
 import { appointmentForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
@@ -17,6 +17,7 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 // R-CHG-01 and R-BOOK-13); a User's has none.
 
 const fields = {
+  calendarId: CALENDAR_ID,
     appointmentId: Ulid.describe('The id of the appointment to move, as list_appointments or get_calendar gave it. Never a date or a time, and never a guess.'),
     date: LocalDate.describe("The day the appointment is moved to, a date of the calendar's time zone as YYYY-MM-DD."),
     time: LocalTime.describe(
@@ -45,7 +46,7 @@ export const changeAppointmentDefinition: ToolDefinition = {
     'and moves it only when the person presses the confirm button. Use get_calendar first when you do not know which times are free. ' +
     'A User can move an appointment only up to a number of hours before its start ("cancellableUntil" in the list). ' +
     "All dates and times are in the calendar's time zone.",
-  descriptionForAdmin: 'A time that is full ("fullSlots" in get_calendar) is refused, unless the person asked to move the appointment there over the capacity: only then give "overbook": true.',
+  descriptionForAdmin: 'In a calendar where the person is the Administrator, a time that is full ("fullSlots" in get_calendar) is refused, unless the person asked to move the appointment there over the capacity: only then give "overbook": true.',
   kind: 'change',
   roles: ['admin', 'user'],
   input: (role) => INPUTS[role],
@@ -60,21 +61,21 @@ const parts: ChangeTool<Input, MoveSummary> = {
     // alone: no end, and no note, so the old note is kept; and `overbook` when the Administrator
     // asked for it. For the Administrator the appointment's User must hold no other appointment
     // at the new time, the moved one left out (docs/SHARED_CALENDAR_SPEC.md R-CHG-01).
-    read: async ({ appointmentId, date, time, occurrence, overbook }, context, route) => {
+    read: async ({ calendarId, appointmentId, date, time, occurrence, overbook }, context, route) => {
       const when = instantOf(date, time, occurrence, context.timeZone);
       if (!when.ok) return when;
-      const found = await appointmentById(route, appointmentId);
+      const found = await appointmentById(route, calendarId, appointmentId);
       if (!found.ok) return found;
       if (found.appointment.start === when.start) {
         return { ok: false, error: 'same_time', message: `The appointment already starts on ${date} at ${time}: there is nothing to move.` };
       }
       const forced = overbook === true;
       const admin = context.role === 'admin';
-      const slot = await freeSlotAt(route, date, time, when.start, context.timeZone, { overbook: forced, userId: admin ? (found.appointment.user?.userId ?? null) : null, leaveOut: appointmentId });
+      const slot = await freeSlotAt(route, calendarId, date, time, when.start, context.timeZone, { overbook: forced, userId: admin ? (found.appointment.user?.userId ?? null) : null, leaveOut: appointmentId });
       if (!slot.ok) return slot;
       return {
         ok: true,
-        call: calendarCall('POST', '/appointments/{appointmentId}/change', {
+        call: calendarCall(calendarId, 'POST', '/appointments/{appointmentId}/change', {
           pathParameters: { appointmentId },
           body: { start: when.start, ...(forced && { overbook: true }) },
         }),

@@ -1,13 +1,13 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { handler } from '../../../src/handlers/sendAssistantMessage';
-import { CALENDAR_ID, gateFake, tokenOf } from '../assistant/gate';
+import { CALENDAR_ID, OTHER_CALENDAR_ID, gateFake, tokenOf } from '../assistant/gate';
 
 // The core is replaced: these tests are about what the handler makes of a request and of the
 // core's answer, and about its log line.
 const core = vi.hoisted(() => ({ sendMessage: vi.fn() }));
 vi.mock('../../../src/assistant/exchange', () => core);
 
-// The table the gate reads: the calendar, and alice linked to it as a User unless a test says otherwise.
+// The table the handler reads: two calendars, and alice linked to the first as a User unless a test says otherwise.
 const gate = gateFake();
 
 const ROUTE = 'POST /assistant/messages';
@@ -77,17 +77,17 @@ const logLine = () => {
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('sendAssistantMessage handler (6)', () => {
-  // What the gate finds in the table decides: a super-user holds no link and converses as the
-  // Administrator, and the log line says what the caller is.
+  // The person's links decide which tools they are offered: a super-user holds no link and is
+  // offered the Administrator's, and the log line says what the caller is offered.
   it.each([
     { is: 'user', groups: [], link: 'user', role: 'user', superuser: false },
     { is: 'admin', groups: [], link: 'admin', role: 'admin', superuser: false },
     { is: 'superuser', groups: ['superuser'], link: null, role: 'admin', superuser: true },
-  ] as const)('gives the core who the gate found ($is), the trimmed text and the request\'s now, and answers its reply', async ({ is, groups, link, role, superuser }) => {
+  ] as const)('gives the core who the person is ($is), the trimmed text and the request\'s now, and answers its reply', async ({ groups, link, role, superuser }) => {
     if (link) gate.link('sub-alice', link);
     const response = await handler(caller('alice', [...groups], { text: `  ${TEXT}\n` }));
 
-    expect(core.sendMessage).toHaveBeenCalledWith({ sub: 'sub-alice', role, superuser }, { text: TEXT }, NOW, { requestId: 'req-1', remainingMs: null });
+    expect(core.sendMessage).toHaveBeenCalledWith({ sub: 'sub-alice', role, superuser }, { text: TEXT }, NOW, { requestId: 'req-1', remainingMs: null, screen: null });
     expect(response.statusCode).toBe(200);
     expect(response.headers).toEqual({ 'content-type': 'application/json' });
     expect(body(response)).toEqual(REPLY);
@@ -97,8 +97,8 @@ describe('sendAssistantMessage handler (6)', () => {
       requestId: 'req-1',
       route: ROUTE,
       userId: 'sub-alice',
-      calendarId: CALENDAR_ID,
-      role: is,
+      superuser,
+      offered: role,
       ...STEP_LOG,
       status: 200,
       durationMs: 0,
@@ -118,7 +118,7 @@ describe('sendAssistantMessage handler (6)', () => {
 
     expect(response.statusCode).toBe(status);
     expect(body(response)).toEqual({ error: refusal, message: expect.any(String) });
-    expect(logLine()).toMatchObject({ level, userId: 'sub-alice', role: 'user', conversationId: null, outcome, reason: 'overloaded', status });
+    expect(logLine()).toMatchObject({ level, userId: 'sub-alice', offered: 'user', conversationId: null, outcome, reason: 'overloaded', status });
   });
 
   it('answers 401 without the identity of the authorizer', async () => {
@@ -128,30 +128,44 @@ describe('sendAssistantMessage handler (6)', () => {
     expect(logLine()).toMatchObject({ outcome: 'unauthorized', status: 401 });
   });
 
-  // A calendar that is not the caller's is answered as one that does not exist
-  // (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K17).
+  // The route names no calendar, so nobody is refused for a calendar they lack
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1): a person who administers none is offered
+  // the User's tools alone, whatever else the table holds of them.
   it.each([
-    ['no link to the calendar', () => undefined],
-    ['an invitation not accepted yet', () => gate.link('sub-mallory', 'user', 'pending')],
-    ['an invitation declined', () => gate.link('sub-mallory', 'admin', 'declined')],
-    ['a calendar that is not there', () => gate.calendarIs(null)],
-    ['a calendar being deleted', () => gate.calendarIs('deleting')],
-  ])('answers 404 calendar_not_found to a person with %s, and the core is not called', async (_what, given) => {
+    ['no calendar at all', () => undefined],
+    ['an invitation as Administrator not accepted yet', () => gate.link('sub-mallory', 'admin', 'pending')],
+    ['an invitation as Administrator declined', () => gate.link('sub-mallory', 'admin', 'declined')],
+    ['a calendar of their own that is not there', () => (gate.link('sub-mallory', 'admin'), gate.calendarIs(null))],
+    ['a calendar of their own being deleted', () => (gate.link('sub-mallory', 'admin'), gate.calendarIs('deleting'))],
+    ['two calendars, a User in both', () => (gate.link('sub-mallory', 'user'), gate.link('sub-mallory', 'user', 'accepted', OTHER_CALENDAR_ID))],
+  ])("serves a person with %s as one offered the User's tools alone", async (_what, given) => {
     given();
     const response = await handler(caller('mallory', []));
-    expect(response.statusCode).toBe(404);
-    expect(body(response)).toEqual({ error: 'calendar_not_found', message: 'No calendar with this identifier' });
-    expect(core.sendMessage).not.toHaveBeenCalled();
-    const line = logLine();
-    expect(line).toMatchObject({ outcome: 'not_found', userId: 'sub-mallory', calendarId: CALENDAR_ID, status: 404 });
-    expect(line).not.toHaveProperty('role');
+    expect(response.statusCode).toBe(200);
+    expect(core.sendMessage.mock.calls[0]?.[0]).toEqual({ sub: 'sub-mallory', role: 'user', superuser: false });
+    expect(logLine()).toMatchObject({ userId: 'sub-mallory', superuser: false, offered: 'user', status: 200 });
   });
 
-  it('answers 500 when the calendar cannot be read, and the core is not called', async () => {
+  it("offers the Administrator's tools too to a person who administers one calendar and is a User of another, and reads nothing of the table for a super-user", async () => {
+    gate.link('sub-alice', 'admin', 'accepted', OTHER_CALENDAR_ID);
+    await handler(caller('alice', []));
+    expect(core.sendMessage.mock.calls[0]?.[0]).toEqual({ sub: 'sub-alice', role: 'admin', superuser: false });
+    expect(logLine()).toMatchObject({ userId: 'sub-alice', superuser: false, offered: 'admin' });
+    expect(output.join('')).not.toContain(CALENDAR_ID);
+    expect(output.join('')).not.toContain('Studio');
+
+    output.length = 0;
+    const before = gate.reads();
+    await handler(caller('root', ['superuser']));
+    expect(core.sendMessage.mock.calls[1]?.[0]).toEqual({ sub: 'sub-root', role: 'admin', superuser: true });
+    expect(gate.reads()).toBe(before);
+  });
+
+  it('answers 500 when the calendars cannot be read, and the core is not called', async () => {
     gate.fails();
     const response = await handler(caller('alice', []));
     expect(response.statusCode).toBe(500);
-    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendar' });
+    expect(body(response)).toEqual({ error: 'internal_error', message: 'Could not read the calendars' });
     expect(core.sendMessage).not.toHaveBeenCalled();
     expect(logLine()).toMatchObject({ level: 'error', outcome: 'error', userId: 'sub-alice', status: 500, reason: { message: 'DynamoDB is down' } });
   });
@@ -178,8 +192,54 @@ describe('sendAssistantMessage handler (6)', () => {
   it('gives the core the page\'s language with the text', async () => {
     const response = await handler(caller('alice', [], { text: TEXT, language: 'it' }));
 
-    expect(core.sendMessage).toHaveBeenCalledWith({ sub: 'sub-alice', role: 'user', superuser: false }, { text: TEXT, language: 'it' }, NOW, { requestId: 'req-1', remainingMs: null });
+    expect(core.sendMessage).toHaveBeenCalledWith({ sub: 'sub-alice', role: 'user', superuser: false }, { text: TEXT, language: 'it' }, NOW, { requestId: 'req-1', remainingMs: null, screen: null });
     expect(response.statusCode).toBe(200);
+  });
+
+  // Test names from here to the end of the calendar on the screen: section numbers and decisions
+  // are those of docs/MULTI_CALENDAR_ARCHITECTURE.md.
+  it.each([
+    ['a User', 'user', [], CALENDAR_ID, 'Studio Ada'],
+    ['the Administrator', 'admin', [], OTHER_CALENDAR_ID, 'Studio Bruno'],
+    ['a super-user, who holds no link', 'admin', ['superuser'], OTHER_CALENDAR_ID, 'Studio Bruno'],
+  ] as const)("the calendar on the screen, when the person is %s of it, reaches the core with its name and the person's role in it (9.4, 11.1)", async (_what, role, groups, calendarId, name) => {
+    gate.link('sub-alice', 'admin', 'accepted', OTHER_CALENDAR_ID);
+    const response = await handler(caller('alice', [...groups], { text: TEXT, calendarId }));
+
+    expect(response.statusCode).toBe(200);
+    expect(core.sendMessage.mock.calls[0]?.slice(1)).toEqual([{ text: TEXT }, NOW, { requestId: 'req-1', remainingMs: null, screen: { calendarId, name, role } }]);
+    // The calendar is the request's and not the conversation's: the log line says nothing of it.
+    expect(output.join('')).not.toContain(calendarId);
+    expect(output.join('')).not.toContain(name);
+  });
+
+  it.each([
+    ['a calendar the person has no link to', () => undefined],
+    ['a calendar the person is invited to and has not accepted', () => gate.link('sub-alice', 'user', 'pending', OTHER_CALENDAR_ID)],
+    ['a calendar the person declined', () => gate.link('sub-alice', 'user', 'declined', OTHER_CALENDAR_ID)],
+    ['a calendar of theirs being deleted', () => (gate.link('sub-alice', 'user', 'accepted', OTHER_CALENDAR_ID), gate.calendarIs('deleting', OTHER_CALENDAR_ID))],
+    ['a calendar that is not there', () => gate.calendarIs(null, OTHER_CALENDAR_ID)],
+  ])('%s on the screen is left out: the same answer, the same call of the core and the same log line as with none (K17, K21)', async (_what, given) => {
+    given();
+    const without = await handler(caller('alice', [], { text: TEXT }));
+    const [plainCall] = core.sendMessage.mock.calls;
+    const [plainLine] = output;
+
+    core.sendMessage.mockClear();
+    output.length = 0;
+    const withIt = await handler(caller('alice', [], { text: TEXT, calendarId: OTHER_CALENDAR_ID }));
+
+    expect(withIt).toEqual(without);
+    expect(core.sendMessage.mock.calls).toEqual([plainCall]);
+    expect(plainCall?.slice(1)).toEqual([{ text: TEXT }, NOW, { requestId: 'req-1', remainingMs: null, screen: null }]);
+    expect(JSON.stringify(core.sendMessage.mock.calls)).not.toContain(OTHER_CALENDAR_ID);
+    expect(output).toEqual([plainLine]);
+  });
+
+  it('answers 400 for a calendar on the screen that is no identifier, and never reaches the core', async () => {
+    const response = await handler(caller('alice', [], { text: TEXT, calendarId: 'Studio Ada' }));
+    expect(response.statusCode).toBe(400);
+    expect(core.sendMessage).not.toHaveBeenCalled();
   });
 
   it('takes a text of exactly 2 000 characters', async () => {

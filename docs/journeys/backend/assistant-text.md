@@ -12,6 +12,7 @@ Ideas used here, explained once for all journeys:
 [the fake Claude](../concepts.md#the-fake-claude),
 [the language of a conversation](../concepts.md#the-language-of-a-conversation),
 [the line of the application, and the gaps in `seq`](../concepts.md#the-line-of-the-application-and-the-gaps-in-seq),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit).
 
@@ -37,8 +38,9 @@ Ideas used here, explained once for all journeys:
 
 ## Before the block starts
 
-**The file's `beforeAll`** signs in `admin`. The file empties no table: it relies on new accounts
-instead.
+**The file's `beforeAll`** signs in `admin` and the Administrator of the second calendar
+(`bruno@example.com`); what else it does concerns the blocks that use a calendar, not this one.
+The file empties no table: it relies on new accounts instead.
 
 **The block's `beforeAll`** (the helper `newUser()`) removes `chat-text` if an earlier run left it
 (`removePersonIfPresent()`), makes it again straight in the local stack (`createPerson()`: an
@@ -59,7 +61,8 @@ empty reply (`conversationId` and `language` `null`, `status` `idle`, no message
 ## Test 2: what is not a message
 
 Four calls of `POST /assistant/messages`, each refused by the handler before the conversation is
-read: the first because the body is not JSON (`parseJsonBody()`), the other three by the schema
+read (the handler has only read the person's links, for the tools they are offered:
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation)): the first because the body is not JSON (`parseJsonBody()`), the other three by the schema
 of a message (`AssistantMessageBody` in `shared/src/assistant/`):
 
 | Sent | The test checks |
@@ -67,7 +70,7 @@ of a message (`AssistantMessageBody` in `shared/src/assistant/`):
 | no body at all | `400 invalid_json` |
 | `{ text: "   " }` (empty once trimmed) | `400 invalid_request` |
 | a text of 2 001 characters (one over the limit) | `400 invalid_request` |
-| `{ text, language: "de" }` (a language not of the calendar's list) | `400 invalid_request` |
+| `{ text, language: "de" }` (a language not of the application's list) | `400 invalid_request` |
 
 Then the test reads the conversation and checks that it is still the empty reply with
 `remainingToday` `LIMIT`: none of the four started a conversation or counted as a message.
@@ -128,7 +131,7 @@ table, the test checks that:
   in that order;
 - the first is the text sent, as a plain string;
 - the second, the line of the application, starts with "Now it is", a weekday, a date written
-  out and as `YYYY-MM-DD`, a time, "in the calendar's time zone (Europe/Rome)", and then says
+  out and as `YYYY-MM-DD`, a time, "in the calendars' time zone (Europe/Rome)", and then says
   that the language of the conversation is English;
 - the third, Claude's answer, is a list of two blocks of types `thinking` and `text`: the answer
   is stored as Anthropic gave it, with the thinking a person never sees;
@@ -184,6 +187,7 @@ The blocks after this one play other accounts and never look at these items.
 | What | Where |
 |---|---|
 | The routes | `GET /assistant/conversation`: `backend/src/handlers/getConversation.ts`; `DELETE /assistant/conversation`: `backend/src/handlers/endConversation.ts`; `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts` |
+| The tools a person is offered | `widestRole()` in `backend/src/lib/me.ts`, called by the handlers of the `GET` and the `POST` before anything else of the request is read |
 | The body's check | `parseJsonBody()` in `backend/src/lib/http.ts`, then `AssistantMessageBody` in `shared/src/assistant/` (test 2) |
 | A message and its step | `sendMessage()` in `backend/src/assistant/exchange.ts` (tests 3, 6, 7) |
 | Reading and ending | `showConversation()`, `closeConversation()`, and `shown()`, which decides what a person reads of a stored message, in `backend/src/assistant/conversation.ts` |

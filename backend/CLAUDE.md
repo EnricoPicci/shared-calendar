@@ -120,14 +120,10 @@ Paths in this file are relative to `backend/`.
   `deleteCalendar.ts` alone passes it. **A handler of a calendar's route calls the gate before any
   function of `calendarDb.ts`, `mailDb.ts` or `calendarPeople.ts`**: the lint rule
   `local/calendar-gate` (`scripts/eslint-calendar-gate.mjs`, its test
-  `tests/unit/lint/calendarGate.test.ts`) refuses the others, and any import of
-  `interimCalendar.ts`, once the handler is in `GATED_HANDLERS` of `eslint.config.js`.
+  `tests/unit/lint/calendarGate.test.ts`) refuses the others, once the handler is in
+  `GATED_HANDLERS` of `eslint.config.js`.
 - `auth.ts`: `getClaims(event)` gives `Claims`, `{ sub, groups }`, as the authorizer attached
   them. The token carries no role, no name and no address.
-- `interimCalendar.ts`: `INTERIM_CALENDAR_ID`, the one calendar of the one part that is
-  given none (`docs/MULTI_CALENDAR_PLAN.md` decision D2): the assistant, through
-  `src/assistant/tools/calendarPath.ts`. Nothing else imports it: a handler takes its
-  calendar from its path, and the mailer's daily run goes over every calendar.
 - `assistantDb.ts` is the only module that knows the `assistant` table's item layout
   (`docs/ARCHITECTURE.md` section 5.4); `assistantConfig()` is read once per container. It
   never deletes, never retries and never logs: a writer that lost the race gets
@@ -185,7 +181,10 @@ Paths in this file are relative to `backend/`.
   after a removal and a leaving, and by the eraser for each person of a deleted calendar; declining an invitation leaves a declined link and ends
   nothing.
 - `me.ts`: `readMe(claims)`, the `PersonResponse` every route under `/me` answers: the caller's
-  own account and links, each with its calendar's name. It asks no gate.
+  own account and links, each with its calendar's name. `widestRole(claims)`: `admin` for a
+  super-user and for the Administrator of at least one calendar that is not being deleted,
+  `user` for anyone else, a person with no calendar included; the assistant's handlers ask it
+  for the tools to offer, and it says nothing of any one calendar. Neither asks a gate.
 - `calendarPeople.ts`: `usersOfCalendar(calendarId)`, the accepted Users of a calendar by
   identifier, each with first name, last name and address: the calendar's links, then one read
   of each User's account, once per answer, never one per appointment.
@@ -217,15 +216,27 @@ Paths in this file are relative to `backend/`.
 ## `src/assistant/`
 
 The assistant's core (`docs/ARCHITECTURE.md` section 4, "The assistant's routes"). It takes an
-identity (`Identity`: `sub`, `role` as the route's gate found it, a super-user as `admin`, and
-`superuser`), never an event or a token, and returns a reply or a refusal
-with the fields of the log line; the six assistant handlers turn that into a response and write
-the line.
+identity (`Identity`: `sub`, `role`, the widest role the person holds over all their calendars
+as the route's handler read it with `widestRole`, and `superuser`), never an event or a token,
+and returns a reply or a refusal with the fields of the log line; the six assistant handlers
+turn that into a response and write the line (`userId`, `superuser`, `offered`; no `calendarId`
+and no `role`). The handlers ask no gate and answer no `404 calendar_not_found`.
+
+- **`Identity.role` chooses the tools offered and the block about the person, nothing else.**
+  What a request may do is decided by the calendar it names: `checkRequest` of `tools/run.ts`
+  runs before any handler of a calendar, for a read and for a change, and answers a calendar
+  that is not the person's as one that does not exist (`CALENDAR_NOT_FOUND`) and a tool of the
+  Administrator on a calendar where the person is a User with `unknownTool`, the very result of
+  a made-up name. A new check on a request goes there, and keeps both answers free of anything
+  of the calendar.
+- `handlers/sendAssistantMessage.ts` asks `resolveAccess` about the body's `calendarId`, the
+  calendar on the person's screen, and gives the core `screen` only when it is the person's:
+  the core never sees the body's identifier, and `timeLine` names a calendar only from `screen`.
 
 - `config.ts`: `coreConfig()`. `prompt.ts`: `INSTRUCTIONS`, `contextBlock`, `timeLine` and
-  `promptVersion`, the mark of the instructions, the block about the person and the role's
-  tools. **Changing `INSTRUCTIONS`, or a tool's name, description or schema, ends every
-  conversation in progress.**
+  `promptVersion`, the mark of the instructions, the block about the person and the tools
+  offered. **Changing `INSTRUCTIONS`, or a tool's name, description or schema, ends every
+  conversation in progress.** So does a change of `OFFERED`, the two sentences of `contextBlock`.
 - `conversation.ts`: no Claude and no handler here, so two functions bundle neither.
   `exchange.ts`: a message, `continue`, and the one step: Claude once, its reads or a proposal,
   one write. `proposal.ts`, `confirm.ts`, `decline.ts`: a proposal stored and settled.
@@ -233,11 +244,24 @@ the line.
   the handlers, `TOOLS` with them), `event.ts`, `result.ts`, `run.ts`, `changeHandlers.ts`.
   `event.ts` builds the event a handler is called with: the `sub`, and the group `superuser`
   for a super-user; the role is not passed on, the handler asks its own gate.
-  `calendarPath.ts` is the one file of the assistant that puts a calendar into a path, and
-  the only one that imports `lib/interimCalendar.ts`: `calendarCall(method, rest, parts)`
-  builds a tool's request of a route under `/calendars/{calendarId}` (the route's name, the
-  address, the path parameters with `calendarId`), and `assistantCalendar()` is the calendar
-  the assistant's five gated handlers ask the gate about.
+  `calendarPath.ts` is the one file of the assistant that puts a calendar into a path:
+  `CALENDAR_ID` is the field every tool but `list_my_calendars` takes first in its input, and
+  `calendarCall(calendarId, method, rest, parts)` builds a tool's request of a route under
+  `/calendars/{calendarId}` (the route's name, the address, the path parameters with
+  `calendarId`). `listMyCalendars.ts` holds the one tool that names no calendar
+  (`noCalendar: true`; `GET /me`, or `GET /calendars` for a super-user, through
+  `toHandler.forSuperuser`) and `calendarsOf`, the reading of the person's calendars that the
+  requests of one step are checked against, made once per step.
+- **A new tool of a calendar** puts `calendarId: CALENDAR_ID` first in its schema and builds
+  every request with `calendarCall(calendarId, …)`. Its `roles` say whom it is for: a person
+  is offered the tools of the widest role they hold (`offeredTo`), with that role's schema, and
+  the input is checked with the schema of the role they have in the calendar named, which is
+  also `ToolContext.role`. So a field of the Administrator's schema that a User's request must
+  leave out is optional there, and the confirmation refuses its absence where it is needed
+  (`userId` of `bookAppointment.ts`).
+- A proposal's sentence is `texts.inCalendar(name, summary)`, the name as the person's own
+  route answered it (`proposeChange`); a stored change holds its `calendarId`, and `confirm.ts`
+  runs each through its own calendar's handler, one outcome each.
 - **A change tool** is a file with its definition (`kind: 'change'`), its `confirmation` (`read`
   gets the facts through a read handler and answers them with the request to run; `summary`
   words them with a function of `shared/src/assistant/`, both languages) and `toModel`; then one
@@ -354,11 +378,16 @@ parameters → body →
   with the two calendars of `tests/unit/lib/calendarFake.ts`; those of `removeUser.ts` and
   `leaveCalendar.ts` add `removalFixtures.ts` (the three Cognito calls that end an account).
   The assistant's
-  handlers use `tests/unit/assistant/gate.ts` (`gateFake`, `tokenOf`). A new handler's test
+  handlers use `tests/unit/assistant/gate.ts`: `gateFake`, the mocked table with two calendars
+  (`CALENDAR_ID`, `OTHER_CALENDAR_ID`, both active) and the links a test gives (`link(sub, role,
+  state, calendarId)`), which answers the reads of a person's links, of a calendar and of one
+  link; and `tokenOf`. A new handler's test
   plays the refusals by link: none, pending, `user`, `admin`, a super-user.
 - The assistant's journeys (`assistant.test.ts`) run against the fake Claude: a sentence gets
-  the answers `fake-claude/answers.json` scripts for its exact text, one per step. Each block
-  plays its own throw-away User, or the seeded Administrator. **They never empty the `calendar` table**, nor do
+  the answers `fake-claude/answers.json` scripts for its exact text, one per step. Every
+  scripted request for a tool but `list_my_calendars` names its calendar by the identifier of
+  one of the two seeded calendars, written in the answer. Each block
+  plays its own throw-away person, or a seeded one. **They never empty the `calendar` table**, nor do
   the mail's or `calendar-life.test.ts`: each creates what it needs through the API on a day of its own, and removes it.
 - Tests of the contract itself (what a schema accepts, `resolveRole`) live in `shared/`; the
   back end tests what it does with it (the 400 answer, the handlers).

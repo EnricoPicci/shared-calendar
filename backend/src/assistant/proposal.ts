@@ -7,12 +7,15 @@ import type { ToolCall, ToolResultBlock } from './tools/tool';
 // no route: it holds the shape, and the words Claude is given when a proposal is settled without
 // its changes being run.
 
-// One change of a proposal: the request of Claude it answers, the tool, what the tool's route
-// will be sent at the confirmation, the server's words for it, and what came of it. `outcome` is
-// null while the proposal waits.
+// One change of a proposal: the request of Claude it answers, the tool, the calendar the change is
+// for (null for a tool that names none), what the tool's route will be sent at the confirmation,
+// the server's words for it, which name that calendar, and what came of it. `outcome` is null
+// while the proposal waits. The changes of one proposal may be for several calendars
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 10.5 and 11.1).
 export type ProposedChange = {
   toolUseId: string;
   tool: string;
+  calendarId: string | null;
   call: ToolCall;
   summary: string;
   outcome: null | 'done' | 'refused' | 'unknown';

@@ -1,6 +1,6 @@
 import { Ulid, type PatternSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { patternById, patternSubject, patternSummaryOf, presentPatterns, presentTypes } from './facts';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
@@ -13,7 +13,7 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 // here. Appointments the deletion would leave outside the open hours (docs/SHARED_CALENDAR_SPEC.md
 // R-AV-03) are the route's to find, under the calendar's lock, when the person confirms.
 
-const Input = z.object({ patternId: Ulid.describe('The id of the weekly pattern to delete, as list_patterns gave it. Never a guess.') }).strict();
+const Input = z.object({ calendarId: CALENDAR_ID, patternId: Ulid.describe('The id of the weekly pattern to delete, as list_patterns gave it. Never a guess.') }).strict();
 type Input = z.infer<typeof Input>;
 
 export const deletePatternDefinition: ToolDefinition = {
@@ -34,18 +34,18 @@ const parts: ChangeTool<Input, PatternSummary> = {
   confirmation: {
     // The facts of a deletion: the pattern the id stands for, with the name of its type. The
     // route takes no body.
-    read: async ({ patternId }, _context, route) => {
-      const present = await presentPatterns(route);
+    read: async ({ calendarId, patternId }, _context, route) => {
+      const present = await presentPatterns(route, calendarId);
       if (!present.ok) return present;
       const found = patternById(present.patterns, patternId);
       if (!found.ok) return found;
-      const types = await presentTypes(route);
+      const types = await presentTypes(route, calendarId);
       if (!types.ok) return types;
       const named = patternSummaryOf(found.pattern, types.types);
       if (!named.ok) return named;
       return {
         ok: true,
-        call: calendarCall('DELETE', '/patterns/{patternId}', { pathParameters: { patternId } }),
+        call: calendarCall(calendarId, 'DELETE', '/patterns/{patternId}', { pathParameters: { patternId } }),
         subjects: [patternSubject(patternId)],
         facts: named.summary,
       };

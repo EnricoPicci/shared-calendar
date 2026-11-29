@@ -1,15 +1,16 @@
 import { localDateOf } from '@shared-calendar/shared';
 import { closeSync, existsSync, openSync, readSync, statSync, writeFileSync } from 'node:fs';
-import { api, API_URL, forgetDailyUse, queryAssistantPartition, realClaudeWired, storedEntries, subOf } from '../integration/setup';
-import { atMostSteps, failures, language, status, type Change, type Check, type Seen, type ToolRequest } from './checks';
+import { api, API_URL, forgetDailyUse, queryAssistantPartition, realClaudeWired, SECOND_CALENDAR, storedEntries, subOf } from '../integration/setup';
+import { atMostSteps, failures, inCalendars, language, status, type Change, type Check, type Seen, type ToolRequest } from './checks';
 import { addUsage, cents, centsWithoutCache, median, NO_USAGE, PRICES_PAGE, PRICES_READ_ON, type Usage } from './cost';
 import { evalRequests, type EvalRequest } from './requests';
-import { calendarToday, foreignTypes, paperWorld, putSettings, readSettings, removeWeek, seedWeek, signInAdmin, type World } from './week';
+import { CALENDARS, calendarToday, foreignTypes, paperWorld, putSettings, readSettings, removeWeek, seedWeek, signInAdmin, signInSuperuser, type World } from './week';
 
 // npm run assistant:eval -w backend: the evaluation of the assistant with the real model
 // (docs/CONVERSATIONAL_ARCHITECTURE.md section 12.3). It makes the known week (week.ts) in the
-// local calendar, plays the list (requests.ts) against the local API as a person's screen would,
-// checks each exchange (checks.ts), says what it cost (cost.ts), and removes what it made.
+// local stack's calendars, plays the list (requests.ts) against the local API as a person's screen
+// would, the calendar on the screen sent with each message, checks each exchange (checks.ts), the
+// calendars Claude chose among the checks, says what it cost (cost.ts), and removes what it made.
 //
 // It costs money and does not answer the same way twice, so it is no part of the gate. It never
 // calls Anthropic itself: the local API does. It refuses to start unless env.local.json wires the
@@ -104,6 +105,8 @@ type Played = {
   messages: string[];
   pass: boolean;
   failed: string[];
+  // Whether Claude chose a calendar the request is not about, in a tool's input or in a change.
+  wrongCalendar: boolean;
   steps: number;
   seconds: number;
   usage: Usage;
@@ -169,7 +172,7 @@ async function play(request: EvalRequest, world: World, log: string): Promise<Pl
   for (const message of request.messages) {
     const exchange: Exchange = { message, steps: 0, modelMs: [], usage: NO_USAGE, cents: 0, texts: [], kind: 'plain' };
     exchanges.push(exchange);
-    if ((await ask(exchange, 'POST', '/assistant/messages', 'POST /assistant/messages', { text: message, ...(request.pageLanguage && { language: request.pageLanguage }) })) !== 200) break;
+    if ((await ask(exchange, 'POST', '/assistant/messages', 'POST /assistant/messages', { text: message, ...(request.pageLanguage && { language: request.pageLanguage }), ...(request.screen && { calendarId: world.calendars[request.screen] }) })) !== 200) break;
     await goOn(exchange);
   }
 
@@ -216,7 +219,10 @@ async function play(request: EvalRequest, world: World, log: string): Promise<Pl
   await api('DELETE', '/assistant/conversation', token);
 
   const ends: Check[] = request.ends === 'answer' ? [status('idle')] : request.ends === 'proposal' ? [status('awaiting_confirmation')] : [];
-  const failed = [...problems, ...failures([...request.checks, ...ends, language(request.language), atMostSteps(8 * request.messages.length + 1)], seen)];
+  // The calendars the request is about: those it names, else the one on the screen.
+  const allowed = (request.calendars ?? (request.screen ? [request.screen] : [])).map((key) => world.calendars[key]);
+  const strayed = failures([inCalendars(...allowed)], seen);
+  const failed = [...problems, ...failures([...request.checks, ...ends, language(request.language), atMostSteps(8 * request.messages.length + 1)], seen), ...strayed];
   const usage = exchanges.reduce((sum, exchange) => addUsage(sum, exchange.usage), NO_USAGE);
   const model = [...models][0];
   return {
@@ -227,6 +233,7 @@ async function play(request: EvalRequest, world: World, log: string): Promise<Pl
     messages: request.messages,
     pass: failed.length === 0,
     failed,
+    wrongCalendar: strayed.length > 0,
     steps: seen.steps,
     seconds: exchanges.flatMap((exchange) => exchange.modelMs).reduce((sum, ms) => sum + ms, 0) / 1000,
     usage,
@@ -250,7 +257,7 @@ const out = (line: string) => process.stdout.write(`${line}\n`);
 
 function line(played: Played): string {
   const u = played.usage;
-  return `${played.pass ? 'PASS' : 'FAIL'}  ${played.id.padEnd(24)} ${played.who.padEnd(5)} ${played.language}  ${String(played.steps).padStart(2)} steps ${two(played.seconds).padStart(6)} s  in ${u.input} out ${u.output} read ${u.cacheRead} written ${u.cacheWrite}  ${two(played.cents)} c  ${played.models.join('+')} ${played.efforts.join('+')}`;
+  return `${played.pass ? 'PASS' : 'FAIL'}  ${played.id.padEnd(24)} ${played.who.padEnd(9)} ${played.language}  ${String(played.steps).padStart(2)} steps ${two(played.seconds).padStart(6)} s  in ${u.input} out ${u.output} read ${u.cacheRead} written ${u.cacheWrite}  ${two(played.cents)} c  ${played.models.join('+')} ${played.efforts.join('+')}`;
 }
 
 function totals(played: Played[], ceilingUsd: number, stopped: string | null) {
@@ -260,6 +267,7 @@ function totals(played: Played[], ceilingUsd: number, stopped: string | null) {
   return {
     requests: played.length,
     passed: played.filter((p) => p.pass).length,
+    wrongCalendar: played.filter((p) => p.wrongCalendar).length,
     models: [...new Set(played.flatMap((p) => p.models))],
     efforts: [...new Set(played.flatMap((p) => p.efforts))],
     steps: stepMs.length,
@@ -296,12 +304,15 @@ function handText(played: Played[]): string {
 
 function printList(requests: EvalRequest[]): void {
   for (const request of requests) {
-    out(`${request.id}  [${request.kind}]  ${request.who}, ${request.language}, ends with ${request.ends}${request.confirm ? ', confirmed' : ''}`);
+    const allowed = request.calendars ?? (request.screen ? [request.screen] : []);
+    out(`${request.id}  [${request.kind}]  ${request.who}, ${request.language}, ${request.screen ? `"${CALENDARS[request.screen].name}" on the screen` : 'no calendar on the screen'}, ends with ${request.ends}${request.confirm ? ', confirmed' : ''}`);
     for (const message of request.messages) out(`    > ${message}`);
     for (const check of request.checks) out(`    - ${check.what}`);
+    out(`    - names no calendar but ${allowed.map((key) => `"${CALENDARS[key].name}"`).join(', ')}`);
     if (request.hand) out(`    by hand: ${request.hand}`);
   }
-  out(`${requests.length} requests, ${requests.reduce((sum, request) => sum + request.messages.length, 0)} messages.`);
+  const inLanguage = (language: string) => requests.filter((request) => request.language === language).length;
+  out(`${requests.length} requests (${inLanguage('en')} in English, ${inLanguage('it')} in Italian), ${requests.reduce((sum, request) => sum + request.messages.length, 0)} messages.`);
 }
 
 function chosen(requests: EvalRequest[], opts: Options): EvalRequest[] {
@@ -350,10 +361,11 @@ async function main(): Promise<number> {
     return 1;
   }
   const admin = await signInAdmin();
-  await removeWeek(admin, (text) => out(`left by an earlier run: ${text}`));
-  const foreign = await foreignTypes(admin);
+  const superuser = await signInSuperuser();
+  await removeWeek(admin, superuser, (text) => out(`left by an earlier run: ${text}`));
+  const foreign = await foreignTypes(admin, superuser);
   if (foreign.length > 0) {
-    out(`assistant:eval: the local calendar holds types that are not the evaluation's (${foreign.join(', ')}). The known week is only known on an empty calendar: start the stack afresh (local:down, local:up, local:api).`);
+    out(`assistant:eval: the local calendars hold types that are not the evaluation's (${foreign.join(', ')}). The known week is only known on empty calendars: start the stack afresh (local:down, local:up, local:api).`);
     return 1;
   }
 
@@ -364,10 +376,11 @@ async function main(): Promise<number> {
   });
 
   const settings = await readSettings(admin);
+  const settingsOfSecond = await readSettings(superuser, SECOND_CALENDAR);
   const played: Played[] = [];
   let code = 0;
   try {
-    const world = await seedWeek(admin);
+    const world = await seedWeek(admin, superuser);
     const { today } = await calendarToday(admin);
     const requests = chosen(evalRequests(world), opts);
     out(`The known week is made (today is ${today}). Playing ${requests.length} requests, ceiling ${two(opts.ceilingUsd)} USD.`);
@@ -381,7 +394,7 @@ async function main(): Promise<number> {
           run.stop = `${err.message}: without it the cost cannot be counted`;
           break;
         }
-        result = { id: request.id, kind: request.kind, who: request.who, language: request.language, messages: request.messages, pass: false, failed: [`could not be played: ${(err as Error).name} ${(err as Error).message}`], steps: 0, seconds: 0, usage: NO_USAGE, cents: 0, centsWithoutCache: 0, models: [], efforts: [], exchanges: [], tools: [], toolErrors: [], proposal: null, outcomes: null, hand: request.hand ?? null };
+        result = { id: request.id, kind: request.kind, who: request.who, language: request.language, messages: request.messages, pass: false, failed: [`could not be played: ${(err as Error).name} ${(err as Error).message}`], wrongCalendar: false, steps: 0, seconds: 0, usage: NO_USAGE, cents: 0, centsWithoutCache: 0, models: [], efforts: [], exchanges: [], tools: [], toolErrors: [], proposal: null, outcomes: null, hand: request.hand ?? null };
       }
       played.push(result);
       out(line(result));
@@ -394,12 +407,14 @@ async function main(): Promise<number> {
     run.stop = `failed: ${(err as Error).message}`;
   } finally {
     await putSettings(admin, settings);
-    await removeWeek(admin, () => undefined);
+    await putSettings(superuser, settingsOfSecond, SECOND_CALENDAR);
+    await removeWeek(admin, superuser, () => undefined);
   }
 
   const sum = totals(played, opts.ceilingUsd, run.stop);
   out('');
   out(`${sum.passed} of ${sum.requests} passed, ${sum.steps} steps, on ${sum.models.join('+') || 'no model'} at effort ${sum.efforts.join('+') || 'unknown'}.`);
+  out(`The wrong calendar chosen: in ${sum.wrongCalendar} of ${sum.requests} requests.`);
   out(`Seconds per step: median ${two(sum.secondsPerStep.median)}, slowest ${two(sum.secondsPerStep.slowest)}.`);
   out(`Cents per exchange: median ${two(sum.centsPerExchange.median)}, dearest ${two(sum.centsPerExchange.dearest)}; a plain answer ${two(sum.centsByKind.plain)}, a reading ${two(sum.centsByKind.reading)}, a change ${two(sum.centsByKind.change)}.`);
   out(`Tokens: input ${sum.usage.input}, output ${sum.usage.output}, cache read ${sum.usage.cacheRead}, cache written ${sum.usage.cacheWrite}.`);

@@ -15,6 +15,7 @@ Ideas used here, explained once for all journeys:
 [the language of a conversation](../concepts.md#the-language-of-a-conversation),
 [the line of the application, and the gaps in `seq`](../concepts.md#the-line-of-the-application-and-the-gaps-in-seq),
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit),
 [a full conversation](../concepts.md#a-full-conversation),
@@ -39,11 +40,11 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **`chat-full`**: a throw-away User, the person of this block.
-- **The Administrator** (`admin@example.com`, `admin` on this page): prepares and removes the month of
+- **`chat-full`**: a throw-away User of the first calendar, the person of this block.
+- **The Administrator** of the first calendar (`admin@example.com`, `admin` on this page): prepares and removes the month of
   calendar the block reads.
 - **The fake Claude**: for the block's sentence it answers every step in the same way, with six
-  requests for the tool `get_calendar`, each for the same 31 days. No model would send that:
+  requests for the tool `get_calendar`, each for the same 31 days of the first calendar. No model would send that:
   the answer is written by hand, to fill a conversation with the largest results a User's tools
   give.
 
@@ -51,7 +52,8 @@ Ideas used here, explained once for all journeys:
 
 The file's `beforeAll` signs in `admin` and removes what an interrupted run left in the calendar
 under each name of `JOURNEY_TYPES`, this block's `assistant filling journey` among them
-(`removeFromCalendar()`). The block's `beforeAll`:
+(`removeFromCalendar()`; it does the same in the second calendar, which this block does not
+use). The block's `beforeAll`:
 
 1. makes `chat-full` again and signs it in (`newUser()`), and keeps its `sub`;
 2. removes again what its own earlier run may have left (`removeFromCalendar()`);
@@ -75,9 +77,11 @@ calls `POST /assistant/continue` for as long as the answer says `working`.
 
 1. There is no conversation yet, so the server asks the language: English.
 2. The server asks Claude for the step. The fake answers with six requests for `get_calendar`,
-   from the first day of the month to the last.
+   each with the `calendarId` of the first calendar, from the first day of the month to the
+   last.
 3. The server looks at the first five (`runStep()` in `backend/src/assistant/exchange.ts`): it
-   runs each by calling the code of `GET /calendars/{calendarId}/view` as `chat-full`, and cuts each result at
+   checks each (`checkRequest()`; the person's calendars are read once for the whole step,
+   through the code of `GET /me`), and runs each by calling the code of `GET /calendars/{calendarId}/view` as `chat-full`, and cuts each result at
    6 000 bytes (`cappedJson()`). The sixth is not run: its result is an error, `too_many_reads`,
    with a sentence that tells Claude to ask again in its next answer.
 4. The server looks at the size: what was stored before plus what this step adds. Under
@@ -205,14 +209,14 @@ below.
 | The routes | `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts`; `POST /assistant/continue`: `backend/src/handlers/continueAssistant.ts`; `GET` and `DELETE /assistant/conversation`: `backend/src/handlers/getConversation.ts`, `backend/src/handlers/endConversation.ts` |
 | The refusal | `sendMessage()` in `backend/src/assistant/exchange.ts`: `messageCount` and `storedBytes` of the conversation against `ASSISTANT_LIMITS`, after the check of the day's use; `conversation_full` in `REFUSALS`, `backend/src/assistant/conversation.ts` |
 | The stop after a step | `runStep()` in `backend/src/assistant/exchange.ts`: after the results of the reads, first the count of requests to Claude, then the stored size with this step's messages (`storedBytesOf()`), which adds the notice |
-| The reads of one answer | `runStep()`: the requests that are not changes are counted, and those after the fifth get `notRun()` of `backend/src/assistant/tools/run.ts` with `too_many_reads` |
+| The reads of one answer | `runStep()`: the requests that are not changes are counted, and those after the fifth get `notRun()` of `backend/src/assistant/tools/run.ts` with `too_many_reads`; the others are checked by `checkRequest()` and run by `runRead()` of the same file |
 | The limits | `conversationBytes`, `readsPerAnswer`, `modelRequestsPerMessage` in `ASSISTANT_LIMITS`, `shared/src/assistant/limits.ts` |
 | The cut | `cappedJson()` and `RESULT_CAP_BYTES` in `backend/src/assistant/tools/result.ts`; the days of a result: `backend/src/assistant/tools/getCalendar.ts` |
 | The stored size | `messageItems()`, `startConversation()` and `saveStep()` in `backend/src/lib/assistantDb.ts`: the bytes of each `content` as the JSON text it is stored as, added up in `storedBytes` |
 | The fixed sentence | `conversationFull` in `shared/src/assistant/texts.en.ts` |
 | The fake's answers | the sentence and `tool-get-calendar-month-six-times` in `backend/tests/integration/fake-claude/answers.json`; the marks in `backend/docker/fake-claude.mjs` |
 | Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/patterns`, `DELETE /calendars/{calendarId}/patterns/{patternId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/patterns`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator |
-| Test helpers | in the block: `measured()`; in the file: `newUser()`, `say()`, `goOn()`, `conversation()`, `startAgain()`, `storedEntries()`, `none()`, `dayOfJourney()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `weighAssistant()`, `assistantStepCost()`, `reportAssistantCosts()`, `itemBytes()`, `localDailyMessageLimit()` |
+| Test helpers | in the block: `measured()`; in the file: `newUser()`, `say()`, `goOn()`, `conversation()`, `startAgain()`, `none()`, `dayOfJourney()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `calendarPath()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `storedEntries()`, `weighAssistant()`, `assistantStepCost()`, `reportAssistantCosts()`, `itemBytes()`, `localDailyMessageLimit()` |
 | Constants | the block's `TYPE`, `USER`, `ASK`, `FULL`, `RESULT_CAP`; `JOURNEY_TYPES`, `HELLO`, `HELLO_ANSWER`, `LIMIT` |
 
 ## Background: what each request cost the table

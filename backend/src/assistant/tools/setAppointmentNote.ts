@@ -1,6 +1,6 @@
 import { Note, Ulid, type Appointment, type NoteSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { appointmentById, appointmentSubject, summaryOf } from './facts';
 import { appointmentForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
@@ -18,6 +18,7 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 // neither is accepted.
 const Input = z
   .object({
+    calendarId: CALENDAR_ID,
     appointmentId: Ulid.describe('The id of the appointment, as list_appointments or get_calendar gave it. Never a date or a time, and never a guess.'),
     note: z
       .string()
@@ -47,12 +48,12 @@ const parts: ChangeTool<Input, NoteSummary> = {
     // The facts of a note: the appointment the id stands for, the note as the route will take it
     // (trimmed) and the note the appointment has. A note equal to the one it has is not proposed:
     // the route would write nothing.
-    read: async ({ appointmentId, note: written }, context, route) => {
+    read: async ({ calendarId, appointmentId, note: written }, context, route) => {
       const note = Note.safeParse(written);
       if (!note.success) {
         return { ok: false, error: 'invalid_note', message: 'The note is not valid: at most 500 characters, and no control characters except a line break.' };
       }
-      const found = await appointmentById(route, appointmentId);
+      const found = await appointmentById(route, calendarId, appointmentId);
       if (!found.ok) return found;
       const previous = found.appointment.note;
       if (note.data === previous) {
@@ -60,7 +61,7 @@ const parts: ChangeTool<Input, NoteSummary> = {
       }
       return {
         ok: true,
-        call: calendarCall('PATCH', '/appointments/{appointmentId}', { pathParameters: { appointmentId }, body: { note: note.data } }),
+        call: calendarCall(calendarId, 'PATCH', '/appointments/{appointmentId}', { pathParameters: { appointmentId }, body: { note: note.data } }),
         subjects: [appointmentSubject(appointmentId)],
         facts: { appointment: summaryOf(found.appointment, context), note: note.data, previous },
       };

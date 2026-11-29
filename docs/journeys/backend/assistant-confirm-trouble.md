@@ -19,7 +19,8 @@ Ideas used here, explained once for all journeys:
 [the settings](../concepts.md#the-settings),
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
-[the calendar in the path](../concepts.md#the-calendar-in-the-path).
+[the calendar in the path](../concepts.md#the-calendar-in-the-path),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation).
 
 ## What this block proves
 
@@ -45,13 +46,15 @@ Ideas used here, explained once for all journeys:
 
 ## Before the block starts
 
-The file's `beforeAll` signs in `admin` and removes what an interrupted run of any of the four
-blocks that use the calendar left on a day still to come (`removeFromCalendar()` for each name of
-`JOURNEY_TYPES`). The block's `beforeAll` works out **the day**, 28 days
+The file's `beforeAll` signs in `admin` and the Administrator of the second calendar
+(`bruno@example.com`), and removes what an interrupted run of any block left today or on a day
+still to come: in the first calendar, `removeFromCalendar()` for each name of `JOURNEY_TYPES`; in the
+second, the same as its Administrator, for each name of `SECOND_CALENDAR_TYPES`; and the link to
+the second calendar that one block gives `admin` (`removeLink()`). The block's `beforeAll` works out **the day**, 28 days
 after today in the calendar's time zone (`dayOfJourney(28)`, the fake's `{{date+28}}`), creates
 `chat-trouble` and `chat-rival` again and signs them in, removes again what its own earlier run may
 have left under the type name `assistant trouble journey` (`removeFromCalendar()`, every day from
-tomorrow to 28 days ahead), then creates that type and a one-off window 04:00–07:00 of it on the
+today to 28 days ahead), then creates that type and a one-off window 04:00–07:00 of it on the
 day (`openWindow()`), and keeps the type's id.
 
 The window gives three slots of one hour, one for each test:
@@ -63,7 +66,11 @@ The window gives three slots of one hour, one for each test:
 | 06:00 | 3 | `chat-trouble` |
 
 Each test starts with the block's `propose()`: `chat-trouble` sends the sentence, and the helper
-checks `status` `awaiting_confirmation` and gives the `proposalId`.
+checks `status` `awaiting_confirmation` and gives the `proposalId`. Each of the fake's three
+requests for `book_appointment` names the first calendar by its `calendarId`, and each proposal's
+sentence starts with that calendar's name, "In the calendar "Studio Ada": ", which
+`bookingProposal()` expects
+([several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation)).
 
 ## Test 1: the slot is taken meanwhile
 
@@ -185,7 +192,7 @@ never talked to the assistant and has no item there.
   had lowered it.
 - The `afterAll` cancels, deletes and removes whatever happened; if the run is stopped before
   it, the next run removes the appointments, the window and the type first, in the file's
-  `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from tomorrow
+  `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from today
   to 28 days ahead, so a run started on a later date finds them too.
 - The two Users are removed with `removePersonIfPresent()`, straight in the local stack, each one's link in the `calendar` table and its account in cognito-local:
   nothing is cancelled by it.

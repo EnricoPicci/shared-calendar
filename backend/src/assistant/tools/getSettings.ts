@@ -1,14 +1,14 @@
 import type { CalendarSettings } from '@shared-calendar/shared';
 import { z } from 'zod';
 import { handler } from '../../handlers/getCalendarSettings';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { settingsForModel } from './result';
 import type { ReadTool, ToolDefinition } from './tool';
 
 // The tool for GET /calendars/{calendarId}/settings (docs/CONVERSATIONAL_ARCHITECTURE.md section
 // 3): the rules every booking and cancellation follows. Both roles; the route answers them alike.
 
-const Input = z.object({}).strict();
+const Input = z.object({ calendarId: CALENDAR_ID }).strict();
 
 export const getSettingsDefinition: ToolDefinition = {
   name: 'get_settings',
@@ -24,7 +24,7 @@ export const getSettingsDefinition: ToolDefinition = {
 
 const parts: ReadTool<z.infer<typeof Input>> = {
   definition: getSettingsDefinition,
-  toHandler: { handler, request: () => calendarCall('GET', '/settings') },
+  toHandler: { handler, request: ({ calendarId }) => calendarCall(calendarId, 'GET', '/settings') },
   toModel: (body) => ({ fields: settingsForModel(body as CalendarSettings) }),
 };
 export const getSettings = parts as ReadTool;

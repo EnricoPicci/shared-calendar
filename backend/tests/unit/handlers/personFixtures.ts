@@ -10,7 +10,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 export const USER_POOL = 'eu-west-1_TEST';
 /**
  * The first calendar of these tests: the lowest identifier a calendar can have, so the first of
- * any list of calendars; the same identifier as `INTERIM_CALENDAR_ID` of src/lib/interimCalendar.ts.
+ * any list of calendars.
  */
 export const INTERIM = '00000000000000000000000000';
 export const ADA = '11111111-1111-4111-8111-111111111111';

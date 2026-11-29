@@ -1,6 +1,6 @@
 import { CALENDAR_LIMITS, LocalDate, overlaps, type DateOverride, type DayChangeSummary, type HoursSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { END_AFTER_START, endsAfterStart, lastsWholeHoursOf, WHOLE_HOURS, hoursInput, hoursOf, namedHours, overrideSubject, presentDay, presentTypes } from './facts';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
@@ -20,6 +20,7 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
 const Input = z
   .object({
+    calendarId: CALENDAR_ID,
     date: LocalDate.describe("The date whose hours are set, a date of the calendar's time zone as YYYY-MM-DD, today or later."),
     windows: z
       .array(z.object(hoursInput).strict().refine(endsAfterStart, END_AFTER_START).refine(lastsWholeHoursOf, WHOLE_HOURS))
@@ -52,15 +53,15 @@ const parts: ChangeTool<Input, DayChangeSummary> = {
     // The facts of new hours for a date: the day as it is (what the patterns give it, or the
     // hours it has of its own, and its extra windows) and the name of each type. Two of the new
     // stretches that overlap, and hours equal to those the date has of its own, are not proposed.
-    read: async ({ date, windows: given }, { timeZone }, route) => {
+    read: async ({ calendarId, date, windows: given }, { timeZone }, route) => {
       const windows = [...given].sort(byStart);
       const clash = windows.find((window, index) => index > 0 && overlaps(windows[index - 1]!, window));
       if (clash) {
         return { ok: false, error: 'availability_overlap', message: `The hours given overlap each other at ${clash.start}. Give stretches that do not overlap; one may start when another ends.` };
       }
-      const day = await presentDay(route, date, timeZone);
+      const day = await presentDay(route, calendarId, date, timeZone);
       if (!day.ok) return day;
-      const present = await presentTypes(route);
+      const present = await presentTypes(route, calendarId);
       if (!present.ok) return present;
       const then: HoursSummary[] = [];
       for (const window of windows) {
@@ -74,7 +75,7 @@ const parts: ChangeTool<Input, DayChangeSummary> = {
       }
       return {
         ok: true,
-        call: calendarCall('PUT', '/overrides/{date}', { pathParameters: { date }, body: { windows } }),
+        call: calendarCall(calendarId, 'PUT', '/overrides/{date}', { pathParameters: { date }, body: { windows } }),
         subjects: [overrideSubject(date)],
         facts: {
           date,

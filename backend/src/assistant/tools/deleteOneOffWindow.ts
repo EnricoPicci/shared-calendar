@@ -1,6 +1,6 @@
 import { LocalDate, Ulid, type WindowSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { namedHours, presentDay, windowSubject } from './facts';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
@@ -17,6 +17,7 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
 const Input = z
   .object({
+    calendarId: CALENDAR_ID,
     date: LocalDate.describe('The date the window is on, as YYYY-MM-DD: the date of the day get_calendar showed it in.'),
     windowId: Ulid.describe('The id of the extra window to delete, as get_calendar gave it for a window whose "source" is "one_off". Never a guess.'),
   })
@@ -41,8 +42,8 @@ const parts: ChangeTool<Input, WindowSummary> = {
   confirmation: {
     // The facts of a deletion: the extra window the id stands for among those of its date, with
     // its hours and the name of its type. The route takes no body.
-    read: async ({ date, windowId }, { timeZone }, route) => {
-      const day = await presentDay(route, date, timeZone);
+    read: async ({ calendarId, date, windowId }, { timeZone }, route) => {
+      const day = await presentDay(route, calendarId, date, timeZone);
       if (!day.ok) return day;
       const window = day.windows.find((candidate) => candidate.source === 'one_off' && candidate.sourceId === windowId);
       if (!window) {
@@ -54,7 +55,7 @@ const parts: ChangeTool<Input, WindowSummary> = {
       }
       return {
         ok: true,
-        call: calendarCall('DELETE', '/windows/{windowId}', { pathParameters: { windowId } }),
+        call: calendarCall(calendarId, 'DELETE', '/windows/{windowId}', { pathParameters: { windowId } }),
         subjects: [windowSubject(windowId)],
         facts: { date, ...namedHours(window) },
       };

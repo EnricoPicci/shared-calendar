@@ -1,6 +1,4 @@
 import { calendarPartition } from '../../../src/lib/calendarKeys';
-import { INTERIM_CALENDAR_ID } from '../../../src/lib/interimCalendar';
-import { Ulid } from '@shared-calendar/shared';
 
 // The keys of a calendar's items (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.1).
 describe('calendarPartition', () => {
@@ -18,9 +16,5 @@ describe('calendarPartition', () => {
       expect(calendarPartition(A, kind).startsWith(`CAL#${B}#`)).toBe(false);
     }
     expect(calendarPartition(A, 'TYPE')).not.toBe(calendarPartition(A, 'PATTERN'));
-  });
-
-  it('the interim calendar has an identifier of the shape every calendar has', () => {
-    expect(Ulid.safeParse(INTERIM_CALENDAR_ID).success).toBe(true);
   });
 });

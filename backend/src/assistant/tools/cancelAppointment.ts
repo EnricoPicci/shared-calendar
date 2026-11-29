@@ -1,6 +1,6 @@
 import { Ulid, type Appointment, type AppointmentSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { appointmentById, appointmentSubject, summaryOf } from './facts';
 import { appointmentForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
@@ -14,6 +14,7 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
 const Input = z
   .object({
+    calendarId: CALENDAR_ID,
     appointmentId: Ulid.describe('The id of the appointment to cancel, as list_appointments or get_calendar gave it. Never a date or a time, and never a guess.'),
   })
   .strict();
@@ -37,12 +38,12 @@ const parts: ChangeTool<Input, AppointmentSummary> = {
   confirmation: {
     // The facts of a cancellation: the appointment the id stands for, among those the person may
     // still act on. The route takes no body.
-    read: async ({ appointmentId }, context, route) => {
-      const found = await appointmentById(route, appointmentId);
+    read: async ({ calendarId, appointmentId }, context, route) => {
+      const found = await appointmentById(route, calendarId, appointmentId);
       if (!found.ok) return found;
       return {
         ok: true,
-        call: calendarCall('POST', '/appointments/{appointmentId}/cancel', { pathParameters: { appointmentId } }),
+        call: calendarCall(calendarId, 'POST', '/appointments/{appointmentId}/cancel', { pathParameters: { appointmentId } }),
         subjects: [appointmentSubject(appointmentId)],
         facts: summaryOf(found.appointment, context),
       };

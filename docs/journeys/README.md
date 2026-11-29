@@ -152,6 +152,12 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`backend/assistant-places.md`](backend/assistant-places.md) | `backend/tests/integration/assistant.test.ts`, `the places of a type through the assistant (3, 5.5 rule 4, 7.3)` |
 | [`backend/assistant-type-capacity.md`](backend/assistant-type-capacity.md) | `backend/tests/integration/assistant.test.ts`, `a type created with a capacity and edited through the assistant (3, 5.4)` |
 | [`backend/assistant-mail.md`](backend/assistant-mail.md) | `backend/tests/integration/assistant.test.ts`, `a mail asked for through the assistant (3, 5.4, 5.5)` |
+| [`backend/assistant-my-calendars.md`](backend/assistant-my-calendars.md) | `backend/tests/integration/assistant.test.ts`, `the person's calendars: list_my_calendars (3, 5.1)` |
+| [`backend/assistant-other-calendar.md`](backend/assistant-other-calendar.md) | `backend/tests/integration/assistant.test.ts`, `a calendar that is not the person's (7.4, 8)` |
+| [`backend/assistant-two-roles.md`](backend/assistant-two-roles.md) | `backend/tests/integration/assistant.test.ts`, `an Administrator's tool on a calendar where the person is a User (3, 7.4)` |
+| [`backend/assistant-two-calendars.md`](backend/assistant-two-calendars.md) | `backend/tests/integration/assistant.test.ts`, `a proposal over two calendars (5.4, 5.5)` |
+| [`backend/assistant-busy-elsewhere.md`](backend/assistant-busy-elsewhere.md) | `backend/tests/integration/assistant.test.ts`, `busy in another calendar, and a conversation in Italian (3, 5.5)` |
+| [`backend/assistant-calendar-on-screen.md`](backend/assistant-calendar-on-screen.md) | `backend/tests/integration/assistant.test.ts`, `the calendar on the person's screen (4.2, 6)` |
 | [`backend/mail-mailer.md`](backend/mail-mailer.md) | `backend/tests/integration/mail.test.ts`, `the mailer run by hand (6.1, 6.3)` |
 | [`backend/mail-route.md`](backend/mail-route.md) | `backend/tests/integration/mail.test.ts`, `POST /calendars/{calendarId}/mail (6.5, 9.1)` |
 | [`backend/mail-two-calendars.md`](backend/mail-two-calendars.md) | `backend/tests/integration/mail.test.ts`, `two calendars: a mail, the daily settings and the daily mail are each calendar's own` |

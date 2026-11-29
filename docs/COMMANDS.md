@@ -83,10 +83,11 @@ the scripts themselves win, and this document is fixed.
 
 **The local accounts** (`backend/scripts/local-seed.sh`). A person signs in with their e-mail
 address; every address is invented, at `example.com`, and every link is accepted. The first
-calendar, "Studio Ada", has the identifier `00000000000000000000000000`: it is the one calendar
-the assistant works on (`docs/MULTI_CALENDAR_PLAN.md` decision D2); every
-other route takes its calendar from its path, `/calendars/{calendarId}/…`, and the daily mail
-goes over every calendar. The second, "Studio Bruno", is `00000000000000000000000001`.
+calendar, "Studio Ada", has the identifier `00000000000000000000000000`, the lowest a calendar
+can have, which the tests name by default; the second, "Studio Bruno", is
+`00000000000000000000000001`. No part works on one of them alone: a route takes its calendar
+from its path, `/calendars/{calendarId}/…`, a tool of the assistant from its input, and the daily
+mail goes over every calendar.
 
 | Address | Password | What they are |
 |---|---|---|
@@ -232,10 +233,10 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   `xhigh`, `max`; `local:up` refuses another value. Without them the template's model and the
   effort `low` are used, and a `local:up` without them is the way back.
 - **`npm run assistant:eval -w backend`: the evaluation with the real model**
-  (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 12.3). It plays 69 requests in English and
-  Italian, two of them a first message in German, against the local API and checks what Claude
-  did. **It costs money at Anthropic**: about 53 US cents and four minutes for the whole list on `claude-sonnet-5-5`, 3 cents on
-  `claude-haiku-5-5`. It is no part of `verify`. Run it before a deployment that changes the
+  (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 12.3). It plays 90 requests in English and
+  Italian, two of them a first message in German and 21 over two or three calendars, against the local API and checks what Claude
+  did, the wrong calendar chosen among it. **It costs money at Anthropic**: about 53 US cents and four minutes for the 69 requests with one calendar on `claude-sonnet-5-5`, 3 cents on
+  `claude-haiku-5-5`; the whole list of 90 has not been played, and its cost is to be said before it is. It is no part of `verify`. Run it before a deployment that changes the
   instructions (`backend/src/assistant/prompt.ts`), a tool or the model.
   - It needs: the real Claude wired; **a stack started afresh** (`local:down`, `local:up`), as
     it refuses a calendar that holds a type whose name does not start with "eval", so never
@@ -248,8 +249,9 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     `--out` writes the run as JSON, `--hand` writes the answers a person must read; `--only`
     with ids, or `--kind` with a kind, plays part of the list; `--log` names another log file.
     `-- --list` prints the list and its checks, plays nothing, costs nothing and needs no stack.
-  - It makes the accounts `eval-anna` and `eval-bruno` and the types "eval Visit",
-    "eval Lesson" and "eval Swimming Pool" (capacity 3), and removes them at the end, also when stopped with Ctrl-C. The
+  - It makes the accounts `eval-anna`, `eval-bruno` and `eval-mira`, the types "eval Visit",
+    "eval Lesson" and "eval Swimming Pool" (capacity 3) in the first calendar, a type
+    "eval Visit" in the second and a third calendar, "eval Studio Mira", and removes them at the end, also when stopped with Ctrl-C. The
     appointments it made stay in the table, cancelled. Never run it together with a gate or
     with the integration tests.
   - When a request fails, play it again alone before believing it: the model does not answer

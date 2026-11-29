@@ -1,8 +1,8 @@
-import { LocalDate, localTimeOf, type CalendarView, type ListTypesResponse, type Slot } from '@shared-calendar/shared';
+import { LocalDate, localDateOf, localTimeOf, type CalendarView, type ListTypesResponse, type Slot } from '@shared-calendar/shared';
 import { z } from 'zod';
 import { handler } from '../../handlers/getCalendar';
 import { handler as listTypes } from '../../handlers/listAvailabilityTypes';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { appointmentForModel, localEndTime, slotTime, WEEKDAY_NAMES } from './result';
 import type { ReadTool, ToolDefinition } from './tool';
 
@@ -21,6 +21,7 @@ import type { ReadTool, ToolDefinition } from './tool';
 // route refuses a period that ends before it starts or is longer than 31 days.
 const Input = z
   .object({
+    calendarId: CALENDAR_ID,
     from: LocalDate.describe("The first day of the period, a date of the calendar's time zone as YYYY-MM-DD."),
     to: LocalDate.describe('The last day of the period, included, as YYYY-MM-DD. At most 30 days after "from".'),
   })
@@ -34,11 +35,12 @@ export const getCalendarDefinition: ToolDefinition = {
     "(the person's own for a User, everybody's for the Administrator). A day that is not in the answer has no open hours and no appointments. " +
     'A type may hold several people at the same time: a window then gives its "capacity", and each of its free slots is followed by its places left in brackets, as "10:00 (2 of 3 places left)". ' +
     'A window without "capacity" holds one person at a time. ' +
+    'For a User, a day also gives "busyElsewhere" when the person has appointments in their other calendars on it: the times they are busy there, over which no free slot is given. Which appointments they are, list_appointments on the other calendars says. ' +
     'On the one night a year when the clocks go back, a time comes twice: the second of the two free slots is then written with " (second)" after it. ' +
     'To book a free slot, give book_appointment its time alone, without the brackets (and "occurrence" for a second time). ' +
     'Use it for every question about free times or about what a day or a week looks like. All dates and times are in the calendar\'s time zone.',
   descriptionForAdmin:
-    'For the Administrator each window also gives the id of its type ("typeId"), the one to give when hours are set, and says where it comes from ("source"): "pattern" for a weekly pattern, "override" for the hours that date has of its own in the place of the patterns, ' +
+    'To the Administrator of the calendar each window also gives the id of its type ("typeId"), the one to give when hours are set, and says where it comes from ("source"): "pattern" for a weekly pattern, "override" for the hours that date has of its own in the place of the patterns, ' +
     '"one_off" for an extra window added on that date, which then has its "id" too. Each day says whether it has such hours of its own ("hasOverride"): ' +
     'a day with "hasOverride" true and no window from an override is closed as far as the weekly patterns go. ' +
     'A day also gives the start times of the slots that are full ("fullSlots"), which only a booking over the capacity can take.',
@@ -57,8 +59,8 @@ const parts: ReadTool<z.infer<typeof Input>> = {
   definition: getCalendarDefinition,
   toHandler: {
     handler,
-    request: ({ from, to }) => calendarCall('GET', '/view', { query: { from, to } }),
-    also: { handler: listTypes, call: calendarCall('GET', '/types') },
+    request: ({ calendarId, from, to }) => calendarCall(calendarId, 'GET', '/view', { query: { from, to } }),
+    also: { handler: listTypes, request: ({ calendarId }) => calendarCall(calendarId, 'GET', '/types') },
   },
   // A day as its windows, its free slot starts and its appointments, in wall-clock times. The days
   // with nothing on them are left out, which keeps a month of mostly closed days small; the busy
@@ -68,7 +70,9 @@ const parts: ReadTool<z.infer<typeof Input>> = {
   // from, the id of an extra window and whether the date has hours of its own are given to the
   // Administrator only, who alone can change the hours; a day closed by hours of its own is then
   // kept. A window's capacity is given when it is above 1, which keeps the calendar of one person
-  // per type as small as it was.
+  // per type as small as it was. A User's day also gives the times the person is busy in their
+  // other calendars, as two wall-clock times and nothing else
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.2): the route gives the Administrator none.
   toModel: (body, { timeZone, role }, also) => {
     const view = body as CalendarView;
     const admin = role === 'admin';
@@ -76,6 +80,9 @@ const parts: ReadTool<z.infer<typeof Input>> = {
     const days = view.days
       .map((day) => {
         const full = day.slots.filter((slot) => slot.placesLeft === 0).map((slot) => slotTime(slot.start, timeZone));
+        const elsewhere = view.busyElsewhere
+          .filter((busy) => localDateOf(busy.start, timeZone) === day.date)
+          .map((busy) => ({ start: localTimeOf(busy.start, timeZone), end: localEndTime(busy.end, day.date, timeZone) }));
         return {
           date: day.date,
           weekday: WEEKDAY_NAMES[day.weekday - 1],
@@ -93,6 +100,7 @@ const parts: ReadTool<z.infer<typeof Input>> = {
           }),
           freeSlots: day.slots.filter((slot) => slot.placesLeft > 0).map((slot) => freeSlot(slot, timeZone)),
           ...(admin && full.length > 0 && { fullSlots: full }),
+          ...(elsewhere.length > 0 && { busyElsewhere: elsewhere }),
           appointments: view.appointments.filter((appointment) => appointment.date === day.date).map((appointment) => appointmentForModel(appointment, timeZone)),
         };
       })

@@ -24,7 +24,8 @@ Ideas used here, explained once for all journeys:
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit),
-[the calendar in the path](../concepts.md#the-calendar-in-the-path).
+[the calendar in the path](../concepts.md#the-calendar-in-the-path),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation).
 
 ## What this block proves
 
@@ -47,7 +48,8 @@ Ideas used here, explained once for all journeys:
   themself, through the calendar's own route, before the conversation starts.
 - **The Administrator** (`admin@example.com`, `admin` on this page): prepares and removes the piece of
   calendar the block uses.
-- **The fake Claude**: for the block's sentence it answers in three steps. First it asks for the
+- **The fake Claude**: for the block's sentence it answers in three steps. Both its requests for
+  a tool name the first calendar by its `calendarId`. First it asks for the
   tool `list_appointments`, for one day. Then it asks for the tool `set_appointment_note`, with
   the id of the first appointment of the list it was given (its mark `{{appointment-id-1}}`) and
   the note `bring the documents`. Last, it answers with the last result of a tool it was given,
@@ -55,9 +57,11 @@ Ideas used here, explained once for all journeys:
 
 ## Before the block starts
 
-The file's `beforeAll` signs in `admin` and removes what an interrupted run of any block that
-uses the calendar left on a day still to come (`removeFromCalendar()` for each name of
-`JOURNEY_TYPES`). The block's `beforeAll`:
+The file's `beforeAll` signs in `admin` and the Administrator of the second calendar
+(`bruno@example.com`), and removes what an interrupted run of any block left today or on a day
+still to come: in the first calendar, `removeFromCalendar()` for each name of `JOURNEY_TYPES`; in the
+second, the same as its Administrator, for each name of `SECOND_CALENDAR_TYPES`; and the link to
+the second calendar that one block gives `admin` (`removeLink()`). The block's `beforeAll`:
 
 1. works out **the day** (`dayOfJourney(22)`): 22 days after today's date in the calendar's time
    zone, which it reads from the settings as the Administrator. It is the day the fake asks the list of:
@@ -66,7 +70,7 @@ uses the calendar left on a day still to come (`removeFromCalendar()` for each n
    test 1;
 2. makes `chat-note` again and signs it in (`newUser()`);
 3. removes again what its own earlier run may have left (`removeFromCalendar()`), on every day
-   from tomorrow to 28 days ahead: it cancels the booked appointments whose type is named
+   from today to 28 days ahead: it cancels the booked appointments whose type is named
    `assistant note journey`, deletes the one-off windows of that type, then the types of that
    name;
 4. creates the type `assistant note journey` and, on the day, a one-off window 05:00–07:00 of
@@ -86,13 +90,14 @@ block looks only at its own.
 (`askForChange()`). The proposal comes after two requests.
 
 1. `POST /assistant/messages`. There is no conversation yet, so the server asks the language:
-   English. Then it asks Claude for the step. The fake asks for `list_appointments`, from the
-   day to the day. The server runs this read: it calls the code of `GET /calendars/{calendarId}/appointments`
+   English. Then it asks Claude for the step. The fake asks for `list_appointments`, in the
+   first calendar, from the day to the day. The server finds that calendar among the calendars
+   of `chat-note` ([several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation)) and runs this read: it calls the code of `GET /calendars/{calendarId}/appointments`
    as `chat-note`, which lists a User's own booked appointments of that day. It saves the
    message, the line of the application, Claude's request and the result.
 2. `POST /assistant/continue`. The server asks Claude again, now with the list. The fake asks
-   for `set_appointment_note`: the id of the first appointment of that list, and the note
-   `bring the documents`.
+   for `set_appointment_note`: the same `calendarId`, the id of the first appointment of that
+   list, and the note `bring the documents`.
 3. The server sets no note. It reads the appointment the id stands for
    (`appointmentById()`): it calls the code of `GET /calendars/{calendarId}/appointments` again, as
    `chat-note`, for the appointments that have not ended, and looks for the id in the answer.
@@ -108,7 +113,8 @@ The test checks:
   `activity` `null`, `remainingToday` equal to `LIMIT` − 1: `continue` is not a message;
 - the proposal (`proposalOf()`): a `proposalId` that is a ULID, `question` "Make this change?",
   `confirmLabel` "Confirm", `declineLabel` "Don't", and one action whose `outcome` and `error`
-  are `null` and whose `summary` is the sentence the shared texts make for a note: the
+  are `null` and whose `summary` is, after the calendar's name ("In the calendar "Studio Ada": ",
+  which `proposalOf()` puts before each sentence), the sentence the shared texts make for a note: the
   appointment on the day, 05:00 to 06:00, of the type `assistant note journey`, naming no person
   (a User's proposals are about their own appointments), the note `bring the documents` and the
   previous note `first note`. The test builds the expected sentence with the same function of
@@ -160,10 +166,10 @@ of `chat-note` holds seven entries (`storedEntries()`), with the roles `user`, `
 `assistant`, `user`, `assistant`, `user`, `assistant`, and that:
 
 - the third is one `tool_use` block: the tool `list_appointments` with the input
-  `{ from: <the day>, to: <the day> }`;
+  `{ calendarId: <the first calendar's identifier>, from: <the day>, to: <the day> }`;
 - the fifth is one `tool_use` block: the tool `set_appointment_note` with the input
-  `{ appointmentId: <the id kept in the beforeAll>, note: "bring the documents" }`, and no
-  other field.
+  `{ calendarId: <the first calendar's identifier>, appointmentId: <the id kept in the
+  beforeAll>, note: "bring the documents" }`, and no other field.
 
 The seven entries are, in order: the message, the line of the application, Claude's request for
 the list, the list, Claude's request for the change, the result of the change stored at the
@@ -206,9 +212,9 @@ it), its seven entries, and one item of daily use with `messages` 1.
   `working`, with no proposal: test 2 then has no id to confirm.
 - The `afterAll` cancels, deletes and removes whatever happened. If the run is stopped before
   it, the next run removes the appointment, the window and the type first, in the file's
-  `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from tomorrow
+  `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from today
   to 28 days ahead, so a run started on a later date finds them too. What was left on a day
-  that has since become today or passed is not looked at.
+  that has since passed is not looked at.
 - `chat-note` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local:
   nothing is cancelled by it. The cancellation is the
   Administrator's, in `removeFromCalendar()`.
@@ -221,7 +227,7 @@ it), its seven entries, and one item of daily use with `messages` 1.
 | The read, then the proposal | `runStep()` in `backend/src/assistant/exchange.ts`, with `runRead()`, `asksForChange()` and `proposeChange()` of `backend/src/assistant/tools/run.ts` |
 | The tools | `backend/src/assistant/tools/listAppointments.ts`; `backend/src/assistant/tools/setAppointmentNote.ts`: its input, the facts it reads, the request to run, and what Claude gets of the route's answer |
 | The appointment an id stands for | `appointmentById()` and `summaryOf()` in `backend/src/assistant/tools/facts.ts` |
-| The summary | `changes.setAppointmentNote` in `shared/src/assistant/texts.en.ts` |
+| The summary | `changes.setAppointmentNote` and `inCalendar` in `shared/src/assistant/texts.en.ts`; the calendar's name put before the sentence by `proposeChange()` in `backend/src/assistant/tools/run.ts` |
 | The line of progress | `reading.appointments` in `shared/src/assistant/texts.en.ts` |
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`; the handler of the change, `set_appointment_note` in `CHANGE_HANDLERS`, `backend/src/assistant/tools/changeHandlers.ts` |
 | What Claude is told | `DONE` in `backend/src/assistant/proposal.ts`; `appointmentForModel()` in `backend/src/assistant/tools/result.ts` |
@@ -230,4 +236,4 @@ it), its seven entries, and one item of daily use with `messages` 1.
 | Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
 | Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/windows`, `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel`, `DELETE /calendars/{calendarId}/windows/{windowId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator; `GET /calendars/{calendarId}/view` and `POST /calendars/{calendarId}/appointments`, as `chat-note` (`bookSlots()`) |
 | Test helpers | in the file: `newUser()`, `bookSlots()`, `askForChange()`, `say()`, `goOn()`, `confirm()`, `appointmentsOf()`, `proposalOf()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
-| Constants | the block's `TYPE` and `ASK`; `JOURNEY_TYPES`, `LIMIT` |
+| Constants | the block's `TYPE` and `ASK`; `ADA`, the first calendar's identifier; `JOURNEY_TYPES`, `SECOND_CALENDAR_TYPES`, `LIMIT` |

@@ -5,10 +5,12 @@ import type { ToolDefinition as ClaudeTool } from '../../lib/anthropic';
 import type { HttpResponse } from '../../lib/http';
 
 // What a tool of the assistant is (docs/CONVERSATIONAL_ARCHITECTURE.md section 8.2). A tool stands
-// for one route of the calendar and has four parts: its definition, what turns Claude's input
+// for one route of a calendar and has four parts: its definition, what turns Claude's input
 // into the route's request, what turns the route's answer into a small result for Claude, and,
 // for a tool that changes the calendar, what its confirmation shows. A tool holds no rule of the
 // calendar: the route's handler checks the role and everything else, as it does for the web pages.
+// Every tool names the calendar it is about in its input, as `calendarId`, but the one that lists
+// the person's calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1).
 
 // A tool that only reads is run at once. A tool that changes the calendar never is: it becomes a
 // proposal the person confirms (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5).
@@ -24,20 +26,26 @@ export type ToolDefinition = {
   // a User's request to Claude does not hold it.
   descriptionForAdmin?: string;
   kind: ToolKind;
-  // The roles the tool is offered to. A request of another role does not name it, and the core
-  // refuses it before any handler is called.
+  // The roles the tool is for. A person who is the Administrator of no calendar is not offered a
+  // tool of the Administrator alone; and whatever the list offered, a request is refused before any
+  // handler is called when the person's role in the calendar it names is not among these.
   roles: readonly Role[];
-  // The input Claude must give, for the role of the person: where a route takes more from the
-  // Administrator, the Administrator's schema offers more. The same schema gives Claude its JSON
-  // Schema and checks what Claude sent.
+  // True for a tool that is about no calendar: its input has no `calendarId`, and it is run with
+  // the widest role the person holds. Every other tool's input starts with `calendarId`.
+  noCalendar?: true;
+  // The input Claude must give, by role: where a route takes more from the Administrator, the
+  // Administrator's schema offers more. A person offered the Administrator's tools is given the
+  // Administrator's schema, and what Claude sent is checked with the schema of the role the person
+  // has in the calendar the request names.
   input: (role: Role) => z.ZodType;
   // What the tool looks at: for a read, it chooses the line of progress shown after it ran; for a
   // change, it is what its confirmation reads.
   reads: AssistantReadKind;
 };
 
-// What a tool needs to know of the request in progress: the calendar's time zone, in which Claude
-// gives and gets every date and time, and the role of the person.
+// What a tool needs to know of the request in progress: the calendars' time zone, in which Claude
+// gives and gets every date and time, and the role of the person in the calendar the request
+// names (for the tool that names none, the widest role the person holds).
 export type ToolContext = { timeZone: string; role: Role };
 
 // The route's request as a tool asks for it; `event.ts` makes of it the event API Gateway would
@@ -82,8 +90,11 @@ export type ConfirmationRead<Facts> = { ok: true; call: ToolCall; facts: Facts; 
 // The place a booking or a move takes in a slot: the slot, by its start; the places it had left
 // when the calendar was read; who takes the place (the User's identifier, or "" for the person
 // asking, a User); and whether the Administrator asked to go over the capacity, which takes no
-// place from the others (docs/SHARED_CALENDAR_SPEC.md R-BOOK-13).
-export type Place = { slot: string; left: number; who: string; overbook: boolean };
+// place from the others (docs/SHARED_CALENDAR_SPEC.md R-BOOK-13). A tool names the slot by its
+// start; the core then puts the calendar before it and keeps the start alone in `time`, since a
+// slot's places are its calendar's, while a person holds one place at a time over all their
+// calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K4).
+export type Place = { slot: string; left: number; who: string; overbook: boolean; time?: string };
 
 // The fourth part, of a change tool only (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5, rule
 // 2): it reads the facts a proposal shows, through the handler of a route that only reads, and
@@ -107,7 +118,10 @@ export type ReadTool<Input = unknown> = {
     request: (input: Input, context: ToolContext) => ToolCall;
     // A second route the result needs, called after the first with the same identity: its answer
     // gives the names the first route's answer only has the ids of.
-    also?: { handler: RouteHandler; call: ToolCall };
+    also?: { handler: RouteHandler; request: (input: Input, context: ToolContext) => ToolCall };
+    // The route called in the place of the first for a super-user, who holds no link and is
+    // answered by a route of their own (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1).
+    forSuperuser?: { handler: RouteHandler; call: ToolCall };
   };
   // `body` is the parsed body of a 2xx answer of the route, `also` that of the second route.
   toModel: (body: unknown, context: ToolContext, also?: unknown) => ToolResult;
@@ -121,9 +135,9 @@ export type ChangeTool<Input = unknown, Facts = unknown> = {
   definition: ToolDefinition;
   confirmation: ToolConfirmation<Input, Facts>;
   // `body` is the parsed body of the 2xx answer the change route gave at the confirmation. The
-  // third argument is never given to a change: it is here so that both shapes of tool turn an
-  // answer into a result with one signature.
-  toModel: (body: unknown, context: ToolContext, also?: unknown) => ToolResult;
+  // result of a change never depends on the person's role: the confirmation gives the time zone
+  // alone.
+  toModel: (body: unknown, context: Pick<ToolContext, 'timeZone'>) => ToolResult;
 };
 
 export type Tool<Input = unknown> = ReadTool<Input> | ChangeTool<Input>;
@@ -131,7 +145,11 @@ export type Tool<Input = unknown> = ReadTool<Input> | ChangeTool<Input>;
 /** Whether a tool is one that changes the calendar. */
 export const isChange = (tool: Tool): tool is ChangeTool => tool.definition.kind === 'change';
 
-/** The definitions offered to a role, in the order of the list. */
+/**
+ * The definitions offered to a person by the widest role they hold, in the order of the list: the
+ * User's and the Administrator's both to `admin`, the User's alone to `user`
+ * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1, "The tools offered").
+ */
 export function offeredTo(definitions: readonly ToolDefinition[], role: Role): ToolDefinition[] {
   return definitions.filter((definition) => definition.roles.includes(role));
 }
@@ -148,7 +166,7 @@ export function forClaude(definition: ToolDefinition, role: Role): ClaudeTool {
   return { name: definition.name, description, input_schema: schema as ClaudeTool['input_schema'] };
 }
 
-/** The tools a request to Claude names for a role. */
+/** The tools a request to Claude names for a person, by the widest role they hold. */
 export function toolsForClaude(definitions: readonly ToolDefinition[], role: Role): ClaudeTool[] {
   return offeredTo(definitions, role).map((definition) => forClaude(definition, role));
 }

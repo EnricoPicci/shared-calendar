@@ -1,5 +1,4 @@
 import type { Appointment, CalendarView } from '@shared-calendar/shared';
-import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 import { getCalendar } from '../../../../src/assistant/tools/getCalendar';
 import { getSettings } from '../../../../src/assistant/tools/getSettings';
 import { DEFINITIONS, TOOLS } from '../../../../src/assistant/tools/list';
@@ -8,6 +7,9 @@ import { listTypes } from '../../../../src/assistant/tools/listTypes';
 import { appointmentForModel, cappedJson, localDateTime, localEndTime, personForModel, personName, refusalForModel, RESULT_CAP_BYTES } from '../../../../src/assistant/tools/result';
 import { forClaude, offeredTo, toolsForClaude } from '../../../../src/assistant/tools/tool';
 import recorded from './recorded/routes.json';
+
+// The calendar every input of these tests names.
+const CALENDAR = '00000000000000000000000000';
 
 // `recorded/routes.json` holds answers of the local API to the four routes the tools stand for,
 // for a User (alice) and for the Administrator, on a week with one type ("Trial visit"), a window
@@ -26,8 +28,8 @@ const BOB_ID = '22222222-2222-4222-8222-222222222222';
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('the list of tools (3, 8.2)', () => {
-  it('holds the four reads, the four appointment changes and the mail for both roles, then the two reads and the eleven changes of the Administrator, the definitions in the same order as the tools', () => {
-    const FOR_BOTH = ['get_settings', 'list_types', 'get_calendar', 'list_appointments', 'book_appointment', 'cancel_appointment', 'change_appointment', 'set_appointment_note', 'send_calendar_mail'];
+  it('holds the list of the calendars first, then the four reads, the four appointment changes and the mail for both roles, then the two reads and the eleven changes of the Administrator, the definitions in the same order as the tools', () => {
+    const FOR_BOTH = ['list_my_calendars', 'get_settings', 'list_types', 'get_calendar', 'list_appointments', 'book_appointment', 'cancel_appointment', 'change_appointment', 'set_appointment_note', 'send_calendar_mail'];
     const FOR_ADMIN = [
       'list_users',
       'list_patterns',
@@ -45,47 +47,56 @@ describe('the list of tools (3, 8.2)', () => {
     ];
     expect(DEFINITIONS.map((definition) => definition.name)).toEqual([...FOR_BOTH, ...FOR_ADMIN]);
     expect(TOOLS.map((tool) => tool.definition)).toEqual([...DEFINITIONS]);
-    for (const definition of DEFINITIONS.slice(0, 4)) {
+    for (const definition of DEFINITIONS.slice(0, 5)) {
       expect(definition.kind).toBe('read');
       expect(definition.roles).toEqual(['admin', 'user']);
       expect(definition.description.length).toBeGreaterThan(80);
     }
-    for (const definition of DEFINITIONS.slice(4, 9)) expect(definition).toMatchObject({ kind: 'change', roles: ['admin', 'user'] });
-    for (const definition of DEFINITIONS.slice(9, 11)) expect(definition).toMatchObject({ kind: 'read', roles: ['admin'] });
-    for (const definition of DEFINITIONS.slice(11)) expect(definition).toMatchObject({ kind: 'change', roles: ['admin'] });
+    for (const definition of DEFINITIONS.slice(5, 10)) expect(definition).toMatchObject({ kind: 'change', roles: ['admin', 'user'] });
+    for (const definition of DEFINITIONS.slice(10, 12)) expect(definition).toMatchObject({ kind: 'read', roles: ['admin'] });
+    for (const definition of DEFINITIONS.slice(12)) expect(definition).toMatchObject({ kind: 'change', roles: ['admin'] });
+    // The one tool that is about no calendar is the first, so that Claude meets it before the
+    // tools that take what it gives.
+    expect(DEFINITIONS.filter((definition) => definition.noCalendar).map((definition) => definition.name)).toEqual(['list_my_calendars']);
+    expect(DEFINITIONS[0]).toMatchObject({ name: 'list_my_calendars', kind: 'read', roles: ['admin', 'user'], reads: 'calendars' });
     // A User is offered none of the Administrator's tools; the Administrator is offered every tool.
     expect(offeredTo(DEFINITIONS, 'user').map((definition) => definition.name)).toEqual(FOR_BOTH);
     expect(offeredTo(DEFINITIONS, 'admin').map((definition) => definition.name)).toEqual([...FOR_BOTH, ...FOR_ADMIN]);
   });
 
   it('gives Claude each tool as a name, a description and the JSON Schema of its input', () => {
-    const tools = toolsForClaude(DEFINITIONS, 'user');
-    expect(tools.map((tool) => Object.keys(tool))).toEqual(Array(9).fill(['name', 'description', 'input_schema']));
-    expect(tools[0]?.input_schema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
-    expect(tools[1]?.input_schema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
+    let tools = toolsForClaude(DEFINITIONS, 'user');
+    expect(tools.map((tool) => Object.keys(tool))).toEqual(Array(10).fill(['name', 'description', 'input_schema']));
+    const [mine, ...ofCalendar] = tools;
+    expect(mine?.input_schema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
+    tools = ofCalendar;
+    const ONLY_CALENDAR = { type: 'object', properties: { calendarId: { type: 'string', pattern: expect.any(String), description: expect.stringContaining('list_my_calendars') } }, required: ['calendarId'], additionalProperties: false };
+    expect(tools[0]?.input_schema).toEqual(ONLY_CALENDAR);
+    expect(tools[1]?.input_schema).toEqual(ONLY_CALENDAR);
     expect(tools[2]?.input_schema).toEqual({
       type: 'object',
       properties: {
+        calendarId: { type: 'string', pattern: expect.any(String), description: expect.stringContaining('list_my_calendars') },
         from: { type: 'string', pattern: expect.any(String), description: expect.stringContaining('first day') },
         to: { type: 'string', pattern: expect.any(String), description: expect.stringContaining('last day') },
       },
-      required: ['from', 'to'],
+      required: ['calendarId', 'from', 'to'],
       additionalProperties: false,
     });
     expect(tools[3]?.input_schema).toMatchObject({ type: 'object', additionalProperties: false });
-    expect(tools[3]?.input_schema).not.toHaveProperty('required');
-    expect(Object.keys(tools[3]?.input_schema.properties as object)).toEqual(['from', 'to', 'status']);
+    expect(tools[3]?.input_schema.required).toEqual(['calendarId']);
+    expect(Object.keys(tools[3]?.input_schema.properties as object)).toEqual(['calendarId', 'from', 'to', 'status']);
     expect((tools[3]?.input_schema.properties as Record<string, unknown>).status).toMatchObject({ type: 'string', enum: ['booked', 'cancelled', 'all'] });
   });
 
   it("offers `userId` in the input of list_appointments to the Administrator only: an identifier as list_users gives it, never a name", () => {
     const of = (role: 'admin' | 'user') => Object.keys(forClaude(listAppointments.definition, role).input_schema.properties as object);
-    expect(of('admin')).toEqual(['from', 'to', 'status', 'userId']);
+    expect(of('admin')).toEqual(['calendarId', 'from', 'to', 'status', 'userId']);
     expect(of('user')).not.toContain('userId');
-    expect(listAppointments.definition.input('user').safeParse({ userId: BOB_ID }).success).toBe(false);
-    expect(listAppointments.definition.input('admin').safeParse({ userId: BOB_ID }).success).toBe(true);
+    expect(listAppointments.definition.input('user').safeParse({ calendarId: CALENDAR, userId: BOB_ID }).success).toBe(false);
+    expect(listAppointments.definition.input('admin').safeParse({ calendarId: CALENDAR, userId: BOB_ID }).success).toBe(true);
     for (const named of [{ userId: 'bob' }, { userId: 'Bob Bianchi' }, { userId: BOB_ID.toUpperCase().replace('2', 'B') }, { username: 'bob' }]) {
-      expect(listAppointments.definition.input('admin').safeParse(named).success).toBe(false);
+      expect(listAppointments.definition.input('admin').safeParse({ calendarId: CALENDAR, ...named }).success).toBe(false);
     }
     expect(forClaude(listAppointments.definition, 'admin').description).not.toContain('username');
   });
@@ -94,10 +105,10 @@ describe('the list of tools (3, 8.2)', () => {
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('get_settings and list_types (3, 8.3)', () => {
   it('ask their route for nothing and take no input', () => {
-    expect(getSettings.toHandler.request({}, USER)).toEqual({ routeKey: 'GET /calendars/{calendarId}/settings', path: `/calendars/${CALENDAR}/settings`, pathParameters: { calendarId: CALENDAR } });
-    expect(listTypes.toHandler.request({}, USER)).toEqual({ routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } });
-    expect(getSettings.definition.input('user').safeParse({ anything: 1 }).success).toBe(false);
-    expect(listTypes.definition.input('admin').safeParse({}).success).toBe(true);
+    expect(getSettings.toHandler.request({ calendarId: CALENDAR }, USER)).toEqual({ routeKey: 'GET /calendars/{calendarId}/settings', path: `/calendars/${CALENDAR}/settings`, pathParameters: { calendarId: CALENDAR } });
+    expect(listTypes.toHandler.request({ calendarId: CALENDAR }, USER)).toEqual({ routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } });
+    expect(getSettings.definition.input('user').safeParse({ calendarId: CALENDAR, anything: 1 }).success).toBe(false);
+    expect(listTypes.definition.input('admin').safeParse({ calendarId: CALENDAR }).success).toBe(true);
   });
 
   it('give the settings without who saved them', () => {
@@ -115,7 +126,7 @@ describe('get_settings and list_types (3, 8.3)', () => {
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('get_calendar (3, 8.3)', () => {
   it('asks the route for the two local dates as given: nothing is converted on the way in', () => {
-    expect(getCalendar.toHandler.request({ from: '2026-11-23', to: '2026-11-29' }, USER)).toEqual({
+    expect(getCalendar.toHandler.request({ calendarId: CALENDAR, from: '2026-11-23', to: '2026-11-29' }, USER)).toEqual({
       routeKey: 'GET /calendars/{calendarId}/view',
       path: `/calendars/${CALENDAR}/view`,
       pathParameters: { calendarId: CALENDAR },
@@ -123,15 +134,15 @@ describe('get_calendar (3, 8.3)', () => {
     });
     // The two nights the clocks change in Rome, in 2026: the dates stay the dates.
     for (const night of ['2026-03-29', '2026-10-25']) {
-      expect(getCalendar.toHandler.request({ from: night, to: night }, USER).query).toEqual({ from: night, to: night });
+      expect(getCalendar.toHandler.request({ calendarId: CALENDAR, from: night, to: night }, USER).query).toEqual({ from: night, to: night });
     }
   });
 
   it('refuses an input that is not two dates, before any route is asked', () => {
     const input = getCalendar.definition.input('user');
-    expect(input.safeParse({ from: '2026-11-23' }).success).toBe(false);
-    expect(input.safeParse({ from: 'Monday', to: '2026-11-29' }).success).toBe(false);
-    expect(input.safeParse({ from: '2026-11-23', to: '2026-11-29', username: 'bob' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, from: '2026-11-23' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, from: 'Monday', to: '2026-11-29' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, from: '2026-11-23', to: '2026-11-29', username: 'bob' }).success).toBe(false);
   });
 
   it("gives a User the days with open hours, their free slots and the User's own appointments, in local time", () => {
@@ -308,7 +319,7 @@ describe('get_calendar and the capacity of a type (8.3, R-SLOT-02, D29, D30)', (
   const POOL_DAY = view([slot('2026-11-24T08:00:00.000Z', 2), slot('2026-11-24T09:00:00.000Z', 3), slot('2026-11-24T10:00:00.000Z', 0)]);
 
   it('asks GET /calendars/{calendarId}/types after the calendar, for the capacities', () => {
-    expect(getCalendar.toHandler.also?.call).toEqual({ routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } });
+    expect(getCalendar.toHandler.also?.request({ calendarId: CALENDAR, from: '2026-11-24', to: '2026-11-24' }, USER)).toEqual({ routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } });
   });
 
   it("a User: the window's capacity, each free slot with its places left, no full slot and nobody's name", () => {
@@ -358,10 +369,10 @@ describe('get_calendar and the capacity of a type (8.3, R-SLOT-02, D29, D30)', (
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('list_appointments (3, 8.3)', () => {
-  const request = (input: object) => listAppointments.toHandler.request(input as never, ADMIN).query;
+  const request = (input: object) => listAppointments.toHandler.request({ calendarId: CALENDAR, ...input } as never, ADMIN).query;
 
   it('asks for the upcoming ones when no period is given, for the period when it is', () => {
-    expect(listAppointments.toHandler.request({}, USER)).toEqual({ routeKey: 'GET /calendars/{calendarId}/appointments', path: `/calendars/${CALENDAR}/appointments`, pathParameters: { calendarId: CALENDAR }, query: { upcoming: 'true' } });
+    expect(listAppointments.toHandler.request({ calendarId: CALENDAR }, USER)).toEqual({ routeKey: 'GET /calendars/{calendarId}/appointments', path: `/calendars/${CALENDAR}/appointments`, pathParameters: { calendarId: CALENDAR }, query: { upcoming: 'true' } });
     expect(request({ from: '2026-11-23', to: '2026-11-29' })).toEqual({ from: '2026-11-23', to: '2026-11-29' });
     expect(request({ status: 'all', userId: BOB_ID })).toEqual({ upcoming: 'true', status: 'all', userId: BOB_ID });
     expect(request({ from: '2026-03-29', to: '2026-10-25', status: 'cancelled' })).toEqual({ from: '2026-03-29', to: '2026-10-25', status: 'cancelled' });
@@ -370,12 +381,12 @@ describe('list_appointments (3, 8.3)', () => {
   it('refuses half a period, an unknown status and a date that is not one', () => {
     for (const role of ['admin', 'user'] as const) {
       const input = listAppointments.definition.input(role);
-      expect(input.safeParse({}).success).toBe(true);
-      expect(input.safeParse({ from: '2026-11-23', to: '2026-11-29', status: 'booked' }).success).toBe(true);
-      expect(input.safeParse({ from: '2026-11-23' }).success).toBe(false);
-      expect(input.safeParse({ to: '2026-11-23' }).success).toBe(false);
-      expect(input.safeParse({ status: 'pending' }).success).toBe(false);
-      expect(input.safeParse({ from: '23/11/2026', to: '2026-11-29' }).success).toBe(false);
+      expect(input.safeParse({ calendarId: CALENDAR }).success).toBe(true);
+      expect(input.safeParse({ calendarId: CALENDAR, from: '2026-11-23', to: '2026-11-29', status: 'booked' }).success).toBe(true);
+      expect(input.safeParse({ calendarId: CALENDAR, from: '2026-11-23' }).success).toBe(false);
+      expect(input.safeParse({ calendarId: CALENDAR, to: '2026-11-23' }).success).toBe(false);
+      expect(input.safeParse({ calendarId: CALENDAR, status: 'pending' }).success).toBe(false);
+      expect(input.safeParse({ calendarId: CALENDAR, from: '23/11/2026', to: '2026-11-29' }).success).toBe(false);
     }
   });
 
@@ -509,5 +520,45 @@ describe('whose an appointment is, in words (K25)', () => {
     expect(personForModel({ givenName: 'Alice', familyName: 'Rossi' })).toBe('Alice Rossi');
     expect(personForModel(null)).toBe('a former user');
     expect(personForModel(undefined)).toBe('a former user');
+  });
+});
+
+// Test names: section numbers and decisions are those of docs/MULTI_CALENDAR_ARCHITECTURE.md.
+describe('get_calendar and the time a User is busy in another calendar (6.2, 11.1, K4)', () => {
+  const slot = (start: string) => ({ start, end: start, typeId: '01A', capacity: 1, placesLeft: 1 });
+  const view = (busyElsewhere: { start: string; end: string }[]): CalendarView => ({
+    timeZone: ROME,
+    from: '2026-11-24',
+    to: '2026-11-25',
+    generatedAt: '2026-11-21T10:00:00.000Z',
+    days: [
+      { date: '2026-11-24', weekday: 2, slots: [slot('2026-11-24T08:00:00.000Z')], busy: [], windows: [{ start: '2026-11-24T08:00:00.000Z', end: '2026-11-24T11:00:00.000Z', typeId: '01A', typeName: 'Visit' }] },
+      { date: '2026-11-25', weekday: 3, slots: [slot('2026-11-25T08:00:00.000Z')], busy: [], windows: [{ start: '2026-11-25T08:00:00.000Z', end: '2026-11-25T11:00:00.000Z', typeId: '01A', typeName: 'Visit' }] },
+    ],
+    appointments: [],
+    busyElsewhere,
+  });
+  const NO_TYPES = { types: [] };
+
+  it('a day gives the times the person is busy elsewhere as two wall-clock times and nothing else: no calendar, no type, no id', () => {
+    const items = getCalendar.toModel(view([{ start: '2026-11-24T09:00:00.000Z', end: '2026-11-24T10:00:00.000Z' }, { start: '2026-11-24T22:00:00.000Z', end: '2026-11-24T23:00:00.000Z' }]), USER, NO_TYPES).list?.items as Record<string, unknown>[];
+    // Each on the local date of its start; an end at the midnight that closes the day is 24:00.
+    expect(items[0]).toEqual({
+      date: '2026-11-24',
+      weekday: 'Tuesday',
+      windows: [{ start: '09:00', end: '12:00', type: 'Visit' }],
+      freeSlots: ['09:00'],
+      busyElsewhere: [{ start: '10:00', end: '11:00' }, { start: '23:00', end: '24:00' }],
+      appointments: [],
+    });
+    expect(items[1]).not.toHaveProperty('busyElsewhere');
+  });
+
+  it('a day with none says nothing of it, and the Administrator, whose view holds none, is never given the field', () => {
+    for (const context of [USER, ADMIN]) {
+      const items = getCalendar.toModel(view([]), context, NO_TYPES).list?.items as Record<string, unknown>[];
+      for (const day of items) expect(day).not.toHaveProperty('busyElsewhere');
+    }
+    expect(forClaude(getCalendar.definition, 'user').description).toContain('"busyElsewhere"');
   });
 });

@@ -2,7 +2,7 @@ import type { ListPatternsResponse, ListTypesResponse } from '@shared-calendar/s
 import { z } from 'zod';
 import { handler as listTypes } from '../../handlers/listAvailabilityTypes';
 import { handler } from '../../handlers/listPatterns';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { WEEKDAY_NAMES } from './result';
 import type { ReadTool, ToolDefinition } from './tool';
 
@@ -12,7 +12,7 @@ import type { ReadTool, ToolDefinition } from './tool';
 // name, so the types are read too, through GET /calendars/{calendarId}/types, and each pattern is
 // given with the name.
 
-const Input = z.object({}).strict();
+const Input = z.object({ calendarId: CALENDAR_ID }).strict();
 
 export const listPatternsDefinition: ToolDefinition = {
   name: 'list_patterns',
@@ -30,8 +30,8 @@ const parts: ReadTool<z.infer<typeof Input>> = {
   definition: listPatternsDefinition,
   toHandler: {
     handler,
-    request: () => calendarCall('GET', '/patterns'),
-    also: { handler: listTypes, call: calendarCall('GET', '/types') },
+    request: ({ calendarId }) => calendarCall(calendarId, 'GET', '/patterns'),
+    also: { handler: listTypes, request: ({ calendarId }) => calendarCall(calendarId, 'GET', '/types') },
   },
   // A pattern's times are wall-clock times already. When it was created and updated stays out.
   toModel: (body, _context, also) => {

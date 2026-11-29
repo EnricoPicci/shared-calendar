@@ -24,6 +24,7 @@ Ideas used here, explained once for all journeys:
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation),
 [the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
@@ -50,9 +51,11 @@ Ideas used here, explained once for all journeys:
 
 ## Before the block starts
 
-The file's `beforeAll` signs in `admin` and removes what an interrupted run of any of the four
-blocks that use the calendar left on a day still to come (`removeFromCalendar()` for each name of
-`JOURNEY_TYPES`). The block's `beforeAll`:
+The file's `beforeAll` signs in `admin` and the Administrator of the second calendar
+(`bruno@example.com`), and removes what an interrupted run of any block left today or on a day
+still to come: in the first calendar, `removeFromCalendar()` for each name of `JOURNEY_TYPES`; in the
+second, the same as its Administrator, for each name of `SECOND_CALENDAR_TYPES`; and the link to
+the second calendar that one block gives `admin` (`removeLink()`). The block's `beforeAll`:
 
 1. works out **the day** (`dayOfJourney(26)`): 26 days after today's date in the calendar's time
    zone, which it reads from the settings as the Administrator. It is the day the fake asks to book on: its
@@ -60,7 +63,7 @@ blocks that use the calendar left on a day still to come (`removeFromCalendar()`
    test 1. The two agree unless local midnight falls between the `beforeAll` and test 1;
 2. makes `chat-book` again and signs it in (`newUser()`);
 3. removes again what its own earlier run may have left (`removeFromCalendar()`), on every day
-   from tomorrow to 28 days ahead: it cancels the booked appointments whose type is named
+   from today to 28 days ahead: it cancels the booked appointments whose type is named
    `assistant booking journey`, deletes the one-off windows of that type, then the types of that
    name;
 4. creates the type `assistant booking journey` and, on the day, a one-off window 05:00–07:00 of
@@ -77,8 +80,11 @@ and the block looks only at its own.
 
 1. There is no conversation yet, so the server asks the language: English.
 2. The server asks Claude for the step. The fake answers with a request for the tool
-   `book_appointment`: the day, at `05:00`.
-3. The server books nothing. It reads the day through the code of `GET /calendars/{calendarId}/view`, as
+   `book_appointment`: the `calendarId` of the first calendar, the day, at `05:00`.
+3. The server books nothing. It finds the first calendar among the calendars of `chat-book`,
+   with its name, "Studio Ada"
+   ([several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation)).
+   It reads the day through the code of `GET /calendars/{calendarId}/view`, as
    `chat-book`, finds the free slot that starts at 05:00, and takes its end and the name of its
    type. It saves the message, the line of the application, Claude's request and the proposal in
    one write.
@@ -90,11 +96,12 @@ The test checks:
 - exactly one message: `seq` 1, from `person`, with the sentence sent;
 - the proposal (`bookingProposal()`): a `proposalId` that is a ULID, `question` "Make this
   change?", `confirmLabel` "Confirm", `declineLabel` "Don't", and one action whose `outcome` and
-  `error` are `null` and whose `summary` is the sentence the shared texts make for that day,
-  05:00 to 06:00, of the type `assistant booking journey`, without a note. The test builds the
-  expected sentence with the same function of `shared/` the server uses
-  (`assistantTexts('en').changes.bookAppointment`), so it checks the facts in it, not its
-  wording;
+  `error` are `null` and whose `summary` is the calendar's name, then the sentence the shared
+  texts make for that day, 05:00 to 06:00, of the type `assistant booking journey`, without a
+  note: "In the calendar "Studio Ada": Book an appointment on …". The test builds the
+  expected sentence with the same functions of `shared/` the server uses
+  (`assistantTexts('en').changes.bookAppointment`, then `inCalendar` with the name of
+  `FIRST_CALENDAR`: the file's `inAda()`), so it checks the facts in it, not its wording;
 - `chat-book` has no appointment: `GET /calendars/{calendarId}/appointments?upcoming=true` answers an empty
   list (`appointmentsOf()`).
 
@@ -124,7 +131,7 @@ no proposal (`NO_PROPOSAL`). The test checks:
 
 1. The server takes the proposal, so no other request can run it.
 2. It calls the code of `POST /calendars/{calendarId}/appointments` with the stored request, as `chat-book`.
-   The route checks everything again and books.
+   The route checks everything again, the link of `chat-book` to the calendar first, and books.
 3. It saves the outcome and the result Claude will read, then asks Claude for the closing words.
    The fake answers with that result as its text.
 
@@ -170,7 +177,7 @@ five entries (`storedEntries()`), with the roles `user`, `system`, `assistant`, 
 `assistant`, and that:
 
 - the third is one `tool_use` block: the tool `book_appointment` with the input
-  `{ date: <the day>, time: "05:00" }`;
+  `{ calendarId: <the first calendar's identifier>, date: <the day>, time: "05:00" }`;
 - the fourth is one `tool_result` block whose content holds `"outcome":"done"`.
 
 ## What the block leaves
@@ -204,8 +211,8 @@ of daily use with `messages` 2.
   instead.
 - The `afterAll` cancels, deletes and removes whatever happened. If the run is stopped before
   it, the next run removes the appointment, the window and the type first, in the file's `beforeAll` and again in the block's:
-  `removeFromCalendar()` looks at every day from tomorrow to 28 days ahead, so a run started on
-  a later date finds them too. What was left on a day that has since become today or passed is
+  `removeFromCalendar()` looks at every day from today to 28 days ahead, so a run started on
+  a later date finds them too. What was left on a day that has since passed is
   not looked at.
 - `chat-book` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local:
   nothing is cancelled by it. The cancellation is the
@@ -216,9 +223,9 @@ of daily use with `messages` 2.
 | What | Where |
 |---|---|
 | The routes | `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts`; `POST /assistant/proposals/{proposalId}/confirm`: `backend/src/handlers/confirmProposal.ts`; `POST /assistant/proposals/{proposalId}/decline`: `backend/src/handlers/declineProposal.ts`; `POST /assistant/continue`, `GET /assistant/conversation`: `backend/src/handlers/continueAssistant.ts`, `backend/src/handlers/getConversation.ts` |
-| The proposal made | `runStep()` in `backend/src/assistant/exchange.ts`, with `asksForChange()` and `proposeChange()` of `backend/src/assistant/tools/run.ts` |
+| The proposal made | `runStep()` in `backend/src/assistant/exchange.ts`, with `asksForChange()`, `checkRequest()` and `proposeChange()` of `backend/src/assistant/tools/run.ts` |
 | The tool | `backend/src/assistant/tools/bookAppointment.ts`: its input, the facts it reads through `GET /calendars/{calendarId}/view`, the request to run, and what Claude gets of the route's answer |
-| The summary | `changes.bookAppointment` in `shared/src/assistant/texts.en.ts` |
+| The summary | `changes.bookAppointment` and `inCalendar` in `shared/src/assistant/texts.en.ts`; the calendar's name put before the sentence by `proposeChange()` |
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`; the handler of the change in `backend/src/assistant/tools/changeHandlers.ts`; taking the proposal: `takeProposal()` in `backend/src/lib/assistantDb.ts` |
 | What Claude is told | `DONE` in `backend/src/assistant/proposal.ts` |
 | The calendar's routes | `backend/src/handlers/getCalendar.ts` and `backend/src/handlers/bookAppointment.ts`, called inside the assistant's functions; `GET /calendars/{calendarId}/appointments`: `backend/src/handlers/listAppointments.ts` |
@@ -226,5 +233,5 @@ of daily use with `messages` 2.
 | The fake's answers | the sentence, `tool-book-day26-0500`, `text-last-tool-result` and `text-hello` in `backend/tests/integration/fake-claude/answers.json` |
 | Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
 | Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/windows`, `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel`, `DELETE /calendars/{calendarId}/windows/{windowId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator |
-| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `goOn()`, `confirm()`, `decline()`, `appointmentsOf()`, `bookingProposal()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
-| Constants | the block's `TYPE` and `ASK`; `JOURNEY_TYPES`, `NO_PROPOSAL`, `HELLO`, `LIMIT` |
+| Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `goOn()`, `confirm()`, `decline()`, `appointmentsOf()`, `bookingProposal()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`, `inAda()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`, `FIRST_CALENDAR`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
+| Constants | the block's `TYPE` and `ASK`; `ADA`, the first calendar's identifier; `JOURNEY_TYPES`, `SECOND_CALENDAR_TYPES`, `NO_PROPOSAL`, `HELLO`, `LIMIT` |

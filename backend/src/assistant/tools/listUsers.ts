@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { handler } from '../../handlers/listCalendarUsers';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { acceptedUsers, personName } from './result';
 import type { ReadTool, ToolDefinition } from './tool';
 
@@ -9,7 +9,7 @@ import type { ReadTool, ToolDefinition } from './tool';
 // anybody else. Claude gets each User's identifier and first and last name, and nothing else of a
 // person.
 
-const Input = z.object({}).strict();
+const Input = z.object({ calendarId: CALENDAR_ID }).strict();
 
 export const listUsersDefinition: ToolDefinition = {
   name: 'list_users',
@@ -24,7 +24,7 @@ export const listUsersDefinition: ToolDefinition = {
 
 const parts: ReadTool<z.infer<typeof Input>> = {
   definition: listUsersDefinition,
-  toHandler: { handler, request: () => calendarCall('GET', '/users') },
+  toHandler: { handler, request: ({ calendarId }) => calendarCall(calendarId, 'GET', '/users') },
   // The e-mail address, the postal address and the dates of the invitation are not something an
   // answer needs: none of them is given to Claude.
   toModel: (body) => ({ fields: {}, list: { name: 'users', items: acceptedUsers(body).map((user) => ({ userId: user.userId, name: personName(user) })) } }),

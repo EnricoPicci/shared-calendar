@@ -18,6 +18,7 @@ Ideas used here, explained once for all journeys:
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the Administrator's tools](../concepts.md#the-administrators-tools),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation),
 [the Administrator's conversation in the journeys](../concepts.md#the-administrators-conversation-in-the-journeys),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit),
@@ -26,10 +27,13 @@ Ideas used here, explained once for all journeys:
 ## What this block proves
 
 - The Administrator can change the settings by conversation, with the tool `update_settings`
-  (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 3). Claude gives only the setting to change.
+  (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 3). Claude gives the calendar and only the
+  setting to change.
 - Claude asking changes nothing: the answer is a proposal, worded by the server from the
   settings it read itself, which shows the setting as it is and as it would become
-  (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.5, rules 1 and 2).
+  (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.5, rules 1 and 2), after the name of the
+  calendar the change is for (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1, "A
+  proposal").
 - The settings are saved only by `POST /assistant/proposals/{proposalId}/confirm`, which runs
   the code of `PUT /calendars/{calendarId}/settings` with the identity of the Administrator
   (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 5.4). That route takes the four values
@@ -38,25 +42,26 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **The Administrator** (`admin@example.com`, `admin` on this page): the person of this block, and the one who reads and writes
+- **The Administrator** of the first calendar, "Studio Ada" (`admin@example.com`, `admin` on this page): the person of this block, and the one who reads and writes
   the settings through the calendar's own routes. It is the seeded account, the same at every
   run. No throw-away User takes part.
 - **The fake Claude**: for the block's sentence it first asks for the tool `update_settings`,
-  with the input `{ bookingHorizonDays: 57 }`, then answers with the last result of a tool it
+  with the input `{ calendarId, bookingHorizonDays: 57 }`, the calendar being the first one, then answers with the last result of a tool it
   was given, word for word.
 
 ## Before the block starts
 
-The file's `beforeAll` signs in `admin`. The block's `beforeAll`:
+The file's `beforeAll` signs in `admin` (and the second calendar's Administrator, whom this
+block does not use). The block's `beforeAll`:
 
-1. reads the settings as the Administrator and keeps the four values that can be written (`before`,
+1. reads the settings of the first calendar as the Administrator and keeps the four values that can be written (`before`,
    through `readSettings()` and `writable()`);
 2. if the booking horizon is already 57 days, writes 56 with `PUT /calendars/{calendarId}/settings`, checks
    `200`, and takes 56 as the value before. A run stopped before its end left 57: asked again
    for 57, the server would find nothing to change and propose nothing;
-3. builds the sentence the proposal must show (`summary`), with the same function of `shared/`
+3. builds the sentence of the change (`summary`), with the same function of `shared/`
    the server uses (`assistantTexts('en').changes.updateSettings`): one change, the booking
-   horizon, from the value before to 57;
+   horizon, from the value before to 57. The proposal shows it after the calendar's name;
 4. starts the Administrator's count of the day again (`forgetDailyUse()`) and ends their
    conversation (`DELETE /assistant/conversation`, checked `204`).
 
@@ -76,12 +81,16 @@ horizon write the settings they need themselves.
 
 1. There is no conversation, so the server asks the language: English.
 2. The server asks Claude for the step. The fake answers with a request for the tool
-   `update_settings`: `{ bookingHorizonDays: 57 }`, one setting of the four.
-3. The server saves no setting. It reads the settings as they are: it calls the code of
+   `update_settings`: `{ calendarId, bookingHorizonDays: 57 }`, the first calendar and one
+   setting of the four.
+3. The server saves no setting. It first checks the request (`checkRequest()`): the tool is
+   one `admin` is offered, the calendar named is one of theirs, read through the code of
+   `GET /me`, and they are its Administrator. Then it reads the settings as they are: it calls the code of
    `GET /calendars/{calendarId}/settings`, as the Administrator (`presentSettings()`). It compares each setting Claude
    named with its present value and keeps those that differ: here one. It prepares what the
    route will be sent at the confirmation: all four values, the horizon as asked, the other
-   three as read. It saves the message, the line of the application, Claude's request and the
+   three as read. It words the change and puts the calendar's name, as `GET /me` gave it,
+   before the sentence (`inCalendar` of the texts). It saves the message, the line of the application, Claude's request and the
    proposal in one write.
 
 The test checks:
@@ -90,8 +99,9 @@ The test checks:
   `remainingToday` equal to `LIMIT` − 1;
 - the proposal (`proposalOf()`): a `proposalId` that is a ULID, `question` "Make this change?",
   `confirmLabel` "Confirm", `declineLabel` "Don't", and one action whose `outcome` and `error`
-  are `null` and whose `summary` is the sentence built in the `beforeAll`;
-- that this sentence reads, word for word, "Change the settings. Booking horizon: from *N*
+  are `null` and whose `summary` is `In the calendar "Studio Ada": ` followed by the sentence
+  built in the `beforeAll` (`inAda()`, which `proposalOf()` applies to each summary);
+- that the sentence of the `beforeAll` reads, word for word, "Change the settings. Booking horizon: from *N*
   days to 57 days.", *N* being the horizon read in the `beforeAll`: the person sees the one
   setting that would change, as it is and as it would become, and none of the other three;
 - nothing is changed yet: the four values, read again through `GET /calendars/{calendarId}/settings`, equal
@@ -134,8 +144,8 @@ confirmed, not as the assistant.
 This test calls no route of the assistant. In the table, the test checks that the
 Administrator's conversation in progress holds five entries (`storedEntries()`), with the
 roles `user`, `system`, `assistant`, `user`, `assistant`, and that the third is one `tool_use`
-block: the tool `update_settings` with the input `{ bookingHorizonDays: 57 }` and no other
-field.
+block: the tool `update_settings` with the input
+`{ calendarId: <the first calendar's>, bookingHorizonDays: 57 }` and no other field.
 
 The five entries are, in order: the message, the line of the application, Claude's request,
 the result of the change stored at the confirmation, and the closing words. That Claude named
@@ -183,13 +193,13 @@ Administrator's conversation.
 | What | Where |
 |---|---|
 | The routes | `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts`; `POST /assistant/proposals/{proposalId}/confirm`: `backend/src/handlers/confirmProposal.ts`; `DELETE /assistant/conversation`: `backend/src/handlers/endConversation.ts` |
-| The proposal made | `runStep()` in `backend/src/assistant/exchange.ts`, with `asksForChange()` and `proposeChange()` of `backend/src/assistant/tools/run.ts` |
+| The proposal made | `runStep()` in `backend/src/assistant/exchange.ts`, with `asksForChange()`, `checkRequest()` and `proposeChange()` of `backend/src/assistant/tools/run.ts`; the person's calendars: `calendarsOf()` in `backend/src/assistant/tools/listMyCalendars.ts` |
 | The tool | `backend/src/assistant/tools/updateSettings.ts`: its input, the settings it reads, the changes it keeps, the body to send, and what Claude gets of the route's answer |
 | The settings as they are | `presentSettings()` in `backend/src/assistant/tools/facts.ts` |
-| The summary | `changes.updateSettings` in `shared/src/assistant/texts.en.ts` |
+| The summary | `changes.updateSettings` and `inCalendar` in `shared/src/assistant/texts.en.ts` |
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`; the handler of the change, `update_settings` in `CHANGE_HANDLERS`, `backend/src/assistant/tools/changeHandlers.ts` |
 | What Claude is told | `DONE` in `backend/src/assistant/proposal.ts`; `settingsForModel()` in `backend/src/assistant/tools/result.ts` |
 | The calendar's routes | `backend/src/handlers/getCalendarSettings.ts` and `backend/src/handlers/updateCalendarSettings.ts`, called inside the assistant's functions and, by the test, as `GET` and `PUT /calendars/{calendarId}/settings`; the write: `putSettings()` in `backend/src/lib/calendarDb.ts` |
 | The fake's answers | the sentence, `tool-update-settings-horizon-57` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json` |
-| Test helpers | in the block: `readSettings()`, `writable()`; in the file: `say()`, `confirm()`, `startAgain()`, `proposalOf()`, `storedEntries()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `forgetDailyUse()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `assistantTexts()` |
-| Constants | the block's `ASK` and `ASKED`; `LIMIT` |
+| Test helpers | in the block: `readSettings()`, `writable()`; in the file: `say()`, `confirm()`, `startAgain()`, `proposalOf()`, `inAda()`; in `backend/tests/integration/setup.ts`: `api()`, `calendarPath()`, `signIn()`, `storedEntries()`, `forgetDailyUse()`, `subOf()`, `localDailyMessageLimit()`; from `shared/`: `assistantTexts()` |
+| Constants | the block's `ASK` and `ASKED`; the file's `ADA`, `LIMIT`; `FIRST_CALENDAR` of `backend/tests/integration/setup.ts` |

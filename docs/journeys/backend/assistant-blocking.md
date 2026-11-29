@@ -22,6 +22,7 @@ Ideas used here, explained once for all journeys:
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the Administrator's tools](../concepts.md#the-administrators-tools),
 [the opening hours through the assistant](../concepts.md#the-opening-hours-through-the-assistant),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation),
 [the Administrator's conversation in the journeys](../concepts.md#the-administrators-conversation-in-the-journeys),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit),
@@ -43,7 +44,7 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **The Administrator** (`admin@example.com`, `admin` on this page): the person of this block, the one who talks to the
+- **The Administrator** of the first calendar, "Studio Ada" (`admin@example.com`, `admin` on this page): the person of this block, the one who talks to the
   assistant and confirms. It also prepares and removes the piece of calendar the block works
   on, and reads the day through the calendar's own route. It is the seeded account, the same
   at every run. No throw-away User takes part.
@@ -51,7 +52,7 @@ Ideas used here, explained once for all journeys:
   `get_calendar` on the day, for `list_types`, and for `set_date_override` on the day with the
   hours 04:00–05:00 and 06:00–07:00; then it answers with the last result of a tool it was
   given, word for word. For the second sentence it asks for `get_calendar` on the day, then
-  answers with that result. The type's name is written in its script, where it stands for
+  answers with that result. Every request carries the `calendarId` of the first calendar. The type's name is written in its script, where it stands for
   the type's id (`{{id:types:assistant blocking journey}}`): the block must give its type
   that name.
 
@@ -59,7 +60,8 @@ Ideas used here, explained once for all journeys:
 
 The file's `beforeAll` signs in `admin` and removes what an interrupted run of any block that
 uses the calendar left, today or on a day still to come (`removeFromCalendar()` for each name
-of `JOURNEY_TYPES`). The block's `beforeAll`:
+of `JOURNEY_TYPES`; it does the same in the second calendar, which this block does not use).
+The block's `beforeAll`:
 
 1. works out **the day** (`saturdayOfJourney(12)`): the first Saturday on or after the date 12
    days after today's date in the calendar's time zone, which it reads from the settings as
@@ -75,7 +77,8 @@ of `JOURNEY_TYPES`). The block's `beforeAll`:
    for both. The pattern therefore opens these hours on that one Saturday;
 4. reads the day through `GET /calendars/{calendarId}/view`, as the Administrator (`hoursOfDay()`), and checks that its
    hours hold 04:00–07:00 of the type, from a pattern;
-5. builds the sentence the proposal must show (`summary`), with the same function of `shared/`
+5. builds the sentence of the change (`summary`), which the proposal shows after the
+   calendar's name, with the same function of `shared/`
    the server uses (`assistantTexts('en').changes.setDateOverride`): the day; as it is now,
    every window the day has that is not an extra window, said to come from the weekly
    patterns (a Saturday that already had hours of its own would have failed step 4, as it
@@ -103,8 +106,10 @@ and one pattern on one Sunday; none on a Saturday. The `calendar` table is not e
 three requests:
 
 1. **`POST /assistant/messages`.** There is no conversation, so the server asks the language:
-   English. Then it asks Claude for the step. The fake asks for `get_calendar`, from the day to
-   the day. The server runs the read: the code of `GET /calendars/{calendarId}/view`, as the Administrator. The reply is
+   English. Then it asks Claude for the step. The fake asks for `get_calendar`, in the first
+   calendar, from the day to the day. The server checks the request (`checkRequest()`: the
+   calendar is one of the person's, read through the code of `GET /me`, and `admin` is its
+   Administrator), then runs the read: the code of `GET /calendars/{calendarId}/view`, as the Administrator. The reply is
    `working`.
 2. **`POST /assistant/continue`.** The fake writes "I need the type id." and asks for
    `list_types`. The server runs the code of `GET /calendars/{calendarId}/types`. The reply is `working`
@@ -114,7 +119,8 @@ three requests:
    `assistant blocking journey` in the list of step 2. The server saves no hours. It checks
    that the two stretches do not overlap, then reads the facts itself, as the Administrator: the day
    (`presentDay()`, the code of `GET /calendars/{calendarId}/view`) and the types (`presentTypes()`), to give
-   each stretch the name of its type. It saves Claude's request and the proposal in one write.
+   each stretch the name of its type. It words the change, puts the calendar's name before
+   the sentence, and saves Claude's request and the proposal in one write.
 
 | The day | Its hours | Free slots of the type |
 |---|---|---|
@@ -128,8 +134,9 @@ The test checks:
   `remainingToday` equal to `LIMIT` − 1: the two `continue` are not messages of the day;
 - the proposal (`proposalOf()`): a `proposalId` that is a ULID, `question` "Make this change?",
   `confirmLabel` "Confirm", `declineLabel` "Don't", and one action whose `outcome` and `error`
-  are `null` and whose `summary` is the sentence built in the `beforeAll`;
-- that this sentence holds "for this day only. As it is now (" and "As it would become:
+  are `null` and whose `summary` is `In the calendar "Studio Ada": ` followed by the sentence
+  built in the `beforeAll` (`inAda()`, which `proposalOf()` applies);
+- that the sentence of the `beforeAll` holds "for this day only. As it is now (" and "As it would become:
   04:00–05:00 (assistant blocking journey), 06:00–07:00 (assistant blocking journey).": the
   person reads the day before and after;
 - nothing is changed yet: the day's hours, read again through `GET /calendars/{calendarId}/view`, still hold
@@ -202,11 +209,13 @@ This test calls no route of the assistant. In the table, the test checks that th
 for a tool stored in the Administrator's conversation in progress (`storedToolRequests()`)
 are exactly four, in this order:
 
-1. `get_calendar`, `{ from: <the day>, to: <the day> }`;
-2. `list_types`, `{}`;
-3. `set_date_override`, `{ date: <the day>, windows }`, the two stretches each as `start`,
+1. `get_calendar`, `{ calendarId, from: <the day>, to: <the day> }`;
+2. `list_types`, `{ calendarId }`;
+3. `set_date_override`, `{ calendarId, date: <the day>, windows }`, the two stretches each as `start`,
    `end` and `typeId`, the id of the type the `beforeAll` created;
-4. `get_calendar`, for the day again.
+4. `get_calendar`, for the day again, with the same input as the first.
+
+In each, `calendarId` is the first calendar's (`ADA` in the file).
 
 The id of a type is made by the server, and no script can hold it: that the third request
 names the right one shows that the fake took it from the list of the second, as Claude must.
@@ -268,14 +277,14 @@ has `hasOverride` `false`.
 |---|---|
 | The routes | `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts`; `POST /assistant/continue`: `backend/src/handlers/continueAssistant.ts`; `POST /assistant/proposals/{proposalId}/confirm`: `backend/src/handlers/confirmProposal.ts`; `DELETE /assistant/conversation`: `backend/src/handlers/endConversation.ts` |
 | The reads | `runStep()` in `backend/src/assistant/exchange.ts`, with `runRead()` of `backend/src/assistant/tools/run.ts`; the tools `backend/src/assistant/tools/getCalendar.ts` (what the Administrator is given of a day) and `backend/src/assistant/tools/listTypes.ts` |
-| The proposal made | `runStep()`, with `asksForChange()` and `proposeChange()` of `backend/src/assistant/tools/run.ts` |
+| The proposal made | `runStep()`, with `asksForChange()`, `checkRequest()` and `proposeChange()` of `backend/src/assistant/tools/run.ts`; the person's calendars: `calendarsOf()` in `backend/src/assistant/tools/listMyCalendars.ts` |
 | The tool | `backend/src/assistant/tools/setDateOverride.ts`: its input, the facts it reads, the body to send, and what Claude gets of the route's answer |
 | The facts | `presentDay()`, `presentTypes()` and `hoursOf()` in `backend/src/assistant/tools/facts.ts` |
-| The summary | `changes.setDateOverride` in `shared/src/assistant/texts.en.ts` |
+| The summary | `changes.setDateOverride` and `inCalendar` in `shared/src/assistant/texts.en.ts` |
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`; the handler of the change, `set_date_override` in `CHANGE_HANDLERS`, `backend/src/assistant/tools/changeHandlers.ts` |
 | What Claude is told | `DONE` in `backend/src/assistant/proposal.ts`; `toModel` in `backend/src/assistant/tools/setDateOverride.ts` |
 | The calendar's routes | `backend/src/handlers/getCalendar.ts`, `backend/src/handlers/listAvailabilityTypes.ts` and `backend/src/handlers/setOverride.ts`, called inside the assistant's functions; `GET /calendars/{calendarId}/view` also by the test |
 | The fake's answers | the two sentences, `tool-get-calendar-saturday12`, `tool-list-types`, `tool-override-saturday12-block-0500` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks `{{saturday+N}}` and `{{id:LIST:NAME}}` in `backend/docker/fake-claude.mjs` |
 | Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/patterns`, `DELETE /calendars/{calendarId}/overrides/{date}`, `DELETE /calendars/{calendarId}/patterns/{patternId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/patterns`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator |
-| Test helpers | in the file: `sayAndRead()`, `say()`, `goOn()`, `confirm()`, `startAgain()`, `proposalOf()`, `storedToolRequests()`, `storedEntries()`, `saturdayOfJourney()`, `dayOfJourney()`, `openPattern()`, `hoursOfDay()`, `dayOfCalendar()`, `expectHoursAsBefore()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `forgetDailyUse()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `localTimeOf()`, `weekdayOf()`, `assistantTexts()` |
-| Constants | the block's `TYPE`, `ASK`, `ASK_FREE` and `LEFT`; `JOURNEY_TYPES`, `LIMIT` |
+| Test helpers | in the file: `sayAndRead()`, `say()`, `goOn()`, `confirm()`, `startAgain()`, `proposalOf()`, `inAda()`, `storedToolRequests()`, `saturdayOfJourney()`, `dayOfJourney()`, `openPattern()`, `hoursOfDay()`, `dayOfCalendar()`, `expectHoursAsBefore()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `calendarPath()`, `signIn()`, `storedEntries()`, `forgetDailyUse()`, `subOf()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `localTimeOf()`, `weekdayOf()`, `assistantTexts()` |
+| Constants | the block's `TYPE`, `ASK`, `ASK_FREE` and `LEFT`; the file's `ADA`, `JOURNEY_TYPES`, `LIMIT` |

@@ -1,6 +1,6 @@
 import { LocalDate, type PatternSummary, type WeeklyPattern } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { END_AFTER_START, endsAfterStart, lastsWholeHoursOf, WHOLE_HOURS, hoursInput, newPatternSubject, patternSummaryOf, presentTypes } from './facts';
 import { patternForModel, WEEKDAY_NAMES } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
@@ -30,6 +30,7 @@ export const UNTIL_NOT_BEFORE_FROM = { message: 'validUntil must not be before v
 
 const Input = z
   .object({
+    calendarId: CALENDAR_ID,
     ...patternInput,
     validUntil: LocalDate.nullable().optional().describe('The last date the pattern holds on, included, as YYYY-MM-DD. Null or left out: the pattern has no end.'),
   })
@@ -58,13 +59,13 @@ const parts: ChangeTool<Input, PatternSummary> = {
   confirmation: {
     // The facts of a new pattern: the name of its type. The route is sent the weekday as its
     // number, 1 for Monday, and a pattern without an end as null.
-    read: async ({ weekday, start, end, typeId, validFrom, validUntil }, _context, route) => {
-      const present = await presentTypes(route);
+    read: async ({ calendarId, weekday, start, end, typeId, validFrom, validUntil }, _context, route) => {
+      const present = await presentTypes(route, calendarId);
       if (!present.ok) return present;
       const body = { weekday: WEEKDAY_NAMES.indexOf(weekday) + 1, start, end, typeId, validFrom, validUntil: validUntil ?? null };
       const named = patternSummaryOf(body, present.types);
       if (!named.ok) return named;
-      return { ok: true, call: calendarCall('POST', '/patterns', { body }), subjects: [newPatternSubject(body)], facts: named.summary };
+      return { ok: true, call: calendarCall(calendarId, 'POST', '/patterns', { body }), subjects: [newPatternSubject(body)], facts: named.summary };
     },
     summary: (texts, facts) => texts.changes.createPattern(facts),
   },

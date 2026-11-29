@@ -4,10 +4,11 @@ import { ulid } from 'ulid';
 import { AssistantBusyError, endConversation as endStored, saveStep, startConversation, type Conversation, type NewMessage } from '../lib/assistantDb';
 import { coreConfig, type CoreConfig } from './config';
 import { activityLine, currentConversation, remaining, replyOf, type CoreResult, type Current, type Identity, type Refusal, type StepLog } from './conversation';
-import { INSTRUCTIONS, timeLine } from './prompt';
+import { INSTRUCTIONS, timeLine, type ScreenCalendar } from './prompt';
 import { TOOLS } from './tools/list';
 import { asUnknown, isWaiting, proposalOf, settledWithout, takenState, type Proposal, type ProposedChange } from './proposal';
-import { asksForChange, notRun, proposeChange, runRead, type FactsRead, type Proposable, type ToolLog } from './tools/run';
+import { calendarsOf } from './tools/listMyCalendars';
+import { asksForChange, callRoute, notRun, proposeChange, runRead, type FactsRead, type Proposable, type ToolLog } from './tools/run';
 import type { Place, Tool, ToolResultBlock } from './tools/tool';
 
 // The part of the assistant's core that asks Claude (docs/CONVERSATIONAL_ARCHITECTURE.md section
@@ -19,8 +20,9 @@ import type { Place, Tool, ToolResultBlock } from './tools/tool';
 
 // What the core needs of the request in progress besides who sent it: its id, which a tool's
 // handler writes in its own log line, and how long the function may still run. `remainingMs` is
-// null where that is not known; nothing is then decided on it.
-export type RequestInfo = { requestId: string; remainingMs: (() => number) | null };
+// null where that is not known; nothing is then decided on it. `screen` is the calendar on the
+// person's screen, when a message named one and the route's handler found it to be the person's.
+export type RequestInfo = { requestId: string; remainingMs: (() => number) | null; screen?: ScreenCalendar | null };
 const UNKNOWN_REQUEST: RequestInfo = { requestId: 'unknown', remainingMs: null };
 
 // What a step may take after Claude answered: the reads Claude asked for and the write.
@@ -67,8 +69,10 @@ function answersSinceThePerson(entries: ConversationEntry[]): number {
  * with each outcome unknown (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5, rule 6). The first message of
  * a conversation is first shown to Claude alone, to ask which supported language it is written
  * in, the page's language standing in for none of them; that language is the conversation's for
- * good. Then the message, the line with the time now
- * and the language, and one step.
+ * good. Then the message, the line with the time now,
+ * the language and the calendar on the person's screen, and one step. That calendar is the one
+ * the route's handler gives in `request.screen`: the identifier in the message's body is not read
+ * here.
  *
  * When the language question took so long that a step no longer fits in the time the function
  * has left, the message is saved with its language and the step is left to `continue`: asking
@@ -120,7 +124,7 @@ export async function sendMessage(identity: Identity, message: AssistantMessageB
     // answer of Claude the conversation ends with.
     ...(waiting ? [settledWithout(waiting, taken === 'abandoned' ? 'unknown' : 'dropped')] : []),
     { kind: 'model', content: { role: 'user', content: text }, fromPerson: true },
-    { kind: 'model', content: { role: 'system', content: timeLine(now, config.timeZone, language, asking !== null) } },
+    { kind: 'model', content: { role: 'system', content: timeLine(now, config.timeZone, language, asking !== null, request.screen ?? null) } },
   ];
   // Only a request that asked the language question has spent time on Claude already.
   const room = asking !== null && request.remainingMs !== null ? request.remainingMs() : Infinity;
@@ -166,8 +170,9 @@ export async function continueExchange(identity: Identity, now: string, request:
  * The places the bookings and moves of one answer take in each slot
  * (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5, rule 4). A slot takes the changes of one answer
  * while they fit the places it had left when the calendar was read; the first that does not fit is
- * refused, and so is every one after it. A person takes one place at a time, so the same person
- * twice in one slot is refused too. A change the Administrator asked to make over the capacity
+ * refused, and so is every one after it. A slot is its calendar's. A person takes one place at a
+ * time over all their calendars, so the same person twice at one time is refused too, in one
+ * calendar or in two. A change the Administrator asked to make over the capacity
  * takes no place from the others. A move out of a slot frees no place for another change of the
  * same answer: the places are those of the reading.
  */
@@ -178,8 +183,8 @@ export class Places {
   /** Why a change cannot take its place, or null when it can, or takes none. */
   refusal(place: Place | null): string | null {
     if (place === null) return null;
-    if (this.people.has(`${place.slot} ${place.who}`)) {
-      return 'Another change asked for in the same answer already puts the same person into this slot, and a person holds one place at a time: nothing was proposed. Ask for one change of it.';
+    if (this.people.has(`${place.time ?? place.slot} ${place.who}`)) {
+      return 'Another change asked for in the same answer already puts the same person at this time, and a person holds one place at a time, in one calendar or in two: nothing was proposed. Ask for one change of it.';
     }
     if (place.overbook) return null;
     const taken = this.taken.get(place.slot) ?? 0;
@@ -191,7 +196,7 @@ export class Places {
   /** Counts the place of a change that is proposed. */
   take(place: Place | null): void {
     if (place === null) return;
-    this.people.add(`${place.slot} ${place.who}`);
+    this.people.add(`${place.time ?? place.slot} ${place.who}`);
     if (!place.overbook) this.taken.set(place.slot, (this.taken.get(place.slot) ?? 0) + 1);
   }
 }
@@ -290,10 +295,13 @@ export async function runStep(input: StepInput): Promise<CoreResult> {
       // go back to Claude together, as one entry: a request left without its result would make
       // the conversation one Anthropic no longer accepts.
       const caller = { ...identity, requestId: request.requestId };
-      const context = { timeZone: config.timeZone, role: identity.role };
+      const context = { timeZone: config.timeZone };
+      // The person's calendars, read through their own route at the first request that names one:
+      // what each request may name, the person's role there, and the name a proposal says.
+      const calendars = calendarsOf((handler, call) => callRoute(handler, call, caller, now), identity.superuser);
       // More changes than a proposal may hold: none is proposed, and no fact is read.
       const tooMany = answer.requests.filter((asked) => asksForChange(asked, tools, caller)).length > ASSISTANT_LIMITS.changesPerProposal;
-      // One reading of the calendar for all the changes of this answer.
+      // One reading of each calendar for all the changes of this answer.
       const facts: FactsRead = new Map();
       const subjects = new Set<string>();
       const places = new Places();
@@ -303,7 +311,7 @@ export async function runStep(input: StepInput): Promise<CoreResult> {
       let refusedChange = false;
       // The requests of this answer that are not changes, counted as they come.
       let reads = 0;
-      // A name Claude gave, when it is a tool of the person's role: the log line names no other.
+      // A name Claude gave, when it is a tool the person is offered: the log line names no other.
       const offeredName = (name: string) => (tools.some((tool) => tool.definition.name === name && tool.definition.roles.includes(caller.role)) ? name : null);
       for (const asked of answer.requests) {
         if (!asksForChange(asked, tools, caller)) {
@@ -312,14 +320,14 @@ export async function runStep(input: StepInput): Promise<CoreResult> {
           // the others in its next answer.
           reads += 1;
           const done =
-            reads <= ASSISTANT_LIMITS.readsPerAnswer ? await runRead(asked, tools, caller, context, now) : notRun(asked.id, offeredName(asked.name), 'too_many_reads', TOO_MANY_READS);
+            reads <= ASSISTANT_LIMITS.readsPerAnswer ? await runRead(asked, tools, caller, context, now, calendars) : notRun(asked.id, offeredName(asked.name), 'too_many_reads', TOO_MANY_READS);
           answered.push({ result: done.result });
           ran.push(done.log);
           continue;
         }
         const proposed: Proposable = tooMany
           ? { ok: false, outcome: notRun(asked.id, asked.name, 'too_many_changes', `Ask for at most ${ASSISTANT_LIMITS.changesPerProposal} changes in one answer: nothing was proposed. Call the tools again for the first ${ASSISTANT_LIMITS.changesPerProposal}, and for the others after the person has confirmed those.`) }
-          : await proposeChange(asked, tools, caller, context, texts, now, facts);
+          : await proposeChange(asked, tools, caller, context, texts, now, calendars, facts);
         // Two changes of one answer about the same thing: the second would be refused once the
         // first was made, so it is not proposed. Into one slot, the changes are counted instead,
         // against the places it had left (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5, rule 4).
@@ -342,7 +350,7 @@ export async function runStep(input: StepInput): Promise<CoreResult> {
         for (const subject of proposed.subjects) subjects.add(subject);
         places.take(proposed.place);
         ran.push(proposed.log);
-        answered.push({ change: { toolUseId: asked.id, tool: proposed.tool, call: proposed.call, summary: proposed.summary, outcome: null, error: null }, log: ran.length - 1 });
+        answered.push({ change: { toolUseId: asked.id, tool: proposed.tool, calendarId: proposed.calendarId, call: proposed.call, summary: proposed.summary, outcome: null, error: null }, log: ran.length - 1 });
       }
       // The changes of one answer are confirmed together or not at all: when one of them cannot
       // be proposed, none is, so that the person is never shown half of what they asked for. Each

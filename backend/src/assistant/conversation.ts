@@ -21,11 +21,13 @@ import { offeredTo, toolsForClaude, type ToolDefinition } from './tools/tool';
 // the routes' handlers give it an identity and turn what it answers into a response.
 
 // Who is speaking: the conversation is found by `sub`, the person's identifier in the verified
-// token of the request, and nobody can name another person's. `role` is what the person is on the
-// calendar, as the gate of the route found it in the table: it chooses the tools and the block
-// about the person, and a super-user converses as the Administrator. `superuser` says whether the
-// token is a super-user's, which the handlers called as tools must be told
-// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1).
+// token of the request, and nobody can name another person's. `role` is the widest role the person
+// holds over all their calendars, as the route's handler read it in the person's links: `admin` for
+// the Administrator of at least one calendar and for a super-user, `user` for anyone else. It
+// chooses the tools offered and the block about the person, and nothing else: what a request may
+// do is decided by the calendar it names (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1).
+// `superuser` says whether the token is a super-user's, which the handlers called as tools must be
+// told (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1).
 export type Identity = { sub: string; role: Role; superuser: boolean };
 
 // What stops a request without anything being wrong in the way it was written, as the error code
@@ -55,7 +57,7 @@ export type StepLog = { conversationId: string | null; outcome: string } & Recor
 export type CoreResult = { ok: true; reply: AssistantReply; log: StepLog } | { ok: false; refusal: Refusal; log: StepLog };
 
 // The person's conversation at the start of a request, with what the request must name when it
-// writes: the version read, the block about the person, the tools of the person's role as Claude
+// writes: the version read, the block about the person, the tools the person is offered as Claude
 // is given them, and the mark of this deployment.
 export type Current = {
   version: number;
@@ -72,7 +74,8 @@ export type Current = {
  * other instructions or other tools than the deployed ones is over
  * (docs/CONVERSATIONAL_ARCHITECTURE.md section 4.3): it is given as absent, and the next message
  * starts a new one in its place. `definitions` are the tools of the deployment; only those offered
- * to the person's role are given to Claude and counted in the mark.
+ * to the person are given to Claude and counted in the mark, so a person who becomes, or stops
+ * being, the Administrator of a calendar starts a new conversation.
  */
 export async function currentConversation(
   identity: Identity,
@@ -112,8 +115,8 @@ const notNull = <T>(value: T | null): value is T => value !== null;
  * The line of progress of a conversation that waits for its next step
  * (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.1), read from the conversation itself, so that
  * the route that ran a step and the route that shows the conversation say the same. It is the line
- * of the last tool Claude asked for since the person's last message, when that is a tool of the
- * person's role; with no such request (the step after the person's message is still to do), the
+ * of the last tool Claude asked for since the person's last message, when that is a tool the
+ * person is offered; with no such request (the step after the person's message is still to do), the
  * general line.
  */
 export function activityLine(

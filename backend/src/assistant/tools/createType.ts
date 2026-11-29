@@ -1,6 +1,6 @@
 import { TYPE_CAPACITY, TypeName, type AvailabilityType, type TypeSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { nameTaken, presentTypes, typeNameKey, typeNameSubject } from './facts';
 import { typeForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
@@ -19,6 +19,7 @@ export const CAPACITY = z.number().int().min(TYPE_CAPACITY.min).max(TYPE_CAPACIT
 
 const Input = z
   .object({
+    calendarId: CALENDAR_ID,
     name: z.string().describe('The name of the new appointment type, 1 to 40 characters, as the person gave it.'),
     capacity: CAPACITY.optional().describe(
       `How many people the type holds at the same time, ${TYPE_CAPACITY.min} to ${TYPE_CAPACITY.max}. Leave it out when the person did not say: the type then holds ${TYPE_CAPACITY.default}.`,
@@ -45,15 +46,15 @@ const parts: ChangeTool<Input, TypeSummary> = {
     // The facts of a new type: the name as the route will take it (trimmed), and that no type has
     // it yet, and its capacity, the route's default when none is given and then not sent. How many
     // types the calendar may hold is the route's to check, at the confirmation.
-    read: async ({ name: written, capacity }, _context, route) => {
+    read: async ({ calendarId, name: written, capacity }, _context, route) => {
       const name = TypeName.safeParse(written);
       if (!name.success) return INVALID_TYPE_NAME;
-      const present = await presentTypes(route);
+      const present = await presentTypes(route, calendarId);
       if (!present.ok) return present;
       if (present.types.some((type) => typeNameKey(type.name) === typeNameKey(name.data))) return nameTaken(name.data);
       return {
         ok: true,
-        call: calendarCall('POST', '/types', { body: { name: name.data, ...(capacity !== undefined && { capacity }) } }),
+        call: calendarCall(calendarId, 'POST', '/types', { body: { name: name.data, ...(capacity !== undefined && { capacity }) } }),
         subjects: [typeNameSubject(name.data)],
         facts: { name: name.data, capacity: capacity ?? TYPE_CAPACITY.default },
       };

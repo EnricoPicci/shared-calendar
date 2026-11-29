@@ -160,8 +160,9 @@ export type MailSummary = { from: string; to: string; kind: 'calendar' | 'mine';
 
 // What a read tool of the assistant looks at: each kind has its own line of progress
 // (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.1). `details` is the person's own account, which
-// the proposal of a mail reads for its address.
-export const ASSISTANT_READ_KINDS = ['settings', 'types', 'calendar', 'appointments', 'users', 'patterns', 'details'] as const;
+// the proposal of a mail reads for its address; `calendars` is the list of the person's calendars
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1).
+export const ASSISTANT_READ_KINDS = ['settings', 'types', 'calendar', 'appointments', 'users', 'patterns', 'details', 'calendars'] as const;
 export type AssistantReadKind = (typeof ASSISTANT_READ_KINDS)[number];
 
 const TEXTS: Record<Language, AssistantTexts> = { en: ASSISTANT_TEXTS_EN, it: ASSISTANT_TEXTS_IT };

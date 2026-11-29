@@ -1,7 +1,7 @@
 import { AdminGetUserCommand } from '@aws-sdk/client-cognito-identity-provider';
 import { QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { PersonNotFoundError } from '../../../src/lib/cognito';
-import { readMe } from '../../../src/lib/me';
+import { readMe, widestRole } from '../../../src/lib/me';
 import { ADA, BOB, calendarItem, directory, linkItems, LINK_TIMES, ROOT, USER_POOL } from '../handlers/personFixtures';
 import { tableFake } from './tableFake';
 
@@ -135,5 +135,45 @@ describe('readMe', () => {
     people.add(ADA, 'ada@example.com');
     table.ddb.on(QueryCommand).rejects(new Error('down'));
     await expect(readMe(ada)).rejects.toThrow('down');
+  });
+});
+
+// Test names: the section number is that of docs/MULTI_CALENDAR_ARCHITECTURE.md.
+describe('widestRole (11.1)', () => {
+  it('a person with no link, and a User of every calendar they have: user', async () => {
+    await expect(widestRole(ada)).resolves.toBe('user');
+    seed(calendarItem(STUDIO, 'Studio', BOB), calendarItem(BOTTEGA, 'Bottega', BOB), ...linkItems(STUDIO, ADA, 'user', 'accepted'), ...linkItems(BOTTEGA, ADA, 'user', 'accepted'));
+    await expect(widestRole(ada)).resolves.toBe('user');
+  });
+
+  it('the Administrator of one calendar among several: admin', async () => {
+    seed(calendarItem(STUDIO, 'Studio', BOB), calendarItem(ATELIER, 'Atelier', ADA), ...linkItems(STUDIO, ADA, 'user', 'accepted'), ...linkItems(ATELIER, ADA, 'admin', 'accepted'));
+    await expect(widestRole(ada)).resolves.toBe('admin');
+  });
+
+  it('an invitation as Administrator that waits or was declined, and a calendar being deleted or gone, give nothing: user', async () => {
+    seed(
+      calendarItem(STUDIO, 'Studio', ADA),
+      calendarItem(BOTTEGA, 'Bottega', ADA),
+      calendarItem(CLOSING, 'Closing', ADA, 'deleting'),
+      ...linkItems(STUDIO, ADA, 'admin', 'pending'),
+      ...linkItems(BOTTEGA, ADA, 'admin', 'declined'),
+      ...linkItems(CLOSING, ADA, 'admin', 'accepted'),
+      ...linkItems(GONE, ADA, 'admin', 'accepted'),
+    );
+    await expect(widestRole(ada)).resolves.toBe('user');
+  });
+
+  it('a super-user: admin, with nothing read, of the table or of the account', async () => {
+    await expect(widestRole({ sub: ROOT, groups: ['superuser'] })).resolves.toBe('admin');
+    expect(table.ddb.calls()).toHaveLength(0);
+    expect(people.cognito.commandCalls(AdminGetUserCommand)).toHaveLength(0);
+  });
+
+  it('never reads the account, and a failure of the table is thrown as it is', async () => {
+    await widestRole(ada);
+    expect(people.cognito.commandCalls(AdminGetUserCommand)).toHaveLength(0);
+    table.ddb.on(QueryCommand).rejects(new Error('down'));
+    await expect(widestRole(ada)).rejects.toThrow('down');
   });
 });

@@ -83,11 +83,6 @@ tester.run('calendar-gate', rule as never, {
       code: `import { calendarConfig } from '../lib/calendarDb';\nexport const handler = async () => calendarConfig();`,
       errors: [{ messageId: 'noGate', data: { name: 'calendarConfig' } }],
     },
-    {
-      name: 'the interim calendar is not imported',
-      code: `import { resolveAccess } from '../lib/access';\nimport { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';\nimport { getSettings } from '../lib/calendarDb';\nexport const handler = async (e) => { await resolveAccess(e.id, e.caller); return getSettings(INTERIM_CALENDAR_ID); };`,
-      errors: [{ messageId: 'interim' }],
-    },
   ],
 });
 

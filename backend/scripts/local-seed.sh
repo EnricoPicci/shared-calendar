@@ -43,9 +43,8 @@ BRUNO_PASSWORD="Bruno-Local-Pass-1!"
 ALICE_PASSWORD="Alice-Local-Pass-1!"
 CARLA_PASSWORD="Carla-Local-Pass-1!"
 DARIO_PASSWORD="Dario-Local-Pass-1!"
-# The two calendars. The first has the identifier of the one calendar the assistant and the daily mail work on
-# (INTERIM_CALENDAR_ID of src/lib/interimCalendar.ts); the second is there to show that nothing of
-# it is ever answered with the first.
+# The two calendars. The first has the lowest identifier a calendar can have, which the tests name
+# by default; the second is there to show that nothing of it is ever answered with the first.
 FIRST_CALENDAR_ID="00000000000000000000000000"
 FIRST_CALENDAR_NAME="Studio Ada"
 SECOND_CALENDAR_ID="00000000000000000000000001"

@@ -24,7 +24,8 @@ Ideas used here, explained once for all journeys:
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit),
-[the calendar in the path](../concepts.md#the-calendar-in-the-path).
+[the calendar in the path](../concepts.md#the-calendar-in-the-path),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation).
 
 ## What this block proves
 
@@ -47,7 +48,8 @@ Ideas used here, explained once for all journeys:
   through the calendar's own route, then ask the assistant to cancel both.
 - **The Administrator** (`admin@example.com`, `admin` on this page): prepares and removes the piece of
   calendar the block uses, and in test 2 changes one setting of the calendar and puts it back.
-- **The fake Claude**: for the block's sentence it answers three times. First it asks for the
+- **The fake Claude**: for the block's sentence it answers three times. Each of its requests for
+  a tool names the first calendar by its `calendarId`. First it asks for the
   tool `list_appointments`, for the one day `{{date+24}}`. Then it asks, in one answer, for
   `cancel_appointment` twice: with `{{appointment-id-1}}` and with `{{appointment-id-2}}`, the
   ids of the first and second appointment of the list it was just given. Last, it answers with
@@ -55,9 +57,11 @@ Ideas used here, explained once for all journeys:
 
 ## Before the block starts
 
-The file's `beforeAll` signs in `admin` and removes what an interrupted run of any block that
-uses the calendar left on a day still to come (`removeFromCalendar()` for each name of
-`JOURNEY_TYPES`). The block's `beforeAll`:
+The file's `beforeAll` signs in `admin` and the Administrator of the second calendar
+(`bruno@example.com`), and removes what an interrupted run of any block left today or on a day
+still to come: in the first calendar, `removeFromCalendar()` for each name of `JOURNEY_TYPES`; in the
+second, the same as its Administrator, for each name of `SECOND_CALENDAR_TYPES`; and the link to
+the second calendar that one block gives `admin` (`removeLink()`). The block's `beforeAll`:
 
 1. works out **the day** (`dayOfJourney(24)`): 24 days after today's date in the calendar's time
    zone, which it reads from the settings as the Administrator. It is the day the fake asks the list of:
@@ -66,7 +70,7 @@ uses the calendar left on a day still to come (`removeFromCalendar()` for each n
    test 1;
 2. makes `chat-cancel` again and signs it in (`newUser()`);
 3. removes again what its own earlier run may have left (`removeFromCalendar()`), on every day
-   from tomorrow to 28 days ahead: it cancels the booked appointments whose type is named
+   from today to 28 days ahead: it cancels the booked appointments whose type is named
    `assistant cancelling journey`, deletes the one-off windows of that type, then the types of
    that name;
 4. creates the type `assistant cancelling journey` and, on the day, a one-off window 04:00–07:00
@@ -94,8 +98,10 @@ own.
 takes two requests (`askForChange()`).
 
 1. `POST /assistant/messages`. There is no conversation yet, so the server asks the language:
-   English. Then it asks Claude for the step. The fake asks for `list_appointments` for the day.
-   The server runs the read as `chat-cancel` and saves the result: the two appointments, each
+   English. Then it asks Claude for the step. The fake asks for `list_appointments` in the
+   first calendar, for the day. The server finds that calendar among the calendars of
+   `chat-cancel` ([several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation)),
+   runs the read as `chat-cancel` and saves the result: the two appointments, each
    with its id.
 2. `POST /assistant/continue`. The server asks Claude again. The fake answers with two requests
    for `cancel_appointment`, with the ids of the first and the second appointment of that list.
@@ -112,7 +118,8 @@ The test checks:
 - for the second: `200`, `status` `awaiting_confirmation`, `remainingToday` equal to
   `LIMIT` − 1, and the proposal (`proposalOf()`): a `proposalId` that is a ULID, `confirmLabel`
   "Confirm", `declineLabel` "Don't", and two actions, in the order 04:00 then 06:00, each with
-  `outcome` and `error` `null`. Each `summary` is the sentence the shared texts make for a
+  `outcome` and `error` `null`. Each `summary` is, after the calendar's name ("In the calendar
+  "Studio Ada": ", which `proposalOf()` puts before each sentence), the sentence the shared texts make for a
   cancellation of that day, 04:00 to 05:00 or 06:00 to 07:00, of the type
   `assistant cancelling journey`, naming no person: a User's proposal is about their own
   appointments. The test builds the expected sentences with the same function of `shared/` the
@@ -125,7 +132,8 @@ In the table, the test checks that the fifth entry of the conversation (`storedE
 one answer of Claude. The four before it are the person's message, the line of the
 application, Claude's request for the list and the list it was given. That fifth entry is one
 answer with exactly two `tool_use` blocks, both for `cancel_appointment`: the
-first with the input `{ appointmentId: <the id of early> }`, the second with the id of `late`.
+first with the input `{ calendarId: <the first calendar's identifier>, appointmentId: <the id
+of early> }`, the second with the same calendar and the id of `late`.
 The ids are those the calendar's route answered at the bookings of the `beforeAll`.
 
 The test keeps the `proposalId`.
@@ -267,8 +275,8 @@ one item of daily use with `messages` 1.
 - The `afterAll` cancels, deletes and removes whatever happened. If the run is stopped before
   it, the next run removes the appointments still booked, the window and the type first, in the
   file's `beforeAll` and again in the block's: `removeFromCalendar()` looks at every day from
-  tomorrow to 28 days ahead, so a run started on a later date finds them too. What was left on
-  a day that has since become today or passed is not looked at.
+  today to 28 days ahead, so a run started on a later date finds them too. What was left on
+  a day that has since passed is not looked at.
 - `chat-cancel` is removed with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local:
   nothing is cancelled by it. The cancellation of `early` is
   the Administrator's, in `removeFromCalendar()`.
@@ -282,7 +290,7 @@ one item of daily use with `messages` 1.
 | The tool | `backend/src/assistant/tools/cancelAppointment.ts`: its input, the appointment it reads, the request to run, and what Claude gets of the route's answer |
 | The appointment an id stands for | `appointmentById()` and `summaryOf()` in `backend/src/assistant/tools/facts.ts` |
 | The read of the first step | `backend/src/assistant/tools/listAppointments.ts` |
-| The summaries and the question | `changes.cancelAppointment` and `proposalQuestion` in `shared/src/assistant/texts.en.ts` |
+| The summaries and the question | `changes.cancelAppointment`, `inCalendar` and `proposalQuestion` in `shared/src/assistant/texts.en.ts`; the calendar's name put before each sentence by `proposeChange()` |
 | The confirmation | `confirmProposal()` in `backend/src/assistant/confirm.ts`: each change in order, with its own outcome; the handler of the change in `backend/src/assistant/tools/changeHandlers.ts` |
 | What Claude is told | `DONE` and `settlement()` in `backend/src/assistant/proposal.ts`; the refusal: `errorResult()` in `backend/src/assistant/tools/run.ts`; the appointment: `appointmentForModel()` in `backend/src/assistant/tools/result.ts` |
 | The notice | `checkCancel()` in `backend/src/lib/calendarRules.ts`, called by `backend/src/handlers/cancelAppointment.ts` |
@@ -291,4 +299,4 @@ one item of daily use with `messages` 1.
 | Making the User | no route: `createPerson()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table (`newUser()`) |
 | Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/windows`, `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel`, `DELETE /calendars/{calendarId}/windows/{windowId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator; `GET /calendars/{calendarId}/view` and `POST /calendars/{calendarId}/appointments`, as `chat-cancel` (`bookSlots()`) |
 | Test helpers | in the file: `newUser()`, `say()`, `goOn()`, `askForChange()`, `confirm()`, `appointmentsOf()`, `proposalOf()`, `bookSlots()`, `storedEntries()`, `storedToolResults()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()`, `assistantTexts()` |
-| Constants | the block's `TYPE` and `ASK`; `JOURNEY_TYPES`, `LIMIT` |
+| Constants | the block's `TYPE` and `ASK`; `ADA`, the first calendar's identifier; `JOURNEY_TYPES`, `SECOND_CALENDAR_TYPES`, `LIMIT` |

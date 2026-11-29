@@ -12,7 +12,9 @@
     "One message is not a journey's: \"What are the calendar's settings right now?\" is the exchange of the smoke test (backend/scripts/smoke.sh), which needs it to be a read followed by a text, in English. In the cloud the real model answers the same sentence.",
     "The requests about the capacity of a type (tool-get-calendar-day20, tool-book-capacity-…, tool-create-type-with-capacity, tool-edit-type-capacity) are written by hand for the journeys, in the shape of the recorded requests: no model was asked. Two bookings into one slot in one answer, the same User twice, a third User into a full slot without and with \"overbook\", and a type created with a capacity, then edited by its id, which {{id:types:NAME}} takes from the list of types read before.",
     "The request for a mail (tool-send-mail-week) is written by hand for the journeys, in the shape of the recorded requests: no model was asked. It asks for the seven dates from {{date+7}} to {{date+13}}, for the person who asks, whoever it is.",
-    "The requests to book for a User name the User by \"userId\", which the server makes and no file can hold: each such exchange starts with the request for the list of the Users (tool-list-users, written by hand in the shape of the recorded request for the types), and the booking takes the identifier from that list with {{id:users:NAME}}, NAME being the first and last name of the journey's throw-away User, as the real Claude takes it from the list it was just given. That list holds every accepted User of the calendar, the seeded ones too: a throw-away User's name is its own, so the mark finds one User."
+    "The requests to book for a User name the User by \"userId\", which the server makes and no file can hold: each such exchange starts with the request for the list of the Users (tool-list-users, written by hand in the shape of the recorded request for the types), and the booking takes the identifier from that list with {{id:users:NAME}}, NAME being the first and last name of the journey's throw-away User, as the real Claude takes it from the list it was just given. That list holds every accepted User of the calendar, the seeded ones too: a throw-away User's name is its own, so the mark finds one User.",
+    "Every request for a tool but list_my_calendars names its calendar, \"calendarId\": the identifier of the first calendar of the local stack (\"Studio Ada\", 00000000000000000000000000) or of the second (\"Studio Bruno\", 00000000000000000000000001), which backend/scripts/local-seed.sh fixes, so an answer can hold them. In the blocks recorded from the real model the field is written by hand: it is the one part of their input no model sent.",
+    "The requests of the journeys about several calendars are written by hand, in the shape of the recorded requests: no model was asked. tool-list-my-calendars asks for the person's calendars. The answers whose name holds \"second\" name the second calendar, and tool-get-settings-no-calendar an identifier no calendar has: a journey sends them as a person who does not hold that calendar. tool-made-up and tool-made-up-second ask for a tool that does not exist, \"erase_everything\": a journey compares what the server answers to it with what it answers to a tool of the Administrator asked by a User. tool-book-both-calendars-day14 and its -later ask for two bookings in one answer, one in each calendar, at two different hours, since a person holds one place at a time over all their calendars. The requests of day 15 (tool-get-calendar-day15, tool-book-day15-…, tool-book-busy-user-day15-0500) are those of a person who is busy in the second calendar at 05:00; three of their sentences are in Italian and start with \"finto:\", and the language question is scripted to answer Italian for them."
   ],
   "answers": {
     "not-scripted": {
@@ -316,6 +318,7 @@
             "id": "toolu_0131N6Cpuqnycw2zWJ4TbFaM",
             "name": "get_calendar",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+25}}",
               "to": "{{date+25}}"
             },
@@ -347,7 +350,9 @@
             "type": "tool_use",
             "id": "toolu_01FnuQKWS9cPHhE35sGA5dW9",
             "name": "get_settings",
-            "input": {},
+            "input": {
+              "calendarId": "00000000000000000000000000"
+            },
             "caller": {
               "type": "direct"
             }
@@ -401,6 +406,7 @@
             "id": "toolu_01XF26pfEQp8jac5UPVq5t51",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "date": "{{date+26}}",
               "time": "05:00"
             },
@@ -433,6 +439,7 @@
             "id": "toolu_01XF26pfEQp8jac5UPVq5t51",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "date": "{{date+27}}",
               "time": "05:00"
             },
@@ -465,6 +472,7 @@
             "id": "toolu_01XF26pfEQp8jac5UPVq5t51",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "date": "{{date+28}}",
               "time": "04:00"
             },
@@ -497,6 +505,7 @@
             "id": "toolu_01XF26pfEQp8jac5UPVq5t51",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "date": "{{date+28}}",
               "time": "05:00"
             },
@@ -529,6 +538,7 @@
             "id": "toolu_01XF26pfEQp8jac5UPVq5t51",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "date": "{{date+28}}",
               "time": "06:00"
             },
@@ -561,6 +571,7 @@
             "id": "toolu_01H3pcMJH5TTgdNg9BThCg9g",
             "name": "list_appointments",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+22}}",
               "to": "{{date+22}}"
             },
@@ -593,6 +604,7 @@
             "id": "toolu_01DBwgmknNUB9LvZSTuqqEuM",
             "name": "list_appointments",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+23}}",
               "to": "{{date+23}}"
             },
@@ -625,6 +637,7 @@
             "id": "toolu_014v384V58h5fQBAUJdwiSKA",
             "name": "list_appointments",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+24}}",
               "to": "{{date+24}}"
             },
@@ -657,6 +670,7 @@
             "id": "toolu_01KPY4F4izVmmx2KQCbtjVGZ",
             "name": "set_appointment_note",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "appointmentId": "{{appointment-id-1}}",
               "note": "bring the documents"
             },
@@ -689,6 +703,7 @@
             "id": "toolu_01RGLxim5QdAZJAjMFdu6v27",
             "name": "change_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "appointmentId": "{{appointment-id-1}}",
               "date": "{{date+23}}",
               "time": "06:00"
@@ -722,6 +737,7 @@
             "id": "toolu_018uXTRKShRdGzFQJ1uKuBTD",
             "name": "cancel_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "appointmentId": "{{appointment-id-1}}"
             },
             "caller": {
@@ -733,6 +749,7 @@
             "id": "toolu_01T4qkfsFzPZETMtyywqwqHC",
             "name": "cancel_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "appointmentId": "{{appointment-id-2}}"
             },
             "caller": {
@@ -764,6 +781,7 @@
             "id": "toolu_01Lajguf9ppSJMdRYQ4WCTVT",
             "name": "update_settings",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "bookingHorizonDays": 57
             },
             "caller": {
@@ -795,6 +813,7 @@
             "id": "toolu_01SUAgCNMBwAN5UZgLLe3ESR",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "userId": "{{id:users:Throw Away chat-booked}}",
               "date": "{{date+21}}",
               "time": "05:00"
@@ -828,6 +847,7 @@
             "id": "toolu_01KYiwv2nx7Zub3pdHzv3ntf",
             "name": "get_calendar",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{saturday+12}}",
               "to": "{{saturday+12}}"
             },
@@ -860,6 +880,7 @@
             "id": "toolu_01Q5bQv1ujgGs2dE9ho2iDYj",
             "name": "get_calendar",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{saturday+19}}",
               "to": "{{saturday+19}}"
             },
@@ -895,7 +916,9 @@
             "type": "tool_use",
             "id": "toolu_0154QGMQwqXG2knEyXbV3TZj",
             "name": "list_types",
-            "input": {},
+            "input": {
+              "calendarId": "00000000000000000000000000"
+            },
             "caller": {
               "type": "direct"
             }
@@ -924,7 +947,9 @@
             "type": "tool_use",
             "id": "toolu_fake_tool_list_users_0",
             "name": "list_users",
-            "input": {},
+            "input": {
+              "calendarId": "00000000000000000000000000"
+            },
             "caller": {
               "type": "direct"
             }
@@ -954,6 +979,7 @@
             "id": "toolu_017Lqxsj7DURv1D3Mdm3i1xN",
             "name": "set_date_override",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "date": "{{saturday+12}}",
               "windows": [
                 {
@@ -997,6 +1023,7 @@
             "id": "toolu_01PgyRSyzVm1JB5mPp8T5S2h",
             "name": "set_date_override",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "date": "{{saturday+19}}",
               "windows": [
                 {
@@ -1040,6 +1067,7 @@
             "id": "toolu_019gDiL4759ghSnwoHoCFVwf",
             "name": "create_pattern",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "weekday": "Sunday",
               "start": "04:00",
               "end": "06:00",
@@ -1075,7 +1103,9 @@
             "type": "tool_use",
             "id": "toolu_fake_list_patterns",
             "name": "list_patterns",
-            "input": {},
+            "input": {
+              "calendarId": "00000000000000000000000000"
+            },
             "caller": {
               "type": "direct"
             }
@@ -1105,6 +1135,7 @@
             "id": "toolu_01FCPtBju8pma5KZdqUqyctU",
             "name": "delete_pattern",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "patternId": "{{id:patterns:assistant pattern journey}}"
             },
             "caller": {
@@ -1136,6 +1167,7 @@
             "id": "toolu_fake_month_1",
             "name": "get_calendar",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+1}}",
               "to": "{{date+31}}"
             },
@@ -1148,6 +1180,7 @@
             "id": "toolu_fake_month_2",
             "name": "get_calendar",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+1}}",
               "to": "{{date+31}}"
             },
@@ -1160,6 +1193,7 @@
             "id": "toolu_fake_month_3",
             "name": "get_calendar",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+1}}",
               "to": "{{date+31}}"
             },
@@ -1172,6 +1206,7 @@
             "id": "toolu_fake_month_4",
             "name": "get_calendar",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+1}}",
               "to": "{{date+31}}"
             },
@@ -1184,6 +1219,7 @@
             "id": "toolu_fake_month_5",
             "name": "get_calendar",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+1}}",
               "to": "{{date+31}}"
             },
@@ -1196,6 +1232,7 @@
             "id": "toolu_fake_month_6",
             "name": "get_calendar",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+1}}",
               "to": "{{date+31}}"
             },
@@ -1228,6 +1265,7 @@
             "id": "toolu_fake_tool_book_capacity_same_user_twice_0",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "userId": "{{id:users:Throw Away chat-cap-one}}",
               "date": "{{date+20}}",
               "time": "05:00"
@@ -1241,6 +1279,7 @@
             "id": "toolu_fake_tool_book_capacity_same_user_twice_1",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "userId": "{{id:users:Throw Away chat-cap-one}}",
               "date": "{{date+20}}",
               "time": "05:00"
@@ -1274,6 +1313,7 @@
             "id": "toolu_fake_tool_book_capacity_both_0",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "userId": "{{id:users:Throw Away chat-cap-one}}",
               "date": "{{date+20}}",
               "time": "05:00"
@@ -1287,6 +1327,7 @@
             "id": "toolu_fake_tool_book_capacity_both_1",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "userId": "{{id:users:Throw Away chat-cap-two}}",
               "date": "{{date+20}}",
               "time": "05:00"
@@ -1320,6 +1361,7 @@
             "id": "toolu_fake_tool_book_capacity_third_0",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "userId": "{{id:users:Throw Away chat-cap-three}}",
               "date": "{{date+20}}",
               "time": "05:00"
@@ -1353,6 +1395,7 @@
             "id": "toolu_fake_tool_book_capacity_third_overbook_0",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "userId": "{{id:users:Throw Away chat-cap-three}}",
               "date": "{{date+20}}",
               "time": "05:00",
@@ -1387,6 +1430,7 @@
             "id": "toolu_fake_tool_book_capacity_first_again_0",
             "name": "book_appointment",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "userId": "{{id:users:Throw Away chat-cap-one}}",
               "date": "{{date+20}}",
               "time": "05:00"
@@ -1420,6 +1464,7 @@
             "id": "toolu_fake_tool_create_type_with_capacity_0",
             "name": "create_type",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "name": "assistant type capacity journey",
               "capacity": 4
             },
@@ -1452,6 +1497,7 @@
             "id": "toolu_fake_tool_edit_type_capacity_0",
             "name": "edit_type",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "typeId": "{{id:types:assistant type capacity journey}}",
               "capacity": 2
             },
@@ -1484,6 +1530,7 @@
             "id": "toolu_fake_tool_get_calendar_day21_0",
             "name": "get_calendar",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+20}}",
               "to": "{{date+20}}"
             },
@@ -1516,8 +1563,483 @@
             "id": "toolu_fake_tool_send_mail_week_0",
             "name": "send_calendar_mail",
             "input": {
+              "calendarId": "00000000000000000000000000",
               "from": "{{date+7}}",
               "to": "{{date+13}}"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-list-my-calendars": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_list_my_calendars",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_list_my_calendars_0",
+            "name": "list_my_calendars",
+            "input": {},
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-get-settings-second": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_get_settings_second",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_get_settings_second_0",
+            "name": "get_settings",
+            "input": {
+              "calendarId": "00000000000000000000000001"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-get-settings-no-calendar": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_get_settings_no_calendar",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_get_settings_no_calendar_0",
+            "name": "get_settings",
+            "input": {
+              "calendarId": "01ARZ3NDEKTSV4RRFFQ69G5FAW"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-book-second-day13-0500": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_book_second_day13_0500",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_book_second_day13_0500_0",
+            "name": "book_appointment",
+            "input": {
+              "calendarId": "00000000000000000000000001",
+              "date": "{{date+13}}",
+              "time": "05:00"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-made-up": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_made_up",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_made_up_0",
+            "name": "erase_everything",
+            "input": {
+              "calendarId": "00000000000000000000000000"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-made-up-second": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_made_up_second",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_made_up_second_0",
+            "name": "erase_everything",
+            "input": {
+              "calendarId": "00000000000000000000000001"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-update-settings-second-horizon-57": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_update_settings_second_horizon_57",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_update_settings_second_horizon_57_0",
+            "name": "update_settings",
+            "input": {
+              "calendarId": "00000000000000000000000001",
+              "bookingHorizonDays": 57
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-list-users-second": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_list_users_second",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_list_users_second_0",
+            "name": "list_users",
+            "input": {
+              "calendarId": "00000000000000000000000001"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-book-both-calendars-day14": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_book_both_calendars_day14",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_book_both_calendars_day14_0",
+            "name": "book_appointment",
+            "input": {
+              "calendarId": "00000000000000000000000000",
+              "date": "{{date+14}}",
+              "time": "04:00"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_book_both_calendars_day14_1",
+            "name": "book_appointment",
+            "input": {
+              "calendarId": "00000000000000000000000001",
+              "date": "{{date+14}}",
+              "time": "05:00"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-book-both-calendars-day14-later": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_book_both_calendars_day14_later",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_book_both_calendars_day14_later_0",
+            "name": "book_appointment",
+            "input": {
+              "calendarId": "00000000000000000000000000",
+              "date": "{{date+14}}",
+              "time": "06:00"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          },
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_book_both_calendars_day14_later_1",
+            "name": "book_appointment",
+            "input": {
+              "calendarId": "00000000000000000000000001",
+              "date": "{{date+14}}",
+              "time": "07:00"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-get-calendar-day15": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_get_calendar_day15",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_get_calendar_day15_0",
+            "name": "get_calendar",
+            "input": {
+              "calendarId": "00000000000000000000000000",
+              "from": "{{date+15}}",
+              "to": "{{date+15}}"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-book-day15-0500": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_book_day15_0500",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_book_day15_0500_0",
+            "name": "book_appointment",
+            "input": {
+              "calendarId": "00000000000000000000000000",
+              "date": "{{date+15}}",
+              "time": "05:00"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-book-day15-0600": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_book_day15_0600",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_book_day15_0600_0",
+            "name": "book_appointment",
+            "input": {
+              "calendarId": "00000000000000000000000000",
+              "date": "{{date+15}}",
+              "time": "06:00"
+            },
+            "caller": {
+              "type": "direct"
+            }
+          }
+        ],
+        "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "tool-book-busy-user-day15-0500": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_tool_book_busy_user_day15_0500",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "tool_use",
+            "id": "toolu_fake_tool_book_busy_user_day15_0500_0",
+            "name": "book_appointment",
+            "input": {
+              "calendarId": "00000000000000000000000000",
+              "userId": "{{id:users:Throw Away chat-altrove}}",
+              "date": "{{date+15}}",
+              "time": "05:00"
             },
             "caller": {
               "type": "direct"
@@ -1542,7 +2064,10 @@
       "Quali appuntamenti ho la settimana prossima?": "language-it",
       "ciao": "language-it",
       "Buongiorno, mi sente?": "language-it",
-      "Guten Tag, hören Sie mich?": "language-none"
+      "Guten Tag, hören Sie mich?": "language-none",
+      "finto: cosa è libero nel primo calendario il giorno del viaggio?": "language-it",
+      "finto: mi prenoti le 05:00 nel primo calendario": "language-it",
+      "finto: mi prenoti le 06:00 nel primo calendario": "language-it"
     }
   },
   "messages": {
@@ -1726,6 +2251,67 @@
     ],
     "Guten Tag, hören Sie mich?": [
       "text-application-line"
+    ],
+    "fake: which calendars do I have?": [
+      "tool-list-my-calendars",
+      "text-last-tool-result"
+    ],
+    "fake: what are the settings of the first calendar?": [
+      "tool-get-settings",
+      "text-last-tool-result"
+    ],
+    "fake: what are the settings of the second calendar?": [
+      "tool-get-settings-second",
+      "text-last-tool-result"
+    ],
+    "fake: what are the settings of a calendar that does not exist?": [
+      "tool-get-settings-no-calendar",
+      "text-last-tool-result"
+    ],
+    "fake: book me a slot of the second calendar": [
+      "tool-book-second-day13-0500",
+      "text-last-tool-result"
+    ],
+    "fake: use a tool that does not exist": [
+      "tool-made-up",
+      "text-last-tool-result"
+    ],
+    "fake: use a tool that does not exist on the second calendar": [
+      "tool-made-up-second",
+      "text-last-tool-result"
+    ],
+    "fake: change a setting of the second calendar": [
+      "tool-update-settings-second-horizon-57",
+      "text-last-tool-result"
+    ],
+    "fake: who are the Users of the second calendar?": [
+      "tool-list-users-second",
+      "text-last-tool-result"
+    ],
+    "fake: book me a slot in each of my calendars": [
+      "tool-book-both-calendars-day14",
+      "text-last-tool-result"
+    ],
+    "fake: book me a later slot in each of my calendars": [
+      "tool-book-both-calendars-day14-later",
+      "text-last-tool-result"
+    ],
+    "finto: cosa è libero nel primo calendario il giorno del viaggio?": [
+      "tool-get-calendar-day15",
+      "text-last-tool-result"
+    ],
+    "finto: mi prenoti le 05:00 nel primo calendario": [
+      "tool-book-day15-0500",
+      "text-last-tool-result"
+    ],
+    "finto: mi prenoti le 06:00 nel primo calendario": [
+      "tool-book-day15-0600",
+      "text-last-tool-result"
+    ],
+    "fake: book the busy User of the elsewhere journey": [
+      "tool-list-users",
+      "tool-book-busy-user-day15-0500",
+      "text-last-tool-result"
     ]
   }
 }

@@ -16,7 +16,8 @@ Ideas used here, explained once for all journeys:
 [the line of the application, and the gaps in `seq`](../concepts.md#the-line-of-the-application-and-the-gaps-in-seq),
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the `assistant` table](../concepts.md#the-assistant-table),
-[the daily limit](../concepts.md#the-daily-limit).
+[the daily limit](../concepts.md#the-daily-limit),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation).
 
 ## What this block proves
 
@@ -40,12 +41,14 @@ Ideas used here, explained once for all journeys:
 
 ## Before the block starts
 
-The file's `beforeAll` signs in `admin` and removes what an interrupted run of any of the four
-blocks that use the calendar left on a day still to come (`removeFromCalendar()` for each name of
-`JOURNEY_TYPES`). The block's `beforeAll` works out **the day**, 27 days
+The file's `beforeAll` signs in `admin` and the Administrator of the second calendar
+(`bruno@example.com`), and removes what an interrupted run of any block left today or on a day
+still to come: in the first calendar, `removeFromCalendar()` for each name of `JOURNEY_TYPES`; in the
+second, the same as its Administrator, for each name of `SECOND_CALENDAR_TYPES`; and the link to
+the second calendar that one block gives `admin` (`removeLink()`). The block's `beforeAll` works out **the day**, 27 days
 after today in the calendar's time zone (`dayOfJourney(27)`, the fake's `{{date+27}}`), creates
 `chat-decline` again and signs it in, removes again what its own earlier run may have left under the type name
-`assistant declining journey` (`removeFromCalendar()`, every day from tomorrow to 28 days ahead), then creates that
+`assistant declining journey` (`removeFromCalendar()`, every day from today to 28 days ahead), then creates that
 type and a one-off window 05:00–07:00 of it on the day (`openWindow()`).
 
 The block books nothing: in every test the slot at 05:00 stays free, which is why the same
@@ -54,9 +57,12 @@ proposal can be made again and again.
 ## Test 1: decline
 
 1. `chat-decline` sends `fake: book me the slot of the declining journey`. The fake asks for
-   `book_appointment`, the day at `05:00`, and the server answers a proposal. The test checks
+   `book_appointment`, in the first calendar (its `calendarId`), the day at `05:00`, and the
+   server answers a proposal. The test checks
    `status` `awaiting_confirmation` and the proposal for that day, 05:00 to 06:00, of the type
-   `assistant declining journey` (`bookingProposal()`).
+   `assistant declining journey`, its sentence after the calendar's name, "In the calendar
+   "Studio Ada": " (`bookingProposal()`;
+   [several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation)).
 2. `chat-decline` calls `POST /assistant/proposals/{proposalId}/decline` with its id. The server
    saves that the change was declined, and the notice, in one write. It does not ask Claude.
 3. `chat-decline` calls `confirm` with the same id.
@@ -155,7 +161,7 @@ its one notice, and one item of daily use with `messages` 4.
   had lowered it.
 - The `afterAll` deletes and removes whatever happened; if the run is stopped before it, the
   next run removes the window and the type first, in the file's `beforeAll` and again in the
-  block's: `removeFromCalendar()` looks at every day from tomorrow to 28 days ahead, so a run
+  block's: `removeFromCalendar()` looks at every day from today to 28 days ahead, so a run
   started on a later date finds them too. `chat-decline` is removed
   with `removePersonIfPresent()`, straight in the local stack, its link in the `calendar` table and its account in cognito-local: nothing
   cancelled.

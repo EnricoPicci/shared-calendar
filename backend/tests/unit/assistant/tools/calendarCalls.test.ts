@@ -1,8 +1,8 @@
 import { CalendarIdParam, toInstant } from '@shared-calendar/shared';
+import { z } from 'zod';
 import { toolEvent } from '../../../../src/assistant/tools/event';
 import { TOOLS } from '../../../../src/assistant/tools/list';
 import { isChange, type ReadTool, type RouteAnswer, type ToolCall } from '../../../../src/assistant/tools/tool';
-import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 
 // Every tool of the assistant, one after the other, with one input its schema accepts and a
 // calendar in which its change can be proposed: each request a tool makes of a route of the
@@ -10,6 +10,8 @@ import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCale
 // calendar. The routes are replaced by `route`, which answers by the route's name: no handler runs.
 // "Now" is Saturday 21 November 2026 in Europe/Rome.
 const ZONE = 'Europe/Rome';
+// The calendar every input of the test names, and the one no request may name.
+const CALENDAR = '01JD0000000000000000000CA1';
 const ADMIN = { timeZone: ZONE, role: 'admin' as const };
 const NOW = '2026-11-21T14:05:00.000Z';
 const STAMP = '2026-11-01T10:00:00.000Z';
@@ -57,7 +59,7 @@ const appointment = {
 
 // What each route answers, by what follows the calendar in its name.
 const ANSWERS: Record<string, (call: ToolCall) => unknown> = {
-  'GET /calendars/{calendarId}/view': (call) => ({ timeZone: ZONE, from: call.query?.from, to: call.query?.to, generatedAt: NOW, days: [dayOf(call.query?.from ?? DAY)], appointments: [] }),
+  'GET /calendars/{calendarId}/view': (call) => ({ timeZone: ZONE, from: call.query?.from, to: call.query?.to, generatedAt: NOW, days: [dayOf(call.query?.from ?? DAY)], appointments: [], busyElsewhere: [] }),
   'GET /calendars/{calendarId}/appointments': () => ({ appointments: [appointment] }),
   'GET /calendars/{calendarId}/types': () => ({ types: [type(CALL, 'Phone call'), type(UNUSED, 'Unused'), type(VISIT, 'Visit')] }),
   'GET /calendars/{calendarId}/patterns': () => ({
@@ -68,8 +70,9 @@ const ANSWERS: Record<string, (call: ToolCall) => unknown> = {
   'GET /me': () => ({ id: ALICE_ID, email: 'alice@example.com', givenName: 'Alice', familyName: 'Rossi', address: 'Via Roma 1', superuser: false, calendars: [], invitations: [] }),
 };
 
-// One input of each tool, by its name.
-const INPUTS: Record<string, Record<string, unknown>> = {
+// One input of each tool, by its name, without its calendar.
+const WITHOUT_CALENDAR: Record<string, Record<string, unknown>> = {
+  list_my_calendars: {},
   get_settings: {},
   list_types: {},
   get_calendar: { from: DAY, to: DAY },
@@ -93,6 +96,9 @@ const INPUTS: Record<string, Record<string, unknown>> = {
   create_one_off_window: { date: DAY, start: '14:00', end: '15:00', typeId: VISIT },
   delete_one_off_window: { date: DAY, windowId: EXTRA },
 };
+// The one tool that is about no calendar.
+const NO_CALENDAR = 'list_my_calendars';
+const INPUTS = Object.fromEntries(Object.entries(WITHOUT_CALENDAR).map(([name, input]) => [name, name === NO_CALENDAR ? input : { calendarId: CALENDAR, ...input }]));
 
 // The requests one tool makes: those its facts are read with, and the one it gives to be run.
 async function callsOf(name: string): Promise<{ read: ToolCall[]; own: ToolCall }> {
@@ -100,7 +106,7 @@ async function callsOf(name: string): Promise<{ read: ToolCall[]; own: ToolCall 
   const input = tool.definition.input('admin').parse(INPUTS[name]) as Record<string, unknown>;
   if (!isChange(tool)) {
     const { request, also } = (tool as ReadTool<Record<string, unknown>>).toHandler;
-    return { read: also ? [also.call] : [], own: request(input, ADMIN) };
+    return { read: also ? [also.request(input, ADMIN)] : [], own: request(input, ADMIN) };
   }
   const read: ToolCall[] = [];
   const route = (_handler: unknown, call: ToolCall): Promise<RouteAnswer> => {
@@ -129,7 +135,31 @@ describe('every tool names its calendar (9.4)', () => {
     expect(Object.keys(INPUTS).sort()).toEqual(TOOLS.map((tool) => tool.definition.name).sort());
   });
 
-  it.each(TOOLS.map((tool) => tool.definition.name))('%s: every request of a route of the calendar carries the calendar, in its name, its address and its path parameters', async (name) => {
+  it('every tool but the one that lists the calendars takes a calendarId, required, first in its input, for either role; that one takes none', () => {
+    for (const { definition } of TOOLS) {
+      for (const role of ['admin', 'user'] as const) {
+        const schema = z.toJSONSchema(definition.input(role)) as { properties: Record<string, unknown>; required?: string[] };
+        if (definition.name === NO_CALENDAR) {
+          expect(definition.noCalendar).toBe(true);
+          expect(schema.properties).toEqual({});
+          continue;
+        }
+        expect(definition.noCalendar).toBeUndefined();
+        expect(Object.keys(schema.properties)[0]).toBe('calendarId');
+        expect(schema.required).toContain('calendarId');
+        expect(definition.input(role).safeParse(WITHOUT_CALENDAR[definition.name]).success).toBe(false);
+        expect(definition.input(role).safeParse({ ...WITHOUT_CALENDAR[definition.name], calendarId: 'Studio Ada' }).success).toBe(false);
+      }
+    }
+  });
+
+  it('the tool that lists the calendars asks the person\'s own route, or the super-user\'s, and neither names a calendar', () => {
+    const { toHandler } = TOOLS.find((tool) => tool.definition.name === NO_CALENDAR) as ReadTool;
+    expect(toHandler.request({}, ADMIN)).toEqual({ routeKey: 'GET /me', path: '/me' });
+    expect(toHandler.forSuperuser?.call).toEqual({ routeKey: 'GET /calendars', path: '/calendars' });
+  });
+
+  it.each(TOOLS.map((tool) => tool.definition.name).filter((name) => name !== NO_CALENDAR))('%s: every request of a route of the calendar carries the calendar, in its name, its address and its path parameters', async (name) => {
     const { read, own } = await callsOf(name);
     // The request the tool gives to be run is always one of the calendar's; of the reads, only
     // the person's own details are not.

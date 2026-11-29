@@ -1,5 +1,4 @@
 import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, TIME_STEP_MINUTES, toInstant, type DayChangeSummary, type PatternSummary, type WindowSummary } from '@shared-calendar/shared';
-import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 import { createOneOffWindow, createOneOffWindowDefinition } from '../../../../src/assistant/tools/createOneOffWindow';
 import { createPattern, createPatternDefinition } from '../../../../src/assistant/tools/createPattern';
 import { deleteDateOverride, deleteDateOverrideDefinition } from '../../../../src/assistant/tools/deleteDateOverride';
@@ -13,6 +12,11 @@ import { updatePattern, updatePatternDefinition } from '../../../../src/assistan
 import { handler as getCalendarHandler } from '../../../../src/handlers/getCalendar';
 import { handler as listTypesHandler } from '../../../../src/handlers/listAvailabilityTypes';
 import { handler as listPatternsHandler } from '../../../../src/handlers/listPatterns';
+
+// The calendar every input of these tests names, and the person's calendars as the core reads
+// them: that one, where the person is the Administrator.
+const CALENDAR = '00000000000000000000000000';
+const MINE = () => Promise.resolve({ ok: true as const, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'admin' as const }] });
 
 // The Administrator's tools that change the opening hours. The routes they read through are
 // replaced by `route`, the function a confirmation is given to call a route with: no handler runs
@@ -62,7 +66,7 @@ const window = (start: string, end: string, source: 'pattern' | 'override' | 'on
 });
 const view = (hasOverride: boolean, windows: ReturnType<typeof window>[], date = DAY) => ({
   status: 200,
-  body: { timeZone: ZONE, from: date, to: date, generatedAt: NOW, days: [{ date, weekday: 2, windows, slots: [], busy: [], hasOverride }], appointments: [] },
+  body: { timeZone: ZONE, from: date, to: date, generatedAt: NOW, days: [{ date, weekday: 2, windows, slots: [], busy: [], hasOverride }], appointments: [], busyElsewhere: [] },
 });
 // The day as the two patterns give it, the same day with hours of its own, the day closed, and
 // each with the extra window of the evening.
@@ -81,7 +85,7 @@ const routesAsked = () => route.mock.calls.map(([, call]) => call.routeKey);
 
 const reading = <Facts>(tool: unknown) => {
   const change = tool as ChangeTool<Record<string, unknown>, Facts>;
-  return { change, read: (input: Record<string, unknown>) => change.confirmation.read(input, ADMIN, route) };
+  return { change, read: (input: Record<string, unknown>) => change.confirmation.read({ calendarId: CALENDAR, ...input }, ADMIN, route) };
 };
 
 const VISIT_MORNING = { start: '09:00', end: '12:00', type: 'Visit' };
@@ -126,14 +130,14 @@ describe('the seven tools of the opening hours and the roles (3, 7.4)', () => {
     const user = { sub: 'sub-alice', role: 'user' as const, superuser: false, requestId: 'req-1' };
     const tool = TOOLS.find((candidate) => candidate.definition.name === name) as ChangeTool;
     const read = vi.spyOn(tool.confirmation, 'read');
-    const request = { id: 'toolu_1', name, input: { date: DAY, windows: [] } };
+    const request = { id: 'toolu_1', name, input: { calendarId: CALENDAR, date: DAY, windows: [] } };
 
-    const proposed = await proposeChange(request, TOOLS, user, { timeZone: ZONE, role: 'user' }, ASSISTANT_TEXTS_EN, NOW);
+    const proposed = await proposeChange(request, TOOLS, user, { timeZone: ZONE }, ASSISTANT_TEXTS_EN, NOW, MINE);
     expect(proposed).toMatchObject({ ok: false, outcome: { log: { name, notRun: 'not_offered' }, result: { is_error: true } } });
     const told = JSON.parse((proposed as { outcome: { result: { content: string } } }).outcome.result.content) as { error: string; message: string };
     expect(told.error).toBe('unknown_tool');
     expect(told.message).not.toContain(name);
-    expect(await runRead(request, TOOLS, user, { timeZone: ZONE, role: 'user' }, NOW)).toMatchObject({ log: { name, notRun: 'not_offered' } });
+    expect(await runRead(request, TOOLS, user, { timeZone: ZONE }, NOW, MINE)).toMatchObject({ log: { name, notRun: 'not_offered' } });
     expect(read).not.toHaveBeenCalled();
     read.mockRestore();
   });
@@ -147,14 +151,14 @@ describe('create_pattern (3, 5.5 rule 2, 8.2)', () => {
 
   it('takes a weekday as a word, hours on the 5-minute step that may end at 24:00, the id of a type and the dates; the last date may be left out', () => {
     const schema = forClaude(createPatternDefinition, 'admin').input_schema;
-    expect(Object.keys(schema.properties as object)).toEqual(['weekday', 'start', 'end', 'typeId', 'validFrom', 'validUntil']);
-    expect(schema.required).toEqual(['weekday', 'start', 'end', 'typeId', 'validFrom']);
+    expect(Object.keys(schema.properties as object)).toEqual(['calendarId', 'weekday', 'start', 'end', 'typeId', 'validFrom', 'validUntil']);
+    expect(schema.required).toEqual(['calendarId', 'weekday', 'start', 'end', 'typeId', 'validFrom']);
     expect((schema.properties as Record<string, { enum?: string[] }>).weekday?.enum).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
     expect(schema.additionalProperties).toBe(false);
-    expect(input.safeParse(ASKED).success).toBe(true);
-    expect(input.safeParse({ ...ASKED, end: '24:00', validUntil: '2026-12-01' }).success).toBe(true);
-    expect(input.safeParse({ ...ASKED, validUntil: null }).success).toBe(true);
-    expect(input.safeParse({ ...ASKED, start: '09:05', end: '12:05' }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, end: '24:00', validUntil: '2026-12-01' }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, validUntil: null }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, start: '09:05', end: '12:05' }).success).toBe(true);
   });
 
   it('Claude is told the step of the hours in words, with the pattern of every minute allowed (D32 of docs/SHARED_CALENDAR_SPEC.md)', () => {
@@ -179,7 +183,7 @@ describe('create_pattern (3, 5.5 rule 2, 8.2)', () => {
     ['a last date before the first', { validUntil: '2026-11-30' }],
     ['a field the route does not have', { note: 'x' }],
   ])('the schema refuses %s', (_what, over) => {
-    expect(input.safeParse({ ...ASKED, ...over }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, ...over }).success).toBe(false);
   });
 
   it('reads the types alone, and sends the route the weekday as its number and a pattern with no end as null', async () => {
@@ -228,12 +232,12 @@ describe('update_pattern (3, 5.5 rule 2, 8.2)', () => {
 
   it('takes the id and the whole pattern: the last date must be given, a date or null', () => {
     const schema = forClaude(updatePatternDefinition, 'admin').input_schema;
-    expect(schema.required).toEqual(['patternId', 'weekday', 'start', 'end', 'typeId', 'validFrom', 'validUntil']);
-    expect(input.safeParse(ASKED).success).toBe(true);
-    expect(input.safeParse({ ...ASKED, validUntil: undefined }).success).toBe(false);
-    expect(input.safeParse({ ...ASKED, patternId: 'the morning one' }).success).toBe(false);
-    expect(input.safeParse({ ...ASKED, end: '10:00' }).success).toBe(false);
-    expect(input.safeParse({ ...ASKED, validUntil: '2026-11-01' }).success).toBe(false);
+    expect(schema.required).toEqual(['calendarId', 'patternId', 'weekday', 'start', 'end', 'typeId', 'validFrom', 'validUntil']);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, validUntil: undefined }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, patternId: 'the morning one' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, end: '10:00' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, validUntil: '2026-11-01' }).success).toBe(false);
   });
 
   it('reads the patterns and the types, and shows the pattern as it is and as it would become', async () => {
@@ -297,7 +301,7 @@ describe('delete_pattern (3, 5.5 rule 2)', () => {
   const { change, read } = reading<PatternSummary>(deletePattern);
 
   it('takes the id alone, finds the pattern among those read and names it', async () => {
-    expect(forClaude(deletePatternDefinition, 'admin').input_schema.required).toEqual(['patternId']);
+    expect(forClaude(deletePatternDefinition, 'admin').input_schema.required).toEqual(['calendarId', 'patternId']);
     answers(OF_PATTERNS);
     expect(await read({ patternId: AFTERNOON })).toEqual({
       ok: true,
@@ -340,14 +344,14 @@ describe('set_date_override (3, 5.5 rule 2, 8.2)', () => {
 
   it('takes a date and a list of none to ten stretches of hours, each with the id of its type', () => {
     const schema = forClaude(setDateOverrideDefinition, 'admin').input_schema;
-    expect(schema.required).toEqual(['date', 'windows']);
+    expect(schema.required).toEqual(['calendarId', 'date', 'windows']);
     expect((schema.properties as Record<string, { maxItems?: number }>).windows?.maxItems).toBe(10);
-    expect(input.safeParse({ date: DAY, windows: LEFT }).success).toBe(true);
-    expect(input.safeParse({ date: DAY, windows: [] }).success).toBe(true);
-    expect(input.safeParse({ date: DAY }).success).toBe(false);
-    expect(input.safeParse({ date: DAY, windows: Array(11).fill(LEFT[0]) }).success).toBe(false);
-    expect(input.safeParse({ date: DAY, windows: [{ start: '12:00', end: '09:00', typeId: VISIT }] }).success).toBe(false);
-    expect(input.safeParse({ date: DAY, windows: [{ start: '09:00', end: '12:00', type: 'Visit' }] }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, date: DAY, windows: LEFT }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, date: DAY, windows: [] }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, date: DAY }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, date: DAY, windows: Array(11).fill(LEFT[0]) }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, date: DAY, windows: [{ start: '12:00', end: '09:00', typeId: VISIT }] }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, date: DAY, windows: [{ start: '09:00', end: '12:00', type: 'Visit' }] }).success).toBe(false);
   });
 
   it('a day of patterns: reads the day and the types, shows the day as the patterns give it and as it would become, and sends the route the hours sorted', async () => {
@@ -541,13 +545,13 @@ describe('create_one_off_window (3, 5.5 rule 2)', () => {
   const ASKED = { date: DAY, start: '19:00', end: '20:00', typeId: CALL };
 
   it('takes a date, hours and the id of a type', () => {
-    expect(forClaude(createOneOffWindowDefinition, 'admin').input_schema.required).toEqual(['date', 'start', 'end', 'typeId']);
-    expect(input.safeParse(ASKED).success).toBe(true);
-    expect(input.safeParse({ ...ASKED, end: '24:00' }).success).toBe(true);
-    expect(input.safeParse({ ...ASKED, end: '19:00' }).success).toBe(false);
-    expect(input.safeParse({ ...ASKED, start: '19:07' }).success).toBe(false);
-    expect(input.safeParse({ ...ASKED, start: '19:05', end: '20:05' }).success).toBe(true);
-    expect(input.safeParse({ ...ASKED, weekday: 'Tuesday' }).success).toBe(false);
+    expect(forClaude(createOneOffWindowDefinition, 'admin').input_schema.required).toEqual(['calendarId', 'date', 'start', 'end', 'typeId']);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, end: '24:00' }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, end: '19:00' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, start: '19:07' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, start: '19:05', end: '20:05' }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, ...ASKED, weekday: 'Tuesday' }).success).toBe(false);
   });
 
   it('reads the day, to know its date has not passed, and the types, and sends the route the window as asked', async () => {
@@ -583,7 +587,7 @@ describe('delete_one_off_window (3, 5.5 rule 2)', () => {
   const { change, read } = reading<WindowSummary>(deleteOneOffWindow);
 
   it('takes the date and the id, finds the extra window among those of its day and names it', async () => {
-    expect(forClaude(deleteOneOffWindowDefinition, 'admin').input_schema.required).toEqual(['date', 'windowId']);
+    expect(forClaude(deleteOneOffWindowDefinition, 'admin').input_schema.required).toEqual(['calendarId', 'date', 'windowId']);
     answers(WITH_EXTRA);
     expect(await read({ date: DAY, windowId: EXTRA })).toEqual({
       ok: true,
@@ -627,7 +631,7 @@ describe('the four tools that open hours take only whole hours (8.2, D33)', () =
   // What the proposal tells Claude when the input is refused, with nothing read.
   const refusedWith = async (name: string, input: Record<string, unknown>) => {
     const read = vi.spyOn(tool(name).confirmation, 'read');
-    const proposed = await proposeChange({ id: 'toolu_1', name, input }, TOOLS, ADMIN_CALLER, ADMIN, ASSISTANT_TEXTS_EN, NOW);
+    const proposed = await proposeChange({ id: 'toolu_1', name, input: { calendarId: CALENDAR, ...input } }, TOOLS, ADMIN_CALLER, ADMIN, ASSISTANT_TEXTS_EN, NOW, MINE);
     expect(proposed).toMatchObject({ ok: false, outcome: { log: { name, notRun: 'invalid_input' }, result: { is_error: true } } });
     expect(read).not.toHaveBeenCalled();
     read.mockRestore();
@@ -637,8 +641,8 @@ describe('the four tools that open hours take only whole hours (8.2, D33)', () =
   };
 
   it.each(FOUR)('%s takes 09:05-11:05, a whole number of hours from a 5-minute start', (name, input) => {
-    expect(tool(name).definition.input('admin').safeParse(input({ start: '09:05', end: '11:05' })).success).toBe(true);
-    expect(tool(name).definition.input('admin').safeParse(input({ start: '08:00', end: '24:00' })).success).toBe(true);
+    expect(tool(name).definition.input('admin').safeParse({ calendarId: CALENDAR, ...input({ start: '09:05', end: '11:05' }) }).success).toBe(true);
+    expect(tool(name).definition.input('admin').safeParse({ calendarId: CALENDAR, ...input({ start: '08:00', end: '24:00' }) }).success).toBe(true);
   });
 
   it.each(FOUR)('%s refuses 09:05-10:30 at the proposal with the shared sentence on end, having read nothing', async (name, input) => {

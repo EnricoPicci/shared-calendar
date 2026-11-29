@@ -9,7 +9,7 @@ import { CHANGE_HANDLERS } from './tools/changeHandlers';
 import { TOOLS } from './tools/list';
 import { cappedJson, refusalForModel } from './tools/result';
 import { callRoute, refusalOf, succeeded } from './tools/run';
-import type { RouteHandler, Tool, ToolResult, ToolResultBlock } from './tools/tool';
+import { isChange, type RouteHandler, type Tool, type ToolResult, type ToolResultBlock } from './tools/tool';
 
 // The result of a change that was made, as Claude gets it: that the person confirmed and the
 // change was made, then what the route answered.
@@ -29,9 +29,12 @@ type ChangeLog = { name: string; status: number; ms: number };
  *
  * 1. The proposal must be the one waiting. It is taken with a conditional write: of two
  *    confirmations at once one takes it, and the other finds no such proposal.
- * 2. Each change is run by calling the handler of its route with the identity of this request,
- *    with exactly what the proposal stored. The route checks everything again: a slot taken in
- *    the meantime is refused, and the refusal is the change's outcome.
+ * 2. Each change is run by calling the handler of its route, for its own calendar, with the
+ *    identity of this request and exactly what the proposal stored. The route checks everything
+ *    again, the person's link to the calendar first: a slot taken in the meantime is refused, and
+ *    so is a change in a calendar that is gone or is not the person's any more; the refusal is
+ *    that change's outcome, and the changes in the other calendars are run all the same
+ *    (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1, "A proposal").
  * 3. The outcomes are saved before Claude is asked anything: the entry that answers Claude's
  *    request, with the results that were kept back, and the proposal with each outcome.
  * 4. Claude is asked for the closing words, as one more step. When it cannot be asked, the
@@ -62,13 +65,13 @@ export async function confirmProposal(
 
   const waiting = proposalOf(taken)!;
   const caller = { ...identity, requestId: request.requestId };
-  const context = { timeZone: config.timeZone, role: identity.role };
+  const context = { timeZone: config.timeZone };
   const results: ToolResultBlock[] = [];
   const changes: ProposedChange[] = [];
   const ran: ChangeLog[] = [];
   for (const change of waiting.changes) {
     const started = Date.now();
-    const tool = tools.find((candidate) => candidate.definition.name === change.tool);
+    const tool = tools.filter(isChange).find((candidate) => candidate.definition.name === change.tool);
     const handler = handlers[change.tool];
     // A stored change always names a tool of this deployment: a conversation of another one is
     // over before it gets here. Should one not, nothing is run and its outcome is unknown.

@@ -1,7 +1,7 @@
 import { LocalDate, PersonId, type ListAppointmentsResponse, type Role } from '@shared-calendar/shared';
 import { z } from 'zod';
 import { handler } from '../../handlers/listAppointments';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { appointmentForModel } from './result';
 import type { ReadTool, ToolDefinition } from './tool';
 
@@ -11,6 +11,7 @@ import type { ReadTool, ToolDefinition } from './tool';
 // person's, so only the Administrator's input has `userId`.
 
 const fields = {
+  calendarId: CALENDAR_ID,
   from: LocalDate.optional().describe(
     "The first day of the period, a date of the calendar's time zone as YYYY-MM-DD. Give \"from\" and \"to\" together, or neither: with neither, the answer holds the upcoming appointments.",
   ),
@@ -25,7 +26,7 @@ const bothOrNeither = (input: { from?: string; to?: string }) => (input.from ===
 
 const UserInput = z.object(fields).strict().refine(bothOrNeither, { message: BOTH_OR_NEITHER, path: ['to'] });
 const AdminInput = z
-  .object({ ...fields, userId: PersonId.optional().describe('Only the appointments of the User with this "userId", as list_users gives it. Leave it out for everybody\'s.') })
+  .object({ ...fields, userId: PersonId.optional().describe('Only in a calendar where the person is the Administrator: only the appointments of the User with this "userId", as list_users gives it for that calendar. Leave it out for everybody\'s.') })
   .strict()
   .refine(bothOrNeither, { message: BOTH_OR_NEITHER, path: ['to'] });
 const INPUTS: Record<Role, z.ZodType> = { user: UserInput, admin: AdminInput };
@@ -46,8 +47,8 @@ const parts: ReadTool<z.infer<typeof AdminInput>> = {
   definition: listAppointmentsDefinition,
   toHandler: {
     handler,
-    request: ({ from, to, status, userId }) =>
-      calendarCall('GET', '/appointments', {
+    request: ({ calendarId, from, to, status, userId }) =>
+      calendarCall(calendarId, 'GET', '/appointments', {
         query: {
           ...(from !== undefined && to !== undefined ? { from, to } : { upcoming: 'true' }),
           ...(status !== undefined && { status }),

@@ -1,6 +1,7 @@
-import { MailCalendarBody, maskAddress, type MailSummary, type PersonResponse } from '@shared-calendar/shared';
+import { LocalDate, MailCalendarBody, maskAddress, type MailSummary, type PersonResponse } from '@shared-calendar/shared';
+import { z } from 'zod';
 import { handler as getMe } from '../../handlers/getMe';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { refusalOf, succeeded } from './run';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
@@ -12,10 +13,18 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 // section 5.5). This file reads the person's own details through the handler of GET /me; the
 // handler of the mail route is not imported here.
 
-// The two local dates, checked by the route's own schema: `from` not after `to`, at most
-// MAIL_LIMITS.rangeDays dates. No address: a mail only ever goes to the account's own.
-const Input = MailCalendarBody;
-type Input = MailCalendarBody;
+// The calendar and the two local dates. The dates are checked by the route's own schema, whose
+// sentence Claude is given: `from` not after `to`, at most MAIL_LIMITS.rangeDays dates. No
+// address: a mail only ever goes to the account's own.
+const rangeProblem = (input: unknown): string | undefined => {
+  const { from, to } = input as MailCalendarBody;
+  return MailCalendarBody.safeParse({ from, to }).error?.issues[0]?.message;
+};
+const Input = z
+  .object({ calendarId: CALENDAR_ID, from: LocalDate, to: LocalDate })
+  .strict()
+  .refine((input) => rangeProblem(input) === undefined, { error: (issue) => rangeProblem(issue.input), path: ['to'], when: (payload) => payload.issues.length === 0 });
+type Input = z.infer<typeof Input>;
 
 export const sendCalendarMailDefinition: ToolDefinition = {
   name: 'send_calendar_mail',
@@ -42,14 +51,14 @@ const parts: ChangeTool<Input, MailSummary> = {
     // sent. Nothing is proposed when e-mail is off, so the person is told before any button. Every
     // account has an address, the one its person signs in with. The day's count of five is not looked at: the route counts at the
     // confirmation (docs/EMAIL_ARCHITECTURE.md section 7).
-    read: async ({ from, to }, context, route) => {
+    read: async ({ calendarId, from, to }, context, route) => {
       if (process.env.MAIL_STAGE !== 'on') return UNAVAILABLE;
       const me = await route(getMe, { routeKey: 'GET /me', path: '/me' });
       if (!succeeded(me)) return { ok: false, ...refusalOf(me, "The person's details could not be read.") };
       const { email } = me.body as PersonResponse;
       return {
         ok: true,
-        call: calendarCall('POST', '/mail', { body: { from, to } }),
+        call: calendarCall(calendarId, 'POST', '/mail', { body: { from, to } }),
         // One mail per answer of Claude: a second mail in the same answer is not proposed.
         subjects: ['mail'],
         facts: { from, to, kind: context.role === 'admin' ? 'calendar' : 'mine', address: maskAddress(email) },

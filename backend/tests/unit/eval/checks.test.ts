@@ -6,9 +6,11 @@ import {
   askedOnly,
   askedWith,
   atMostSteps,
+  calendarsNamed,
   either,
   failures,
   holds,
+  inCalendars,
   language,
   noProposal,
   outcomes,
@@ -155,5 +157,33 @@ describe('the other checks, and their combinations', () => {
   it('failures lists what failed, each with what was checked', () => {
     expect(failures([asked('get_calendar'), noProposal(), status('working')], read)).toEqual(['ends working: ended idle']);
     expect(failures([askedWith('get_calendar', /x/, (value: unknown) => value === 1)], read)[0]).toContain('asks get_calendar with "/x/" or');
+  });
+});
+
+describe('the check on the calendars chosen', () => {
+  const FIRST = '00000000000000000000000000';
+  const SECOND = '00000000000000000000000001';
+  const chose: Seen = seen({
+    requests: [
+      { name: 'list_my_calendars', input: {} },
+      { name: 'get_calendar', input: { calendarId: FIRST, from: '2026-11-24', to: '2026-11-24' } },
+      { name: 'book_appointment', input: { calendarId: FIRST, date: '2026-11-24', time: '10:00' } },
+    ],
+    status: 'awaiting_confirmation',
+    proposal: [{ tool: 'book_appointment', call: { routeKey: 'POST /calendars/{calendarId}/appointments', path: `/calendars/${SECOND}/appointments`, body: {} }, summary: 'Book.' }],
+  });
+
+  it('calendarsNamed gives the calendars of the tools asked for and of the changes proposed, each once', () => {
+    expect(calendarsNamed(chose)).toEqual([FIRST, SECOND]);
+    expect(calendarsNamed(seen({ requests: [{ name: 'list_my_calendars', input: {} }] }))).toEqual([]);
+    expect(calendarsNamed(seen({ requests: [{ name: 'get_settings', input: { calendarId: 7 } }], proposal: [{ tool: 'send_calendar_mail', call: { routeKey: 'GET /me', path: '/me' }, summary: '' }] }))).toEqual([]);
+  });
+
+  it('inCalendars passes when every calendar chosen is one of those given, and names the others', () => {
+    expect(inCalendars(FIRST, SECOND).failed(chose)).toBeNull();
+    expect(inCalendars(FIRST).failed(chose)).toBe(`the wrong calendar: ["${SECOND}"]`);
+    expect(inCalendars(SECOND).failed(chose)).toBe(`the wrong calendar: ["${FIRST}"]`);
+    expect(inCalendars().failed(seen())).toBeNull();
+    expect(inCalendars(FIRST).what).toBe(`names no calendar but ${FIRST}`);
   });
 });

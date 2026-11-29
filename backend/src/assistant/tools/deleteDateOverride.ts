@@ -1,6 +1,6 @@
 import { definedWindows, LocalDate, type DayChangeSummary, type HoursSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { hoursOf, namedHours, overrideSubject, presentDay, presentPatterns, presentTypes } from './facts';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
 
@@ -15,7 +15,7 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 // outside them, and an overlap of those hours with an extra window, are the route's to find when
 // the person confirms.
 
-const Input = z.object({ date: LocalDate.describe("The date that goes back to the weekly patterns, a date of the calendar's time zone as YYYY-MM-DD, today or later.") }).strict();
+const Input = z.object({ calendarId: CALENDAR_ID, date: LocalDate.describe("The date that goes back to the weekly patterns, a date of the calendar's time zone as YYYY-MM-DD, today or later.") }).strict();
 type Input = z.infer<typeof Input>;
 
 export const deleteDateOverrideDefinition: ToolDefinition = {
@@ -37,15 +37,15 @@ const parts: ChangeTool<Input, DayChangeSummary> = {
     // The facts of a date going back to the patterns: the hours it has of its own, and those the
     // patterns that hold on that date would give it. A date without hours of its own has nothing
     // to take away. The route takes no body.
-    read: async ({ date }, { timeZone }, route) => {
-      const day = await presentDay(route, date, timeZone);
+    read: async ({ calendarId, date }, { timeZone }, route) => {
+      const day = await presentDay(route, calendarId, date, timeZone);
       if (!day.ok) return day;
       if (!day.hasOverride) {
         return { ok: false, error: 'override_not_found', message: `${date} has no hours of its own: the weekly patterns already apply on it. There is nothing to take away.` };
       }
-      const patterns = await presentPatterns(route);
+      const patterns = await presentPatterns(route, calendarId);
       if (!patterns.ok) return patterns;
-      const types = await presentTypes(route);
+      const types = await presentTypes(route, calendarId);
       if (!types.ok) return types;
       const then: HoursSummary[] = [];
       for (const window of definedWindows(date, patterns.patterns, null, [])) {
@@ -55,7 +55,7 @@ const parts: ChangeTool<Input, DayChangeSummary> = {
       }
       return {
         ok: true,
-        call: calendarCall('DELETE', '/overrides/{date}', { pathParameters: { date } }),
+        call: calendarCall(calendarId, 'DELETE', '/overrides/{date}', { pathParameters: { date } }),
         subjects: [overrideSubject(date)],
         facts: {
           date,

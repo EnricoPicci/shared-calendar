@@ -2,8 +2,10 @@ import { ASSISTANT_TEXTS_EN, ASSISTANT_TEXTS_IT, type BookingSummary } from '@sh
 import { bookAppointment, bookAppointmentDefinition } from '../../../../src/assistant/tools/bookAppointment';
 import { handler as getCalendar } from '../../../../src/handlers/getCalendar';
 import { handler as listUsers } from '../../../../src/handlers/listCalendarUsers';
-import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
 import { forClaude, isChange, type ChangeTool, type RouteAnswer } from '../../../../src/assistant/tools/tool';
+
+// The calendar every input of these tests names.
+const CALENDAR = '00000000000000000000000000';
 
 // The route GET /calendars/{calendarId}/view is replaced by `route`, the function a confirmation is given to call a
 // route with: no handler runs and nothing is read. The calendar's zone is Europe/Rome.
@@ -52,11 +54,12 @@ const view = (date: string, windowStart: string, windowEnd: string, slotStarts: 
       },
     ],
     appointments: [] as unknown[],
+    busyElsewhere: [] as { start: string; end: string }[],
   },
 });
 // Tuesday 24 November 2026, open 09:00-12:00 local, 10:00 and 11:00 free.
 const TUESDAY = view('2026-11-24', '2026-11-24T08:00:00.000Z', '2026-11-24T11:00:00.000Z', ['2026-11-24T09:00:00.000Z', '2026-11-24T10:00:00.000Z']);
-const read = (input: Record<string, unknown>) => tool.confirmation.read(input, USER, route);
+const read = (input: Record<string, unknown>) => tool.confirmation.read({ calendarId: CALENDAR, ...input }, USER, route);
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -71,33 +74,36 @@ describe('book_appointment: what Claude is given (3, 8.2)', () => {
     expect(bookAppointment).not.toHaveProperty('toHandler');
   });
 
-  it("the Administrator's input has a required userId, a User's has none: the two schemas", () => {
+  it("the Administrator's input has a userId, a User's has none: the two schemas", () => {
     const admin = forClaude(bookAppointmentDefinition, 'admin').input_schema;
-    expect(Object.keys(admin.properties as object)).toEqual(['userId', 'date', 'time', 'occurrence', 'note', 'overbook']);
-    expect(admin.required).toEqual(['userId', 'date', 'time']);
+    expect(Object.keys(admin.properties as object)).toEqual(['calendarId', 'userId', 'date', 'time', 'occurrence', 'note', 'overbook']);
+    // A person who is the Administrator of one calendar and a User of another is given this schema
+    // for both, so the User's own booking must fit it too: `userId` is not required here, and the
+    // confirmation refuses the Administrator's booking that names nobody.
+    expect(admin.required).toEqual(['calendarId', 'date', 'time']);
+    expect((admin.properties as Record<string, { description: string }>).userId?.description).toContain('where the person is a User, leave it out');
     expect(admin.additionalProperties).toBe(false);
 
     const forAdmin = bookAppointmentDefinition.input('admin');
-    expect(forAdmin.safeParse({ userId: ALICE_ID, date: '2026-11-24', time: '10:00' }).success).toBe(true);
-    // The route refuses an Administrator's booking that names nobody, so the schema does too.
-    expect(forAdmin.safeParse({ date: '2026-11-24', time: '10:00' }).success).toBe(false);
+    expect(forAdmin.safeParse({ calendarId: CALENDAR, userId: ALICE_ID, date: '2026-11-24', time: '10:00' }).success).toBe(true);
+    expect(forAdmin.safeParse({ calendarId: CALENDAR, date: '2026-11-24', time: '10:00' }).success).toBe(true);
     // An identifier as list_users gives it and nothing else: no name, no username, no capitals.
     for (const userId of ['Alice Rossi', 'alice', ALICE_ID.toUpperCase().replace('1', 'A'), `${ALICE_ID} `, '']) {
-      expect(forAdmin.safeParse({ userId, date: '2026-11-24', time: '10:00' }).success).toBe(false);
+      expect(forAdmin.safeParse({ calendarId: CALENDAR, userId, date: '2026-11-24', time: '10:00' }).success).toBe(false);
     }
-    expect(forAdmin.safeParse({ username: 'alice', date: '2026-11-24', time: '10:00' }).success).toBe(false);
-    expect(forAdmin.safeParse({ userId: ALICE_ID, username: 'alice', date: '2026-11-24', time: '10:00' }).success).toBe(false);
-    expect(bookAppointmentDefinition.input('user').safeParse({ userId: ALICE_ID, date: '2026-11-24', time: '10:00' }).success).toBe(false);
-    expect(bookAppointmentDefinition.input('user').safeParse({ username: 'alice', date: '2026-11-24', time: '10:00' }).success).toBe(false);
+    expect(forAdmin.safeParse({ calendarId: CALENDAR, username: 'alice', date: '2026-11-24', time: '10:00' }).success).toBe(false);
+    expect(forAdmin.safeParse({ calendarId: CALENDAR, userId: ALICE_ID, username: 'alice', date: '2026-11-24', time: '10:00' }).success).toBe(false);
+    expect(bookAppointmentDefinition.input('user').safeParse({ calendarId: CALENDAR, userId: ALICE_ID, date: '2026-11-24', time: '10:00' }).success).toBe(false);
+    expect(bookAppointmentDefinition.input('user').safeParse({ calendarId: CALENDAR, username: 'alice', date: '2026-11-24', time: '10:00' }).success).toBe(false);
   });
 
   it("overbook is in the Administrator's input only, a boolean, and the Administrator alone is told when to give it", () => {
     const forAdmin = bookAppointmentDefinition.input('admin');
-    expect(forAdmin.safeParse({ userId: ALICE_ID, date: '2026-11-24', time: '10:00', overbook: true }).success).toBe(true);
-    expect(forAdmin.safeParse({ userId: ALICE_ID, date: '2026-11-24', time: '10:00', overbook: false }).success).toBe(true);
-    expect(forAdmin.safeParse({ userId: ALICE_ID, date: '2026-11-24', time: '10:00', overbook: 'true' }).success).toBe(false);
+    expect(forAdmin.safeParse({ calendarId: CALENDAR, userId: ALICE_ID, date: '2026-11-24', time: '10:00', overbook: true }).success).toBe(true);
+    expect(forAdmin.safeParse({ calendarId: CALENDAR, userId: ALICE_ID, date: '2026-11-24', time: '10:00', overbook: false }).success).toBe(true);
+    expect(forAdmin.safeParse({ calendarId: CALENDAR, userId: ALICE_ID, date: '2026-11-24', time: '10:00', overbook: 'true' }).success).toBe(false);
     // A User's request with overbook is refused by the schema, before anything is read.
-    expect(bookAppointmentDefinition.input('user').safeParse({ date: '2026-11-24', time: '10:00', overbook: true }).success).toBe(false);
+    expect(bookAppointmentDefinition.input('user').safeParse({ calendarId: CALENDAR, date: '2026-11-24', time: '10:00', overbook: true }).success).toBe(false);
     const property = (forClaude(bookAppointmentDefinition, 'admin').input_schema.properties as Record<string, { type: string; description: string }>).overbook!;
     expect(property.type).toBe('boolean');
     expect(property.description).toContain('never on your own');
@@ -118,8 +124,8 @@ describe('book_appointment: what Claude is given (3, 8.2)', () => {
 
   it('asks for a day and a start time, with an optional note and an optional occurrence: no end, no type, nobody named', () => {
     const schema = forClaude(bookAppointmentDefinition, 'user').input_schema;
-    expect(Object.keys(schema.properties as object)).toEqual(['date', 'time', 'occurrence', 'note']);
-    expect(schema.required).toEqual(['date', 'time']);
+    expect(Object.keys(schema.properties as object)).toEqual(['calendarId', 'date', 'time', 'occurrence', 'note']);
+    expect(schema.required).toEqual(['calendarId', 'date', 'time']);
     expect(schema.additionalProperties).toBe(false);
     expect((schema.properties as Record<string, unknown>).occurrence).toMatchObject({ type: 'string', enum: ['first', 'second'] });
   });
@@ -135,15 +141,15 @@ describe('book_appointment: what Claude is given (3, 8.2)', () => {
 
   it('refuses an end, a type, a person named, a time off the grid and a date that is not one', () => {
     const input = bookAppointmentDefinition.input('user');
-    expect(input.safeParse({ date: '2026-11-24', time: '10:00' }).success).toBe(true);
-    expect(input.safeParse({ date: '2026-11-24', time: '10:00', note: 'x', occurrence: 'second' }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, date: '2026-11-24', time: '10:00' }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, date: '2026-11-24', time: '10:00', note: 'x', occurrence: 'second' }).success).toBe(true);
     for (const extra of [{ end: '11:00' }, { typeId: TYPE }, { username: 'bob' }, { userId: BOB_ID }]) {
-      expect(input.safeParse({ date: '2026-11-24', time: '10:00', ...extra }).success).toBe(false);
+      expect(input.safeParse({ calendarId: CALENDAR, date: '2026-11-24', time: '10:00', ...extra }).success).toBe(false);
     }
-    expect(input.safeParse({ date: '2026-11-24', time: '10:07' }).success).toBe(false);
-    expect(input.safeParse({ date: '24/11/2026', time: '10:00' }).success).toBe(false);
-    expect(input.safeParse({ date: '2026-11-24' }).success).toBe(false);
-    expect(input.safeParse({ date: '2026-11-24', time: '10:00', occurrence: 'third' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, date: '2026-11-24', time: '10:07' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, date: '24/11/2026', time: '10:00' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, date: '2026-11-24' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, date: '2026-11-24', time: '10:00', occurrence: 'third' }).success).toBe(false);
   });
 });
 
@@ -184,7 +190,7 @@ describe('book_appointment: the facts of the confirmation (5.5 rule 2)', () => {
     ['a slot that is not free', '09:00'],
     ['a time on the 5-minute step that is no whole hour, inside the open hours', '10:10'],
   ])('no proposal for %s: Claude is told there is no free slot', async (_what, time) => {
-    expect(bookAppointmentDefinition.input('user').safeParse({ date: '2026-11-24', time }).success).toBe(true);
+    expect(bookAppointmentDefinition.input('user').safeParse({ calendarId: CALENDAR, date: '2026-11-24', time }).success).toBe(true);
     const result = await read({ date: '2026-11-24', time });
     expect(result).toMatchObject({ ok: false, error: 'no_free_slot' });
     expect(result.ok === false && result.message).toContain('get_calendar');
@@ -205,7 +211,7 @@ describe('book_appointment: the facts of the confirmation (5.5 rule 2)', () => {
   });
 
   it('no proposal for a day the calendar does not give, or a slot whose hours are not in the answer', async () => {
-    route.mockResolvedValue({ status: 200, body: { days: [] } });
+    route.mockResolvedValue({ status: 200, body: { days: [], busyElsewhere: [] } });
     expect(await read({ date: '2026-11-24', time: '10:00' })).toMatchObject({ ok: false, error: 'no_free_slot' });
     const withoutWindow = structuredClone(TUESDAY);
     withoutWindow.body.days[0]!.windows = [];
@@ -223,13 +229,13 @@ describe('book_appointment: the facts of the confirmation (5.5 rule 2)', () => {
 
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('book_appointment for a User, by the Administrator (5.4, 5.5 rule 2)', () => {
-  const asAdmin = (input: Record<string, unknown>) => tool.confirmation.read(input, ADMIN, route);
+  const asAdmin = (input: Record<string, unknown>) => tool.confirmation.read({ calendarId: CALENDAR, ...input }, ADMIN, route);
   // The list of the calendar's Users, and the day for GET /calendars/{calendarId}/view.
   const routes = (users: RouteAnswer = USERS) => route.mockImplementation((_handler, call) => Promise.resolve((call as { routeKey: string }).routeKey === USERS_ROUTE ? users : TUESDAY));
 
   it('the Administrator asking for 10:10, on the 5-minute step but no whole hour, gets no proposal: a custom time stays in the web pages', async () => {
     routes();
-    expect(bookAppointmentDefinition.input('admin').safeParse({ userId: ALICE_ID, date: '2026-11-24', time: '10:10' }).success).toBe(true);
+    expect(bookAppointmentDefinition.input('admin').safeParse({ calendarId: CALENDAR, userId: ALICE_ID, date: '2026-11-24', time: '10:10' }).success).toBe(true);
     expect(await asAdmin({ userId: ALICE_ID, date: '2026-11-24', time: '10:10' })).toMatchObject({ ok: false, error: 'no_free_slot' });
     expect(route.mock.calls.map(([, call]) => (call as { routeKey: string }).routeKey)).toEqual([USERS_ROUTE, 'GET /calendars/{calendarId}/view']);
   });
@@ -385,7 +391,7 @@ describe('book_appointment: the words of the proposal and the result (5.5 rule 2
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md; R-… rules and D…
 // decisions those of docs/SHARED_CALENDAR_SPEC.md.
 describe('book_appointment and the capacity of a type (8.2, R-BOOK-07, R-BOOK-12, R-BOOK-13)', () => {
-  const asAdmin = (input: Record<string, unknown>) => tool.confirmation.read(input, ADMIN, route);
+  const asAdmin = (input: Record<string, unknown>) => tool.confirmation.read({ calendarId: CALENDAR, ...input }, ADMIN, route);
   // An active appointment of the day, as the Administrator's view gives it.
   // `who` is null for an appointment of an account that is gone.
   const appointment = (id: string, who: keyof typeof PEOPLE | null, start: string, end: string, status = 'booked') => ({
@@ -476,5 +482,40 @@ describe('book_appointment and the capacity of a type (8.2, R-BOOK-07, R-BOOK-12
   it("a User's booking of a slot with places left takes one place, as the person asking", async () => {
     route.mockResolvedValue(pool(2, []));
     expect(await read({ date: '2026-11-24', time: '10:00' })).toMatchObject({ ok: true, place: { slot: 'slot 2026-11-24T09:00:00.000Z', left: 2, who: '', overbook: false }, facts: { over: null } });
+  });
+});
+
+// Test names: section numbers and decisions are those of docs/MULTI_CALENDAR_ARCHITECTURE.md.
+describe('book_appointment over several calendars (6.2, 11.1, K4)', () => {
+  it("the Administrator of the calendar who names no User gets no proposal, and nothing is read: the schema lets it through for the person's other calendars only", async () => {
+    const result = await tool.confirmation.read({ calendarId: CALENDAR, date: '2026-11-24', time: '10:00' }, ADMIN, route);
+    expect(result).toMatchObject({ ok: false, error: 'invalid_input' });
+    expect((result as { message: string }).message).toContain('"userId"');
+    expect(route).not.toHaveBeenCalled();
+  });
+
+  it('the facts are read in the calendar named, and the booking goes to that calendar', async () => {
+    const OTHER = '00000000000000000000000001';
+    const result = await tool.confirmation.read({ calendarId: OTHER, date: '2026-11-24', time: '10:00' }, USER, route);
+    expect(route).toHaveBeenCalledWith(getCalendar, expect.objectContaining({ path: `/calendars/${OTHER}/view`, pathParameters: { calendarId: OTHER } }));
+    expect(result).toMatchObject({ ok: true, call: { path: `/calendars/${OTHER}/appointments`, pathParameters: { calendarId: OTHER } } });
+  });
+
+  it("a User's time that is taken by their own appointment in another calendar: user_busy, which says when and never where", async () => {
+    // The route offers no slot over the person's busy time elsewhere: 10:00 is not among the free slots.
+    const day = view('2026-11-24', '2026-11-24T08:00:00.000Z', '2026-11-24T11:00:00.000Z', ['2026-11-24T10:00:00.000Z']);
+    day.body.busyElsewhere = [{ start: '2026-11-24T09:30:00.000Z', end: '2026-11-24T10:00:00.000Z' }];
+    route.mockResolvedValue(day);
+
+    const result = await read({ date: '2026-11-24', time: '10:00' });
+    expect(result).toMatchObject({ ok: false, error: 'user_busy' });
+    const { message } = result as { message: string };
+    expect(message).toContain('in another of their calendars on 2026-11-24 at 10:00');
+    expect(message).toContain('list_appointments');
+    expect(message).not.toContain(CALENDAR);
+
+    // A busy time that only touches the hour asked leaves the plain answer: there is no slot.
+    day.body.busyElsewhere = [{ start: '2026-11-24T08:00:00.000Z', end: '2026-11-24T09:00:00.000Z' }];
+    expect(await read({ date: '2026-11-24', time: '10:00' })).toMatchObject({ ok: false, error: 'no_free_slot' });
   });
 });

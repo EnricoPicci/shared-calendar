@@ -129,5 +129,6 @@ export const ASSISTANT_TEXTS_EN: AssistantTexts = {
     users: 'Looking at the users…',
     patterns: 'Looking at the weekly patterns…',
     details: 'Looking at your details…',
+    calendars: 'Looking at your calendars…',
   },
 };

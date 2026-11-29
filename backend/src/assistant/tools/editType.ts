@@ -1,7 +1,7 @@
 import { peopleIn, TYPE_CAPACITY, TypeName, Ulid, type AvailabilityType, type ListAppointmentsResponse, type TypeEditSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
 import { handler as listAppointments } from '../../handlers/listAppointments';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { CAPACITY, INVALID_TYPE_NAME } from './createType';
 import { nameTaken, presentTypes, typeById, typeNameKey, typeNameSubject, typeSubject } from './facts';
 import { typeForModel } from './result';
@@ -18,6 +18,7 @@ import type { CallRoute, ChangeTool, Tool, ToolDefinition } from './tool';
 
 const Input = z
   .object({
+    calendarId: CALENDAR_ID,
     typeId: Ulid.describe('The id of the appointment type to edit, as list_types gave it. Never its name, and never a guess.'),
     name: z.string().optional().describe('The new name of the type, 1 to 40 characters, as the person gave it. Leave it out to keep the name.'),
     capacity: CAPACITY.optional().describe(
@@ -48,8 +49,8 @@ export const editTypeDefinition: ToolDefinition = {
  * type that overlap lie in one window of it (docs/SHARED_CALENDAR_SPEC.md R-TYPE-05), so the peak
  * of the whole list is the most people any of its times holds.
  */
-async function bookedAbove(route: CallRoute, typeId: string, capacity: number): Promise<{ ok: true; above: boolean } | { ok: false; error: string; message: string }> {
-  const answer = await route(listAppointments, calendarCall('GET', '/appointments', { query: { upcoming: 'true', status: 'all' } }));
+async function bookedAbove(route: CallRoute, calendarId: string, typeId: string, capacity: number): Promise<{ ok: true; above: boolean } | { ok: false; error: string; message: string }> {
+  const answer = await route(listAppointments, calendarCall(calendarId, 'GET', '/appointments', { query: { upcoming: 'true', status: 'all' } }));
   if (!succeeded(answer)) return { ok: false, ...refusalOf(answer, 'The appointments could not be read.') };
   const booked = (answer.body as ListAppointmentsResponse).appointments.filter((appointment) => appointment.typeId === typeId && appointment.status === 'booked');
   if (booked.length === 0) return { ok: true, above: false };
@@ -67,10 +68,10 @@ const parts: ChangeTool<Input, TypeEditSummary> = {
     // The route always takes the name, so it is sent, the present one when it does not change; the
     // capacity is sent only when it changes, since an absent one keeps the stored value
     // (docs/SHARED_CALENDAR_SPEC.md R-TYPE-02).
-    read: async ({ typeId, name: written, capacity }, _context, route) => {
+    read: async ({ calendarId, typeId, name: written, capacity }, _context, route) => {
       const name = written === undefined ? null : TypeName.safeParse(written);
       if (name !== null && !name.success) return INVALID_TYPE_NAME;
-      const present = await presentTypes(route);
+      const present = await presentTypes(route, calendarId);
       if (!present.ok) return present;
       const found = typeById(present.types, typeId);
       if (!found.ok) return found;
@@ -87,13 +88,13 @@ const parts: ChangeTool<Input, TypeEditSummary> = {
       if (newName !== null && present.types.some((other) => other.typeId !== typeId && typeNameKey(other.name) === typeNameKey(newName))) return nameTaken(newName);
       let above = false;
       if (newCapacity !== null && newCapacity < type.capacity) {
-        const booked = await bookedAbove(route, typeId, newCapacity);
+        const booked = await bookedAbove(route, calendarId, typeId, newCapacity);
         if (!booked.ok) return booked;
         above = booked.above;
       }
       return {
         ok: true,
-        call: calendarCall('PUT', '/types/{typeId}', {
+        call: calendarCall(calendarId, 'PUT', '/types/{typeId}', {
           pathParameters: { typeId },
           body: { name: newName ?? type.name, ...(newCapacity !== null && { capacity: newCapacity }) },
         }),

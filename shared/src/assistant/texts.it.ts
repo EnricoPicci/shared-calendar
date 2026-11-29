@@ -133,5 +133,6 @@ export const ASSISTANT_TEXTS_IT: AssistantTexts = {
     users: 'Sto guardando gli utenti…',
     patterns: 'Sto guardando gli orari settimanali…',
     details: 'Sto guardando i suoi dati…',
+    calendars: 'Sto guardando i suoi calendari…',
   },
 };

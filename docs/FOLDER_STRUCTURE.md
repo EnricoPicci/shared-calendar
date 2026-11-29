@@ -81,7 +81,10 @@ stays at the root.
 │   │   │   │                    # (the two answers to one)
 │   │   │   └── tools/           # tool.ts (what a tool is), one file per tool, list.ts (the tools
 │   │   │                        # in the order Claude gets them), event.ts (the event a handler is
-│   │   │                        # called with), calendarPath.ts (the calendar in a tool's path),
+│   │   │                        # called with), calendarPath.ts (the calendar a tool's input
+│   │   │                        # names, put into the route's path), listMyCalendars.ts (the
+│   │   │                        # tool that lists the person's calendars, and the reading of
+│   │   │                        # them every other request is checked against),
 │   │   │                        # result.ts (a result made small), run.ts (one read,
 │   │   │                        # one proposed change), facts.ts (the reads the confirmations
 │   │   │                        # share), changeHandlers.ts (the handler of each change tool,
@@ -96,7 +99,8 @@ stays at the root.
 │   │                            # three details written, an account ended; accountEnd.ts: the
 │   │                            # account of a person with no link left to any calendar
 │   │                            # ended; me.ts: the person as the routes
-│   │                            # under /me answer them; calendarPeople.ts: the Users of a
+│   │                            # under /me answer them, and the widest role a person holds
+│   │                            # over all their calendars; calendarPeople.ts: the Users of a
 │   │                            # calendar with their names; calendarRules.ts:
 │   │                            # the calendar's checks, pure, no AWS; assistantDb.ts: the
 │   │                            # assistant table's item layout, its reads and conditional writes;

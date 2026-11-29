@@ -45,6 +45,16 @@ describe('AssistantMessageBody', () => {
     expect(AssistantMessageBody.safeParse({ text: 'a'.repeat(ASSISTANT_LIMITS.messageLength + 1) }).success).toBe(false);
   });
 
+  // The calendar on the person's screen (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.4).
+  it("accepts the calendar on the person's screen beside the text, an identifier and nothing else, and takes a message without one", () => {
+    const calendarId = '00000000000000000000000000';
+    expect(AssistantMessageBody.safeParse({ text: 'hello', calendarId })).toEqual({ success: true, data: { text: 'hello', calendarId } });
+    expect(AssistantMessageBody.safeParse({ text: 'hello' })).toEqual({ success: true, data: { text: 'hello' } });
+    for (const wrong of ['Studio Ada', '', calendarId.toLowerCase().replace('0', 'o'), `${calendarId}0`, null, 7]) {
+      expect(AssistantMessageBody.safeParse({ text: 'hello', calendarId: wrong }).success).toBe(false);
+    }
+  });
+
   it.each(SUPPORTED_LANGUAGES)('accepts the page\'s language %s beside the text', (language) => {
     expect(AssistantMessageBody.safeParse({ text: 'hello', language })).toEqual({ success: true, data: { text: 'hello', language } });
   });

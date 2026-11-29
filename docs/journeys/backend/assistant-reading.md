@@ -19,6 +19,7 @@ Ideas used here, explained once for all journeys:
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
 [the `assistant` table](../concepts.md#the-assistant-table),
 [the daily limit](../concepts.md#the-daily-limit),
+[several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation),
 [the calendar in the path](../concepts.md#the-calendar-in-the-path).
 
 ## What this block proves
@@ -45,9 +46,11 @@ Ideas used here, explained once for all journeys:
 
 ## Before the block starts
 
-The file's `beforeAll` signs in `admin` and removes what an interrupted run of any of the four
-blocks that use the calendar left on a day still to come (`removeFromCalendar()` for each name of
-`JOURNEY_TYPES`). The block's `beforeAll`:
+The file's `beforeAll` signs in `admin` and the Administrator of the second calendar
+(`bruno@example.com`), and removes what an interrupted run of any block left today or on a day
+still to come: in the first calendar, `removeFromCalendar()` for each name of `JOURNEY_TYPES`; in the
+second, the same as its Administrator, for each name of `SECOND_CALENDAR_TYPES`; and the link to
+the second calendar that one block gives `admin` (`removeLink()`). The block's `beforeAll`:
 
 1. works out **the day** (`dayOfJourney(25)`): 25 days after today's date in the calendar's
    time zone, which it reads from the settings as the Administrator. It is the day the fake asks for: its script names it `{{date+25}}`,
@@ -55,7 +58,7 @@ blocks that use the calendar left on a day still to come (`removeFromCalendar()`
    local midnight falls between the `beforeAll` and test 1;
 2. makes `chat-read` again and signs it in (`newUser()`);
 3. removes again what its own earlier run may have left (`removeFromCalendar()`): on every day
-   from tomorrow to 28 days ahead, every one-off window whose type is named `assistant journey`,
+   from today to 28 days ahead, every one-off window whose type is named `assistant journey`,
    then every type of that name. The helper first cancels the booked appointments of that type;
    this block books none;
 4. creates the type `assistant journey` and, on the day, a one-off window 05:00–07:00 of that
@@ -73,8 +76,12 @@ is not emptied: the day may hold other things, and the block looks only at its o
 
 1. There is no conversation yet, so the server asks the language: English.
 2. The server asks Claude for the step. The fake answers with a request for the tool
-   `get_calendar`, from the day to the day.
-3. The server runs the read: it calls the code of `GET /calendars/{calendarId}/view` itself, as `chat-read`. It saves
+   `get_calendar`, with the `calendarId` of the first calendar, from the day to the day.
+3. The server checks the request: it reads the calendars of `chat-read` through the code of
+   `GET /me` and finds the first calendar among them, where `chat-read` is a User
+   ([several calendars in one conversation](../concepts.md#several-calendars-in-one-conversation)).
+   Then it runs the read: it calls the code of `GET /calendars/{calendarId}/view` itself, for
+   that calendar, as `chat-read`. It saves
    the message, the line of the application, Claude's request and the result, in one write, and
    leaves the conversation `working`.
 
@@ -126,7 +133,7 @@ message items (`storedEntries()`), with the roles `user`, `system`, `assistant`,
 `assistant`, and that:
 
 - the third holds a `tool_use` block: the tool `get_calendar` with the input
-  `{ from: <the day>, to: <the day> }`;
+  `{ calendarId: <the first calendar's identifier>, from: <the day>, to: <the day> }`;
 - the fourth is one `tool_result` block whose content holds the name `assistant journey`.
 
 The test reads the table first and the conversation after it.
@@ -168,7 +175,7 @@ daily use with `messages` 1.
 - The `afterAll` removes the window, the type and `chat-read` whatever happened. If the run is
   stopped before it, the next run removes the window and the type first, by the name
   `assistant journey`, in the file's `beforeAll` and again in the block's: `removeFromCalendar()`
-  looks at every day from tomorrow to 28 days ahead, so a run started on a later date finds them
+  looks at every day from today to 28 days ahead, so a run started on a later date finds them
   too.
 
 ## Where in the code
@@ -177,11 +184,11 @@ daily use with `messages` 1.
 |---|---|
 | The routes | `POST /assistant/messages`: `backend/src/handlers/sendAssistantMessage.ts`; `POST /assistant/continue`: `backend/src/handlers/continueAssistant.ts`; `GET` and `DELETE /assistant/conversation`: `backend/src/handlers/getConversation.ts`, `backend/src/handlers/endConversation.ts` |
 | The step | `runStep()` in `backend/src/assistant/exchange.ts`, called by `sendMessage()` and `continueExchange()`: one request to Claude, the reads, one write |
-| The tool | `backend/src/assistant/tools/getCalendar.ts`: its input, the request to `GET /calendars/{calendarId}/view`, and what Claude gets of the answer; run by `runRead()` in `backend/src/assistant/tools/run.ts`, with the event of `backend/src/assistant/tools/event.ts` |
+| The tool | `backend/src/assistant/tools/getCalendar.ts`: its input, the request to `GET /calendars/{calendarId}/view`, and what Claude gets of the answer; checked by `checkRequest()` and run by `runRead()` in `backend/src/assistant/tools/run.ts`, with the person's calendars as `calendarsOf()` of `backend/src/assistant/tools/listMyCalendars.ts` reads them and the event of `backend/src/assistant/tools/event.ts` |
 | The calendar's route | `backend/src/handlers/getCalendar.ts`, called inside the assistant's function |
 | The line of progress | `activityLine()` in `backend/src/assistant/conversation.ts`, with the texts `reading` of `shared/src/assistant/` |
 | The two codes | `assistant_busy` and `nothing_to_continue` in `REFUSALS`, `backend/src/assistant/conversation.ts` |
 | The fake's answers | the sentence, `tool-get-calendar-day` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json`; the marks in `backend/docker/fake-claude.mjs` |
 | Preparing the calendar | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/windows`, `DELETE /calendars/{calendarId}/windows/{windowId}`, `DELETE /calendars/{calendarId}/types/{typeId}`, `GET /calendars/{calendarId}/view`, `GET /calendars/{calendarId}/types`, `GET /calendars/{calendarId}/appointments`, `GET /calendars/{calendarId}/settings`, as the Administrator |
 | Test helpers | in the file: `newUser()`, `say()`, `conversation()`, `startAgain()`, `goOn()`, `storedEntries()`, `dayOfJourney()`, `openWindow()`, `removeFromCalendar()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `localDailyMessageLimit()`; from `shared/`: `addDays()`, `localDateOf()` |
-| Constants | the block's `TYPE` and `ASK`; `JOURNEY_TYPES`, `HELLO`, `LIMIT` |
+| Constants | the block's `TYPE` and `ASK`; `ADA`, the first calendar's identifier; `JOURNEY_TYPES`, `SECOND_CALENDAR_TYPES`, `HELLO`, `LIMIT` |

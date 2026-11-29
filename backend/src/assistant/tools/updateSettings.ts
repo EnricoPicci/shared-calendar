@@ -1,6 +1,6 @@
 import { ASSISTANT_SETTING_NAMES, SETTINGS_RANGES, type CalendarSettings, type SettingChange, type SettingsSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { presentSettings, SETTINGS_SUBJECT } from './facts';
 import { settingsForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
@@ -18,6 +18,7 @@ const within = ({ min, max }: { min: number; max: number }) => z.number().int().
 
 const Input = z
   .object({
+    calendarId: CALENDAR_ID,
     cancellationNoticeHours: within(SETTINGS_RANGES.cancellationNoticeHours)
       .optional()
       .describe('Cancellation notice: how many hours before its start a User can still cancel or move an appointment. A whole number from 0 to 720.'),
@@ -53,7 +54,8 @@ const parts: ChangeTool<Input, SettingsSummary> = {
     // The facts of a change to the settings: the four values as they are. The route is sent all
     // four, those not named as they were read; the proposal shows only those that would change.
     read: async (input, _context, route) => {
-      const present = await presentSettings(route);
+      const { calendarId } = input;
+      const present = await presentSettings(route, calendarId);
       if (!present.ok) return present;
       const { settings } = present;
       const changes: SettingChange[] = [];
@@ -65,7 +67,7 @@ const parts: ChangeTool<Input, SettingsSummary> = {
         return { ok: false, error: 'settings_unchanged', message: 'The settings already have exactly these values: there is nothing to change.' };
       }
       const body = Object.fromEntries(ASSISTANT_SETTING_NAMES.map((setting) => [setting, input[setting] === undefined ? settings[setting] : input[setting]]));
-      return { ok: true, call: calendarCall('PUT', '/settings', { body }), subjects: [SETTINGS_SUBJECT], facts: { changes } };
+      return { ok: true, call: calendarCall(calendarId, 'PUT', '/settings', { body }), subjects: [SETTINGS_SUBJECT], facts: { changes } };
     },
     summary: (texts, facts) => texts.changes.updateSettings(facts),
   },

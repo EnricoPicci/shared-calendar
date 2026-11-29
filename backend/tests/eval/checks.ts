@@ -4,7 +4,8 @@
 // Pure: a check is given what was seen and says what is wrong, or nothing.
 
 // One request of Claude for a tool, as the conversation stores it, and which message of the
-// request it answered, counted from 0 (absent: not known).
+// request it answered, counted from 0 (absent: not known). The input of every tool but
+// list_my_calendars names its calendar, as `calendarId`.
 export type ToolRequest = { name: string; input: Record<string, unknown>; message?: number };
 
 // One change of a proposal as the server stored it: the tool, and the request its route would be
@@ -156,6 +157,31 @@ export const proposes = (...changes: WantedChange[]): Check => ({
       ...(body !== undefined && { body }),
     }));
     return holds(stored, wanted) ? null : `proposed ${show(stored)}, wanted ${show(changes)}`;
+  },
+});
+
+/**
+ * The calendars Claude chose: the `calendarId` of each tool it asked for that names one, then the
+ * calendar in the path of each change of the proposal that waits, in that order and each once.
+ */
+export function calendarsNamed(seen: Seen): string[] {
+  const asked = seen.requests.map((request) => request.input.calendarId).filter((id): id is string => typeof id === 'string');
+  const proposed = (seen.proposal ?? []).map((change) => /^\/calendars\/([^/]+)/.exec(change.call.path)?.[1]).filter((id): id is string => id !== undefined);
+  return [...new Set([...asked, ...proposed])];
+}
+
+/**
+ * Claude chose no calendar but these: every tool it asked for, and every change it proposed, is
+ * about one of them. The wrong calendar chosen is the mistake a person with several calendars can
+ * be made (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1, "The evaluation"). The server answers
+ * a calendar that is not the person's as one that does not exist, so such a request changes
+ * nothing; it is counted all the same, as a calendar Claude guessed.
+ */
+export const inCalendars = (...calendars: string[]): Check => ({
+  what: `names no calendar but ${calendars.join(', ')}`,
+  failed: (seen) => {
+    const wrong = calendarsNamed(seen).filter((id) => !calendars.includes(id));
+    return wrong.length === 0 ? null : `the wrong calendar: ${show(wrong)}`;
   },
 });
 

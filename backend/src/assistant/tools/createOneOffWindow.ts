@@ -1,6 +1,6 @@
 import { LocalDate, type OneOffWindow, type WindowSummary } from '@shared-calendar/shared';
 import { z } from 'zod';
-import { calendarCall } from './calendarPath';
+import { CALENDAR_ID, calendarCall } from './calendarPath';
 import { END_AFTER_START, endsAfterStart, lastsWholeHoursOf, WHOLE_HOURS, hoursInput, hoursOf, newWindowSubject, presentDay, presentTypes } from './facts';
 import { windowForModel } from './result';
 import type { ChangeTool, Tool, ToolDefinition } from './tool';
@@ -18,7 +18,7 @@ import type { ChangeTool, Tool, ToolDefinition } from './tool';
 // the person confirms: a window in the way may be deleted by another change of the same proposal.
 
 const Input = z
-  .object({ date: LocalDate.describe("The date of the window, a date of the calendar's time zone as YYYY-MM-DD, today or later."), ...hoursInput })
+  .object({ calendarId: CALENDAR_ID, date: LocalDate.describe("The date of the window, a date of the calendar's time zone as YYYY-MM-DD, today or later."), ...hoursInput })
   .strict()
   .refine(endsAfterStart, END_AFTER_START)
   .refine(lastsWholeHoursOf, WHOLE_HOURS);
@@ -41,16 +41,16 @@ const parts: ChangeTool<Input, WindowSummary> = {
   confirmation: {
     // The facts of a new extra window: that its date has not passed, which reading the day tells,
     // and the name of its type.
-    read: async ({ date, start, end, typeId }, { timeZone }, route) => {
-      const day = await presentDay(route, date, timeZone);
+    read: async ({ calendarId, date, start, end, typeId }, { timeZone }, route) => {
+      const day = await presentDay(route, calendarId, date, timeZone);
       if (!day.ok) return day;
-      const present = await presentTypes(route);
+      const present = await presentTypes(route, calendarId);
       if (!present.ok) return present;
       const named = hoursOf({ start, end, typeId }, present.types);
       if (!named.ok) return named;
       return {
         ok: true,
-        call: calendarCall('POST', '/windows', { body: { date, start, end, typeId } }),
+        call: calendarCall(calendarId, 'POST', '/windows', { body: { date, start, end, typeId } }),
         subjects: [newWindowSubject({ date, start, end })],
         facts: { date, ...named.hours },
       };

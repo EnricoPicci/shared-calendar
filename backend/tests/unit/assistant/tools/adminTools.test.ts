@@ -11,7 +11,12 @@ import { handler as listAppointmentsHandler } from '../../../../src/handlers/lis
 import { handler as listTypesHandler } from '../../../../src/handlers/listAvailabilityTypes';
 import { handler as listPatternsHandler } from '../../../../src/handlers/listPatterns';
 import { handler as listUsersHandler } from '../../../../src/handlers/listCalendarUsers';
-import { INTERIM_CALENDAR_ID as CALENDAR } from '../../../../src/lib/interimCalendar';
+
+// The calendar every input of these tests names.
+const CALENDAR = '00000000000000000000000000';
+// The calendar as every tool's JSON Schema asks for it: an identifier, with what it is and where it comes from.
+const CALENDAR_SCHEMA = { type: 'string', pattern: '^[0-9A-HJKMNP-TV-Z]{26}$', description: expect.stringContaining('list_my_calendars') };
+
 
 // The Administrator's tools. The routes they read through are replaced by `route`, the function a
 // confirmation is given to call a route with: no handler runs and nothing is read.
@@ -33,7 +38,7 @@ const FORBIDDEN = { status: 403, body: { error: 'forbidden', message: 'Admins on
 
 const reading = <Facts>(tool: unknown) => {
   const change = tool as ChangeTool<Record<string, unknown>, Facts>;
-  return { change, read: (input: Record<string, unknown>) => change.confirmation.read(input, ADMIN, route) };
+  return { change, read: (input: Record<string, unknown>) => change.confirmation.read({ calendarId: CALENDAR, ...input }, ADMIN, route) };
 };
 
 beforeEach(() => {
@@ -59,9 +64,9 @@ const invited = (name: string, status: 'pending' | 'declined'): CalendarUser => 
 describe("the Administrator's two reads (3, 8.3)", () => {
   it('list_users: for the Administrator only, no input, each User’s identifier and first and last name and nothing else of an account', () => {
     expect(listUsersDefinition).toMatchObject({ name: 'list_users', kind: 'read', roles: ['admin'], reads: 'users' });
-    expect(forClaude(listUsersDefinition, 'admin').input_schema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
+    expect(forClaude(listUsersDefinition, 'admin').input_schema).toEqual({ type: 'object', properties: { calendarId: CALENDAR_SCHEMA }, required: ['calendarId'], additionalProperties: false });
     expect(listUsers.toHandler.handler).toBe(listUsersHandler);
-    expect(listUsers.toHandler.request({}, ADMIN)).toEqual({ routeKey: 'GET /calendars/{calendarId}/users', path: `/calendars/${CALENDAR}/users`, pathParameters: { calendarId: CALENDAR } });
+    expect(listUsers.toHandler.request({ calendarId: CALENDAR }, ADMIN)).toEqual({ routeKey: 'GET /calendars/{calendarId}/users', path: `/calendars/${CALENDAR}/users`, pathParameters: { calendarId: CALENDAR } });
     const result = listUsers.toModel({ users: [user('alice', 'Alice', 'Liddell'), user('bob', 'Roberto', 'Bianchi')] }, ADMIN);
     expect(result).toEqual({
       fields: {},
@@ -103,10 +108,11 @@ describe("the Administrator's two reads (3, 8.3)", () => {
 
   it('list_patterns: for the Administrator only, reads the patterns and then the types, and gives each pattern with its id and the name of its type', () => {
     expect(listPatternsDefinition).toMatchObject({ name: 'list_patterns', kind: 'read', roles: ['admin'], reads: 'patterns' });
-    expect(forClaude(listPatternsDefinition, 'admin').input_schema).toEqual({ type: 'object', properties: {}, additionalProperties: false });
+    expect(forClaude(listPatternsDefinition, 'admin').input_schema).toEqual({ type: 'object', properties: { calendarId: CALENDAR_SCHEMA }, required: ['calendarId'], additionalProperties: false });
     expect(listPatterns.toHandler.handler).toBe(listPatternsHandler);
-    expect(listPatterns.toHandler.request({}, ADMIN)).toEqual({ routeKey: 'GET /calendars/{calendarId}/patterns', path: `/calendars/${CALENDAR}/patterns`, pathParameters: { calendarId: CALENDAR } });
-    expect(listPatterns.toHandler.also).toEqual({ handler: listTypesHandler, call: { routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } } });
+    expect(listPatterns.toHandler.request({ calendarId: CALENDAR }, ADMIN)).toEqual({ routeKey: 'GET /calendars/{calendarId}/patterns', path: `/calendars/${CALENDAR}/patterns`, pathParameters: { calendarId: CALENDAR } });
+    expect(listPatterns.toHandler.also?.handler).toBe(listTypesHandler);
+    expect(listPatterns.toHandler.also?.request({ calendarId: CALENDAR }, ADMIN)).toEqual({ routeKey: 'GET /calendars/{calendarId}/types', path: `/calendars/${CALENDAR}/types`, pathParameters: { calendarId: CALENDAR } });
 
     const pattern = (patternId: string, weekday: number, typeId: string, validUntil: string | null) => ({
       patternId,
@@ -149,13 +155,13 @@ describe('update_settings (3, 5.5 rule 2, 8.2)', () => {
 
   it('takes any of the four settings, none of them required, and nothing else: not the time zone', () => {
     const schema = forClaude(updateSettingsDefinition, 'admin').input_schema;
-    expect(Object.keys(schema.properties as object)).toEqual(['cancellationNoticeHours', 'minBookingNoticeHours', 'bookingHorizonDays', 'maxFutureAppointmentsPerUser']);
-    expect(schema).not.toHaveProperty('required');
+    expect(Object.keys(schema.properties as object)).toEqual(['calendarId', 'cancellationNoticeHours', 'minBookingNoticeHours', 'bookingHorizonDays', 'maxFutureAppointmentsPerUser']);
+    expect(schema.required).toEqual(['calendarId']);
     expect(schema.additionalProperties).toBe(false);
-    expect(input.safeParse({ cancellationNoticeHours: 72 }).success).toBe(true);
-    expect(input.safeParse({ cancellationNoticeHours: 0, minBookingNoticeHours: 720, bookingHorizonDays: 365, maxFutureAppointmentsPerUser: null }).success).toBe(true);
-    expect(input.safeParse({ timeZone: 'Europe/Paris' }).success).toBe(false);
-    expect(input.safeParse({ cancellationNoticeHours: 72, timeZone: 'Europe/Paris' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, cancellationNoticeHours: 72 }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, cancellationNoticeHours: 0, minBookingNoticeHours: 720, bookingHorizonDays: 365, maxFutureAppointmentsPerUser: null }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, timeZone: 'Europe/Paris' }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, cancellationNoticeHours: 72, timeZone: 'Europe/Paris' }).success).toBe(false);
   });
 
   it.each([
@@ -237,16 +243,16 @@ describe('create_type (3, 5.5 rule 2, R-TYPE-05)', () => {
     expect(createType).not.toHaveProperty('toHandler');
     expect(createTypeDefinition.description).toContain('creates nothing by itself');
     const schema = forClaude(createTypeDefinition, 'admin').input_schema;
-    expect(Object.keys(schema.properties as object)).toEqual(['name', 'capacity']);
-    expect(schema.required).toEqual(['name']);
+    expect(Object.keys(schema.properties as object)).toEqual(['calendarId', 'name', 'capacity']);
+    expect(schema.required).toEqual(['calendarId', 'name']);
     expect((schema.properties as Record<string, unknown>).capacity).toMatchObject({ type: 'integer', minimum: 1, maximum: 100 });
-    expect(createTypeDefinition.input('admin').safeParse({ name: 'Phone call', typeId: VISIT }).success).toBe(false);
+    expect(createTypeDefinition.input('admin').safeParse({ calendarId: CALENDAR, name: 'Phone call', typeId: VISIT }).success).toBe(false);
   });
 
   it('the capacity is a whole number from 1 to 100', () => {
     const input = createTypeDefinition.input('admin');
-    for (const capacity of [1, 8, 100]) expect(input.safeParse({ name: 'Yoga', capacity }).success).toBe(true);
-    for (const capacity of [0, 101, 2.5, '3', null]) expect(input.safeParse({ name: 'Yoga', capacity }).success).toBe(false);
+    for (const capacity of [1, 8, 100]) expect(input.safeParse({ calendarId: CALENDAR, name: 'Yoga', capacity }).success).toBe(true);
+    for (const capacity of [0, 101, 2.5, '3', null]) expect(input.safeParse({ calendarId: CALENDAR, name: 'Yoga', capacity }).success).toBe(false);
   });
 
   it('reads the types through the handler of GET /calendars/{calendarId}/types and sends the route the name, trimmed; no capacity given is none sent, and 1', async () => {
@@ -309,15 +315,15 @@ describe('edit_type (3, 5.5 rule 2, R-TYPE-02, R-TYPE-05)', () => {
     expect(editTypeDefinition.description).toContain('changes nothing by itself');
     expect(editTypeDefinition.description).toContain('cancels nobody');
     const schema = forClaude(editTypeDefinition, 'admin').input_schema;
-    expect(Object.keys(schema.properties as object)).toEqual(['typeId', 'name', 'capacity']);
-    expect(schema.required).toEqual(['typeId']);
+    expect(Object.keys(schema.properties as object)).toEqual(['calendarId', 'typeId', 'name', 'capacity']);
+    expect(schema.required).toEqual(['calendarId', 'typeId']);
     const input = editTypeDefinition.input('admin');
-    expect(input.safeParse({ typeId: VISIT, name: 'Check-up' }).success).toBe(true);
-    expect(input.safeParse({ typeId: VISIT, capacity: 5 }).success).toBe(true);
-    expect(input.safeParse({ typeId: VISIT, name: 'Check-up', capacity: 5 }).success).toBe(true);
-    expect(input.safeParse({ typeId: VISIT }).success).toBe(false);
-    expect(input.safeParse({ typeId: 'Visit', name: 'Check-up' }).success).toBe(false);
-    for (const capacity of [0, 101, 2.5]) expect(input.safeParse({ typeId: VISIT, capacity }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, typeId: VISIT, name: 'Check-up' }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, typeId: VISIT, capacity: 5 }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, typeId: VISIT, name: 'Check-up', capacity: 5 }).success).toBe(true);
+    expect(input.safeParse({ calendarId: CALENDAR, typeId: VISIT }).success).toBe(false);
+    expect(input.safeParse({ calendarId: CALENDAR, typeId: 'Visit', name: 'Check-up' }).success).toBe(false);
+    for (const capacity of [0, 101, 2.5]) expect(input.safeParse({ calendarId: CALENDAR, typeId: VISIT, capacity }).success).toBe(false);
   });
 
   it('a new name: the type found among those read, the name it has and the new one, the route sent the name alone', async () => {
@@ -420,7 +426,7 @@ describe('delete_type (3, 5.5 rule 2)', () => {
     expect(deleteType).not.toHaveProperty('toHandler');
     expect(deleteTypeDefinition.description).toContain('deletes nothing by itself');
     expect(deleteTypeDefinition.description).toContain('still in use');
-    expect(forClaude(deleteTypeDefinition, 'admin').input_schema.required).toEqual(['typeId']);
+    expect(forClaude(deleteTypeDefinition, 'admin').input_schema.required).toEqual(['calendarId', 'typeId']);
   });
 
   it('finds the type among those read and names it; whether it is in use is not looked at', async () => {

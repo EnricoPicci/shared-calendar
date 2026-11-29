@@ -5,15 +5,13 @@
 //   (`lib/calendarDb`, `lib/mailDb`), or from the module that reads a calendar's people
 //   (`lib/calendarPeople`), may be called only after a call of the gate, `enterCalendar` or
 //   `resolveAccess`, imported from `lib/access`: the first such call in the file must stand
-//   after the gate's;
-// - the calendar that stands in for all (`lib/interimCalendar`) is not imported at all.
+//   after the gate's.
 // The option `open` names the functions of those modules that touch no calendar and need no gate
 // (reading the deployment's configuration). The rule reads one file: it cannot follow a call into
 // another module, so a handler calls the gate itself, not through a helper.
 
 const GATED_MODULE = /(^|\/)lib\/(calendarDb|mailDb|calendarPeople)(\.[jt]s)?$/;
 const GATE_MODULE = /(^|\/)lib\/access(\.[jt]s)?$/;
-const INTERIM_MODULE = /(^|\/)lib\/interimCalendar(\.[jt]s)?$/;
 const GATES = new Set(['resolveAccess', 'enterCalendar']);
 
 const rule = {
@@ -24,7 +22,6 @@ const rule = {
     messages: {
       noGate: "'{{name}}' touches a calendar: call the gate, enterCalendar of backend/src/lib/access.ts, before it, and answer what it refuses.",
       late: "'{{name}}' is called before the gate: enterCalendar comes first.",
-      interim: 'A route that names a calendar takes the calendar from its path, through the gate: no import of the interim calendar.',
     },
   },
   create(context) {
@@ -39,7 +36,6 @@ const rule = {
     return {
       ImportDeclaration(node) {
         const from = node.source.value;
-        if (INTERIM_MODULE.test(from)) context.report({ node, messageId: 'interim' });
         if (node.importKind === 'type') return;
         for (const spec of node.specifiers) {
           if (spec.type !== 'ImportSpecifier' || spec.importKind === 'type') continue;
