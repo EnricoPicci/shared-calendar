@@ -63,14 +63,19 @@ export function appointmentDetail(texts: PageTexts, appointment: Appointment, ro
   };
 }
 
-// The detail's one sentence, by what the appointment is. One that was cancelled says so, and
-// one cancelled by a change says that it was moved (docs/SHARED_CALENDAR_SPEC.md decision D19);
+// The detail's one sentence, by what the appointment is. One that was cancelled says so, one
+// cancelled by a change says that it was moved (docs/SHARED_CALENDAR_SPEC.md decision D19), and
+// one cancelled with its User's removal from the calendar says that
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.3);
 // a booked one whose end has passed has ended, for both roles. Of one still to end, a User
 // reads until when it can be changed or cancelled, or that it is too late; the Administrator,
 // who may do both until the end, reads nothing.
 function sentence(texts: PageTexts, appointment: Appointment, admin: boolean, active: boolean, canCancel: boolean, zone: string): string {
   const words: AppointmentTexts = texts.appointment;
-  if (appointment.status === 'cancelled') return appointment.cancelReason === 'changed' ? words.moved : words.cancelled;
+  if (appointment.status === 'cancelled') {
+    if (appointment.cancelReason === 'changed') return words.moved;
+    return appointment.cancelReason === 'user_removed' ? words.removed : words.cancelled;
+  }
   if (!active) return words.ended;
   if (admin) return '';
   return canCancel ? words.until(dateTimeText(texts.dates, appointment.cancellableUntil!, zone)) : words.tooLate;

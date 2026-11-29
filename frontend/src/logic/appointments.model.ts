@@ -9,7 +9,7 @@ import { offsetChangesOn, rangeText } from './texts';
 
 // What an appointment is at "now". "ended" is derived from the clock, never stored
 // (docs/SHARED_CALENDAR_SPEC.md section 8.1).
-export type AppointmentKind = 'booked' | 'ended' | 'cancelled' | 'changed';
+export type AppointmentKind = 'booked' | 'ended' | 'cancelled' | 'changed' | 'removed';
 
 export type AppointmentRow = {
   appointmentId: string;
@@ -21,12 +21,15 @@ export type AppointmentRow = {
   status: string; // the kind in words
 };
 
-// A cancelled appointment says why only when it was moved to another time: an explicit
-// cancellation and the deletion of its User are both "cancelled"
-// (docs/SHARED_CALENDAR_SPEC.md decision D19). A booked one has ended when its end is not after
-// "now".
+// A cancelled appointment says why when it was moved to another time
+// (docs/SHARED_CALENDAR_SPEC.md decision D19) and when its User was removed from the calendar, or
+// left it (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.3); an explicit cancellation is
+// "cancelled". A booked one has ended when its end is not after "now".
 function kindOf(appointment: Appointment, now: Date): AppointmentKind {
-  if (appointment.status === 'cancelled') return appointment.cancelReason === 'changed' ? 'changed' : 'cancelled';
+  if (appointment.status === 'cancelled') {
+    if (appointment.cancelReason === 'changed') return 'changed';
+    return appointment.cancelReason === 'user_removed' ? 'removed' : 'cancelled';
+  }
   return Date.parse(appointment.end) <= now.getTime() ? 'ended' : 'booked';
 }
 

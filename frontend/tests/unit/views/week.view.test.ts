@@ -30,6 +30,7 @@ const day = (date: string, label: string, over: Partial<DayModel> = {}): DayMode
   windows: [],
   slots: [],
   busy: [],
+  elsewhere: [],
   appointments: [],
   groups: [],
   ...over,
@@ -194,6 +195,13 @@ describe('mountWeek', () => {
       expect(names('.window, .busy')).toEqual([null, null]);
     });
 
+    it('a time the User is busy in another calendar: a block of its own, with its time and its words, at its place, no button', () => {
+      mounted(state({ week: { ...WEEK, days: [day('2026-11-16', 'Mon 16 Nov', { elsewhere: [at('20%', '10%', '10:00–11:00')] })] } }));
+      const block = find('#week .elsewhere');
+      expect([block.textContent, block.tagName, block.style.top, block.style.height]).toEqual(['10:00–11:00 you have another appointment', 'DIV', '20%', '10%']);
+      expect(block.classList.contains('busy')).toBe(true);
+    });
+
     it('a week: the blocks of a day, each with its texts and its type\'s colour', () => {
       mounted(state({ week: WEEK }));
       const monday = all('.day')[0]!;
@@ -310,7 +318,7 @@ describe('mountWeek', () => {
     });
   });
 
-  it('a type name, a username and a note containing <script> are shown as text', () => {
+  it('a type name, a name and a note containing <script> are shown as text', () => {
     const week: WeekModel = {
       ...WEEK,
       timeZone: SCRIPT,
@@ -383,8 +391,8 @@ describe('mountWeek', () => {
   const ALICE_AND_BOB: ListUsersState = {
     status: 'success',
     users: [
-      { userId: 'id-alice', username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' },
-      { userId: 'id-bob', username: 'bob', createdAt: '2026-11-02T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'bob@example.com', address: 'A' },
+      { userId: 'id-alice', email: 'alice@example.com', invitedAt: '2026-11-01T10:00:00.000Z', status: 'accepted' as const, givenName: 'alice', familyName: '', address: 'A', acceptedAt: '2026-11-01T10:00:00.000Z' },
+      { userId: 'id-bob', email: 'bob@example.com', invitedAt: '2026-11-02T10:00:00.000Z', status: 'accepted' as const, givenName: 'bob', familyName: '', address: 'A', acceptedAt: '2026-11-02T10:00:00.000Z' },
     ],
   };
   const TAKEN = 'This time is full: there is no place left. The calendar has been refreshed: please choose another time.';
@@ -666,7 +674,7 @@ describe('mountWeek', () => {
       expect(bookSubmit().disabled).toBe(true);
     });
 
-    it('the list loaded: one choice per User, read as the username and sent as the identifier, "Book" enabled, no message', () => {
+    it('the list loaded: one choice per User, read as the name and sent as the identifier, "Book" enabled, no message', () => {
       const { listUsersState$ } = opened();
       listUsersState$.next({ status: 'pending' });
       listUsersState$.next(ALICE_AND_BOB);
@@ -702,7 +710,7 @@ describe('mountWeek', () => {
       find('#week .slot').click();
       expect(bookSubmit().disabled).toBe(true);
       listUsersState$.next({ status: 'pending' });
-      listUsersState$.next({ status: 'success', users: [{ userId: 'id-carol', username: 'carol', createdAt: '2026-11-03T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'x@example.com', address: 'A' }] });
+      listUsersState$.next({ status: 'success', users: [{ userId: 'id-carol', email: 'x@example.com', invitedAt: '2026-11-03T10:00:00.000Z', status: 'accepted' as const, givenName: 'carol', familyName: '', address: 'A', acceptedAt: '2026-11-03T10:00:00.000Z' }] });
       expect(options('userId')).toEqual(['id-carol']);
     });
 
@@ -802,7 +810,7 @@ describe('mountWeek', () => {
     });
   });
 
-  it('a note and a username containing <script> are shown as text in both dialogs', () => {
+  it('a note and a name containing <script> are shown as text in both dialogs', () => {
     const week: WeekModel = { ...WEEK, days: [day('2026-11-16', 'Mon 16 Nov', {
       slots: [slot(at('0%', '10%', SCRIPT), 0, { day: SCRIPT, typeName: SCRIPT })],
       appointments: [{ ...at('0%', '10%', '11:00–12:15'), appointmentId: APPOINTMENT, who: SCRIPT, typeName: SCRIPT, note: SCRIPT, colour: 0, beside: false, short: false, shown: '11:00–12:15' }],
@@ -811,7 +819,7 @@ describe('mountWeek', () => {
     const { listUsersState$ } = mounted(state({ week }), 'admin', [scripted]);
 
     find('#week .slot').click();
-    listUsersState$.next({ status: 'success', users: [{ userId: 'id-script', username: SCRIPT, createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'x@example.com', address: 'A' }] });
+    listUsersState$.next({ status: 'success', users: [{ userId: 'id-script', email: 'x@example.com', invitedAt: '2026-11-01T10:00:00.000Z', status: 'accepted' as const, givenName: SCRIPT, familyName: '', address: 'A', acceptedAt: '2026-11-01T10:00:00.000Z' }] });
     expect(find('#week dialog.book .what').textContent).toBe(`${SCRIPT}, ${SCRIPT} · ${SCRIPT}`);
     expect(find('#week dialog.book .what').children).toHaveLength(0);
     expect(select('userId').options[0]!.textContent).toBe(SCRIPT);
@@ -882,7 +890,7 @@ describe('mountWeek', () => {
       const before = html();
       const { subscription, listUsersState$, bookState$ } = mounted(state({ week: WEEK }), 'admin');
       find('#week .slot').click();
-      listUsersState$.next({ status: 'success', users: [{ userId: 'id-alice', username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' }] });
+      listUsersState$.next({ status: 'success', users: [{ userId: 'id-alice', email: 'alice@example.com', invitedAt: '2026-11-01T10:00:00.000Z', status: 'accepted' as const, givenName: 'alice', familyName: '', address: 'A', acceptedAt: '2026-11-01T10:00:00.000Z' }] });
       note().value = 'A private note';
       submit(bookForm());
       bookState$.next({ status: 'failure', reason: 'slot_taken', message: 'taken' });
@@ -1491,7 +1499,8 @@ describe('mountWeek', () => {
     const force = () => find<HTMLButtonElement>('#week dialog.book .force');
     const shown = (element: Element) => [...element.querySelectorAll<HTMLElement>('span')].filter((part) => !part.hidden).map((part) => part.textContent).join('');
     const FULL = 'This time is full: there is no place left.';
-    const ALICE_AND_BOB: ListUsersState = { status: 'success', users: [{ userId: 'id-alice', username: 'alice', status: 'active' }, { userId: 'id-bob', username: 'bob', status: 'active' }] as never };
+    const person = (name: string) => ({ userId: `id-${name}`, email: `${name}@example.com`, invitedAt: '2026-11-01T10:00:00.000Z', status: 'accepted' as const, givenName: name, familyName: '', address: 'A', acceptedAt: '2026-11-01T10:00:00.000Z' });
+    const ALICE_AND_BOB: ListUsersState = { status: 'success', users: [person('alice'), person('bob')] };
     // What the Administrator sends for the full slot, 09:00–10:00 in Rome, for alice.
     const SLOT_BODY = { start: '2026-11-16T08:00:00.000Z', end: '2026-11-16T09:00:00.000Z', userId: 'id-alice', note: 'Extra' };
     const taken = { status: 'failure' as const, reason: 'slot_taken' as const, message: 'x' };

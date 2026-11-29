@@ -9,11 +9,11 @@ import { editDialog } from './profile.parts';
 export type MeDeps = Pick<MeScreen, 'me$' | 'retry' | 'editOpened' | 'editTyped' | 'save' | 'chooseLanguage'>;
 
 // The "My details" view (docs/FRONTEND_ARCHITECTURE.md sections 3 and 4): wires the element #me
-// of index.html. It shows the person's own facts as the logic layer words them; for the
-// Administrator it offers "Edit", which opens a dialog filled with the facts held; for a User it
-// says to ask the Administrator for a change (docs/EMAIL_ARCHITECTURE.md section 4.2). Both roles
-// choose their language in a list, each language under its own name, saved as soon as another
-// is chosen (docs/MULTILANGUAGE_PLAN.md finding F11).
+// of index.html. It shows the person's own e-mail address and three details as the logic layer
+// words them, and offers "Edit", which opens a dialog filled with the details held
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 13). The person chooses their language in a list,
+// each language under its own name, saved as soon as another is chosen
+// (docs/MULTILANGUAGE_PLAN.md finding F11).
 export function mountMe(root: HTMLElement, screen: MeDeps): Subscription {
   // 1. Find the elements, once.
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
@@ -22,13 +22,11 @@ export function mountMe(root: HTMLElement, screen: MeDeps): Subscription {
   const unreadText = find('.unread .error');
   const details = find('.details');
   const texts = {
-    role: find('.details .role'),
     givenName: find('.details .given-name'),
     familyName: find('.details .family-name'),
     email: find('.details .email'),
     address: find('.details .address'),
   };
-  const userOnly = find('.user-only');
   const languages = find<HTMLSelectElement>('.language-field select');
   const languageFailure = find('.language-field .refusal');
   fillLanguages(languages);
@@ -39,7 +37,7 @@ export function mountMe(root: HTMLElement, screen: MeDeps): Subscription {
     save: (fields) => screen.save(fields),
   });
 
-  // 2. The user's actions become calls. "Edit" fills the dialog with the facts of the last read.
+  // 2. The user's actions become calls. "Edit" fills the dialog with the details of the last read.
   find<HTMLButtonElement>('.unread .retry').onclick = () => screen.retry();
   let fields: Parameters<typeof edit.open>[0] | null = null;
   askEdit.onclick = () => {
@@ -58,15 +56,14 @@ export function mountMe(root: HTMLElement, screen: MeDeps): Subscription {
     details.hidden = state.details === null;
     for (const [key, element] of Object.entries(texts)) element.textContent = state.details?.[key as keyof typeof texts] ?? '';
     fields = state.fields;
-    askEdit.hidden = !state.canEdit || state.fields === null;
-    userOnly.hidden = state.canEdit || state.details === null;
+    askEdit.hidden = state.fields === null;
     edit.show(state.edit);
     languages.value = state.language.value;
     languages.disabled = state.language.saving;
     languageFailure.textContent = state.language.failure ?? '';
   });
 
-  // 4. Leaving the view: the element stays in the page, only hidden, so every fact is removed
+  // 4. Leaving the view: the element stays in the page, only hidden, so every detail is removed
   // before the next screen, or the next person (docs/FRONTEND_ARCHITECTURE.md section 3, rule 9).
   subscription.add(() => {
     edit.clear();
@@ -82,7 +79,6 @@ export function mountMe(root: HTMLElement, screen: MeDeps): Subscription {
     details.hidden = true;
     for (const element of Object.values(texts)) element.textContent = '';
     askEdit.hidden = true;
-    userOnly.hidden = true;
   });
   return subscription;
 }

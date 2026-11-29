@@ -106,10 +106,10 @@ describe('booking', () => {
       expect(userChoice(PAGE_TEXTS_EN, { status: 'pending' })).toEqual({ users: [], message: 'Loading the users…', ready: false });
     });
 
-    it('a list: the usernames to read, each with its identifier to send, in the order received, ready', () => {
+    it('a list: the names to read, each with its identifier to send, in the order received, ready', () => {
       const users = [
-        { userId: ALICE, username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' },
-        { userId: BOB, username: 'bob', createdAt: '2026-11-02T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'bob@example.com', address: 'A' },
+        { userId: ALICE, email: 'alice@example.com', invitedAt: '2026-11-01T10:00:00.000Z', status: 'accepted' as const, givenName: 'alice', familyName: '', address: 'A', acceptedAt: '2026-11-01T10:00:00.000Z' },
+        { userId: BOB, email: 'bob@example.com', invitedAt: '2026-11-02T10:00:00.000Z', status: 'accepted' as const, givenName: 'bob', familyName: '', address: 'A', acceptedAt: '2026-11-02T10:00:00.000Z' },
       ];
       expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users })).toEqual({
         users: [
@@ -125,11 +125,21 @@ describe('booking', () => {
       expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [] })).toEqual({ users: [], message: 'There is no User to book for.', ready: false });
     });
 
-    it('a person whose invitation waits is no choice; a list of such people alone says that there is no User to book for', () => {
-      const active = { userId: ALICE, username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' };
-      const invited = { userId: BOB, username: 'bob@example.com', createdAt: '2026-11-02T10:00:00.000Z', status: 'invited' as const, givenName: '', familyName: '', email: 'bob@example.com', address: '' };
-      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [invited, active] })).toEqual({ users: [{ value: ALICE, label: 'alice' }], message: '', ready: true });
-      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [invited] })).toEqual({ users: [], message: 'There is no User to book for.', ready: false });
+    it('a person whose invitation waits, or who declined, is no choice; a list of such people alone says that there is no User to book for', () => {
+      const active = { userId: ALICE, email: 'alice@example.com', invitedAt: '2026-11-01T10:00:00.000Z', status: 'accepted' as const, givenName: 'alice', familyName: '', address: 'A', acceptedAt: '2026-11-01T10:00:00.000Z' };
+      const invited = { userId: BOB, email: 'bob@example.com', invitedAt: '2026-11-02T10:00:00.000Z', status: 'pending' as const };
+      const declined = { ...invited, status: 'declined' as const };
+      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [invited, declined, active] })).toEqual({ users: [{ value: ALICE, label: 'alice' }], message: '', ready: true });
+      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [invited, declined] })).toEqual({ users: [], message: 'There is no User to book for.', ready: false });
+    });
+
+    it('a User is read by first and last name, and by their address when they hold neither', () => {
+      const named = { userId: ALICE, email: 'alice@example.com', invitedAt: '2026-11-01T10:00:00.000Z', status: 'accepted' as const, givenName: 'Alice', familyName: 'Rossi', address: 'A', acceptedAt: '2026-11-01T10:00:00.000Z' };
+      const unnamed = { ...named, userId: BOB, email: 'bob@example.com', givenName: '', familyName: '' };
+      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [named, unnamed] }).users).toEqual([
+        { value: ALICE, label: 'Alice Rossi' },
+        { value: BOB, label: 'bob@example.com' },
+      ]);
     });
 
     it('a failed list is said in plain words, never with the service\'s message', () => {

@@ -247,10 +247,10 @@ describe('appointmentDetail', () => {
       }
     });
 
-    it('one cancelled because its User was deleted, or with no reason given, was cancelled', () => {
-      for (const cancelReason of ['user_removed', null] as const) {
-        expect(offered({ ...FOR_ADMIN, status: 'cancelled', cancelReason }, 'admin', '2026-11-20T08:00:00.000Z').hint).toBe('This appointment was cancelled.');
-      }
+    it('one cancelled because its User was removed from the calendar says so; one with no reason given was cancelled', () => {
+      const hint = (cancelReason: 'user_removed' | null) => offered({ ...FOR_ADMIN, status: 'cancelled', cancelReason }, 'admin', '2026-11-20T08:00:00.000Z').hint;
+      expect(hint('user_removed')).toBe('This appointment was cancelled when its user was removed from the calendar.');
+      expect(hint(null)).toBe('This appointment was cancelled.');
     });
 
     it('"Change" is offered exactly when "Cancel appointment" is', () => {

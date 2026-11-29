@@ -202,6 +202,21 @@ describe('weekModel', () => {
     expect(model.days[4]!.appointments[0]).toMatchObject({ top: percent(780, 900), height: percent(105, 900), time: '19:00–20:45' });
   });
 
+  it('a time the User is busy in another calendar is a block of each day it touches, with its place and its time, and widens the hours', () => {
+    const week = view('2026-11-16', {
+      busyElsewhere: [
+        { start: z('2026-11-17T09:00'), end: z('2026-11-17T10:30') },
+        { start: z('2026-11-19T18:00'), end: z('2026-11-19T19:30') },
+      ],
+    });
+    const model = weekModel(PAGE_TEXTS_EN, week, 'user');
+    // 20:30 on Thursday, in Rome, closes the day at 21:00.
+    expect(model.hours.at(-1)).toBe('20:00');
+    expect(model.days.map((day) => day.elsewhere.length)).toEqual([0, 1, 0, 1, 0, 0, 0]);
+    expect(model.days[1]!.elsewhere).toEqual([{ top: percent(120, 780), height: percent(90, 780), time: '10:00–11:30', lane: 0, lanes: 1 }]);
+    expect(model.days[3]!.elsewhere[0]).toMatchObject({ time: '19:00–20:30' });
+  });
+
   describe('the week of 2027-10-31, when the clocks go back in Europe/Rome (R-SLOT-01)', () => {
     // A window 01:00–04:00 local on Sunday holds four real hours and four slots.
     const slot = (start: string, end: string) => ({ start: z(start), end: z(end), typeId: STUDIO, capacity: 1, placesLeft: 1 });

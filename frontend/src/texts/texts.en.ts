@@ -23,8 +23,8 @@ export const PAGE_TEXTS_EN: PageTexts = {
       confirm: 'Confirm',
       retry: 'Try again',
     },
-    frame: { title: 'Shared calendar', signOut: 'Sign out', screens: 'Screens' },
-    login: { email: 'E-mail address', username: 'Username', password: 'Password', signIn: 'Sign in', language: 'Language' },
+    frame: { title: 'Shared calendar', signOut: 'Sign out', calendars: 'Calendars', screens: 'Screens' },
+    login: { email: 'E-mail address', password: 'Password', signIn: 'Sign in', language: 'Language' },
     choose: {
       heading: 'Choose your password',
       aboutBefore: 'You signed in as',
@@ -50,6 +50,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
       zoneBefore: "Times are in the calendar's time zone,",
       zoneAfter: '.',
       busy: 'busy',
+      busyElsewhere: 'you have another appointment',
     },
     book: {
       titleBooking: 'Book an appointment',
@@ -70,20 +71,35 @@ export const PAGE_TEXTS_EN: PageTexts = {
     mail: { title: 'E-mail the appointments', send: 'Send' },
     appointments: { upcoming: 'Upcoming', history: 'History', show: 'Show' },
     profile: { givenName: 'First name', familyName: 'Last name', email: 'E-mail', address: 'Postal address' },
+    calendars: {
+      heading: 'Calendars',
+      retryLabel: 'Try again to read your calendars',
+      yours: 'Your calendars',
+      invitations: 'Invitations',
+      open: 'Open',
+      accept: 'Accept',
+      decline: 'Decline',
+      leave: 'Leave this calendar',
+      leaveTitle: 'Leave this calendar',
+      stay: 'Stay',
+    },
+    details: {
+      heading: 'Your details',
+      about: 'Before you go on, type your first name, your last name and your postal address. The Administrators of your calendars see them.',
+    },
     users: {
       heading: 'Users',
-      create: 'Create user',
+      invite: 'Invite',
       retryLabel: 'Try again to read the users',
-      resend: 'Resend invitation',
+      resend: 'Send again',
       inviteTitle: 'Send an invitation',
-      deleteUser: 'Delete user',
+      remove: 'Remove',
+      removeTitle: 'Remove from the calendar',
       keep: 'Keep',
     },
     me: {
       heading: 'My details',
       retryLabel: 'Try again to read your details',
-      role: 'Role',
-      about: 'To change your details, ask the Administrator.',
       editTitle: 'Edit my details',
       language: 'Language',
     },
@@ -153,7 +169,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
   },
   frame: {
     roles: { admin: 'Administrator', user: 'User' },
-    nav: { week: 'Week', appointments: 'My appointments', settings: 'Settings', users: 'Users', availability: 'Availability', me: 'My details', password: 'Password' },
+    nav: { calendars: 'Calendars', week: 'Week', appointments: 'My appointments', settings: 'Settings', users: 'Users', availability: 'Availability', me: 'My details', password: 'Password' },
   },
   failures: {
     general: GENERAL,
@@ -194,19 +210,19 @@ export const PAGE_TEXTS_EN: PageTexts = {
       appointment_not_found: 'This appointment cannot be found.',
       appointment_not_active: 'This appointment has already been cancelled, or it has ended.',
       cancellation_notice_too_short: 'It is too late to cancel this appointment.',
-      // Creating and deleting a user (docs/FRONTEND_SERVICES.md section 13.1).
-      user_exists: 'A user with this username exists already. Choose another username.',
-      cannot_delete_admin: 'An Administrator cannot be deleted.',
-      // A person's facts and e-mail (docs/EMAIL_ARCHITECTURE.md section 9.1). `mail_unavailable` is
-      // the answer of a stack where e-mail is not switched on yet (docs/EMAIL_PLAN.md finding F13).
-      cannot_edit_admin: "Another Administrator's details cannot be changed.",
-      not_invited: 'This user has already chosen a password: there is no invitation to send again.',
+      // E-mail (docs/EMAIL_ARCHITECTURE.md section 9.1). `mail_unavailable` is the answer of a
+      // stack where e-mail is not switched on yet (docs/EMAIL_PLAN.md finding F13).
       no_email_address: 'There is no e-mail address in your details. Ask the Administrator to add one.',
       mail_limit_reached: 'You have asked for as many e-mails as a day allows. Please try again tomorrow.',
       mail_unavailable: 'E-mail is not available yet.',
-      // The four calls of the users' service that send nothing (docs/FRONTEND_SERVICES.md section
-      // 13): creating, deleting and editing a User, and sending an invitation again.
-      not_available: 'This cannot be done from this page yet.',
+      // The invitations (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 9.2, 9.3 and 9.6): the
+      // person's answer to one, and the Administrator's sending of one. `details_required` cannot
+      // be met while the page asks for the details first; its sentence says where to type them.
+      invitation_not_found: 'This invitation is no longer waiting: it was withdrawn, or it has been answered already.',
+      already_invited: 'This address has already been invited to this calendar.',
+      not_pending: 'This invitation has been answered already, so it cannot be sent again.',
+      details_required: 'Your details are needed first: your first name, your last name and your postal address. Save them in "My details", then accept.',
+      invitation_limit_reached: 'This calendar has sent as many invitations as a day allows. Please try again tomorrow.',
       // The availability types and the weekly patterns (docs/FRONTEND_SERVICES.md sections 16.1
       // and 17.1). A type is in use as docs/SHARED_CALENDAR_SPEC.md R-TYPE-03 says; two windows of
       // one date may not overlap whatever their types (docs/SHARED_CALENDAR_SPEC.md R-AV-01); and
@@ -247,8 +263,6 @@ export const PAGE_TEXTS_EN: PageTexts = {
       // have the sentences above: `too_many_attempts` is the login's, since a wrong current password
       // counts towards the same lockout at Cognito.
       wrong_current_password: 'The current password is not correct.',
-      // What the page says, in the frame, to a signed-in person who is in no calendar.
-      no_role: 'Your account is in no calendar yet, so there is nothing to show. Please ask the Administrator of a calendar.',
     },
     // A change is refused with the cancellation's reason when its appointment is too close to be
     // moved by a User (docs/SHARED_CALENDAR_SPEC.md section 8.4): nothing was being cancelled. And
@@ -313,6 +327,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
     formerUser: 'Former user',
     unnamedUser: 'User without a name',
     noNote: '—',
+    removed: 'This appointment was cancelled when its user was removed from the calendar.',
     bookedBy: (by, when) => `Booked by ${by} on ${when}`,
     byYou: 'you',
     bookedByAdmin: (when) => `Booked by the Administrator on ${when}`,
@@ -331,7 +346,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
     sentNoAddress: 'On its way to your e-mail address',
   },
   list: {
-    status: { booked: 'Booked', ended: 'Ended', cancelled: 'Cancelled', changed: 'Changed' },
+    status: { booked: 'Booked', ended: 'Ended', cancelled: 'Cancelled', changed: 'Changed', removed: 'User removed' },
     emptyUpcoming: 'You have no upcoming appointments.',
     emptyHistory: 'There are no appointments in this period.',
     bothDates: 'Choose both dates.',
@@ -347,24 +362,34 @@ export const PAGE_TEXTS_EN: PageTexts = {
     notSet: 'Not set',
     languageNotSaved: (why) => `The language was not changed. ${why}`,
   },
+  // The state is the link's (docs/MULTI_CALENDAR_ARCHITECTURE.md section 3.2). `who` is the
+  // person's name once they accepted, their address until then.
   users: {
-    status: { invited: 'invited', active: 'active' },
-    edit: (username) => `Edit ${username}`,
-    resend: (username) => `Resend the invitation to ${username}`,
-    remove: (username) => `Delete ${username}`,
+    status: { pending: 'invited', accepted: 'accepted', declined: 'declined' },
+    resend: (who) => `Send the invitation to ${who} again`,
+    remove: (who) => `Remove ${who}`,
     inviteQuestion: (email) => `An invitation will be sent to ${email}.`,
     invitedAnswer: (email) => `An invitation was sent to ${email}.`,
-    // The route deletes an account it made but could not finish, so nothing is kept and the same
-    // username can be tried again (docs/EMAIL_ARCHITECTURE.md section 5.1).
-    createFailed: 'The user could not be created, and nothing was kept. Please try again in a moment.',
+    // The route ends an account it made when the invitation could then not be written, so nothing
+    // is kept and the same address can be tried again (docs/ARCHITECTURE.md section 4, "Inviting
+    // a User").
+    inviteFailed: 'The invitation could not be sent, and nothing was kept. Please try again in a moment.',
     noUsers: 'There are no users yet.',
-    // What a username is (docs/ARCHITECTURE.md section 4): the hint under the field and the
-    // refusal of a text that is not one; the test of src/logic/users.model.ts holds it to the
-    // shared schema.
-    usernameHint: 'A username has 3 to 32 characters: lowercase letters, digits, ".", "_" and "-", starting with a letter or a digit.',
-    // Whom, what happens to their appointments (docs/SHARED_CALENDAR_SPEC.md section 10.2), and
-    // that there is no way back.
-    deleteQuestion: (username) => `Delete ${username}? Their future appointments will be cancelled. This cannot be undone.`,
+    // Whom, what happens to their appointments (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.3),
+    // and that there is no way back.
+    removeQuestion: (who) => `Remove ${who} from this calendar? Their appointments still to come will be cancelled. This cannot be undone.`,
+    withdrawQuestion: (email) => `Withdraw the invitation of ${email}?`,
+  },
+  calendars: {
+    none: 'You have no calendar yet.',
+    openLabel: (name) => `Open ${name}`,
+    acceptLabel: (name) => `Accept the invitation to ${name}`,
+    declineLabel: (name) => `Decline the invitation to ${name}`,
+    leaveLabel: (name) => `Leave ${name}`,
+    leaveQuestion: (name) => `Leave ${name}? Your appointments still to come in it will be cancelled. This cannot be undone.`,
+    // An account with no calendar left is ended (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4):
+    // the person is signed out, and reads why on the sign-in screen.
+    accountEnded: 'You left your last calendar, so your account was closed. To come back, ask an Administrator for a new invitation.',
   },
   // A refusal names its field in the words of the field's label.
   settings: {

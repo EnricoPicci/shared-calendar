@@ -1,8 +1,7 @@
 import { BehaviorSubject } from 'rxjs';
 import { meDetails, meFields } from '../../../src/logic/me.model';
 import type { MeState } from '../../../src/logic/me.screen';
-import { NO_REFUSALS, profileRules } from '../../../src/logic/profile.model';
-import type { EditState } from '../../../src/logic/users.screen';
+import { NO_REFUSALS, profileRules, type EditState } from '../../../src/logic/profile.model';
 import { mountMe, type MeDeps } from '../../../src/views/me.view';
 import { personOf } from '../services/fixtures';
 import { find, submit, useRealPage } from './page';
@@ -18,9 +17,9 @@ const NO_EDIT: EditState = { saving: false, refusals: NO_REFUSALS, failure: null
 const ADMIN = personOf('ada', { givenName: 'Ada', familyName: 'Lovelace', address: 'Via dei Calcoli 1\n00100 Roma' });
 const ALICE = personOf('alice', { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' });
 const ENGLISH = { value: 'en' as const, saving: false, failure: null };
-const state = (over: Partial<MeState> = {}): MeState => ({ loading: false, unread: null, details: null, fields: null, canEdit: true, edit: NO_EDIT, language: ENGLISH, ...over });
-const admin = (over: Partial<MeState> = {}) => state({ details: meDetails(PAGE_TEXTS_EN, ADMIN, 'admin'), fields: meFields(ADMIN), ...over });
-const alice = (over: Partial<MeState> = {}) => state({ details: meDetails(PAGE_TEXTS_EN, ALICE, 'user'), fields: meFields(ALICE), canEdit: false, ...over });
+const state = (over: Partial<MeState> = {}): MeState => ({ loading: false, unread: null, details: null, fields: null, edit: NO_EDIT, language: ENGLISH, ...over });
+const admin = (over: Partial<MeState> = {}) => state({ details: meDetails(PAGE_TEXTS_EN, ADMIN), fields: meFields(ADMIN), ...over });
+const alice = (over: Partial<MeState> = {}) => state({ details: meDetails(PAGE_TEXTS_EN, ALICE), fields: meFields(ALICE), ...over });
 
 function mounted(first: MeState = state()) {
   const me$ = new BehaviorSubject<MeState>(first);
@@ -41,16 +40,16 @@ const one = <T extends HTMLElement = HTMLElement>(selector: string) => find<T>(`
 const values = () => [...document.querySelectorAll('#me .details dd')].map((value) => value.textContent);
 const edit = () => one<HTMLDialogElement>('dialog.edit');
 const editField = (name: string) => one<HTMLInputElement | HTMLTextAreaElement>(`dialog.edit [name="${name}"]`);
-const editFields = () => ['givenName', 'familyName', 'email', 'address'].map((name) => editField(name).value);
+const editFields = () => ['givenName', 'familyName', 'address'].map((name) => editField(name).value);
 const html = () => document.documentElement.outerHTML;
 
 describe('mountMe', () => {
   useRealPage();
 
   describe('the states of me$', () => {
-    it('nothing yet: no details, no Edit, no sentence, no "Loading…"', () => {
+    it('nothing yet: no details, no Edit, no "Loading…"', () => {
       mounted();
-      expect([one('.details').hidden, one('.ask-edit').hidden, one('.user-only').hidden, one('.unread').hidden, one('.loading').hidden]).toEqual([true, true, true, true, true]);
+      expect([one('.details').hidden, one('.ask-edit').hidden, one('.unread').hidden, one('.loading').hidden]).toEqual([true, true, true, true]);
     });
 
     it('reading: "Loading…" is shown', () => {
@@ -65,24 +64,18 @@ describe('mountMe', () => {
       expect(screen.retry).toHaveBeenCalledTimes(1);
     });
 
-    it('the Administrator: the five lines, the address on its lines, and "Edit"; no sentence for a User', () => {
+    it('a person: the four lines, the address on its lines, and "Edit", whatever their role', () => {
       mounted(admin());
       expect(one('.details').hidden).toBe(false);
-      expect(values()).toEqual(['ada@example.com', 'Administrator', 'Ada', 'Lovelace', 'Via dei Calcoli 1\n00100 Roma']);
-      expect([one('.ask-edit').hidden, one('.user-only').hidden]).toEqual([false, true]);
-    });
-
-    it('a User: the five lines, no "Edit", and the sentence that says whom to ask', () => {
-      mounted(alice());
-      expect(values()).toEqual(['alice@example.com', 'User', 'Alice', 'Liddell', 'Piazza 7']);
-      expect([one('.ask-edit').hidden, one('.user-only').hidden]).toEqual([true, false]);
+      expect(values()).toEqual(['ada@example.com', 'Ada', 'Lovelace', 'Via dei Calcoli 1\n00100 Roma']);
+      expect(one('.ask-edit').hidden).toBe(false);
     });
 
     it('the details go when the stream takes them away', () => {
       const { me$ } = mounted(admin());
       me$.next(state({ unread: FAILURE }));
       expect([one('.details').hidden, one('.ask-edit').hidden]).toEqual([true, true]);
-      expect(values()).toEqual(['', '', '', '', '']);
+      expect(values()).toEqual(['', '', '', '']);
     });
   });
 
@@ -91,7 +84,8 @@ describe('mountMe', () => {
       const { screen } = mounted(admin());
       one('.ask-edit').click();
       expect(edit().open).toBe(true);
-      expect(editFields()).toEqual([ADMIN.givenName, ADMIN.familyName, ADMIN.email, ADMIN.address]);
+      expect(editFields()).toEqual([ADMIN.givenName, ADMIN.familyName, ADMIN.address]);
+      expect(document.querySelector('#me dialog.edit [name="email"]')).toBeNull();
       expect(screen.editOpened).toHaveBeenCalledTimes(1);
     });
 
@@ -104,13 +98,13 @@ describe('mountMe', () => {
     it('typing calls editTyped(); "Save" calls save() with the fields; a refusal, a failure and a save under way are shown', () => {
       const { me$, screen } = mounted(admin());
       one('.ask-edit').click();
-      editField('email').value = 'ada@';
+      editField('address').value = ' ';
       one('dialog.edit form').dispatchEvent(new Event('input', { bubbles: true }));
-      expect(screen.editTyped).toHaveBeenLastCalledWith({ ...meFields(ADMIN), email: 'ada@' });
+      expect(screen.editTyped).toHaveBeenLastCalledWith({ ...meFields(ADMIN), address: ' ' });
       submit(one<HTMLFormElement>('dialog.edit form'));
-      expect(screen.save).toHaveBeenCalledWith({ ...meFields(ADMIN), email: 'ada@' });
-      me$.next(admin({ edit: { ...NO_EDIT, refusals: { ...NO_REFUSALS, email: profileRules(PAGE_TEXTS_EN.profile).email } } }));
-      expect([editField('email').closest('.field')!.querySelector('.refusal')!.textContent, editField('email').getAttribute('aria-invalid')]).toEqual([profileRules(PAGE_TEXTS_EN.profile).email, 'true']);
+      expect(screen.save).toHaveBeenCalledWith({ ...meFields(ADMIN), address: ' ' });
+      me$.next(admin({ edit: { ...NO_EDIT, refusals: { ...NO_REFUSALS, address: profileRules(PAGE_TEXTS_EN.profile).address } } }));
+      expect([editField('address').closest('.field')!.querySelector('.refusal')!.textContent, editField('address').getAttribute('aria-invalid')]).toEqual([profileRules(PAGE_TEXTS_EN.profile).address, 'true']);
       me$.next(admin({ edit: { ...NO_EDIT, saving: true } }));
       expect(one<HTMLButtonElement>('dialog.edit .submit').disabled).toBe(true);
       me$.next(admin({ edit: { ...NO_EDIT, failure: FAILURE } }));
@@ -130,8 +124,8 @@ describe('mountMe', () => {
   });
 
   it('texts with <script> are shown as text', () => {
-    mounted(state({ details: { role: SCRIPT, givenName: SCRIPT, familyName: SCRIPT, email: SCRIPT, address: SCRIPT }, unread: SCRIPT }));
-    expect(values()).toEqual(Array.from({ length: 5 }, () => SCRIPT));
+    mounted(state({ details: { givenName: SCRIPT, familyName: SCRIPT, email: SCRIPT, address: SCRIPT }, unread: SCRIPT }));
+    expect(values()).toEqual(Array.from({ length: 4 }, () => SCRIPT));
     expect(document.querySelectorAll('#me script, #me b')).toHaveLength(0);
   });
 
@@ -144,12 +138,12 @@ describe('mountMe', () => {
       expect(html()).not.toBe(before);
       subscription.unsubscribe();
       expect(edit().open).toBe(false);
-      expect(editFields()).toEqual(['', '', '', '']);
+      expect(editFields()).toEqual(['', '', '']);
       for (const gone of ['Ada', 'Lovelace', 'ada@example.com', 'Calcoli', FAILURE]) expect(html().includes(gone) || editFields().some((v) => v.includes(gone)), gone).toBe(false);
       expect(html()).toBe(before);
     });
 
-    it('the stream is no longer heard; "Try again" and "Edit" call nothing', () => {
+    it('the stream is not heard any more; "Try again" and "Edit" call nothing', () => {
       const { me$, screen, subscription } = mounted(admin());
       subscription.unsubscribe();
       expect(me$.observed).toBe(false);

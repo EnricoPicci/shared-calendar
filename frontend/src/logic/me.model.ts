@@ -1,4 +1,4 @@
-import type { PersonResponse, Role } from '@shared-calendar/shared';
+import type { PersonResponse } from '@shared-calendar/shared';
 import type { PageTexts } from '../texts/texts';
 import { fieldsOf, type ProfileFields } from './profile.model';
 
@@ -7,16 +7,12 @@ import { fieldsOf, type ProfileFields } from './profile.model';
 // the page texts handed in. Pure.
 
 /** What the screen shows, one text per line of its list. */
-export type MeDetails = { role: string; givenName: string; familyName: string; email: string; address: string };
+export type MeDetails = { givenName: string; familyName: string; email: string; address: string };
 
-/**
- * The texts of the screen, for a person the screens show as `role`. A detail the person has not
- * typed yet reads "Not set".
- */
-export function meDetails(texts: PageTexts, me: PersonResponse, role: Role): MeDetails {
+/** The texts of the screen. A detail the person has not typed yet reads "Not set". */
+export function meDetails(texts: PageTexts, me: PersonResponse): MeDetails {
   const NOT_SET = texts.profile.notSet;
   return {
-    role: texts.frame.roles[role],
     givenName: me.givenName ?? NOT_SET,
     familyName: me.familyName ?? NOT_SET,
     email: me.email,

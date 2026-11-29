@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v2 (2026-11-27) — the files of the languages (`docs/MULTILANGUAGE_PLAN.md` finding F14) added to the tree and to section 3. v1 — applied on 2026-11-04 (plan step 20) |
+| Status | v3 (2026-11-29) — the files of the person's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal14) added to the tree and to section 7. v2 (2026-11-27) — the files of the languages (`docs/MULTILANGUAGE_PLAN.md` finding F14) added to the tree and to section 3. v1 — applied on 2026-11-04 (plan step 20) |
 | Date | 2026-11-04 |
 | Supersedes | `docs/ARCHITECTURE.md` section 12 ("Proposed repository layout") |
 | Brief | `prompts/20-org-folders-for-client-and-server.md` (decision), `prompts/21-step-20-implementation.md` (move) |
@@ -167,6 +167,8 @@ stays at the root.
 │   │   │                        # date.screen.ts, assistant.model.ts, assistant.screen.ts,
 │   │   │                        # password.model.ts, password.screen.ts, profile.model.ts,
 │   │   │                        # me.model.ts, me.screen.ts, mail.screen.ts,
+│   │   │                        # calendars.model.ts, calendars.screen.ts ("Calendars"),
+│   │   │                        # details.screen.ts ("Your details"),
 │   │   │                        # choose-password.screen.ts, times.ts (a time as
 │   │   │                        # two lists, an hour and a minute)
 │   │   └── views/               # shell.ts (with the table of screens) and one <name>.view.ts per
@@ -179,7 +181,10 @@ stays at the root.
 │   │                            # password.view.ts, the change of one's own password;
 │   │                            # choose-password.view.ts, the first sign-in's new password;
 │   │                            # time.parts.ts, the two lists of a time in a form;
-│   │                            # me.view.ts, "My details"; page-texts.ts, which fills the
+│   │                            # me.view.ts, "My details"; calendars.view.ts and
+│   │                            # details.view.ts, "Calendars" and "Your details", the screens
+│   │                            # that belong to no calendar; profile.parts.ts, the three
+│   │                            # details' fields and the Edit dialog; page-texts.ts, which fills the
 │   │                            # page's keys (data-text, data-label) with the words of a language
 │   ├── tests/
 │   │   ├── unit/                # mirrors src/ (plus services/fixtures.ts, logic/zone.ts and
@@ -187,8 +192,10 @@ stays at the root.
 │   │   │                        # the test of the journeys' check of which Claude is wired;
 │   │   │                        # scripts/bundle.test.ts, the bundle's constants
 │   │   └── integration/         # login, logout and the services' journeys against the local stack;
-│   │                            # local.ts, their helpers: the sign-in by address, the first
-│   │                            # calendar, the throw-away people made straight in the stack;
+│   │                            # local.ts, their helpers: the sign-in by address, the two
+│   │                            # seeded calendars, the throw-away people made straight in the
+│   │                            # stack; two-calendars.test.ts and invitations.test.ts, a person
+│   │                            # in two calendars and the invitations answered;
 │   │                            # assistant.test.ts against the fake Claude, with claude.ts,
 │   │                            # the check that refuses the real one; change-password.test.ts,
 │   │                            # the change of one's own password at cognito-local
@@ -548,8 +555,8 @@ What exists:
   screens. No new script and no new dependency.
 - **The users, since 2026-11-20** (`docs/FRONTEND_VIEW_PLAN.md` step 66):
   `src/logic/users.model.ts` and `src/logic/users.screen.ts`, `src/views/users.view.ts` (the
-  form, the list and the screen's dialogs, the Edit of the four facts, the invitation's last
-  look and the delete's, which are in `index.html` inside the screen's element), and in `src/views/shell.ts` the fourth entry of
+  form, the list and the screen's dialogs, the invitation's last
+  look and the removal's, which are in `index.html` inside the screen's element), and in `src/views/shell.ts` the fourth entry of
   the table of screens. No new script and no new dependency.
 - **The availability types and the weekly patterns, since 2026-11-20**
   (`docs/FRONTEND_VIEW_PLAN.md` step 67): `src/logic/availability.model.ts`,
@@ -619,6 +626,15 @@ headless browser is not in the repository, and no end-to-end test tool is.
   `UpdateUserAttributes`); `src/services/language-memory.ts`, the language this browser
   remembers. The bundle's constant `DEFAULT_LANGUAGE` (`scripts/bundle.mjs`), which the
   deployment fills from the API stack's output. No new dependency.
+- **The person's screens, since 2026-11-29** (`docs/MULTI_CALENDAR_PLAN.md` step cal14, design
+  `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 13): `src/logic/calendars.model.ts`,
+  `src/logic/calendars.screen.ts` and `src/views/calendars.view.ts`, "Calendars", the screen
+  outside every calendar; `src/logic/details.screen.ts` and `src/views/details.view.ts`, "Your
+  details", asked while a detail is missing; in `src/views/shell.ts` the second table,
+  `PERSON_SCREENS`. Among the journeys, `tests/integration/two-calendars.test.ts` and
+  `invitations.test.ts`, with their pages `docs/journeys/frontend/two-calendars.md` and
+  `invitations-answered.md`, and `docs/journeys/frontend/users.md` for the block of the Users.
+  No new dependency.
 
 **The hosting is deployed** (2026-11-21, `docs/FRONTEND_DEPLOY_PLAN.md` step 72; the record is
 `docs/RUNBOOK.md` section 5.5), as the stack `shared-calendar-web`. What the folder holds and

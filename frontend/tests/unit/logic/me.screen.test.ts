@@ -1,42 +1,34 @@
 import type { PersonResponse } from '@shared-calendar/shared';
 import { ReplaySubject, Subject } from 'rxjs';
 
-import { MeScreen, type MeCalls, type MeLanguageCalls, type MeState, type MeUpdateCalls } from '../../../src/logic/me.screen';
+import { MeScreen, type MeCalls, type MeLanguageCalls, type MeState, type SaveOutcome } from '../../../src/logic/me.screen';
 import type { LanguageWriteResult } from '../../../src/services/language.types';
 import { NO_REFUSALS, profileRules } from '../../../src/logic/profile.model';
-import type { UpdateOutcome } from '../../../src/logic/users.screen';
 import type { MeResult } from '../../../src/services/me.types';
 import { personOf } from '../services/fixtures';
 import { useFarBrowserZone } from './zone';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
-// A fake MeService and the part of a fake UsersService "My details" uses: result streams that
-// replay their last value, as the real ones do, and spies. No network, no DOM.
+// A fake MeService and a fake LanguageService: result streams that replay their last value, as
+// the real ones do, and spies. No network, no DOM.
 
 const UNREACHABLE = 'The server cannot be reached. Check the connection and try again.';
-const FACTS = { givenName: 'Ada', familyName: 'Lovelace', email: 'admin@example.com', address: 'Via dei Calcoli 1\n00100 Roma' };
-const ADMIN = personOf('admin', { givenName: FACTS.givenName, familyName: FACTS.familyName, address: FACTS.address });
-const BARE_ADMIN = personOf('admin');
+const FACTS = { givenName: 'Ada', familyName: 'Lovelace', address: 'Via dei Calcoli 1\n00100 Roma' };
+const ADMIN = personOf('admin', FACTS);
+const BARE = personOf('admin');
 const ALICE = personOf('alice', { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' });
 const NO_EDIT = { saving: false, refusals: NO_REFUSALS, failure: null, saved: null };
 const ENGLISH = { value: 'en', saving: false, failure: null };
 
-function screenOf(role: 'admin' | 'user' = 'admin') {
+function screenOf() {
   const meResult$ = new ReplaySubject<MeResult>(1);
-  const updateUserResult$ = new ReplaySubject<UpdateOutcome>(1);
+  const saveDetailsResult$ = new ReplaySubject<SaveOutcome>(1);
   const visible$ = new Subject<void>();
   const getMe = vi.fn<MeCalls['getMe']>();
-  const updateUser = vi.fn<MeUpdateCalls['updateUser']>();
+  const saveDetails = vi.fn<MeCalls['saveDetails']>();
   const writeResult$ = new ReplaySubject<LanguageWriteResult>(1);
   const write = vi.fn<MeLanguageCalls['write']>();
-  const screen = new MeScreen(
-    { getMe, meResult$: meResult$.asObservable() },
-    { updateUser, updateUserResult$: updateUserResult$.asObservable() },
-    role,
-    visible$,
-    { write, writeResult$: writeResult$.asObservable() },
-    PAGE_TEXTS_EN,
-  );
+  const screen = new MeScreen({ getMe, saveDetails, meResult$: meResult$.asObservable(), saveDetailsResult$: saveDetailsResult$.asObservable() }, visible$, { write, writeResult$: writeResult$.asObservable() }, PAGE_TEXTS_EN);
   const states: MeState[] = [];
   screen.me$.subscribe((s) => states.push(s));
   const read = (me: PersonResponse) => meResult$.next({ status: 'success', me });
@@ -46,22 +38,21 @@ function screenOf(role: 'admin' | 'user' = 'admin') {
     read(me);
     return started;
   };
-  return { screen, meResult$, updateUserResult$, writeResult$, write, visible$, getMe, updateUser, states, read, unread, shown, last: () => states.at(-1)! };
+  return { screen, meResult$, saveDetailsResult$, writeResult$, write, visible$, getMe, saveDetails, states, read, unread, shown, last: () => states.at(-1)! };
 }
 
 describe('MeScreen', () => {
   useFarBrowserZone();
 
-  it('before start(): nothing read, no stream heard, nothing done; Edit offered to the Administrator only', () => {
-    const { screen, getMe, updateUser, meResult$, updateUserResult$, visible$, states } = screenOf();
+  it('before start(): nothing read, no stream heard, nothing done', () => {
+    const { screen, getMe, saveDetails, meResult$, saveDetailsResult$, visible$, states } = screenOf();
     screen.retry();
     screen.editOpened();
     screen.editTyped(FACTS);
     screen.save(FACTS);
-    expect([getMe.mock.calls.length, updateUser.mock.calls.length, states.length]).toEqual([0, 0, 1]);
-    expect([meResult$.observed, updateUserResult$.observed, visible$.observed]).toEqual([false, false, false]);
-    expect(states[0]).toEqual({ loading: false, unread: null, details: null, fields: null, canEdit: true, edit: NO_EDIT, language: ENGLISH });
-    expect(screenOf('user').last().canEdit).toBe(false);
+    expect([getMe.mock.calls.length, saveDetails.mock.calls.length, states.length]).toEqual([0, 0, 1]);
+    expect([meResult$.observed, saveDetailsResult$.observed, visible$.observed]).toEqual([false, false, false]);
+    expect(states[0]).toEqual({ loading: false, unread: null, details: null, fields: null, edit: NO_EDIT, language: ENGLISH });
   });
 
   it('start() reads, once, and says it is loading; the details arrive in words, with the fields of the dialog', () => {
@@ -70,27 +61,21 @@ describe('MeScreen', () => {
     expect(getMe).toHaveBeenCalledTimes(1);
     expect(last()).toMatchObject({ loading: true, details: null });
     read(ADMIN);
-    expect(last()).toEqual({ loading: false, unread: null, details: { ...FACTS, role: 'Administrator' }, fields: FACTS, canEdit: true, edit: NO_EDIT, language: ENGLISH });
+    expect(last()).toEqual({ loading: false, unread: null, details: { ...FACTS, email: 'admin@example.com' }, fields: FACTS, edit: NO_EDIT, language: ENGLISH });
   });
 
-  it('an Administrator without details yet: "Not set" for each, the dialog empty but for the address', () => {
+  it('a person without details yet: "Not set" for each, the dialog empty', () => {
     const { shown, last } = screenOf();
-    shown(BARE_ADMIN);
-    expect(last().details).toMatchObject({ givenName: PAGE_TEXTS_EN.profile.notSet, familyName: PAGE_TEXTS_EN.profile.notSet, email: 'admin@example.com', address: PAGE_TEXTS_EN.profile.notSet });
-    expect(last().fields).toEqual({ givenName: '', familyName: '', email: 'admin@example.com', address: '' });
-  });
-
-  it('a User: the details, no Edit', () => {
-    const { shown, last } = screenOf('user');
-    shown(ALICE);
-    expect(last()).toMatchObject({ canEdit: false, details: { email: 'alice@example.com', role: 'User', givenName: 'Alice' } });
+    shown(BARE);
+    expect(last().details).toEqual({ givenName: PAGE_TEXTS_EN.profile.notSet, familyName: PAGE_TEXTS_EN.profile.notSet, email: 'admin@example.com', address: PAGE_TEXTS_EN.profile.notSet });
+    expect(last().fields).toEqual({ givenName: '', familyName: '', address: '' });
   });
 
   it('a failed read: why in plain words, no details; retry() reads again', () => {
     const { screen, getMe, unread, read, last } = screenOf();
     screen.start();
     unread('user_not_found');
-    expect(last()).toMatchObject({ loading: false, unread: 'This user no longer exists.', details: null, fields: null });
+    expect(last()).toMatchObject({ loading: false, unread: PAGE_TEXTS_EN.failures.reasons.user_not_found, details: null, fields: null });
     expect(JSON.stringify(last())).not.toContain('for a developer');
     screen.retry();
     expect(getMe).toHaveBeenCalledTimes(2);
@@ -107,86 +92,73 @@ describe('MeScreen', () => {
     expect(getMe).toHaveBeenCalledTimes(2);
   });
 
-  describe('the Administrator\'s Edit dialog', () => {
-    it('a save: the update of the own account, with the facts as the rules make them; not twice while under way', () => {
-      const { screen, updateUser, shown, last } = screenOf();
-      shown(BARE_ADMIN);
+  describe('the Edit dialog', () => {
+    it('a save: the three details as the rules make them; not twice while under way', () => {
+      const { screen, saveDetails, shown, last } = screenOf();
+      shown(BARE);
       screen.editOpened();
       screen.save({ ...FACTS, givenName: ' Ada ' });
-      expect(updateUser).toHaveBeenCalledWith('id-admin', FACTS);
+      expect(saveDetails.mock.calls).toEqual([[FACTS]]);
       expect(last().edit).toEqual({ ...NO_EDIT, saving: true });
       screen.save(FACTS);
-      expect(updateUser).toHaveBeenCalledTimes(1);
+      expect(saveDetails).toHaveBeenCalledTimes(1);
     });
 
     it('a save that succeeds: another "saved" object, and the details read again', () => {
-      const { screen, getMe, updateUserResult$, shown, last } = screenOf();
-      shown(BARE_ADMIN);
+      const { screen, getMe, saveDetailsResult$, shown, last } = screenOf();
+      shown(BARE);
       screen.save(FACTS);
-      updateUserResult$.next({ status: 'success' });
+      saveDetailsResult$.next({ status: 'success' });
       expect(last().edit).toEqual({ ...NO_EDIT, saved: expect.any(Object) });
       expect(getMe).toHaveBeenCalledTimes(2);
     });
 
     it('a save that fails: its sentence, the details read again all the same', () => {
-      const { screen, getMe, updateUserResult$, shown, last } = screenOf();
+      const { screen, getMe, saveDetailsResult$, shown, last } = screenOf();
       shown(ADMIN);
       screen.save(FACTS);
-      updateUserResult$.next({ status: 'failure', reason: 'network' });
+      saveDetailsResult$.next({ status: 'failure', reason: 'network' });
       expect(last().edit).toEqual({ ...NO_EDIT, failure: UNREACHABLE });
       expect(getMe).toHaveBeenCalledTimes(2);
     });
 
-    it('a fact refused: no call, its refusal; typing it right takes it away; opening again starts clean', () => {
-      const { screen, updateUser, shown, last } = screenOf();
+    it('a detail refused: no call, its refusal; typing it right takes it away; opening again starts clean', () => {
+      const { screen, saveDetails, shown, last } = screenOf();
       shown(ADMIN);
-      screen.save({ ...FACTS, email: 'ada' });
-      expect(updateUser).not.toHaveBeenCalled();
-      expect(last().edit.refusals).toEqual({ ...NO_REFUSALS, email: profileRules(PAGE_TEXTS_EN.profile).email });
+      screen.save({ ...FACTS, address: '' });
+      expect(saveDetails).not.toHaveBeenCalled();
+      expect(last().edit.refusals).toEqual({ ...NO_REFUSALS, address: profileRules(PAGE_TEXTS_EN.profile).address });
       screen.editTyped(FACTS);
       expect(last().edit.refusals).toEqual(NO_REFUSALS);
-      screen.save({ ...FACTS, email: 'ada' });
+      screen.save({ ...FACTS, address: '' });
       screen.editOpened();
       expect(last().edit).toEqual(NO_EDIT);
     });
 
-    it('an update not asked for here (from the users screen) is not this screen\'s', () => {
-      const { getMe, updateUserResult$, shown, last } = screenOf();
+    it('a save not asked for here (from "Your details", or before this start) is not this screen\'s', () => {
+      const { getMe, saveDetailsResult$, shown, last } = screenOf();
       shown(ADMIN);
-      updateUserResult$.next({ status: 'success' });
+      saveDetailsResult$.next({ status: 'success' });
       expect(last().edit).toEqual(NO_EDIT);
       expect(getMe).toHaveBeenCalledTimes(1);
-    });
-
-    it('nothing is saved before the details are read, after a failed read, or by a User', () => {
-      const admin = screenOf();
-      admin.screen.start();
-      admin.screen.save(FACTS);
-      admin.unread();
-      admin.screen.save(FACTS);
-      expect(admin.updateUser).not.toHaveBeenCalled();
-      const user = screenOf('user');
-      user.shown(ALICE);
-      user.screen.save(FACTS);
-      expect(user.updateUser).not.toHaveBeenCalled();
     });
   });
 
   it('after the subscription of start() ends: everything forgotten, no stream heard', () => {
-    const { screen, meResult$, updateUserResult$, visible$, getMe, updateUser, shown, states, last } = screenOf();
+    const { screen, meResult$, saveDetailsResult$, visible$, getMe, saveDetails, shown, states, last } = screenOf();
     const started = shown(ADMIN);
     screen.save(FACTS);
     started.unsubscribe();
     expect(last()).toEqual(states[0]);
-    expect([meResult$.observed, updateUserResult$.observed, visible$.observed]).toEqual([false, false, false]);
+    expect([meResult$.observed, saveDetailsResult$.observed, visible$.observed]).toEqual([false, false, false]);
     screen.save(FACTS);
     screen.retry();
-    expect([getMe.mock.calls.length, updateUser.mock.calls.length]).toEqual([1, 1]);
+    expect([getMe.mock.calls.length, saveDetails.mock.calls.length]).toEqual([1, 1]);
   });
 
   describe('the choice of language', () => {
     it('another language: saved at once, the list on it while saving; nothing more asked meanwhile', () => {
-      const { screen, shown, write, last } = screenOf('user');
+      const { screen, shown, write, last } = screenOf();
       shown(ALICE);
       screen.chooseLanguage('it');
       expect(write).toHaveBeenCalledWith('it');
@@ -204,7 +176,7 @@ describe('MeScreen', () => {
     });
 
     it('a save that failed: the list back on the language in use, with why', () => {
-      const { screen, shown, writeResult$, last } = screenOf('user');
+      const { screen, shown, writeResult$, last } = screenOf();
       shown(ALICE);
       screen.chooseLanguage('it');
       writeResult$.next({ status: 'failure', reason: 'network', message: 'for a developer' });

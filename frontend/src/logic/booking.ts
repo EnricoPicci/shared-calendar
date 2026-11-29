@@ -4,6 +4,7 @@ import type { PageTexts } from '../texts/texts';
 import type { Moving } from './appointment.detail';
 import { failureText, offsetChangesOn, personName, rangeText } from './texts';
 import { clockOf, DAY_MINUTES, minuteOfClock, windowHours, type TimeHours } from './times';
+import { userName } from './users.model';
 import type { SlotBlock } from './week.model';
 
 // The book dialog's logic (docs/FRONTEND_ARCHITECTURE.md section 5): what is being booked in
@@ -46,10 +47,10 @@ export function timeChoice(slot: SlotBlock, zone: string): TimeChoice {
 
 // The Users the Administrator may book for, from the state of UsersService.listUsers: the
 // picker's choices, what to say beside it, and whether a User can be chosen yet. A choice is
-// read as the User's username and sent as the User's identifier, the one a booking names its
-// person by (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5). Only an `active` User is a choice:
-// a person whose invitation still waits is no User of the calendar yet, and a booking for them
-// is refused.
+// read as the User's first and last name, or their address when they hold neither, and sent as the
+// User's identifier, the one a booking names its person by (docs/MULTI_CALENDAR_ARCHITECTURE.md
+// section 9.5). Only a person who accepted is a choice: one whose invitation waits, or who
+// declined, is no User of the calendar, and a booking for them is refused.
 export type UserOption = { value: string; label: string };
 export type UserChoice = { users: UserOption[]; message: string; ready: boolean };
 
@@ -57,7 +58,7 @@ export function userChoice(texts: PageTexts, state: ListUsersState): UserChoice 
   if (state.status === 'pending') return { users: [], message: texts.week.loadingUsers, ready: false };
   if (state.status === 'failure') return { users: [], message: failureText(texts.failures, state.reason), ready: false };
   if (state.status === 'idle') return { users: [], message: '', ready: false };
-  const users = state.users.filter((user) => user.status === 'active').map((user) => ({ value: user.userId, label: user.username }));
+  const users = state.users.filter((user) => user.status === 'accepted').map((user) => ({ value: user.userId, label: userName(user) }));
   if (users.length === 0) return { users, message: texts.week.noUsers, ready: false };
   return { users, message: '', ready: true };
 }

@@ -1,12 +1,14 @@
-import type { HelloResponse, PersonResponse } from '@shared-calendar/shared';
+import type { CalendarUser, HelloResponse, PersonResponse } from '@shared-calendar/shared';
 import { firstValueFrom } from 'rxjs';
 import { filter } from 'rxjs/operators';
+import { CalendarService } from '../../src/services/calendar.service';
 import { decodeClaims } from '../../src/services/jwt';
 import { LoginService } from '../../src/services/login.service';
 import type { LoginResult, Session } from '../../src/services/login.types';
+import { MeService } from '../../src/services/me.service';
 import { SessionStore } from '../../src/services/session.store';
 import { UsersService } from '../../src/services/users.service';
-import { CALENDAR, ADDRESSES, addressOf, API, cognito, createPerson, current, newUser, outcome, PASSWORDS, removePerson, setTemporaryPassword, signedIn, signIn } from './local';
+import { CALENDAR, ADDRESSES, addressOf, API, cognito, createPerson, current, outcome, PASSWORDS, removePerson, setTemporaryPassword, signedIn, signIn } from './local';
 
 // docs/FRONTEND_SERVICES.md sections 7 and 9.9, against the back end's local stack:
 // `DYNAMODB_PORT=8002 npm run local:up -w backend` (cognito-local on 9229, writes env.local.json)
@@ -146,76 +148,101 @@ describe('first sign-in with a temporary password', () => {
   });
 });
 
-// The invitation (docs/EMAIL_ARCHITECTURE.md sections 5.1 and 5.3): the Administrator creates a
-// User through UsersService and gets no password back; the User is `invited` in the list until the
-// first sign-in, then `active`. cognito-local prints the invitation's temporary password in its log
-// instead of mailing it, so the journey gives the account a temporary password of its own with
-// setTemporaryPassword. Then the resend's refusals: an active User (not_invited), an administrator
-// (cannot_edit_admin), an unknown username (user_not_found). Its success is not tried here:
-// cognito-local does not support the resend (docs/EMAIL_ARCHITECTURE.md section 14.1). It plays a
-// throw-away User of its own, `fe-invited`, removed before and after.
-//
-// Skipped: the block follows the Users' screen, whose service still calls the routes under /users.
+// The invitation of a person who has no account (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.1
+// and 5.2): the Administrator of the first seeded calendar types an address in UsersService and
+// gets no password back; the person signs in for the first time, finds the invitation in their own
+// read, types their three details and accepts, and from then on the calendar's routes answer them.
+// cognito-local prints the invitation's temporary password in its log instead of mailing it
+// (docs/ARCHITECTURE.md section 8), so the journey gives the account a temporary password of its
+// own with setTemporaryPassword. It plays a throw-away person of its own, `fe-invited`, removed
+// before and after. The invitation is one of the 20 the calendar sends in a day
+// (docs/ARCHITECTURE.md section 4, "Inviting a User").
 //
 // Secrets: the passwords stay in constants and the session inside the service; no assertion
 // prints one.
-const INVITED = 'fe-invited';
+const INVITED = addressOf('fe-invited');
 const INVITED_TEMPORARY = 'Fe-Invited-Temp-1!';
 const INVITED_CHOSEN = 'Fe-Invited-Chosen-2?';
+const INVITED_DETAILS = { givenName: 'Ines', familyName: 'Invited', address: 'Via degli Inviti 3\n00100 Roma' };
 
 // Explained in simple words in docs/journeys/frontend/invitation.md.
-describe.skip('the invitation', () => {
+describe('the invitation', () => {
   let admin: SessionStore;
   let users: UsersService;
-  const stores: SessionStore[] = [];
+  let invitedId: string;
+  const invited = new SessionStore(); // the invited person's, filled at their first sign-in
+  const stores: SessionStore[] = [invited];
 
-  async function removeInvited(): Promise<void> {
-    const result = await outcome(users.deleteUserResult$, () => users.deleteUser(INVITED));
-    if (result.status === 'failure' && result.reason !== 'user_not_found') throw new Error(`could not remove ${INVITED}: ${result.reason}`);
+  // The person's row in the Administrator's list of the calendar's Users.
+  async function listed(): Promise<CalendarUser | undefined> {
+    const list = await outcome(users.listUsersResult$, () => users.listUsers());
+    if (list.status !== 'success') throw new Error(`could not list: ${list.reason}`);
+    return list.users.find((user) => user.email === INVITED);
   }
 
-  // The state of the account in the Administrator's list.
-  async function statusOf(username: string): Promise<string | undefined> {
-    const listed = await outcome(users.listUsersResult$, () => users.listUsers());
-    if (listed.status !== 'success') throw new Error(`could not list: ${listed.reason}`);
-    return listed.users.find((user) => user.username === username)?.status;
+  // The invited person's read of a week of the calendar, through the calendar's own service.
+  function week() {
+    const calendar = new CalendarService(API, invited, CALENDAR.id);
+    return outcome(calendar.calendarResult$, () => calendar.load('2031-01-06', '2031-01-12'));
   }
 
   beforeAll(async () => {
+    await removePerson('fe-invited');
     admin = await signedIn('admin');
     stores.push(admin);
     users = new UsersService(API, admin, CALENDAR.id);
-    await removeInvited();
   });
 
   afterAll(async () => {
-    await removeInvited();
+    await removePerson('fe-invited');
     for (const each of stores) each.clear(); // stops the expiry timers
   });
 
-  it('1. the Administrator creates the User: the answer is the username and the state invited, no password, and the list shows it invited', async () => {
-    const created = await outcome(users.createUserResult$, () => users.createUser(newUser(INVITED)));
-    expect(created).toEqual({ status: 'success', user: { username: INVITED, status: 'invited' } });
-    expect(await statusOf(INVITED)).toBe('invited');
+  it('1. the Administrator invites the address: the answer is an identifier, the address in lower case and pending, no password; the list shows the address and the state, nothing else', async () => {
+    const result = await outcome(users.inviteUserResult$, () => users.inviteUser('  Fe-Invited@Example.com '));
+    expect(result).toEqual({ status: 'success', user: { userId: expect.any(String), email: INVITED, status: 'pending' } });
+    if (result.status !== 'success') return;
+    invitedId = result.user.userId;
+    expect(await listed()).toEqual({ userId: invitedId, email: INVITED, status: 'pending', invitedAt: expect.any(String) });
   });
 
-  it('2. with a temporary password, the first sign-in asks for a new one; the one chosen signs the User in', async () => {
-    await setTemporaryPassword(INVITED, INVITED_TEMPORARY);
-    const store = new SessionStore();
-    stores.push(store);
-    const service = new LoginService({ ...cognito(), ...API }, store);
+  it('2. with a temporary password, the first sign-in asks for a new one; the one chosen signs the person in', async () => {
+    await setTemporaryPassword(invitedId, INVITED_TEMPORARY);
+    const service = new LoginService({ ...cognito(), ...API }, invited);
     expect(await outcome(service.loginResult$, () => service.login(INVITED, INVITED_TEMPORARY))).toEqual({ status: 'new_password_required', username: INVITED });
-    expect(await outcome(service.loginResult$, () => service.choosePassword(INVITED_CHOSEN))).toMatchObject({ status: 'success', username: INVITED, role: 'user' });
+    expect(await outcome(service.loginResult$, () => service.choosePassword(INVITED_CHOSEN))).toEqual({ status: 'success', email: INVITED, expiresAt: expect.any(Date) });
   });
 
-  it('3. after the first sign-in the list shows the User active', async () => {
-    expect(await statusOf(INVITED)).toBe('active');
+  it("3. the person's own read shows the invitation waiting, no calendar and no detail; the calendar does not answer them yet", async () => {
+    const me = new MeService(API, invited);
+    expect(await outcome(me.meResult$, () => me.getMe())).toEqual({
+      status: 'success',
+      me: {
+        id: invitedId,
+        email: INVITED,
+        givenName: null,
+        familyName: null,
+        address: null,
+        superuser: false,
+        calendars: [],
+        invitations: [{ calendarId: CALENDAR.id, name: CALENDAR.name, role: 'user', invitedAt: expect.any(String) }],
+      },
+    });
+    expect(await week()).toMatchObject({ status: 'failure', reason: 'calendar_not_found' });
+    // The refusal did not end the session.
+    expect(await current(invited)).not.toBeNull();
   });
 
-  it('4. the invitation is not sent again: to an active User (not_invited), to an administrator (cannot_edit_admin), to an unknown username (user_not_found)', async () => {
-    const resend = (username: string) => outcome(users.resendInvitationResult$, () => users.resendInvitation(username));
-    expect(await resend(INVITED)).toMatchObject({ status: 'failure', reason: 'not_invited' });
-    expect(await resend('admin')).toMatchObject({ status: 'failure', reason: 'cannot_edit_admin' });
-    expect(await resend('fe-nobody')).toMatchObject({ status: 'failure', reason: 'user_not_found' });
+  it('4. the details saved and the invitation accepted: the calendar is theirs as a User, its routes answer, and the list shows them accepted, with their name', async () => {
+    const me = new MeService(API, invited);
+    expect(await outcome(me.saveDetailsResult$, () => me.saveDetails(INVITED_DETAILS))).toMatchObject({ status: 'success', me: { ...INVITED_DETAILS, calendars: [] } });
+    expect(await outcome(me.answerInvitationResult$, () => me.answerInvitation(CALENDAR.id, 'accept'))).toMatchObject({
+      status: 'success',
+      calendarId: CALENDAR.id,
+      answer: 'accept',
+      me: { calendars: [{ calendarId: CALENDAR.id, name: CALENDAR.name, role: 'user' }], invitations: [] },
+    });
+    expect(await week()).toMatchObject({ status: 'success' });
+    expect(await listed()).toEqual({ userId: invitedId, email: INVITED, status: 'accepted', invitedAt: expect.any(String), acceptedAt: expect.any(String), ...INVITED_DETAILS });
   });
 });

@@ -420,7 +420,8 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   journeys write the two seeded calendars and their links again after emptying the table.
 - `DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w frontend`: runs `frontend/tests/integration`
   (`login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
-  `change-password.test.ts`, `language.test.ts`, `mail.test.ts`, `mail-settings.test.ts` and `assistant.test.ts`: the services against cognito-local on 9229
+  `change-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
+  `invitations.test.ts`, `mail.test.ts`, `mail-settings.test.ts` and `assistant.test.ts`: the services against cognito-local on 9229
   and the API on 3000, `docs/FRONTEND_SERVICES.md` section 14; the sign-out's is its section
   20.9: `alice` only, no table touched, every session it opens signed out at its end; the mail's needs
   `local:lambda` too, and its throw-away person `fe-mail` asks for all of its five mails of the
@@ -430,15 +431,22 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   their throw-away people straight in the local stack, the account in cognito-local and the
   link to the first calendar, "Studio Ada", in DynamoDB Local (`createPerson` of `local.ts`),
   since a calendar sends 20 invitations a day at most. They remove them through the API
-  (`removePerson`: the Administrator's `DELETE /calendars/{calendarId}/users/{userId}`, which
-  cancels the person's future appointments and ends an account left in no calendar), first
-  too, so a run can follow a failed one. The people: `fe-journey`, `fe-calendar`,
-  `fe-calendar-b`, `fe-password`, `fe-mail`, the assistant's three, and two in no calendar,
-  `fe-first` (the first sign-in, given a temporary password by `setTemporaryPassword`) and
-  `fe-language`. `change-password.test.ts` changes the password of `fe-password` only, never
-  of `admin` or `alice`. **Skipped**, until the users screen's service calls the routes of a
-  calendar (`docs/FRONTEND_SERVICES.md` section 14.13): the whole `profiles.test.ts`, the block
-  `the invitation` of `login.service.test.ts` and the block of the Users in `journeys.test.ts`.
+  (`removePerson`: in each of the two seeded calendars, its Administrator's
+  `DELETE /calendars/{calendarId}/users/{userId}`, which cancels the person's future
+  appointments and ends an account left in no calendar), first
+  too, so a run can follow a failed one. The people made that way: `fe-calendar`,
+  `fe-calendar-b`, `fe-password`, `fe-mail`, the assistant's three, `fe-two` (a User of both
+  seeded calendars), and three in no calendar, `fe-first` (the first sign-in, given a temporary
+  password by `setTemporaryPassword`), `fe-language` and `fe-answer`.
+  `change-password.test.ts` changes the password of `fe-password` only, never
+  of `admin` or `alice`. **Four blocks invite, since an invitation is their story**
+  (`docs/FRONTEND_SERVICES.md` section 14.13): `the invitation` of `login.service.test.ts`
+  (`fe-invited`), the block of the Users in `journeys.test.ts` (`fe-journey`), `profiles.test.ts`
+  (`fe-profile`) and `invitations.test.ts` (`fe-answer`, invited by both calendars). One run of
+  every file spends 5 of the 20 invitations "Studio Ada" sends in a day and 2 of "Studio
+  Bruno"'s; the page's journeys never reset the day's count, which the back end's
+  `journeys.test.ts` deletes at its start: after three runs in a day without it, an inviting
+  block fails with `invitation_limit_reached`. Nothing is skipped.
   `calendar.test.ts` **never resets the local `calendar` table**:
   - it works on top of what the back-end journeys and the smoke test leave, creates only types
     named `fe-calendar …` and items of those types on free dates from today + 330 days, and

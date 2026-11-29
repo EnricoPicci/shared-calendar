@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v17 (2026-11-28, `docs/MULTILANGUAGE_PLAN.md` phase B item 7): section 18 walked whole in Italian at both widths, with checks 179, 182, 183 and 219, and an English look at every screen at 1280 × 800; checks 235 and 238 corrected; its three findings fixed after it (its change log). v16 (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` phase B item 5): the languages are section 18, checks 220 to 240; checks 179, 182, 183 and 219 in line. v15 (2026-11-25, `docs/EMAIL_PLAN.md` step m8): a new User is invited, checks 56 to 60 rewritten, and section 17, checks 217 to 219. v14 (2026-11-25, `docs/EMAIL_PLAN.md` step m7): "Choose your password", the first sign-in with a temporary password, is section 16, checks 207 to 216. v13 (2026-11-25, `docs/EMAIL_PLAN.md` step m6): a mail asked for through the assistant's panel is section 15, checks 203 to 206. v12 (2026-11-25, `docs/EMAIL_PLAN.md` step m5): the settings' "Daily e-mail" is section 14, checks 195 to 202. v11 (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): the week's "E-mail…" dialog is section 13, checks 185 to 194; section 1 says what it needs. v10 (2026-11-25, `docs/EMAIL_PLAN.md` step m2): the four facts of a person and "My details" are section 12, checks 171 to 184; checks 3, 40, 53 and section 1 in line. v9 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w5): the walk kept to the change before the release of `v2.5.0`, 28 checks, every one yes after a fix found by check 167, which now says "10:10 alice"; still 170 checks. v8 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w4): the end of a window chosen as an hour; checks 73, 86, 87, 157 to 168 and 170 rewritten, the last on a Sunday pattern 08:05–12:05; still 170 checks. v7 (2026-11-25, `docs/SLOT_STEP_PLAN.md` step s6): walked whole at 1280 × 800 and at 390 × 844 in headless Chromium against the local stack, every check yes after one fix of the style sheet (its change log); checks 102 and 169 corrected. v6 (2026-11-25, `docs/SLOT_STEP_PLAN.md` steps s4 and s5): times on 5-minute steps are section 11, checks 157 to 170, looked at against the local stack that day (its change log); checks 42, 43, 45, 76 and 86 in line. v5 (2026-11-24, `docs/CAPACITY_PLAN.md` step u5): the capacity of a type is section 10, checks 134 to 156, walked against the local stack that day at both widths (its change log); checks 12, 41, 66 and 70 in line. v4 (2026-11-23, `docs/CHANGE_PASSWORD_PLAN.md` step p3): the password screen is section 9, walked against the local stack that day (its change log). v3 (2026-11-22, `docs/CONVERSATIONAL_PLAN.md` step c13, brief `prompts/a15-step-c13-implementation.md`): the assistant's panel is part of the walk. Run whole on that day in headless Chromium 156, at a desktop width and at a phone width, on a fresh, seeded local stack with the fake Claude: every check answered yes at both. v1 (2026-11-20, `docs/FRONTEND_VIEW_PLAN.md` step 69) was run the same way in Chromium 159 |
+| Status | v18 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14): **the person's screens**. The users' checks 53 to 65 rewritten for the invitation by address, the states, "Send again" and "Remove"; section 12 rewritten as "My details" and "Your details", checks 171 to 184; checks 217 to 219 in line; section 19 new, "Calendars" and the week across calendars, checks 241 to 256. The other sections still speak of usernames and of the addresses before a calendar was in them: the whole walk is rewritten at the plan's step cal16. v17 (2026-11-28, `docs/MULTILANGUAGE_PLAN.md` phase B item 7): section 18 walked whole in Italian at both widths, with checks 179, 182, 183 and 219, and an English look at every screen at 1280 × 800; checks 235 and 238 corrected; its three findings fixed after it (its change log). v16 (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` phase B item 5): the languages are section 18, checks 220 to 240; checks 179, 182, 183 and 219 in line. v15 (2026-11-25, `docs/EMAIL_PLAN.md` step m8): a new User is invited, checks 56 to 60 rewritten, and section 17, checks 217 to 219. v14 (2026-11-25, `docs/EMAIL_PLAN.md` step m7): "Choose your password", the first sign-in with a temporary password, is section 16, checks 207 to 216. v13 (2026-11-25, `docs/EMAIL_PLAN.md` step m6): a mail asked for through the assistant's panel is section 15, checks 203 to 206. v12 (2026-11-25, `docs/EMAIL_PLAN.md` step m5): the settings' "Daily e-mail" is section 14, checks 195 to 202. v11 (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): the week's "E-mail…" dialog is section 13, checks 185 to 194; section 1 says what it needs. v10 (2026-11-25, `docs/EMAIL_PLAN.md` step m2): the four facts of a person and "My details" are section 12, checks 171 to 184; checks 3, 40, 53 and section 1 in line. v9 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w5): the walk kept to the change before the release of `v2.5.0`, 28 checks, every one yes after a fix found by check 167, which now says "10:10 alice"; still 170 checks. v8 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w4): the end of a window chosen as an hour; checks 73, 86, 87, 157 to 168 and 170 rewritten, the last on a Sunday pattern 08:05–12:05; still 170 checks. v7 (2026-11-25, `docs/SLOT_STEP_PLAN.md` step s6): walked whole at 1280 × 800 and at 390 × 844 in headless Chromium against the local stack, every check yes after one fix of the style sheet (its change log); checks 102 and 169 corrected. v6 (2026-11-25, `docs/SLOT_STEP_PLAN.md` steps s4 and s5): times on 5-minute steps are section 11, checks 157 to 170, looked at against the local stack that day (its change log); checks 42, 43, 45, 76 and 86 in line. v5 (2026-11-24, `docs/CAPACITY_PLAN.md` step u5): the capacity of a type is section 10, checks 134 to 156, walked against the local stack that day at both widths (its change log); checks 12, 41, 66 and 70 in line. v4 (2026-11-23, `docs/CHANGE_PASSWORD_PLAN.md` step p3): the password screen is section 9, walked against the local stack that day (its change log). v3 (2026-11-22, `docs/CONVERSATIONAL_PLAN.md` step c13, brief `prompts/a15-step-c13-implementation.md`): the assistant's panel is part of the walk. Run whole on that day in headless Chromium 156, at a desktop width and at a phone width, on a fresh, seeded local stack with the fake Claude: every check answered yes at both. v1 (2026-11-20, `docs/FRONTEND_VIEW_PLAN.md` step 69) was run the same way in Chromium 159 |
 | What it is | One list of checks that walks every screen of the front end and the assistant's panel in a browser, as a User and as the Administrator, against the local stack. **The check to repeat after a later change to the view layer** |
 | What it is not | A source of truth, and not an automated test. On any conflict `docs/FRONTEND_ARCHITECTURE.md` and the tests win, and this page is fixed. No end-to-end test tool is in the repository (`docs/FRONTEND_VIEW_PLAN.md` section 8, decision 6): a person follows the list by hand, or drives a browser with a script kept outside the repository |
 | Made from | The browser checks of `docs/FRONTEND_VIEW_PLAN.md` steps 60 to 68, of `docs/CONVERSATIONAL_PLAN.md` step c12 and of `docs/CAPACITY_PLAN.md` step u5, in the order a person would follow, and `docs/SHARED_CALENDAR_SPEC.md` section 16.8 |
@@ -32,6 +32,7 @@
 | v16 | 2026-11-27 | `docs/MULTILANGUAGE_PLAN.md` phase B item 5: **the languages**, section 18, checks 220 to 240, with what they need and leave in its opening: the sign-in screen's list of languages, the page filled again with what was typed kept, the browser's memory and its own language; the account's language at sign-in and the first sign-in's write; "Language" in "My details" for both roles, the frame entered again at `#/me`, a failure; every screen in Italian at both widths, the dates, the legend, the tight places; `?padded`; the assistant's panel in Italian and a German first message; the mails and the Excel files in Italian. Checks 179 and 183: the list "Language" in "My details". Checks 182 and 219: a row's buttons stay together at its right end, on a line of their own when the row is narrow. Section 7 gains a screen reader in Italian, an Italian reader, and a German first message to the real Claude; the row of steps l4, l5 and l8 in section 8. Not yet walked. 240 checks. |
 | v17 | 2026-11-28 | `docs/MULTILANGUAGE_PLAN.md` phase B item 7, the full regression before the release of the languages, with the brief `prompts/lang-l05-full-regression.md`; the extent decided by the Product Owner: section 18 whole, checks 179, 182, 183 and 219, an English look at every screen and dialog at 1280, not the behaviour checks of sections 2 to 17. On a fresh, seeded local stack with the fake Claude and the fake mail, as `alice`, `admin` and the Users of each run. **At 390 × 844** (tag `l5n`), by a script kept outside the repository, in headless Chromium 156 (Playwright 1.64.1): checks 220 to 240 yes, 223 by the script (an Italian browser gets Italian, a German one English), 228 and 234 with the browser really offline; 179, 182, 183 and 219 yes. **At 1280 × 800** (tag `l5w`), in Chrome, whose window gives the page 1280 × 623: 220 to 222 and 224 to 240 yes, 223 left out (`[=]`, it needs the browser's own settings); 228 and 234 with the page's requests made to fail by a script, since Chrome's Offline switch cannot be pressed from the extension; 179, 182, 183 and 219 yes; every screen and dialog in English, both roles, "Choose your password" included: nothing cut, nothing scrolling sideways. The console held `zod`'s known report only. After each run the stack held the seed's data only, both accounts and the sign-in screen in English. **Checks corrected:** 235 (each account put back to English first, since `?padded` pads the account's language) and 238 (the mail's subject carries the year). **Found, left to the Product Owner, not fixed:** (1) in padded Italian at 390, the row of an invited User in "Utenti" runs off the screen and the page scrolls sideways, and the panel's "Chiudi" and "Invia" are cut (padded English at 390 has neither); (2) at 1280, in both languages, the row of an invited User puts its three buttons together on a line of their own, where check 233 asks a row on one line (active rows are); (3) at 390, after the frame is drawn again at `#/me`, the active link can stand half outside the navigation strip, which scrolls in its own box. 240 checks. |
 | v17, note | 2026-11-28 | The three findings of v17 fixed on the Product Owner's decision (`docs/FRONTEND_ARCHITECTURE.md` v33): a users row's buttons wrap among themselves, at its right end, when even a line of their own is too narrow, and the list is 60rem wide; the open panel's heading wraps and its column keeps to the window; the link of the screen on show is brought within the navigation's strip. Measured that day by a script kept outside the repository, in headless Chromium 156, as `admin` with an invited User of the run (deleted afterwards), in English and in Italian, plain and `?padded`: at 390 × 800, nothing cut, nothing scrolling sideways, the active link inside the strip after the frame was entered again at `#/me`; at 1280 × 800, plain English and Italian, every row on one line with its buttons, the invited User's included (check 233 as written); padded, the invited row's buttons go to a line of their own, which check 235 allows. No check changed. |
+| v18 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal14. **The users** (checks 53 to 65): one field, the address; the last look, "Confirm" and the answer; a row's state, "invited", "accepted" or "declined"; "Send again"; "Remove" with its two questions. **Section 12** is "My details" for every person, with "Edit", in a calendar and outside, and "Your details" at the first sign-in (checks 171 to 184). **Section 19**, new: "Calendars" (the invitations accepted and declined, the calendars opened and left, the account ended with its last calendar) and the week's "you have another appointment" and "Former user" (checks 241 to 256). Looked at in a browser at a desktop width and at a phone's, in English, in Italian and in the padded test language; one finding, the header of a calendar at a phone's width, crowded on one row, fixed after it: two rows (check 256). The sections not named here were not touched. |
 
 ---
 
@@ -340,47 +341,64 @@ Sign out, sign in as `admin`.
     next week. → It has no free slot later than three days from today. Put the horizon back.
 52. `[=]` Put the four values back as they were found, and save. → "Settings saved."
 
-**The users.**
+**The users.** A User is invited by e-mail address and types their own details. The addresses
+of the walk are `walk-<tag>@example.com`, `walk-<tag>-b@example.com` and so on. A calendar sends
+20 invitations in a local day, the ones sent again included: these checks spend eight.
 
-53. `[K]` `[N]` Press "Users". → The list, with `alice` and without `admin`, each row with
-    the name, the e-mail, "Edit" and "Delete"; one request, `GET /users`.
-54. `[K]` `[=]` Type `Bob` and press "Create user"; then `ab`. → Refused under the field, in
-    the words of the hint, which is shown once, in red; `[N]` no request.
-55. `[K]` Fill the four facts, type `alice`, "Create user", "Confirm". → In the dialog, a
-    failure in plain words: a user with this username exists already; "Back" and "Confirm" stay.
-    The field is not marked. "Back".
-56. `[K]` `[N]` Fill the four facts, type `walk-<tag>` and press "Create user". → A dialog "Send
-    an invitation" says "An invitation will be sent to walk-<tag>@example.com.", with "Back" and
-    "Confirm". Nothing is sent yet: no `POST /users`.
-57. `[K]` "Back". → The dialog closes, the form keeps what was typed, nothing is sent. "Create
-    user" again, then "Confirm". → One `POST /users`, answered 201 with the username and
-    `invited` and no password; the dialog says "An invitation was sent to
-    walk-<tag>@example.com.", "Back" and "Confirm" are gone, and one button "Close" has the
-    keyboard. Behind it the form is empty and the list has `walk-<tag>`, its state `invited`
-    and a button "Resend invitation".
-58. `[2]` In the second window sign in as `walk-<tag>` with the temporary password of
-    cognito-local's log (section 1). → "Choose your password" (check 207). Choose
-    `Walk-<tag>-User-2?`. → The frame, with that name and "User". Sign out there.
-59. `[K]` "Close", then "Week" and back to "Users". → The row of `walk-<tag>` says `active` and
-    has no "Resend invitation". No password anywhere in the page or the address.
-60. `[K]` Create `walk-<tag>-s` ("Confirm", "Close") and press "Resend invitation" on its row. →
-    The same dialog asks again for walk-<tag>-s@example.com. "Confirm". → On the local stack, in
-    the dialog, "Something went wrong on the server. Please try again in a moment.":
-    cognito-local cannot send an invitation again (`docs/EMAIL_ARCHITECTURE.md` section 14.1);
-    at the deployed page "An invitation was sent to …". "Close", and delete `walk-<tag>-s`.
-61. `[K]` Create `walk-<tag>-b` ("Confirm", "Close"). In "Week", next week, press a free slot. →
-    "For" lists `alice`, `walk-<tag>` and `walk-<tag>-b`. Book the slot of Monday 09:00–10:00
-    for `walk-<tag>-b`, and the slot of Wednesday 12:00–13:00 for `walk-<tag>`.
-62. `[K]` In "Users" press "Delete" on the row of `walk-<tag>-b`. → A dialog names the user,
-    says that their future appointments will be cancelled and that this cannot be undone; the
-    keyboard is on "Keep". Press Enter. → Nothing was deleted.
-63. `[K]` "Delete" again, then "Delete user". → The dialog closes and the row is gone; in the
-    week the appointment of Monday 09:00–10:00 is gone.
-64. Create `walk-<tag>-c`. Go offline, "Delete" on its row, "Delete user". → The failure is said
-    in the dialog, which stays open. Go online, "Delete user" again. → Deleted.
-65. `[2]` Create `walk-<tag>-d`. In "Week", press a free slot and choose `walk-<tag>-d` in
-    "For"; leave the dialog open. In the second window, as `admin`, delete `walk-<tag>-d`. In
-    the first, "Book". → Refused: "This user no longer exists."
+53. `[K]` `[N]` Press "Users". → The form has one field, "E-mail address", and "Invite". The
+    list has `alice` and `carla` and not `admin`, each row with the name, the address, the postal
+    address on its lines, "accepted" and "Remove"; one request,
+    `GET /calendars/<calendarId>/users`.
+54. `[K]` `[=]` Type `not-an-address` and press "Invite". → Refused under the field, in red: "An
+    e-mail address, such as anna.rossi@example.com, of at most 254 characters."; `[N]` no
+    request. Correct it: the refusal goes as the last key is typed.
+55. `[K]` Type `alice@example.com`, "Invite", "Confirm". → In the dialog, "This address has
+    already been invited to this calendar."; "Back" and "Confirm" stay. The field is not marked.
+    "Back".
+56. `[K]` `[N]` Type ` Walk-<tag>@Example.com `, with the spaces and the capitals, and press
+    "Invite". → A dialog "Send an invitation" says "An invitation will be sent to
+    walk-<tag>@example.com.", with "Back", which has the keyboard, and "Confirm". Nothing is
+    sent yet.
+57. `[K]` "Back". → The dialog closes, the form keeps what was typed, nothing is sent. "Invite"
+    again, then "Confirm". → One `POST /calendars/<calendarId>/users`, answered 202 with the
+    person's identifier, the address and `pending`, and no password; the dialog says "An
+    invitation was sent to walk-<tag>@example.com.", "Back" and "Confirm" are gone, and one
+    button "Close" has the keyboard. Behind it the form is empty and the list has the address
+    alone, its state "invited" in blue, with "Send again" and "Remove".
+58. `[2]` In the second window sign in as `walk-<tag>@example.com` with the temporary password
+    of cognito-local's log (section 1). → "Choose your password" (check 207). Choose
+    `Walk-<tag>-User-2?`. → "Your details" (check 177); type the details of section 1 and
+    "Save". → "Calendars", with the invitation to "Studio Ada" (check 243). "Accept". → The
+    calendar is under "Your calendars". Sign out there.
+59. `[K]` "Close", then "Week" and back to "Users". → The row of `walk-<tag>` has the name
+    "Walk <tag>", the postal address on two lines and "accepted", and no "Send again". No
+    password anywhere in the page or the address.
+60. `[K]` Invite `walk-<tag>-s@example.com` ("Confirm", "Close") and press "Send again" on its
+    row. → The same dialog asks again for that address. "Confirm". → On the local stack, in the
+    dialog, "Something went wrong on the server. Please try again in a moment.": cognito-local
+    cannot send again the invitation of a person who never signed in (`docs/COMMANDS.md` section
+    3.1); at the deployed page "An invitation was sent to …". "Back". On the row of `alice`
+    there is no "Send again".
+61. `[K]` On the row of `walk-<tag>-s` press "Remove". → A dialog "Remove from the calendar"
+    asks "Withdraw the invitation of walk-<tag>-s@example.com?"; the keyboard is on "Keep".
+    "Remove". → The dialog closes and the row is gone; one
+    `DELETE /calendars/<calendarId>/users/<userId>`, answered 204.
+62. `[K]` Invite `walk-<tag>-b@example.com` and bring it in as at check 58. In "Week", next
+    week, press a free slot. → "For" lists the people who accepted, by name: `alice`, `carla`,
+    "Walk <tag>" and "Walk <tag>-b", and nobody whose invitation waits. Book the slot of Monday
+    09:00–10:00 for `walk-<tag>-b`, and the slot of Wednesday 12:00–13:00 for `walk-<tag>`.
+63. `[K]` In "Users" press "Remove" on the row of `walk-<tag>-b`. → The dialog asks "Remove
+    Walk <tag>-b from this calendar? Their appointments still to come will be cancelled. This
+    cannot be undone."; the keyboard is on "Keep". Press Enter. → Nothing was removed. "Remove"
+    again, then "Remove" in the dialog. → The dialog closes and the row is gone; in the week the
+    appointment of Monday 09:00–10:00 is gone, and "My appointments" of that person, were they
+    to come back, would say "User removed".
+64. Invite `walk-<tag>-c@example.com`. Go offline, "Remove" on its row, "Remove". → The failure
+    is said in the dialog, which stays open. Go online, "Remove" again. → Removed.
+65. `[2]` Invite `walk-<tag>-d@example.com` and bring it in as at check 58. In "Week", press a
+    free slot and choose "Walk <tag>-d" in "For"; leave the dialog open. In the second window,
+    as `admin`, remove `walk-<tag>-d`. In the first, "Book". → Refused: "This user no longer
+    exists."
 
 **The availability: the types and the weekly patterns.**
 
@@ -896,42 +914,53 @@ after.
 170. Clean up as `admin`: cancel the five appointments of check 166 and `alice`'s 11:05 of check
      168, delete the pattern of check 160. → Sunday is empty again.
 
-## 12. The four facts of a person, and "My details"
+## 12. "My details" and "Your details"
 
-Walked as `admin`, then `alice`, after section 11 (`docs/EMAIL_ARCHITECTURE.md` section 4). It
-leaves nothing behind: the user it creates is deleted at its end, and `admin`'s facts are put
-back as found.
+Walked as `admin`, then `alice`, then a person invited by the run, after section 11
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 4.2 and 13). It leaves nothing behind: the
+person it invites is removed at its end, and `admin`'s and `alice`'s details are put back as
+found.
 
-171. `[K]` As `admin`, in "Users". → The form: "Username", "First name", "Last name", "E-mail",
-     "Postal address" (a box of several lines), then "Create user".
-172. `[K]` `[N]` Type `walk-<tag>-e` and nothing else, "Create user". → A refusal under each of
-     the four facts, in red, every field in fault marked; no request.
-173. `[K]` Type an e-mail without "@". → Its refusal stays. Complete it. → It goes as the last key
-     is typed; the other refusals stay until their own field is right.
-174. `[K]` Fill the four facts (section 1) and "Create user". → The password dialog; behind it the
-     row `walk-<tag>-e` with "Walk <tag>-e" and its e-mail, and the five fields empty. Close it.
-175. `[K]` Press "Edit" on that row. → A dialog "Edit walk-<tag>-e", the four facts filled from
-     the row, the keyboard on the first field.
-176. `[K]` Empty the first name, "Save". → Refused under the field; the dialog stays open. Type it
-     again: the refusal goes.
-177. `[K]` `[N]` Change the last name to `Verdi`, "Save". → One `PUT /users/walk-<tag>-e`; the
-     dialog closes; the row says "Walk Verdi".
-178. `[K]` "Edit" again, change a field, then "Cancel"; then again and the Escape key. → Nothing
-     saved; the row as it was.
-179. `[K]` Press "My details". → "My details": Username `admin`, Role "Administrator", the four
-     facts of the seed, the address on its two lines; the button "Edit"; under them "Language", a
-     list with "English" and "Italiano", the language in use chosen (section 18).
-180. `[K]` "Edit". → "Edit my details", filled; the browser may offer its own address there.
-     Empty the first name, "Save". → Refused. "Cancel".
-181. `[K]` `[N]` "Edit", change the first name, "Save". → One `PUT /users/admin`, then one
-     `GET /me`; the details show the change. Put it back the same way.
-182. → At 390 × 844 the rows wrap rather than run off, an e-mail breaks inside the row, the row's
-     buttons stay together at its right end, both on a line of their own when the row is too
-     narrow, and the page does not scroll sideways. Delete `walk-<tag>-e`.
-183. `[K]` Sign out, sign in as `alice`, press "My details". → Her username, "User", her four
-     facts; no "Edit"; the sentence "To change your details, ask the Administrator."; under
-     them the list "Language", as for `admin`.
-184. `[=]` The address `#/users`, typed by hand as `alice`. → The week.
+171. `[K]` As `admin`, press "My details". → "My details": "E-mail" `admin@example.com`, "First
+     name", "Last name" and "Postal address" as the seed gives them, the address on its two
+     lines; no username and no role; the button "Edit"; under them "Language", a list with
+     "English" and "Italiano", the language in use chosen (section 18).
+172. `[K]` "Edit". → "Edit my details": the three details filled, and no field for the e-mail
+     address; the keyboard on the first name; the browser may offer its own address there.
+173. `[K]` Empty the last name, "Save". → Refused under the field, in red: "A last name has 1 to
+     100 characters, on one line."; the dialog stays open; `[N]` no request. Type it again: the
+     refusal goes as the first key is typed.
+174. `[K]` `[N]` Change the last name, "Save". → One `PUT /me`, then one `GET /me`; the dialog
+     closes; the details show the change. Put it back the same way.
+175. `[K]` "Edit" again, change a field, then "Cancel"; then again and the Escape key. → Nothing
+     saved; the details as they were.
+176. `[K]` Sign out, sign in as `alice`. → "Calendars" (section 19): she is in two calendars.
+     Press "My details" there. → The address ends in `#/me`; her address and three details,
+     "Edit", the list "Language"; the navigation is "Calendars", "My details" and "Password".
+     "Edit" saves as at check 174. Open "Studio Ada" from "Calendars" and press "My details". →
+     The same screen inside the calendar, the address ending in `/me`.
+177. `[K]` As `admin`, in "Users", invite `walk-<tag>-e@example.com`; sign out and sign in as
+     that person with the temporary password (section 1), and choose a password. → "Your
+     details", alone: the heading, the sentence "Before you go on, type your first name, your
+     last name and your postal address. The Administrators of your calendars see them.", three
+     empty fields and "Save". The header has "Shared calendar", the address and "Sign out": no
+     calendar's name, no role, no navigation. The address ends in `#/details`.
+178. `[K]` `[N]` Press "Save" with nothing typed. → A refusal under each of the three fields, in
+     red, every field in fault marked; no request.
+179. `[K]` Type a first name. → Its refusal goes as the first key is typed; the other two stay
+     until their own field is right.
+180. `[=]` Type `#/calendars` in the address by hand, then the address of a calendar. → "Your
+     details" stays, and the address is put back to `#/details`.
+181. `[K]` `[N]` Fill the three details (section 1) and "Save". → One `PUT /me`, answered with
+     the person; "Your details" is gone and "Calendars" is on show, with the invitation to
+     "Studio Ada" under "Invitations". No second `GET /me` from the shell.
+182. → At 390 × 844 "Your details" and "My details" keep within the width, each refusal wraps
+     under its field, and the page does not scroll sideways; the Edit dialog fits the window.
+183. `[K]` "Accept", sign out, sign in again. → The week of "Studio Ada" at once: one calendar
+     and no invitation waiting. "My details" shows the details typed at check 181.
+184. As `admin`, in "Users". → The row of `walk-<tag>-e` shows the name and the postal address
+     typed at check 181, "accepted". Remove it. `[=]` The address of the users, typed by hand
+     as `alice`. → The week.
 
 ## 13. The mail of two dates
 
@@ -1071,16 +1100,16 @@ anything, and the end of Cognito's 3 minutes is walked at the deployed page only
 Walked as `admin`, after section 16, or alone on any running stack. Check 217 needs the API
 restarted with `MAIL_STAGE` `off`, as check 200 does; it leaves nothing, since nothing is made.
 
-217. `[N]` With the API at `MAIL_STAGE` `off`: in "Users" fill the form for `walk-<tag>-off`,
-     "Create user", "Confirm". → In the dialog "E-mail is not available yet."; one `POST /users`
-     answered 503; the list has no `walk-<tag>-off`. "Back". On the row of an invited User,
-     "Resend invitation", "Confirm" → the same sentence.
-218. Set `MAIL_STAGE` back to `on` and restart the API. → "Create user" and "Confirm" invite
-     again (check 57). Delete what was made.
-219. → At 390 × 844 the rows with their state wrap inside the list, an invited User's three
-     buttons ("Edit", "Resend invitation", "Delete") together on a line of their own, never one
-     alone under the row's texts; the dialog's sentence with a long address wraps inside the
-     dialog, and the page does not scroll sideways.
+217. `[N]` With the API at `MAIL_STAGE` `off`: in "Users" type `walk-<tag>-off@example.com`,
+     "Invite", "Confirm". → In the dialog "E-mail is not available yet."; one
+     `POST /calendars/<calendarId>/users` answered 503; the list has no such address. "Back". On
+     the row of an invitation that waits, "Send again", "Confirm" → the same sentence.
+218. Set `MAIL_STAGE` back to `on` and restart the API. → "Invite" and "Confirm" invite
+     again (check 57). Remove what was made.
+219. → At 390 × 844 a row wraps inside the list: the name and the address on a first line, the
+     postal address and the state under them, the buttons at the row's right end on a line of
+     their own, "Send again" and "Remove" together; the dialog's sentence with a long address
+     wraps inside the dialog, and the page does not scroll sideways.
 
 ## 18. The languages
 
@@ -1212,3 +1241,80 @@ zone's name, `Europe/Rome`.
      choose "English" in "I miei dati"; as `alice` choose "English" in "My details"; on the
      sign-in screen, "English". → The frame and the login in English again; the users are the
      seed's. The console shows, besides the known report of `zod`, nothing new.
+
+## 19. "Calendars", and the week across calendars
+
+Walked on the local stack as it is seeded: two calendars, "Studio Ada" (`admin`; `alice`,
+`carla`) and "Studio Bruno" (`bruno`; `alice`, `dario`), and for `alice` an appointment in each
+on next week's Tuesday (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 6.2 and 13). **What it
+needs**: one person of the run, `walk-<tag>-k@example.com`, invited by both Administrators at
+checks 242 and 243 and brought as far as "Your details" (checks 177 to 181). **What it leaves**:
+nothing: the person's account ends at check 252. It spends two invitations of "Studio Ada" and
+two of "Studio Bruno".
+
+241. `[K]` Sign in as `alice`. → "Calendars", at `#/calendars`: no "Invitations"; under "Your
+     calendars" two rows, "Studio Ada" and "Studio Bruno", each with "User", "Open" and "Leave
+     this calendar". The navigation is "Calendars", "My details" and "Password"; the header has
+     no calendar's name, no role and no link "Calendars"; the assistant's panel is not there.
+242. `[K]` Press "Open" on "Studio Ada". → The week of that calendar, the address
+     `#/calendars/<calendarId>/week`; the header says "Studio Ada", then the link "Calendars",
+     the address signed in with and "User". Press "Calendars" in the header. → Back on
+     "Calendars". Sign out; as `admin` then as `bruno`, in "Users", invite
+     `walk-<tag>-k@example.com`. → As `admin` and as `bruno` the sign-in lands on the week at
+     once: one calendar, and its "Calendars" shows one row with "Administrator", "Open" and no
+     "Leave this calendar".
+243. `[K]` Sign in as `walk-<tag>-k` and save the details. → "Calendars": under "Invitations"
+     two rows, "Studio Ada" and "Studio Bruno", each with "User", "Accept" and "Decline"; under
+     "Your calendars" the sentence "You have no calendar yet."
+244. `[K]` `[N]` "Decline" on "Studio Bruno". → One
+     `POST /me/invitations/<calendarId>/decline`, then one `GET /me`; the row is gone, with no
+     question asked. While the answer is under way both rows' buttons are out of use.
+245. `[K]` `[N]` "Accept" on "Studio Ada". → One `POST /me/invitations/<calendarId>/accept`;
+     "Invitations" is gone, and "Studio Ada" is under "Your calendars" with "User", "Open" and
+     "Leave this calendar". The person stays on "Calendars".
+246. `[2]` As `bruno`, in "Users". → The row of `walk-<tag>-k` has the address alone and
+     "declined" in red, with "Remove" and no "Send again". Type the same address and "Invite",
+     "Confirm". → Invited again: the row says "invited".
+247. `[2]` As `admin`, withdraw an invitation while its person has "Calendars" on show, then
+     have the person press "Accept". → Above the invitations: "This invitation is no longer
+     waiting: it was withdrawn, or it has been answered already."; the lists are read again and
+     the row is gone.
+248. `[K]` As `walk-<tag>-k`, come back to the tab. → "Invitations" shows "Studio Bruno" again
+     with no reload: the screen reads again when the page becomes visible. "Accept". → Two
+     calendars.
+249. `[K]` "Leave this calendar" on "Studio Ada". → A dialog "Leave this calendar" asks "Leave
+     Studio Ada? Your appointments still to come in it will be cancelled. This cannot be
+     undone."; the keyboard is on "Stay". Press Enter, then the button again and the Escape key.
+     → Nothing left.
+250. `[K]` `[N]` The button again, then "Leave this calendar" in the dialog. → One
+     `DELETE /me/calendars/<calendarId>`, answered 200; the dialog closes and the row is gone;
+     the person is still signed in, with "Studio Bruno" alone.
+251. `[=]` Type the address of "Studio Ada"'s week by hand. → "Studio Bruno"'s week: the one
+     calendar left is the landing. Come back to "Calendars" by the header's link.
+252. `[K]` `[N]` Leave "Studio Bruno" the same way. → Answered 204. The sign-in screen, with, in
+     green above the form: "You left your last calendar, so your account was closed. To come
+     back, ask an Administrator for a new invitation." Sign in with the same address and
+     password. → "The e-mail address or the password is not correct."; the green sentence is
+     gone.
+253. As `alice`, open "Studio Ada" and show next week. → On Tuesday, 09:00–10:00, a striped
+     block, "09:00–10:00 you have another appointment", in place of a free slot: it cannot be
+     pressed and names no calendar. Her own appointments of this calendar are drawn as always.
+     Open "Studio Bruno" by "Calendars": the same hour is her appointment there, and no striped
+     block stands on it.
+254. As `admin`, the same week. → No striped block: an Administrator learns nothing of a User's
+     other calendars. An appointment whose person's account is gone is named "Former user", in
+     the week and in its detail.
+255. `[K]` In Italian ("My details", "Italiano") and with `?padded` (check 235): "Calendars",
+     "Your details", "My details" with its dialog, "Users" with its two dialogs and the week's
+     striped block. → No English word left in Italian ("Calendari", "Inviti", "I suoi
+     calendari", "Lascia questo calendario", "Resta", "invito in attesa", "ha accettato", "ha
+     rifiutato", "Invia di nuovo", "Rimuovi", "ha un altro appuntamento"); with `?padded` every
+     word is between ⟦ and ⟧ but the names, the addresses and the details people typed. Put the
+     languages back.
+256. → At 390 × 844: on "Calendars" a row's name and role are on a first line and its buttons
+     together on a second, at the right end; the dialogs fit the window; the striped block's
+     words are on one line; the page does not scroll sideways. In a calendar the header has two
+     rows: the title, the calendar's name and "Calendars" on the first; the address signed in
+     with, the role and "Sign out" on the second. No word is broken in the middle and nothing
+     overlaps, in English, in Italian and with `?padded`; a name or an address too long for
+     its row ends with "…". Outside a calendar the header is one row.

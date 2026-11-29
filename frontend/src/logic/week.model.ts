@@ -1,4 +1,4 @@
-import { effectiveWindows, localDateOf, localTimeOf, type CalendarView, type Role } from '@shared-calendar/shared';
+import { effectiveWindows, localDateOf, localTimeOf, toInstant, type CalendarView, type Role } from '@shared-calendar/shared';
 import type { PageTexts, WeekTexts } from '../texts/texts';
 import { offsetChangesOn, personName, rangeText, timeText } from './texts';
 
@@ -66,6 +66,10 @@ export type DayModel = {
   windows: WindowBlock[];
   slots: SlotBlock[];
   busy: BusyBlock[];
+  // A User's own booked times in other calendars that fall in the day: shown as "you have another
+  // appointment", with nothing of the calendar they are in
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 6.2). None for the Administrator.
+  elsewhere: BusyBlock[];
   appointments: AppointmentBlock[];
   groups: GroupBlock[]; // the Administrator's only; a User's own appointments never overlap
 };
@@ -173,11 +177,21 @@ export function placesOf(texts: WeekTexts, capacity: number, placesLeft: number)
 export function weekModel(texts: PageTexts, view: CalendarView, role: Role): WeekModel {
   const zone = view.timeZone;
   const today = localDateOf(view.generatedAt, zone);
-  const days = view.days.map((day) => ({ ...day, appointments: view.appointments.filter((a) => a.date === day.date) }));
+  // Each day with its appointments and with the times busy in other calendars that overlap it,
+  // between its two midnights.
+  const days = view.days.map((day) => {
+    const from = Date.parse(toInstant(day.date, '00:00', zone));
+    const to = Date.parse(toInstant(day.date, '24:00', zone));
+    return {
+      ...day,
+      appointments: view.appointments.filter((a) => a.date === day.date),
+      elsewhere: view.busyElsewhere.filter((busy) => Date.parse(busy.start) < to && Date.parse(busy.end) > from),
+    };
+  });
 
   // The hours shown, widened to whole hours to hold everything in the week.
   const spans = days.flatMap((day) =>
-    [...day.windows, ...day.slots, ...day.busy, ...day.appointments].map((interval) => spanOf(interval, day.date, zone)),
+    [...day.windows, ...day.slots, ...day.busy, ...day.elsewhere, ...day.appointments].map((interval) => spanOf(interval, day.date, zone)),
   );
   const first = Math.floor(Math.min(FIRST_HOUR, ...spans.map((span) => span.from)) / 60) * 60;
   const last = Math.ceil(Math.max(LAST_HOUR, ...spans.map((span) => span.to)) / 60) * 60;
@@ -273,6 +287,7 @@ export function weekModel(texts: PageTexts, view: CalendarView, role: Role): Wee
           };
         }),
         busy: placed(day.busy).map(place),
+        elsewhere: placed(day.elsewhere).map(place),
         // The Administrator's view holds everyone's appointments, a User's only the User's own
         // (docs/SHARED_CALENDAR_SPEC.md section 11.6): nothing is added to what the server sent.
         appointments: appointments

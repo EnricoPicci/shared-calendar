@@ -50,6 +50,7 @@ fieldset.clock label { min-width: 0; }
 /* The frame: the header with who is signed in, the navigation, the screen */
 .bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 1rem; background: #1f2933; color: #fff; }
 .bar .calendar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.75; }
+.bar .to-calendars { flex: none; color: #fff; font-size: 0.85rem; }
 .bar .who { margin-left: auto; min-width: 0; font-size: 0.85rem; text-align: right; overflow-wrap: anywhere; }
 .bar .role { opacity: 0.75; }
 .bar .sign-out { flex: none; }
@@ -105,6 +106,9 @@ fieldset.clock label { min-width: 0; }
 .window { background: hsl(var(--c) / 0.14); color: hsl(var(--c)); text-align: right; font-size: 0.65rem; }
 .busy, .slot, .appointment { left: 4px; right: 4px; border-radius: 5px; }
 .busy { color: #52606d; background: repeating-linear-gradient(135deg, #d9dee5 0 6px, #eceff3 6px 12px); }
+/* A time the User is busy in another calendar: the stripes of a busy time, in a warmer tone, above
+   a full time's when the two meet */
+.busy.elsewhere { z-index: 1; color: #6b4a12; background: repeating-linear-gradient(135deg, #f1dfbd 0 6px, #f8efdc 6px 12px); }
 .slot { border: 1px dashed hsl(var(--c)); background: #fff; color: hsl(var(--c)); }
 .appointment { border: 1px solid #fff; background: hsl(var(--c)); color: #fff; }
 .appointment .note { opacity: 0.85; }
@@ -186,39 +190,59 @@ label.check { display: flex; align-items: center; gap: 0.4rem; }
 .daily-mail h3 { font-size: 1rem; }
 .daily-mail .unavailable { margin: 0.75rem 0 0; color: #52606d; }
 
-/* The users: the form that creates one, then the list, a row with its button */
+/* The users: the form that invites one, then the list, a row with its buttons */
 .create { display: grid; gap: 0.75rem; max-width: 26rem; margin-top: 0.75rem; }
 .create p { margin: 0; }
 .create .actions { justify-content: flex-start; }
-/* The refusal of the username says what the hint says: while it shows, the hint does not */
+/* A refusal that says what the hint says: while it shows, the hint does not */
 .field:has(.refusal:not(:empty)) .hint { display: none; }
-.user-row { display: flex; align-items: center; gap: 0.75rem; padding: 0.4rem 0.4rem 0.4rem 0.75rem; border: 1px solid #d9dee5; border-radius: 6px; background: #fff; }
-.user-row .username { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
-.user-row button { flex: none; }
+/* A row of the users and a row of "Calendars": texts that share the width, then the buttons */
+.user-row, .calendar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; padding: 0.4rem 0.4rem 0.4rem 0.75rem; border: 1px solid #d9dee5; border-radius: 6px; background: #fff; }
+.user-row button, .calendar-row button { flex: none; }
 /* The row's texts share its width, the e-mail the larger part; on a narrow screen they wrap
-   onto more lines rather than break an address in the middle */
+   onto more lines rather than break an address in the middle. A person who has not accepted
+   shows no name and no postal address: their places take no room. */
 .users-screen .list { max-width: 60rem; }
 /* The row's buttons stay together, at its right end: when the row is too narrow for them they
    go to a line of their own, all of them, never one under the other's texts; when even that
    line is too narrow they wrap among themselves, still at the right end, never past the row */
-.user-row .row-buttons { display: flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; min-width: 0; margin-left: auto; }
-.user-row { flex-wrap: wrap; }
-.user-row .username { flex: 1 1 6rem; }
-.user-row .name { flex: 1 1 8rem; overflow-wrap: break-word; color: #52606d; }
-.user-row .email { flex: 2 1 13rem; overflow-wrap: break-word; color: #52606d; }
-/* The state of the account: small, an invited User's in the colour of a link, as a thing to do */
+.user-row .row-buttons, .calendar-row .row-buttons { display: flex; flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; min-width: 0; margin-left: auto; }
+.user-row .name { flex: 1 1 8rem; min-width: 0; font-weight: 600; overflow-wrap: break-word; }
+.user-row .email { flex: 2 1 13rem; min-width: 0; overflow-wrap: break-word; color: #52606d; }
+.user-row .address { flex: 2 1 13rem; min-width: 0; overflow-wrap: break-word; white-space: pre-wrap; color: #52606d; font-size: 0.85rem; }
+.user-row .name:empty, .user-row .address:empty { display: none; }
+/* The state of the invitation: small; one that waits in the colour of a link, as a thing still
+   to happen, one that was declined in the colour of a refusal */
 .user-row .status { flex: none; font-size: 0.8rem; font-weight: 600; color: #52606d; }
-.user-row.is-invited .status { color: #1d5fd1; }
+.user-row.is-pending .status { color: #1d5fd1; }
+.user-row.is-declined .status { color: #b3261e; }
+/* "Calendars": the invitations that wait, then the person's calendars, each part under its
+   heading; a row is the calendar's name, the role, and its buttons. The way in is a link drawn
+   as the first button of the page. */
+.calendars-screen h3 { margin-top: 1.25rem; font-size: 1rem; }
+.calendars-screen .list { max-width: 40rem; }
+.calendars-screen .failure { margin-top: 0.5rem; }
+.calendars-screen .failure:empty { display: none; }
+.calendar-row .name { flex: 1 1 8rem; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.calendar-row .role { flex: none; font-size: 0.8rem; font-weight: 600; color: #52606d; }
+.calendar-row .open { flex: none; padding: 0.45rem 0.8rem; border: 1px solid #1d5fd1; border-radius: 6px; background: #1d5fd1; color: #fff; text-decoration: none; }
+/* "Your details": one narrow form under its sentence */
+.details-screen { max-width: 26rem; }
+.details-screen h2 { font-size: 1.05rem; }
+.details-screen .about { margin: 0.5rem 0 0; font-size: 0.85rem; color: #52606d; }
+.details-screen .profile { display: grid; gap: 0.75rem; margin-top: 0.75rem; }
+.details-screen .profile p { margin: 0; }
+.details-screen .failure:empty { display: none; }
+.details-screen .actions { justify-content: flex-start; }
 /* Where the invitation went, and the address in the question: an address wraps, never overflows */
 dialog .answer { overflow-wrap: anywhere; }
-/* A field of the four facts in fault, a textarea as an input */
+/* A field of a person's details in fault, a textarea as an input */
 .field textarea[aria-invalid="true"] { border-color: #b3261e; }
 .create textarea, .profile textarea { resize: vertical; }
 /* My details: the person's facts as a list of labels and values, the address on its lines */
 .me-screen .details { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.4rem 1rem; max-width: 32rem; margin: 0.75rem 0; }
 .me-screen dt { color: #52606d; font-size: 0.85rem; }
 .me-screen dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
-.me-screen .about { font-size: 0.8rem; color: #52606d; }
 .me-screen > .actions { justify-content: flex-start; }
 /* The person's language, under the details: a list as narrow as its longest language */
 .me-screen .language-field { max-width: 16rem; margin-top: 1.25rem; }
@@ -378,6 +402,15 @@ dialog .person { display: flex; flex-wrap: wrap; gap: 0 0.75rem; width: 100%; te
   .bar { gap: 0.5rem; padding: 0.5rem 0.75rem; }
   .bar .who { font-size: 0.8rem; }
   .bar .role { display: block; }
+  /* Inside a calendar the header takes two rows: the title, the calendar's name and the link
+     "Calendars" on the first; the person and "Sign out" on the second. A long name and a long
+     address end with "…"; the role stays whole, and goes under the address when the row is
+     too narrow for both. */
+  .bar:has(.to-calendars:not([hidden])) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; row-gap: 0.35rem; }
+  .bar:has(.to-calendars:not([hidden])) .who { grid-column: 1 / 3; display: flex; flex-wrap: wrap; column-gap: 0.4rem; margin-left: 0; text-align: left; overflow-wrap: normal; }
+  .bar:has(.to-calendars:not([hidden])) .username { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar:has(.to-calendars:not([hidden])) .role { white-space: nowrap; }
+  .bar:has(.to-calendars:not([hidden])) :is(.to-calendars, .sign-out) { justify-self: end; }
   .screen { padding: 0.75rem 0.75rem 5.5rem; }
   .toolbar h2 { flex-basis: 100%; margin-left: 0; order: 1; }
   /* A row: the date, the time and the status on a first line, the type and the note below */

@@ -1,4 +1,4 @@
-import type { DateFormats, Language, Role, UserStatus } from '@shared-calendar/shared';
+import type { DateFormats, Language, LinkState, Role } from '@shared-calendar/shared';
 import { PAGE_TEXTS_EN } from './texts.en';
 import { PAGE_TEXTS_IT } from './texts.it';
 
@@ -41,14 +41,14 @@ export const FAILURE_REASONS = [
   'appointment_not_found',
   'appointment_not_active',
   'cancellation_notice_too_short',
-  'user_exists',
-  'cannot_delete_admin',
-  'cannot_edit_admin',
-  'not_invited',
   'no_email_address',
   'mail_limit_reached',
   'mail_unavailable',
-  'not_available',
+  'invitation_not_found',
+  'already_invited',
+  'not_pending',
+  'details_required',
+  'invitation_limit_reached',
   'type_name_exists',
   'type_in_use',
   'type_not_found',
@@ -66,7 +66,6 @@ export const FAILURE_REASONS = [
   'too_many_attempts',
   'password_reset_required',
   'challenge',
-  'no_role',
   'session_expired',
   'password_refused',
   'wrong_current_password',
@@ -99,7 +98,8 @@ export type FailureTexts = {
 // The frame: the header, the navigation, the role in words.
 export type FrameTexts = {
   roles: Record<Role, string>;
-  nav: { week: string; appointments: string; settings: string; users: string; availability: string; me: string; password: string };
+  // `calendars` is the link of the screens outside a calendar; the others are a calendar's.
+  nav: { calendars: string; week: string; appointments: string; settings: string; users: string; availability: string; me: string; password: string };
 };
 
 // The password's words, which the password screen and "Choose your password" share: what a new
@@ -153,6 +153,9 @@ export type AppointmentTexts = {
   unnamedUser: string;
   // The note when there is none.
   noNote: string;
+  // The one sentence of an appointment cancelled because its User was removed from the calendar,
+  // or left it.
+  removed: string;
   bookedBy: (by: string, when: string) => string;
   // Who booked it, when the reader did.
   byYou: string;
@@ -176,7 +179,7 @@ export type MailTexts = {
 // "My appointments": what became of an appointment, the list with no row, and why a period of the
 // history is refused before it is asked for.
 export type ListTexts = {
-  status: { booked: string; ended: string; cancelled: string; changed: string };
+  status: { booked: string; ended: string; cancelled: string; changed: string; removed: string };
   emptyUpcoming: string;
   emptyHistory: string;
   bothDates: string;
@@ -184,8 +187,8 @@ export type ListTexts = {
   periodTooLong: (days: number) => string;
 };
 
-// The four facts of a person: the words of each fact's rule, with the shared rule's longest, which
-// stand under a field that does not follow it; and what stands in the place of a fact not held.
+// A person's facts: the words of each fact's rule, with the shared rule's longest, which stand
+// under a field that does not follow it; and what stands in the place of a detail not typed yet.
 export type ProfileTexts = {
   givenName: (longest: number) => string;
   familyName: (longest: number) => string;
@@ -196,20 +199,33 @@ export type ProfileTexts = {
   languageNotSaved: (why: string) => string;
 };
 
-// The users screen: the state of an account, the names a screen reader says for a row's buttons
-// (whom they edit, invite again, delete), the invitation's dialog, a creation that failed, the
-// list with no row, what a username is, and the question before a deletion.
+// The users screen: the state of a person's link in words, the names a screen reader says for a
+// row's buttons (whom they invite again, whom they remove), the invitation's dialog, an invitation
+// the server failed, the list with no row, and the question before a removal: `removeQuestion` of
+// a User who accepted, by name, `withdrawQuestion` of an invitation, by its address.
 export type UsersTexts = {
-  status: Record<UserStatus, string>;
-  edit: (username: string) => string;
-  resend: (username: string) => string;
-  remove: (username: string) => string;
+  status: Record<LinkState, string>;
+  resend: (who: string) => string;
+  remove: (who: string) => string;
   inviteQuestion: (email: string) => string;
   invitedAnswer: (email: string) => string;
-  createFailed: string;
+  inviteFailed: string;
   noUsers: string;
-  usernameHint: string;
-  deleteQuestion: (username: string) => string;
+  removeQuestion: (who: string) => string;
+  withdrawQuestion: (email: string) => string;
+};
+
+// "Calendars": the sentence of a person with no calendar, the names a screen reader says for a
+// row's buttons, with the calendar's name, the question before the person leaves a calendar, and
+// what the sign-in screen says once the account was ended with its last calendar.
+export type CalendarsTexts = {
+  none: string;
+  openLabel: (name: string) => string;
+  acceptLabel: (name: string) => string;
+  declineLabel: (name: string) => string;
+  leaveLabel: (name: string) => string;
+  leaveQuestion: (name: string) => string;
+  accountEnded: string;
 };
 
 // The four settings the Administrator changes (docs/SHARED_CALENDAR_SPEC.md section 9), as
@@ -312,16 +328,19 @@ export type HtmlTexts = {
     // The page's name: the browser's tab, the header and the sign-in screen.
     title: string;
     signOut: string;
+    // The header's way back to "Calendars", while a calendar is on screen.
+    calendars: string;
     // The navigation's name for a screen reader.
     screens: string;
   };
-  // `email` names the sign-in's field; `username` the field of the users screen's form.
-  login: { email: string; username: string; password: string; signIn: string; language: string };
+  // `email` names the sign-in's field, and the field of the users screen's form.
+  login: { email: string; password: string; signIn: string; language: string };
   // "Choose your password": its sentence is two texts around the address the person signs in with.
   choose: { heading: string; aboutBefore: string; aboutAfter: string; submit: string };
   password: { heading: string; current: string; newPassword: string; newPasswordAgain: string; about: string; submit: string };
   // The week: its toolbar, the banner of a move (a sentence around the appointment moved), the
-  // line of the time zone (a sentence around the zone's name), a User's busy time.
+  // line of the time zone (a sentence around the zone's name), a time that is full for a User, and
+  // a time the User is busy in another calendar.
   week: {
     previous: string;
     today: string;
@@ -333,6 +352,7 @@ export type HtmlTexts = {
     zoneBefore: string;
     zoneAfter: string;
     busy: string;
+    busyElsewhere: string;
   };
   // The book dialog, which also confirms the move of an appointment.
   book: {
@@ -353,18 +373,34 @@ export type HtmlTexts = {
   };
   mail: { title: string; send: string };
   appointments: { upcoming: string; history: string; show: string };
-  // The four facts' fields and their names in a list, on the users screen and on "My details".
+  // The names of a person's facts, on "Your details", "My details" and the users screen.
   profile: { givenName: string; familyName: string; email: string; address: string };
+  // "Calendars": the person's calendars and the invitations that wait.
+  calendars: {
+    heading: string;
+    retryLabel: string;
+    yours: string;
+    invitations: string;
+    open: string;
+    accept: string;
+    decline: string;
+    leave: string;
+    leaveTitle: string;
+    stay: string;
+  };
+  // "Your details", asked before anything else while one of the three is missing.
+  details: { heading: string; about: string };
   users: {
     heading: string;
-    create: string;
+    invite: string;
     retryLabel: string;
     resend: string;
     inviteTitle: string;
-    deleteUser: string;
+    remove: string;
+    removeTitle: string;
     keep: string;
   };
-  me: { heading: string; retryLabel: string; role: string; about: string; editTitle: string; language: string };
+  me: { heading: string; retryLabel: string; editTitle: string; language: string };
   // The settings form: the line of the time zone is a sentence around the zone's name.
   settings: {
     heading: string;
@@ -431,6 +467,7 @@ export type PageTexts = {
   list: ListTexts;
   profile: ProfileTexts;
   users: UsersTexts;
+  calendars: CalendarsTexts;
   settings: SettingsTexts;
   availability: AvailabilityTexts;
   date: DateTexts;
@@ -450,21 +487,25 @@ export const PAGE_TEXTS: Record<Language, PageTexts> = { en: PAGE_TEXTS_EN, it: 
 export type Budgets<T> = { [K in keyof T]?: T[K] extends string | ((...args: never[]) => string) ? number : Budgets<T[K]> };
 
 // The tight places: the header and the links of the navigation, which share one row; the buttons
-// of the week's toolbar and of the dialogs, side by side; a slot's narrow tab.
+// of the week's toolbar, of the dialogs and of a row of a list, side by side; a slot's narrow tab;
+// the state of a person in a row of the users.
 export const PAGE_TEXT_BUDGETS: Budgets<PageTexts> = {
   html: {
-    frame: { title: 24, signOut: 12 },
+    frame: { title: 24, signOut: 12, calendars: 14 },
     common: { cancel: 16, close: 12, change: 14 },
     login: { signIn: 20 },
     choose: { submit: 24 },
     password: { submit: 24 },
     week: { today: 12, mailOpen: 14 },
     appointments: { upcoming: 16, history: 16 },
+    calendars: { open: 12, accept: 12, decline: 12, leave: 26, stay: 12 },
+    users: { invite: 12, resend: 20, remove: 12, keep: 12 },
   },
+  users: { status: { pending: 20, accepted: 20, declined: 20 } },
   // A slot's narrow tab beside the appointments that overlap it.
   week: { full: 8, tabLeft: 8 },
   frame: {
     roles: { admin: 14, user: 14 },
-    nav: { week: 16, appointments: 18, settings: 16, users: 16, availability: 16, me: 16, password: 16 },
+    nav: { calendars: 16, week: 16, appointments: 18, settings: 16, users: 16, availability: 16, me: 16, password: 16 },
   },
 };

@@ -1,4 +1,4 @@
-import { BehaviorSubject, firstValueFrom, Observable, ReplaySubject, Subscription } from 'rxjs';
+import { BehaviorSubject, firstValueFrom, Observable, ReplaySubject, Subject, Subscription } from 'rxjs';
 import { take } from 'rxjs/operators';
 import { PageLanguage } from '../../../src/logic/language';
 import { padded, PADDED_CLOSE, PADDED_OPEN } from '../../../src/texts/padded';
@@ -7,13 +7,13 @@ import { PAGE_TEXTS } from '../../../src/texts/texts';
 import type { Language, PersonResponse } from '@shared-calendar/shared';
 import type { LanguageReadResult, LanguageWriteResult } from '../../../src/services/language.types';
 import type { LoginState, Session } from '../../../src/services/login.types';
-import type { MeResult } from '../../../src/services/me.types';
+import type { AnswerInvitationResult, LeaveCalendarResult, MeResult, SaveDetailsResult } from '../../../src/services/me.types';
 import { LogoutService } from '../../../src/services/logout.service';
 import { SessionStore } from '../../../src/services/session.store';
 import type { LoginDeps } from '../../../src/views/login.view';
 import { mountShell, runShell, SCREENS, type AccountLanguage, type PersonReader, type Screen } from '../../../src/views/shell';
 import { appointment, person, personId, STUDIO, view, winterWeek } from '../logic/fixtures';
-import { call, cognitoError, cognitoTokens, json, jwt, personOf, session } from '../services/fixtures';
+import { call, cognitoError, cognitoTokens, json, jwt, personOf as bare, session } from '../services/fixtures';
 import { find, loadPage, setTime, submit, timeIn, useRealPage } from './page';
 
 // The DOM test of the shell (docs/FRONTEND_ARCHITECTURE.md sections 6 and 8): the real
@@ -66,6 +66,9 @@ const accountAnswer = (_url: string, init?: RequestInit) =>
 // of an address: a User of that calendar, and its Administrator for the address that starts with
 // "admin".
 const CALENDAR = '01M6DMBE00CA1ENDAR00000001';
+// A person as GET /me answers one who has typed their three details, unless `over` says
+// otherwise: a person who lacks one is kept at "Your details".
+const personOf = (name: string, over: Partial<PersonResponse> = {}): PersonResponse => bare(name, { givenName: 'Given', familyName: 'Family', address: 'Street 1', ...over });
 const inCalendar = (email: string): MeResult => ({
   status: 'success',
   me: personOf(email.split('@')[0]!, { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: email.startsWith('admin') ? 'admin' : 'user' }] }),
@@ -76,18 +79,6 @@ const ADMIN = session({ email: 'admin@example.com', accessToken: 'access-token-a
 const TOKENS = [ALICE, ADMIN].flatMap((s) => [s.accessToken, s.idToken, s.refreshToken]);
 
 const html = () => document.documentElement.outerHTML;
-// A person made from a name, with the four facts the create form of the users screen is typed
-// with.
-const summary = (username: string, createdAt = '2026-11-01T10:00:00.000Z') => ({
-  userId: personId(username),
-  username,
-  createdAt,
-  status: 'active',
-  givenName: `Given-${username}`,
-  familyName: `Family-${username}`,
-  email: `${username}@example.com`,
-  address: `Street of ${username}`,
-});
 // A User of the calendar as GET /calendars/{calendarId}/users answers one who accepted, or with
 // `pending` one whose invitation waits. The last name is empty, so the page shows the first by
 // the name alone; the second it shows by the address.
@@ -143,16 +134,54 @@ const apiCalls = () =>
 const cognitoCalls = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url === CONFIG.cognitoUrl);
 
 // A fake MeService for mountShell, on the test's store: the read is answered at once with what
-// `people` makes of the address of the person signed in, or never when `people` is `silent`.
+// `people` makes of the address of the person signed in, or never when `people` is `silent`. Its
+// other three calls are spies, and their results are the test's to send, through `desk`, which
+// is the fake of the person who arrived last; `answer` is what the next reads say, in the place
+// of `people`. A success that carries a person hands it on through `person$`, as the real
+// service does.
+type Desk = {
+  me$: ReplaySubject<MeResult>;
+  saved$: ReplaySubject<SaveDetailsResult>;
+  answered$: ReplaySubject<AnswerInvitationResult>;
+  left$: ReplaySubject<LeaveCalendarResult>;
+  saveDetails: ReturnType<typeof vi.fn<PersonReader['saveDetails']>>;
+  answerInvitation: ReturnType<typeof vi.fn<PersonReader['answerInvitation']>>;
+  leaveCalendar: ReturnType<typeof vi.fn<PersonReader['leaveCalendar']>>;
+  answer: PersonResponse | undefined;
+};
+let desk: Desk;
 function readerOn(store: SessionStore, people: ((email: string) => MeResult) | 'silent' = inCalendar, asked: () => void = () => {}): () => PersonReader {
   return () => {
-    const me$ = new ReplaySubject<MeResult>(1);
+    const made: Desk = {
+      me$: new ReplaySubject<MeResult>(1),
+      saved$: new ReplaySubject<SaveDetailsResult>(1),
+      answered$: new ReplaySubject<AnswerInvitationResult>(1),
+      left$: new ReplaySubject<LeaveCalendarResult>(1),
+      saveDetails: vi.fn<PersonReader['saveDetails']>(),
+      answerInvitation: vi.fn<PersonReader['answerInvitation']>(),
+      leaveCalendar: vi.fn<PersonReader['leaveCalendar']>(),
+      answer: undefined,
+    };
+    desk = made;
+    const person$ = new Subject<PersonResponse>();
+    for (const result$ of [made.me$, made.saved$, made.answered$, made.left$] as Observable<{ status: string; me?: PersonResponse | null }>[]) {
+      result$.subscribe((result) => {
+        if (result.status === 'success' && result.me != null) person$.next(result.me);
+      });
+    }
     return {
-      meResult$: me$.asObservable(),
+      meResult$: made.me$.asObservable(),
+      person$: person$.asObservable(),
+      saveDetailsResult$: made.saved$.asObservable(),
+      answerInvitationResult$: made.answered$.asObservable(),
+      leaveCalendarResult$: made.left$.asObservable(),
+      saveDetails: made.saveDetails,
+      answerInvitation: made.answerInvitation,
+      leaveCalendar: made.leaveCalendar,
       getMe: () => {
         asked();
-        if (people === 'silent') return;
-        store.session$.pipe(take(1)).subscribe((session) => me$.next(people(session!.email)));
+        if (made.answer !== undefined) made.me$.next({ status: 'success', me: made.answer });
+        else if (people !== 'silent') store.session$.pipe(take(1)).subscribe((session) => made.me$.next(people(session!.email)));
       },
     };
   };
@@ -2106,15 +2135,17 @@ describe('the navigation', () => {
   describe('the users, the Administrator\'s third screen', () => {
     const USERS_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/users';
     const LIST = 'GET /calendars/01M6DMBE00CA1ENDAR00000001/users';
-    const NOT_AVAILABLE = 'This cannot be done from this page yet.';
+    const INVITE = 'POST /calendars/01M6DMBE00CA1ENDAR00000001/users';
     const BEARER = 'Bearer access-token-admin';
-    const usersOf = (...usernames: string[]) => json(200, { users: usernames.map((username) => linked(username)) });
+    const usersOf = (...names: string[]) => json(200, { users: names.map((name) => linked(name, name.startsWith('new') ? 'pending' : 'accepted')) });
+    const invited = (name: string) => json(202, { userId: personId(name), email: `${name}@example.com`, status: 'pending' });
     const calls = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url.startsWith(CONFIG.apiUrl));
     const sent = () => calls().map(([url, init]) => `${init.method} ${url.slice(CONFIG.apiUrl.length)}`);
     const at = (hash: string) => window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
-    const names = () => [...document.querySelectorAll('#users .list .username')].map((name) => name.textContent);
-    const listed = (...usernames: string[]) => vi.waitFor(() => expect(names()).toEqual(usernames));
-    const field = () => find<HTMLInputElement>('#users [name="username"]');
+    // The rows, by the address of each person.
+    const names = () => [...document.querySelectorAll('#users .list .email')].map((email) => email.textContent!.replace('@example.com', ''));
+    const listed = (...people: string[]) => vi.waitFor(() => expect(names()).toEqual(people));
+    const field = () => find<HTMLInputElement>('#users [name="email"]');
     const form = () => find<HTMLFormElement>('#users form.create');
     const invite = () => find<HTMLDialogElement>('#users dialog.invite');
     const inviteText = (part: string) => find(`#users dialog.invite .${part}`).textContent;
@@ -2124,27 +2155,21 @@ describe('the navigation', () => {
     // Whether a text is in the page's source, in a field or in the address.
     const anywhere = (text: string) => html().includes(text) || fields().some((value) => value.includes(text)) || window.location.href.includes(text);
     // The Administrator on the users' address, with the list read.
-    const onUsers = async (...usernames: string[]) => {
+    const onUsers = async (...people: string[]) => {
       at('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
-      fetchMock.mockResolvedValueOnce(usersOf(...usernames));
+      fetchMock.mockResolvedValueOnce(usersOf(...people));
       const made = mounted(ADMIN);
-      await listed(...usernames);
+      await listed(...people);
       return made;
     };
-    // Types a username and four good facts into the create form.
-    function typeIn(username: string) {
-      field().value = username;
-      const facts = summary(username.trim());
-      for (const name of ['givenName', 'familyName', 'email', 'address'] as const) find<HTMLInputElement>(`#users form.create [name="${name}"]`).value = facts[name];
-    }
-    // Types a name, presses "Create user" and "Confirm": the service sends nothing and the dialog
-    // says so; the list is read again, and the server lists `after`.
-    const create = async (username: string, after: string[]) => {
-      fetchMock.mockResolvedValueOnce(usersOf(...after));
-      typeIn(username);
+    // Types an address, presses "Invite" and "Confirm": the invitation goes, the dialog says
+    // where, and the list is read again, the server listing `after`.
+    const inviting = async (name: string, after: string[]) => {
+      fetchMock.mockResolvedValueOnce(invited(name)).mockResolvedValueOnce(usersOf(...after));
+      field().value = `${name}@example.com`;
       submit(form());
       find('#users dialog.invite .submit').click();
-      expect(inviteText('error')).toBe(NOT_AVAILABLE);
+      await vi.waitFor(() => expect(inviteText('answer')).toBe(`An invitation was sent to ${name}@example.com.`));
       await listed(...after);
     };
     const becomesVisible = () => {
@@ -2170,7 +2195,7 @@ describe('the navigation', () => {
       expect(apiCalls()).toEqual([[USERS_URL, BEARER]]);
       expect(sent()).toEqual([LIST]);
       expect(find('#users .loading').hidden).toBe(true);
-      expect(find('#users .field .hint').textContent).toMatch(/^A username has 3 to 32 characters/);
+      expect([find('#users .list li .name').textContent, find('#users .list li .address').textContent, find('#users .list li .status').textContent]).toEqual(['alice', 'Street of alice', 'accepted']);
       for (const token of TOKENS) expect(html()).not.toContain(token);
     });
 
@@ -2203,42 +2228,58 @@ describe('the navigation', () => {
       expect(sent()).toEqual([LIST, LIST]);
     });
 
-    it('a create: the last look at the address, "Confirm" sends nothing and the dialog says that this cannot be done, still open, what was typed kept, and the list read again', async () => {
+    it('an invitation: the last look at the address, "Confirm" sends it with the person\'s token, the dialog says where it went, the field is emptied and the list read again', async () => {
       await onUsers('alice');
-      typeIn(' carol ');
+      field().value = 'NewCarol@Example.com';
       submit(form());
-      const carol = summary('carol');
       expect(invite().open).toBe(true);
-      expect(inviteText('question')).toBe(`An invitation will be sent to ${carol.email}.`);
+      expect(inviteText('question')).toBe('An invitation will be sent to newcarol@example.com.');
       expect(sent()).toEqual([LIST]);
 
-      fetchMock.mockResolvedValueOnce(usersOf('alice', 'bob'));
+      fetchMock.mockResolvedValueOnce(invited('newcarol')).mockResolvedValueOnce(usersOf('alice', 'newcarol'));
       find('#users dialog.invite .submit').click();
-      expect([inviteText('error'), inviteText('answer'), invite().open]).toEqual([NOT_AVAILABLE, '', true]);
-      await listed('alice', 'bob');
-      expect(sent()).toEqual([LIST, LIST]);
-      expect([field().value, field().hasAttribute('aria-invalid'), find<HTMLButtonElement>('#users form.create .submit').disabled]).toEqual([' carol ', false, false]);
+      await listed('alice', 'newcarol');
+      expect(sent()).toEqual([LIST, INVITE, LIST]);
+      const [, init] = calls()[1]!;
+      expect([JSON.parse(String(init.body)), (init.headers as Record<string, string>).Authorization]).toEqual([{ email: 'newcarol@example.com' }, BEARER]);
+      expect([inviteText('answer'), inviteText('error'), invite().open, field().value]).toEqual(['An invitation was sent to newcarol@example.com.', '', true, '']);
+      expect(find('#users .list li:nth-child(2) .status').textContent).toBe('invited');
 
-      find('#users dialog.invite .back').click();
+      find('#users dialog.invite .done').click();
       expect(invite().open).toBe(false);
+    });
+
+    it.each([
+      [409, 'already_invited', PAGE_TEXTS_EN.failures.reasons.already_invited],
+      [429, 'invitation_limit_reached', PAGE_TEXTS_EN.failures.reasons.invitation_limit_reached],
+      [503, 'mail_unavailable', PAGE_TEXTS_EN.failures.reasons.mail_unavailable],
+    ])('an invitation answered %i %s: its sentence in the dialog, still open, what was typed kept, and the list read again', async (status, code, sentence) => {
+      await onUsers('alice');
+      field().value = 'carol@example.com';
+      submit(form());
+      fetchMock.mockResolvedValueOnce(json(status, { error: code, message: 'for a developer' })).mockResolvedValueOnce(usersOf('alice'));
+      find('#users dialog.invite .submit').click();
+      await vi.waitFor(() => expect(inviteText('error')).toBe(sentence));
+      await vi.waitFor(() => expect(sent()).toEqual([LIST, INVITE, LIST]));
+      expect([invite().open, field().value, html().includes('for a developer')]).toEqual([true, 'carol@example.com', false]);
     });
 
     it('"Back" at the last look sends nothing and keeps what was typed', async () => {
       await onUsers('alice');
-      typeIn('carol');
+      field().value = 'carol@example.com';
       submit(form());
       find('#users dialog.invite .back').click();
       expect(invite().open).toBe(false);
       expect(sent()).toEqual([LIST]);
-      expect(field().value).toBe('carol');
+      expect(field().value).toBe('carol@example.com');
     });
 
-    it('a text that is not a username is refused under the field, with no request sent and no dialog', async () => {
+    it('a text that is no address is refused under the field, with no request sent and no dialog', async () => {
       await onUsers('alice');
-      for (const text of ['Bob', 'ab', '', 'alice smith']) {
+      for (const text of ['carol', '', 'carol@']) {
         field().value = text;
         submit(form());
-        expect(find('#users .field .refusal').textContent, text).toMatch(/^A username has 3 to 32 characters/);
+        expect(find('#users .field .refusal').textContent, text).toBe(PAGE_TEXTS_EN.profile.email(254));
         expect(field().getAttribute('aria-invalid'), text).toBe('true');
         expect(field().value, text).toBe(text);
       }
@@ -2247,82 +2288,89 @@ describe('the navigation', () => {
       expect(invite().open).toBe(false);
     });
 
-    it('"Resend invitation" on a person whose invitation waits: the last look, then "Confirm" sends nothing and the dialog says that this cannot be done', async () => {
-      at('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
-      fetchMock.mockResolvedValueOnce(json(200, { users: [linked('alice'), linked('newbie', 'pending')] }));
-      mounted(ADMIN);
-      await listed('alice', 'newbie@example.com');
+    it('"Send again" on a person whose invitation waits: the last look, then "Confirm" sends the invitation of that person again and the list is read again', async () => {
+      await onUsers('alice', 'newbie');
       expect(find('#users .list li:nth-child(1) .ask-resend').hidden).toBe(true);
       expect(find('#users .list li:nth-child(2) .status').textContent).toBe('invited');
       find('#users .list li:nth-child(2) .ask-resend').click();
       expect(inviteText('question')).toBe('An invitation will be sent to newbie@example.com.');
 
-      fetchMock.mockResolvedValueOnce(json(200, { users: [linked('alice'), linked('newbie', 'pending')] }));
+      fetchMock.mockResolvedValueOnce(invited('newbie')).mockResolvedValueOnce(usersOf('alice', 'newbie'));
       find('#users dialog.invite .submit').click();
-      expect(inviteText('error')).toBe(NOT_AVAILABLE);
-      await vi.waitFor(() => expect(sent()).toEqual([LIST, LIST]));
+      await vi.waitFor(() => expect(inviteText('answer')).toBe('An invitation was sent to newbie@example.com.'));
+      await vi.waitFor(() => expect(sent()).toEqual([LIST, `${INVITE}/${personId('newbie')}/invitation`, LIST]));
     });
 
-    it('a delete: the dialog names the user, "Keep" asks nothing, "Delete user" sends nothing and the dialog says that this cannot be done, still open, and the list is read again', async () => {
+    it('a removal: the dialog says that the appointments still to come are cancelled, "Keep" asks nothing, "Remove" sends the removal, the dialog closes and the list is read again', async () => {
       await onUsers('alice', 'bob');
-      find('#users .list li:nth-child(2) .ask-delete').click();
+      find('#users .list li:nth-child(2) .ask-remove').click();
       expect(remove().open).toBe(true);
-      expect(find('#users dialog.delete .question').textContent).toBe('Delete bob? Their future appointments will be cancelled. This cannot be undone.');
+      expect(find('#users dialog.delete .question').textContent).toBe('Remove bob from this calendar? Their appointments still to come will be cancelled. This cannot be undone.');
       find('#users dialog.delete .keep').click();
       expect(remove().open).toBe(false);
       expect(sent()).toEqual([LIST]);
 
-      find('#users .list li:nth-child(2) .ask-delete').click();
-      fetchMock.mockResolvedValueOnce(usersOf('alice', 'bob'));
+      find('#users .list li:nth-child(2) .ask-remove').click();
+      fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(usersOf('alice'));
       find('#users dialog.delete .submit').click();
-      expect(find('#users dialog.delete .error').textContent).toBe(NOT_AVAILABLE);
-      await vi.waitFor(() => expect(sent()).toEqual([LIST, LIST]));
+      await listed('alice');
+      expect(sent()).toEqual([LIST, `DELETE /calendars/01M6DMBE00CA1ENDAR00000001/users/${personId('bob')}`, LIST]);
+      expect(remove().open).toBe(false);
+    });
+
+    it('a removal that fails: why in the dialog, still open, and the list read again', async () => {
+      await onUsers('alice', 'bob');
+      find('#users .list li:nth-child(2) .ask-remove').click();
+      fetchMock.mockResolvedValueOnce(json(404, { error: 'user_not_found', message: 'for a developer' })).mockResolvedValueOnce(usersOf('alice', 'bob'));
+      find('#users dialog.delete .submit').click();
+      await vi.waitFor(() => expect(find('#users dialog.delete .error').textContent).toBe(PAGE_TEXTS_EN.failures.reasons.user_not_found));
+      await vi.waitFor(() => expect(sent()).toHaveLength(3));
       await vi.waitFor(() => expect(find('#users .loading').hidden).toBe(true));
       expect([remove().open, find<HTMLButtonElement>('#users dialog.delete .submit').disabled, names()]).toEqual([true, false, ['alice', 'bob']]);
     });
 
     it('with the invitation\'s dialog open, the tab shown again reads the list again and leaves the dialog as it is', async () => {
       await onUsers('alice');
-      await create('carol', ['alice', 'carol']);
-      fetchMock.mockResolvedValueOnce(usersOf('alice', 'carol', 'dave'));
+      await inviting('newcarol', ['alice', 'newcarol']);
+      fetchMock.mockResolvedValueOnce(usersOf('alice', 'dave', 'newcarol'));
       becomesVisible();
-      await listed('alice', 'carol', 'dave');
-      expect(sent()).toEqual([LIST, LIST, LIST]);
-      expect([invite().open, inviteText('error')]).toEqual([true, NOT_AVAILABLE]);
+      await listed('alice', 'dave', 'newcarol');
+      expect(sent()).toEqual([LIST, INVITE, LIST, LIST]);
+      expect([invite().open, inviteText('answer')]).toEqual([true, 'An invitation was sent to newcarol@example.com.']);
     });
 
     it('users, week, users: nothing left over or doubled, the invitation\'s dialog not opened again, and the book dialog\'s list asked for at its opening', async () => {
       await onUsers('alice');
-      await create('carol', ['alice', 'carol']);
-      find('#users dialog.invite .back').click();
+      await inviting('newcarol', ['alice', 'newcarol']);
+      find('#users dialog.invite .done').click();
 
       // The week: the users screen is left and emptied.
       fetchMock.mockResolvedValueOnce(json(200, adminWeek()));
       links()[0]!.click();
       await weekDrawn();
       expect([find('#users').hidden, names(), field().value]).toEqual([true, [], '']);
-      expect(anywhere('carol')).toBe(false);
+      expect(anywhere('newcarol')).toBe(false);
 
-      // The book dialog asks for its list itself.
-      fetchMock.mockResolvedValueOnce(usersOf('alice', 'carol'));
+      // The book dialog asks for its list itself, and offers the people who accepted only.
+      fetchMock.mockResolvedValueOnce(usersOf('alice', 'newcarol'));
       find('#week .slot').click();
       const picker = find<HTMLSelectElement>('#week dialog.book [name="userId"]');
-      await vi.waitFor(() => expect([...picker.options].map((option) => option.value)).toEqual([personId('alice'), personId('carol')]));
+      await vi.waitFor(() => expect([...picker.options].map((option) => option.value)).toEqual([personId('alice')]));
       find<HTMLDialogElement>('#week dialog.book').close();
 
       // Back: the list is read again, not taken from what the book dialog was answered, and
-      // the create of the first visit, which the session's service still holds, opens nothing.
-      fetchMock.mockResolvedValueOnce(usersOf('alice', 'carol', 'dave'));
+      // the invitation of the first visit, which the calendar's service still holds, opens nothing.
+      fetchMock.mockResolvedValueOnce(usersOf('alice', 'dave', 'newcarol'));
       links()[2]!.click();
-      await listed('alice', 'carol', 'dave');
+      await listed('alice', 'dave', 'newcarol');
       expect(invite().open).toBe(false);
-      expect(sent()).toEqual([LIST, LIST, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-16&to=2026-11-22', LIST, LIST]);
+      expect(sent()).toEqual([LIST, INVITE, LIST, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-16&to=2026-11-22', LIST, LIST]);
       expect(document.querySelectorAll('#app .nav a')).toHaveLength(6);
       expect(days()).toHaveLength(0);
 
-      // A new create on this visit asks about its own address.
-      await create('erin', ['alice', 'carol', 'dave', 'erin']);
-      expect(inviteText('question')).toBe(`An invitation will be sent to ${summary('erin').email}.`);
+      // A new invitation on this visit asks about its own address.
+      await inviting('newerin', ['alice', 'dave', 'newcarol', 'newerin']);
+      expect(inviteText('answer')).toBe('An invitation was sent to newerin@example.com.');
     });
 
     it('signing out with the invitation\'s dialog open leaves its address nowhere in the document; the next person sees nothing of the first, and the same Administrator again is not shown it', async () => {
@@ -2332,15 +2380,15 @@ describe('the navigation', () => {
       fetchMock.mockResolvedValueOnce(usersOf('alice', 'bob'));
       store.set(ADMIN);
       await listed('alice', 'bob');
-      await create('carol', ['alice', 'bob', 'carol']);
-      field().value = 'dave';
-      find('#users .list li:nth-child(2) .ask-delete').click(); // the emulated page lets a click through a modal dialog
+      await inviting('newcarol', ['alice', 'bob', 'newcarol']);
+      field().value = 'dave@example.com';
+      find('#users .list li:nth-child(2) .ask-remove').click(); // the emulated page lets a click through a modal dialog
       expect([invite().open, remove().open]).toEqual([true, true]);
-      expect(anywhere(summary('carol').email)).toBe(true);
+      expect(anywhere('newcarol@example.com')).toBe(true);
 
       signOut.click();
       expect([invite().open, remove().open]).toEqual([false, false]);
-      for (const gone of ['carol', 'bob', 'dave', 'alice', 'A username has', 'Delete bob', 'An invitation']) expect(anywhere(gone), gone).toBe(false);
+      for (const gone of ['newcarol', 'bob', 'dave', 'alice', 'Remove bob', 'An invitation was']) expect(anywhere(gone), gone).toBe(false);
       expect(fields().every((value) => value === '')).toBe(true);
       expect(html()).toBe(before);
       expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/users'); // signing out leaves the address
@@ -2353,16 +2401,16 @@ describe('the navigation', () => {
       await weekDrawn();
       expect(apiCalls().slice(asked)).toEqual([[WEEK_URL, 'Bearer access-token-alice']]);
       expect([find('#users').hidden, names()]).toEqual([true, []]);
-      for (const gone of ['carol', 'bob']) expect(anywhere(gone), gone).toBe(false);
+      for (const gone of ['newcarol', 'bob']) expect(anywhere(gone), gone).toBe(false);
 
-      // The same Administrator again: a session of its own, whose service was never asked to create anyone.
+      // The same Administrator again: a stay of its own, whose service was never asked to invite anyone.
       signOut.click();
       at('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
-      fetchMock.mockResolvedValueOnce(usersOf('alice', 'bob', 'carol'));
+      fetchMock.mockResolvedValueOnce(usersOf('alice', 'bob', 'newcarol'));
       store.set(ADMIN);
-      await listed('alice', 'bob', 'carol');
+      await listed('alice', 'bob', 'newcarol');
       expect(invite().open).toBe(false);
-      expect(anywhere('An invitation')).toBe(false);
+      expect(anywhere('An invitation was')).toBe(false);
     });
   });
   // The availability, the first screen that uses two services at once, and a third for the
@@ -3250,39 +3298,52 @@ describe('"My details", for both roles', () => {
     expect([row.path, row.label(PAGE_TEXTS_EN.frame), row.roles, row.element]).toEqual(['/me', 'My details', ['admin', 'user'], '#me']);
   });
 
-  it('a User on #/me: one GET /me with the person\'s token, the details shown, no Edit, and the sentence that says whom to ask', async () => {
+  it('a User on #/me: one GET /me with the person\'s token, the details shown, and Edit', async () => {
     at('#/calendars/01M6DMBE00CA1ENDAR00000001/me');
     fetchMock.mockResolvedValueOnce(json(200, personOf('alice', { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' })));
     mounted(ALICE);
     expect(links().at(-2)!.getAttribute('aria-current')).toBe('page');
     await vi.waitFor(() => expect(one('.details').hidden).toBe(false));
     expect(apiCalls()).toEqual([['http://api.test/me', 'Bearer access-token-alice']]);
-    expect(values()).toEqual(['alice@example.com', 'User', 'Alice', 'Liddell', 'Piazza 7']);
-    expect([one('.ask-edit').hidden, one('.user-only').hidden]).toEqual([true, false]);
+    expect(values()).toEqual(['alice@example.com', 'Alice', 'Liddell', 'Piazza 7']);
+    expect(one('.ask-edit').hidden).toBe(false);
   });
 
-  it('the Administrator without details yet: "Not set"; Edit, Save: nothing is sent, the dialog says that this cannot be done, still open, and the details are read again', async () => {
+  it('Edit, Save: the three details go in one PUT /me with the person\'s token, the dialog closes and the details are read again', async () => {
     at('#/calendars/01M6DMBE00CA1ENDAR00000001/me');
     fetchMock.mockResolvedValueOnce(json(200, personOf('ada')));
     mounted(ADMIN);
     await vi.waitFor(() => expect(one('.details').hidden).toBe(false));
-    expect(values().slice(2)).toEqual(['Not set', 'Not set', 'Not set']);
     one('.ask-edit').click();
     expect(one<HTMLDialogElement>('dialog.edit').open).toBe(true);
-    for (const [name, value] of Object.entries({ givenName: 'Ada', familyName: 'Lovelace', email: 'Ada@Example.com', address: 'Via dei Calcoli 1' })) one<HTMLInputElement>(`dialog.edit [name="${name}"]`).value = value;
-    fetchMock.mockResolvedValueOnce(json(200, personOf('ada')));
+    const typed = { givenName: 'Ada', familyName: 'Lovelace', address: 'Via dei Calcoli 1' };
+    for (const [name, value] of Object.entries(typed)) one<HTMLInputElement>(`dialog.edit [name="${name}"]`).value = value;
+    fetchMock.mockResolvedValueOnce(json(200, ADA)).mockResolvedValueOnce(json(200, ADA));
     submit(one<HTMLFormElement>('dialog.edit form'));
-    await vi.waitFor(() => expect(sent()).toEqual(['GET /me', 'GET /me']));
-    expect(one<HTMLDialogElement>('dialog.edit').open).toBe(true);
-    expect(one('dialog.edit').textContent).toContain('This cannot be done from this page yet.');
-    expect(values().slice(2)).toEqual(['Not set', 'Not set', 'Not set']);
+    await vi.waitFor(() => expect(sent()).toEqual(['GET /me', 'PUT /me', 'GET /me']));
+    const [, init] = (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url.startsWith(CONFIG.apiUrl))[1]!;
+    expect([JSON.parse(String(init.body)), (init.headers as Record<string, string>).Authorization]).toEqual([typed, 'Bearer access-token-admin']);
+    await vi.waitFor(() => expect(values()).toEqual(['ada@example.com', 'Ada', 'Lovelace', 'Via dei Calcoli 1']));
+    expect(one<HTMLDialogElement>('dialog.edit').open).toBe(false);
+  });
+
+  it('a save that fails: why in the dialog, still open, and the details read again', async () => {
+    at('#/calendars/01M6DMBE00CA1ENDAR00000001/me');
+    fetchMock.mockResolvedValueOnce(json(200, ADA));
+    mounted(ADMIN);
+    await vi.waitFor(() => expect(one('.details').hidden).toBe(false));
+    one('.ask-edit').click();
+    fetchMock.mockResolvedValueOnce(json(500, { error: 'internal_error', message: 'for a developer' })).mockResolvedValueOnce(json(200, ADA));
+    submit(one<HTMLFormElement>('dialog.edit form'));
+    await vi.waitFor(() => expect(sent()).toEqual(['GET /me', 'PUT /me', 'GET /me']));
+    expect([one<HTMLDialogElement>('dialog.edit').open, one('dialog.edit .failure').textContent]).toEqual([true, PAGE_TEXTS_EN.failures.reasons.internal_error]);
   });
 
   it('signing out leaves no fact of the person in the page', async () => {
     at('#/calendars/01M6DMBE00CA1ENDAR00000001/me');
     fetchMock.mockResolvedValueOnce(json(200, ADA));
     const { store } = mounted(ADMIN);
-    await vi.waitFor(() => expect(values()[2]).toBe('Ada'));
+    await vi.waitFor(() => expect(values()[1]).toBe('Ada'));
     one('.ask-edit').click();
     store.clear();
     expect(one<HTMLDialogElement>('dialog.edit').open).toBe(false);
@@ -3549,7 +3610,8 @@ describe('the person\'s language', () => {
     list().dispatchEvent(new Event('change'));
     expect([account.written, account.reads, window.location.hash, document.documentElement.lang]).toEqual([['it'], 1, '#/calendars/01M6DMBE00CA1ENDAR00000001/me', 'it']);
     expect([find('#me').hidden, list().value, list().disabled, find('#app .sign-out').textContent]).toEqual([false, 'it', false, 'Esci']);
-    await vi.waitFor(() => expect(find('#me .details dd.role').textContent).toBe('Utente'));
+    await vi.waitFor(() => expect(find('#me .details').hidden).toBe(false));
+    expect(find('#app .role').textContent).toBe('Utente');
     expect(apiCalls().map(([url]) => url)).toEqual(['http://api.test/me', 'http://api.test/me']);
   });
 
@@ -3624,7 +3686,22 @@ describe('the calendar on screen', () => {
   const inNone = (email: string): MeResult => ({ status: 'success', me: personOf('alice', { email, calendars: [], invitations: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user', invitedAt: '2026-11-20T10:00:00.000Z' }] }) });
   const superuser = (email: string): MeResult => ({ status: 'success', me: personOf('root', { email, superuser: true, calendars: [] }) });
   const unread = (): MeResult => ({ status: 'failure', reason: 'network', message: 'for a developer' });
-  const standIn = () => [find('#calendars').hidden, find('#calendars .failure').hidden, find('#calendars .failure').textContent, find('#calendars .empty').hidden, find('#calendars .empty').textContent];
+  // "Calendars": whether it is on show, why it could not be read, the sentence of a person in no
+  // calendar, and the names of its two lists.
+  const rowsOf = (part: string) => [...document.querySelectorAll(`#calendars .${part} .list .name`)].map((name) => name.textContent);
+  const standIn = () => [find('#calendars').hidden, find('#calendars .unread .error').textContent, find('#calendars .yours .empty').textContent, rowsOf('yours'), rowsOf('invitations')];
+  const outsideLinks = () => links().map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')]);
+  const OUTSIDE = [
+    ['Calendars', '#/calendars'],
+    ['My details', '#/me'],
+    ['Password', '#/password'],
+  ];
+  const marked = (shown: string) => OUTSIDE.map(([label, href]) => [label, href, href === shown ? 'page' : null]);
+  const go = (hash: string) => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+  };
+  const INVITATION = { calendarId: BRUNO, name: 'Studio Bruno', role: 'user' as const, invitedAt: '2026-11-20T10:00:00.000Z' };
 
   it('nothing is shown while GET /me is not answered: one read, the login gone, the frame hidden and no request of a calendar', () => {
     const { store, loginRoot, frame, reads } = mounted(null, undefined, undefined, 'silent');
@@ -3649,29 +3726,12 @@ describe('the calendar on screen', () => {
     expect([calendarName.textContent, calendarName.children.length]).toEqual(['<script>window.hacked = true</script>', 0]);
   });
 
-  it('several calendars and an address that names none: the first by name, whatever the order of the answer', () => {
-    const { calendarName, role } = mounted(ALICE, undefined, undefined, inTwo);
-    expect([calendarName.textContent, role.textContent, window.location.hash]).toEqual(['Studio Ada', 'User', `#/calendars/${CALENDAR}/week`]);
-  });
-
   it('the calendar of the address is shown, with the role the person has in it and the screens of that role', () => {
     at(`#/calendars/${BRUNO}/settings`);
     const { calendarName, role } = mounted(ALICE, undefined, undefined, inTwo);
     expect([calendarName.textContent, role.textContent, window.location.hash, find('#settings').hidden]).toEqual(['Studio Bruno', 'Administrator', `#/calendars/${BRUNO}/settings`, false]);
     expect(links().map((a) => a.textContent)).toEqual(['Week', 'Settings', 'Users', 'Availability', 'My details', 'Password']);
     expect(viewsAsked()).toEqual([`/calendars/${BRUNO}/settings`, `/calendars/${BRUNO}/mail/settings`]);
-  });
-
-  it('the address changed to another calendar of the person: the first is left, the header, the links and the requests are the second one\'s', () => {
-    const { calendarName, role } = mounted(ALICE, undefined, undefined, inTwo);
-    find<HTMLInputElement>('#assistant [name="message"]').value = 'typed in the first calendar';
-    window.location.hash = `#/calendars/${BRUNO}/week`;
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-    expect([calendarName.textContent, role.textContent, find('#week').hidden, find('#assistant').hidden]).toEqual(['Studio Bruno', 'Administrator', false, false]);
-    expect(links().map((a) => a.getAttribute('href'))).toContain(`#/calendars/${BRUNO}/users`);
-    expect(viewsAsked().filter((path) => path.endsWith('/view'))).toEqual([`/calendars/${CALENDAR}/view`, `/calendars/${BRUNO}/view`]);
-    expect(html()).not.toContain('typed in the first calendar');
-    expect(find<HTMLInputElement>('#assistant [name="message"]').value).toBe('');
   });
 
   it('a screen of the other role in the address of a calendar: the first screen of the person\'s role there', () => {
@@ -3683,7 +3743,6 @@ describe('the calendar on screen', () => {
   it.each([
     ['another\'s calendar', `#/calendars/${OTHERS}/week`],
     ['no calendar and a screen', '#/week'],
-    ['the address of no calendar', '#/calendars'],
     ['a calendar and nothing after it', `#/calendars/${OTHERS}`],
   ])('an address that names %s is put right in place, to the person\'s calendar, and nothing is asked of another', (_name, hash) => {
     at(hash);
@@ -3699,35 +3758,6 @@ describe('the calendar on screen', () => {
     expect(window.location.hash).toBe(`#/calendars/${BRUNO}/week`);
   });
 
-  it('a person in no calendar, with an invitation waiting: the frame with their address and "Sign out", the sentence that they are in none, no link, no panel, no request', () => {
-    at(`#/calendars/${BRUNO}/week`);
-    const { frame, username, calendarName, role, signOut, store, loginRoot } = mounted(ALICE, undefined, undefined, (email) => (email.startsWith('admin') ? inCalendar(email) : inNone(email)));
-    expect([frame.hidden, username.textContent, calendarName.textContent, role.textContent, window.location.hash]).toEqual([false, 'alice@example.com', '', '', '#/calendars']);
-    expect(standIn()).toEqual([false, true, '', false, PAGE_TEXTS_EN.failures.reasons.no_role]);
-    expect([links(), find('#assistant').hidden, find('#week').hidden, apiCalls()]).toEqual([[], true, true, []]);
-    signOut.click();
-    expect([loginRoot.hidden, frame.hidden]).toEqual([false, true]);
-    expect(standIn()).toEqual([true, true, '', true, '']);
-    // The next person finds nothing of it.
-    store.set(ADMIN);
-    expect([find('#calendars').hidden, find('#week').hidden]).toEqual([true, false]);
-  });
-
-  it('GET /me fails: the frame says why in the person\'s words, never the service\'s, and shows no calendar', () => {
-    const { frame, calendarName } = mounted(ALICE, undefined, undefined, unread);
-    expect([frame.hidden, calendarName.textContent, window.location.hash]).toEqual([false, '', '#/calendars']);
-    expect(standIn()).toEqual([false, false, PAGE_TEXTS_EN.failures.reasons.network, true, '']);
-    expect([links(), find('#assistant').hidden, apiCalls()]).toEqual([[], true, []]);
-    expect(html()).not.toContain('for a developer');
-  });
-
-  it('a super-user with no calendar in the address: the frame, and nothing said of a calendar', () => {
-    const { frame } = mounted(ALICE, undefined, undefined, superuser);
-    expect([frame.hidden, window.location.hash]).toEqual([false, '#/calendars']);
-    expect(standIn()).toEqual([false, true, '', true, '']);
-    expect(apiCalls()).toEqual([]);
-  });
-
   it('a super-user at the address of a calendar: the Administrator\'s screens of it, the name left empty', () => {
     at(`#/calendars/${OTHERS}/availability`);
     const { calendarName, role } = mounted(ALICE, undefined, undefined, superuser);
@@ -3741,15 +3771,6 @@ describe('the calendar on screen', () => {
     expect([window.location.hash, find('#calendars').hidden, apiCalls()]).toEqual(['#/calendars', false, []]);
   });
 
-  it('a super-user leaving a calendar for the address of none: the calendar is left, its header and links gone', () => {
-    at(`#/calendars/${OTHERS}/week`);
-    const { role } = mounted(ALICE, undefined, undefined, superuser);
-    expect(links()).toHaveLength(6);
-    window.location.hash = '#/calendars';
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-    expect([role.textContent, links(), find('#week').hidden, find('#assistant').hidden, find('#calendars').hidden]).toEqual(['', [], true, true, false]);
-  });
-
   it('a change of language enters the frame again in the same calendar and on the same screen, with no second read of the person', () => {
     at(`#/calendars/${BRUNO}/availability`);
     const account = fakeAccount('en');
@@ -3761,11 +3782,312 @@ describe('the calendar on screen', () => {
     expect(viewsAsked()).toEqual([...Array<null>(2)].flatMap(() => ['/settings', '/types', '/patterns'].map((path) => `/calendars/${BRUNO}${path}`)));
   });
 
-  it('a change of language where no calendar is shown says the same in the new language', () => {
+  it('several calendars and an address that names none: "Calendars", with each by name and role, a way into each, and no request of a calendar', () => {
+    const { calendarName, role } = mounted(ALICE, undefined, undefined, inTwo);
+    expect([calendarName.textContent, role.textContent, window.location.hash]).toEqual(['', '', '#/calendars']);
+    expect(standIn()).toEqual([false, '', '', ['Studio Bruno', 'Studio Ada'], []]);
+    expect(outsideLinks()).toEqual(marked('#/calendars'));
+    expect([...document.querySelectorAll('#calendars .yours .open')].map((a) => a.getAttribute('href'))).toEqual([`#/calendars/${BRUNO}`, `#/calendars/${CALENDAR}`]);
+    // "Leave this calendar" for the calendar the person is a User of only.
+    expect([...document.querySelectorAll<HTMLElement>('#calendars .yours .ask-leave')].map((button) => button.hidden)).toEqual([true, false]);
+    expect([find('#assistant').hidden, find('#app .to-calendars').hidden, find('#week').hidden, apiCalls()]).toEqual([true, true, true, []]);
+  });
+
+  it('from "Calendars" into a calendar and back: the way in leads to the role\'s first screen there, the header then offers the way back, and coming back leaves the calendar', () => {
+    const { calendarName, role, reads } = mounted(ALICE, undefined, undefined, inTwo);
+    go(find('#calendars .yours .open').getAttribute('href')!);
+    expect([calendarName.textContent, role.textContent, window.location.hash, find('#calendars').hidden, find('#assistant').hidden]).toEqual(['Studio Bruno', 'Administrator', `#/calendars/${BRUNO}/week`, true, false]);
+    expect(rowsOf('yours')).toEqual([]);
+    const back = find<HTMLAnchorElement>('#app .to-calendars');
+    expect([back.hidden, back.getAttribute('href'), back.textContent]).toEqual([false, '#/calendars', 'Calendars']);
+    const before = reads();
+    go(back.getAttribute('href')!);
+    expect([calendarName.textContent, role.textContent, back.hidden, find('#week').hidden, find('#assistant').hidden]).toEqual(['', '', true, true, true]);
+    expect(standIn()).toEqual([false, '', '', ['Studio Bruno', 'Studio Ada'], []]);
+    // "Calendars" reads who the person is again each time it is entered.
+    expect(reads()).toBe(before + 1);
+  });
+
+  it('the address changed to another calendar of the person: the first is left, the header, the links and the requests are the second one\'s', () => {
+    at(`#/calendars/${CALENDAR}/week`);
+    const { calendarName, role } = mounted(ALICE, undefined, undefined, inTwo);
+    find<HTMLInputElement>('#assistant [name="message"]').value = 'typed in the first calendar';
+    go(`#/calendars/${BRUNO}/week`);
+    expect([calendarName.textContent, role.textContent, find('#week').hidden, find('#assistant').hidden]).toEqual(['Studio Bruno', 'Administrator', false, false]);
+    expect(links().map((a) => a.getAttribute('href'))).toContain(`#/calendars/${BRUNO}/users`);
+    expect(viewsAsked().filter((path) => path.endsWith('/view'))).toEqual([`/calendars/${CALENDAR}/view`, `/calendars/${BRUNO}/view`]);
+    expect(html()).not.toContain('typed in the first calendar');
+    expect(find<HTMLInputElement>('#assistant [name="message"]').value).toBe('');
+  });
+
+  it('one calendar and the address of "Calendars": the address wins, and the one calendar is listed', () => {
+    at('#/calendars');
+    const { calendarName } = mounted(ALICE);
+    expect([calendarName.textContent, window.location.hash]).toEqual(['', '#/calendars']);
+    expect(standIn()).toEqual([false, '', '', ['Studio Ada'], []]);
+  });
+
+  it('one calendar and an invitation waiting: "Calendars", not the calendar', () => {
+    mounted(ALICE, undefined, undefined, (email) => ({ status: 'success', me: personOf('alice', { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user' }], invitations: [INVITATION] }) }));
+    expect(window.location.hash).toBe('#/calendars');
+    expect(standIn()).toEqual([false, '', '', ['Studio Ada'], ['Studio Bruno']]);
+  });
+
+  it('a person in no calendar, with an invitation waiting: "Calendars" with their address and "Sign out", the invitation, the sentence that they are in none, no panel, no request of a calendar', () => {
+    at(`#/calendars/${BRUNO}/week`);
+    const { frame, username, calendarName, role, signOut, store, loginRoot } = mounted(ALICE, undefined, undefined, (email) => (email.startsWith('admin') ? inCalendar(email) : inNone(email)));
+    expect([frame.hidden, username.textContent, calendarName.textContent, role.textContent, window.location.hash]).toEqual([false, 'alice@example.com', '', '', '#/calendars']);
+    expect(standIn()).toEqual([false, '', PAGE_TEXTS_EN.calendars.none, [], ['Studio Bruno']]);
+    expect([outsideLinks(), find('#assistant').hidden, find('#week').hidden, apiCalls()]).toEqual([marked('#/calendars'), true, true, []]);
+    signOut.click();
+    expect([loginRoot.hidden, frame.hidden]).toEqual([false, true]);
+    expect(standIn()).toEqual([true, '', '', [], []]);
+    // The next person, at the address the first left, finds their own calendar and nothing of the first.
+    store.set(ADMIN);
+    expect(standIn()).toEqual([false, '', '', ['Studio Ada'], []]);
+    expect(html()).not.toContain('Studio Bruno');
+  });
+
+  it('"Accept" on an invitation: the answer is sent; once it is given, the calendar is among the person\'s and can be entered', () => {
+    mounted(ALICE, undefined, undefined, inNone);
+    find('#calendars .invitations .accept').click();
+    expect(desk.answerInvitation.mock.calls).toEqual([[BRUNO, 'accept']]);
+    const joined = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user' }] });
+    desk.answer = joined;
+    desk.answered$.next({ status: 'success', calendarId: BRUNO, answer: 'accept', me: joined });
+    // The person stays on "Calendars", which shows what is theirs from then on.
+    expect([window.location.hash, find('#calendars .invitations').hidden]).toEqual(['#/calendars', true]);
+    expect(standIn()).toEqual([false, '', '', ['Studio Bruno'], []]);
+    go(`#/calendars/${BRUNO}`);
+    expect([find('#app .calendar-name').textContent, window.location.hash]).toEqual(['Studio Bruno', `#/calendars/${BRUNO}/week`]);
+  });
+
+  it('"Decline": the answer is sent; an answer that fails is said by the invitations, in the person\'s words', () => {
+    mounted(ALICE, undefined, undefined, inNone);
+    find('#calendars .invitations .decline').click();
+    expect(desk.answerInvitation.mock.calls).toEqual([[BRUNO, 'decline']]);
+    desk.answered$.next({ status: 'failure', reason: 'invitation_not_found', message: 'for a developer' });
+    expect(find('#calendars .invitations .failure').textContent).toBe(PAGE_TEXTS_EN.failures.reasons.invitation_not_found);
+    expect(html()).not.toContain('for a developer');
+  });
+
+  it('"Leave this calendar": the question names it, "Stay" sends nothing; confirmed, the calendar is the person\'s no more, and its address leads back to "Calendars"', () => {
+    mounted(ALICE, undefined, undefined, inTwo);
+    const ask = () => [...document.querySelectorAll<HTMLElement>('#calendars .yours .ask-leave')].find((button) => !button.hidden)!;
+    ask().click();
+    const dialog = find<HTMLDialogElement>('#calendars dialog.leave');
+    expect([dialog.open, find('#calendars dialog.leave .question').textContent]).toEqual([true, PAGE_TEXTS_EN.calendars.leaveQuestion('Studio Ada')]);
+    find('#calendars dialog.leave .keep').click();
+    expect([dialog.open, desk.leaveCalendar.mock.calls.length]).toEqual([false, 0]);
+
+    ask().click();
+    find('#calendars dialog.leave .submit').click();
+    expect(desk.leaveCalendar.mock.calls).toEqual([[CALENDAR]]);
+    const left = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'admin' }] });
+    desk.answer = left;
+    desk.left$.next({ status: 'success', calendarId: CALENDAR, me: left });
+    expect(dialog.open).toBe(false);
+    expect(standIn()).toEqual([false, '', '', ['Studio Bruno'], []]);
+    // The calendar left is no place of the person any more: the one left is the landing.
+    go(`#/calendars/${CALENDAR}/week`);
+    expect([find('#app .calendar-name').textContent, window.location.hash]).toEqual(['Studio Bruno', `#/calendars/${BRUNO}/week`]);
+  });
+
+  it('a leaving refused: why in the dialog, still open, and the person stays signed in', () => {
+    const { frame } = mounted(ALICE, undefined, undefined, inTwo);
+    [...document.querySelectorAll<HTMLElement>('#calendars .yours .ask-leave')].find((button) => !button.hidden)!.click();
+    find('#calendars dialog.leave .submit').click();
+    desk.left$.next({ status: 'failure', reason: 'forbidden', message: 'for a developer' });
+    expect([find<HTMLDialogElement>('#calendars dialog.leave').open, find('#calendars dialog.leave .error').textContent, frame.hidden]).toEqual([true, PAGE_TEXTS_EN.failures.reasons.forbidden, false]);
+  });
+
+  it('leaving the last calendar ended the account: the person is signed out, and the login says why, once', () => {
+    at('#/calendars');
+    const { store, loginRoot, frame, state$ } = mounted(ALICE);
+    find('#calendars .yours .ask-leave').click();
+    find('#calendars dialog.leave .submit').click();
+    desk.left$.next({ status: 'success', calendarId: CALENDAR, me: null });
+    expect([loginRoot.hidden, frame.hidden, find('#login .notice').textContent]).toEqual([false, true, PAGE_TEXTS_EN.calendars.accountEnded]);
+    expect(find<HTMLDialogElement>('#calendars dialog.leave').open).toBe(false);
+    expect(standIn()).toEqual([true, '', '', [], []]);
+    let gone = true;
+    store.session$.pipe(take(1)).subscribe((held) => (gone = held === null));
+    expect(gone).toBe(true);
+    // Said once: the next person who signs out finds no word of it.
+    state$.next({ status: 'idle' });
+    store.set(ADMIN);
+    store.clear();
+    expect(find('#login .notice').textContent).toBe('');
+  });
+
+  it('a leaving answered before the person arrived, or one that left them an account, signs nobody out', () => {
+    const { frame } = mounted(ALICE, undefined, undefined, inTwo);
+    desk.left$.next({ status: 'failure', reason: 'network', message: 'x' });
+    desk.left$.next({ status: 'success', calendarId: CALENDAR, me: inTwo('alice@example.com').status === 'success' ? personOf('alice') : null });
+    expect(frame.hidden).toBe(false);
+  });
+
+  it('GET /me fails: "Calendars" says why in the person\'s words, never the service\'s, with "Try again", which reads again', () => {
+    const { frame, calendarName, reads } = mounted(ALICE, undefined, undefined, unread);
+    expect([frame.hidden, calendarName.textContent, window.location.hash]).toEqual([false, '', '#/calendars']);
+    expect(standIn()).toEqual([false, PAGE_TEXTS_EN.failures.reasons.network, '', [], []]);
+    expect([find('#assistant').hidden, apiCalls()]).toEqual([true, []]);
+    expect(html()).not.toContain('for a developer');
+    // The arrival's read, then the screen's own.
+    expect(reads()).toBe(2);
+    desk.answer = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user' }] });
+    find('#calendars .retry').click();
+    expect(standIn()).toEqual([false, '', '', ['Studio Ada'], []]);
+    // What the read said is known from then on: the calendar can be entered.
+    go(`#/calendars/${CALENDAR}`);
+    expect(calendarName.textContent).toBe('Studio Ada');
+  });
+
+  it('a super-user with no calendar in the address: "Calendars", with no list and nothing said of having none', () => {
+    const { frame } = mounted(ALICE, undefined, undefined, superuser);
+    expect([frame.hidden, window.location.hash]).toEqual([false, '#/calendars']);
+    expect(standIn()).toEqual([false, '', '', [], []]);
+    expect([find('#calendars .yours').hidden, find('#calendars .invitations').hidden, apiCalls()]).toEqual([true, true, []]);
+  });
+
+  it('a super-user leaving a calendar for the address of none: the calendar is left, its header and links gone', () => {
+    at(`#/calendars/${OTHERS}/week`);
+    const { role } = mounted(ALICE, undefined, undefined, superuser);
+    expect(links()).toHaveLength(6);
+    go('#/calendars');
+    expect([role.textContent, outsideLinks(), find('#week').hidden, find('#assistant').hidden, find('#calendars').hidden]).toEqual(['', marked('#/calendars'), true, true, false]);
+  });
+
+  it('a change of language on "Calendars" says the same in the new language, at the same address', () => {
     const account = fakeAccount('en');
     mounted(ALICE, undefined, () => account, inNone);
     account.write('it');
-    expect(standIn()).toEqual([false, true, '', false, PAGE_TEXTS.it.failures.reasons.no_role]);
+    expect(standIn()).toEqual([false, '', PAGE_TEXTS.it.calendars.none, [], ['Studio Bruno']]);
+    expect([window.location.hash, links().map((a) => a.textContent)]).toEqual(['#/calendars', ['Calendari', PAGE_TEXTS.it.frame.nav.me, PAGE_TEXTS.it.frame.nav.password]]);
+  });
+
+  describe('"My details" and "Password" outside a calendar', () => {
+    const ME = personOf('alice', { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7', calendars: [] });
+
+    it('a person in no calendar reaches "My details" at #/me: their details read with their token, and Edit', async () => {
+      fetchMock.mockResolvedValueOnce(json(200, ME));
+      mounted(ALICE, undefined, undefined, inNone);
+      links()[1]!.click();
+      go('#/me');
+      expect([window.location.hash, find('#me').hidden, find('#calendars').hidden, outsideLinks()]).toEqual(['#/me', false, true, marked('#/me')]);
+      await vi.waitFor(() => expect(find('#me .details').hidden).toBe(false));
+      expect(apiCalls()).toEqual([['http://api.test/me', 'Bearer access-token-alice']]);
+      expect([find('#me .details .given-name').textContent, find('#me .ask-edit').hidden, find('#app .role').textContent]).toEqual(['Alice', false, '']);
+      // Back to "Calendars": "My details" is left and emptied.
+      go('#/calendars');
+      expect([find('#me').hidden, find('#me .details .given-name').textContent, find('#calendars').hidden]).toEqual([true, '', false]);
+    });
+
+    it('the address #/me at the sign-in is kept, also for a person with one calendar', async () => {
+      at('#/me');
+      fetchMock.mockResolvedValueOnce(json(200, ME));
+      const { calendarName } = mounted(ALICE);
+      expect([window.location.hash, find('#me').hidden, calendarName.textContent]).toEqual(['#/me', false, '']);
+      await vi.waitFor(() => expect(find('#me .details').hidden).toBe(false));
+    });
+
+    it('"Password" at #/password: the form of the change, and a change that succeeds signs the person out with "Password changed" at the login', async () => {
+      at('#/password');
+      const { loginRoot } = mounted(ALICE, undefined, undefined, inNone);
+      expect([window.location.hash, find('#password').hidden, outsideLinks()]).toEqual(['#/password', false, marked('#/password')]);
+      for (const [name, value] of Object.entries({ current: 'Old-Secret-Pass-1!', next: 'New-Secret-Pass-2!', again: 'New-Secret-Pass-2!' })) find<HTMLInputElement>(`#password [name="${name}"]`).value = value;
+      fetchMock.mockResolvedValue(json(200, {}, 'application/x-amz-json-1.1'));
+      submit(find<HTMLFormElement>('#password form.change-password'));
+      await vi.waitFor(() => expect(loginRoot.hidden).toBe(false));
+      expect(find('#login .notice').textContent).toBe(PAGE_TEXTS_EN.password.changed);
+      for (const secret of ['Old-Secret-Pass-1!', 'New-Secret-Pass-2!']) expect(html().includes(secret) || [...document.querySelectorAll<HTMLInputElement>('input')].some((field) => field.value.includes(secret))).toBe(false);
+    });
+
+    it('a language saved in "My details" outside a calendar enters the frame again in it, at #/me', async () => {
+      at('#/me');
+      fetchMock.mockResolvedValue(json(200, ME));
+      const account = fakeAccount('en');
+      mounted(ALICE, undefined, () => account, inNone);
+      await vi.waitFor(() => expect(find('#me .details').hidden).toBe(false));
+      const list = find<HTMLSelectElement>('#me .language-field select');
+      list.value = 'it';
+      list.dispatchEvent(new Event('change'));
+      expect([window.location.hash, document.documentElement.lang, find('#me').hidden, links().map((a) => a.textContent)[0]]).toEqual(['#/me', 'it', false, 'Calendari']);
+    });
+  });
+
+  describe('"Your details", before anything else', () => {
+    const lacking = (over: Partial<PersonResponse> = {}) => (email: string): MeResult => ({ status: 'success', me: bare('alice', { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user' }], ...over }) });
+    const TYPED = { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' };
+    const typeIn = () => {
+      for (const [name, value] of Object.entries(TYPED)) find<HTMLInputElement>(`#details [name="${name}"]`).value = value;
+    };
+
+    it.each([
+      ['no address', ''],
+      ['the address of their calendar', `#/calendars/${CALENDAR}/week`],
+      ['the address of "Calendars"', '#/calendars'],
+      ['the address of "My details"', '#/me'],
+    ])('a person who lacks a detail, with %s: "Your details" alone, no link, no calendar, no request; they can sign out', (_name, hash) => {
+      at(hash);
+      const { frame, username, calendarName, signOut, loginRoot } = mounted(ALICE, undefined, undefined, lacking());
+      expect([frame.hidden, username.textContent, calendarName.textContent, window.location.hash]).toEqual([false, 'alice@example.com', '', '#/details']);
+      expect([find('#details').hidden, find('#calendars').hidden, find('#week').hidden, find('#me').hidden, find('#assistant').hidden, find('#app .to-calendars').hidden]).toEqual([false, true, true, true, true, true]);
+      expect([links(), apiCalls()]).toEqual([[], []]);
+      // Another address typed leads nowhere else.
+      go(`#/calendars/${CALENDAR}/week`);
+      expect([window.location.hash, find('#details').hidden, find('#week').hidden]).toEqual(['#/details', false, true]);
+      signOut.click();
+      expect([loginRoot.hidden, frame.hidden, find('#details').hidden]).toEqual([false, true, true]);
+    });
+
+    it('one detail missing is enough; a super-user is asked for none', () => {
+      const one = mounted(ALICE, undefined, undefined, lacking({ givenName: 'Alice', familyName: 'Liddell' }));
+      expect(find('#details').hidden).toBe(false);
+      one.store.clear();
+      shell!.unsubscribe();
+      loadPage();
+      at('');
+      mounted(ALICE, undefined, undefined, (email) => ({ status: 'success', me: bare('root', { email, superuser: true, calendars: [] }) }));
+      expect([find('#details').hidden, find('#calendars').hidden]).toEqual([true, false]);
+    });
+
+    it('"Save": the three details are sent; a failure is said under the form; once saved, the person goes on to their calendar and nothing typed is left', () => {
+      mounted(ALICE, undefined, undefined, lacking());
+      submit(find<HTMLFormElement>('#details form'));
+      expect(desk.saveDetails).not.toHaveBeenCalled();
+      expect(find('#details .given-name-field .refusal').textContent).not.toBe('');
+      typeIn();
+      submit(find<HTMLFormElement>('#details form'));
+      expect(desk.saveDetails.mock.calls).toEqual([[TYPED]]);
+      expect(find<HTMLButtonElement>('#details .submit').disabled).toBe(true);
+      desk.saved$.next({ status: 'failure', reason: 'network', message: 'for a developer' });
+      expect([find('#details .failure').textContent, find('#details').hidden]).toEqual([PAGE_TEXTS_EN.failures.reasons.network, false]);
+
+      submit(find<HTMLFormElement>('#details form'));
+      desk.saved$.next({ status: 'success', me: personOf('alice', { email: 'alice@example.com', ...TYPED, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user' }] }) });
+      expect([find('#details').hidden, find('#week').hidden, find('#app .calendar-name').textContent, window.location.hash]).toEqual([true, false, 'Studio Ada', `#/calendars/${CALENDAR}/week`]);
+      expect(['givenName', 'familyName', 'address'].map((name) => find<HTMLInputElement>(`#details [name="${name}"]`).value)).toEqual(['', '', '']);
+      expect(html()).not.toContain('Piazza 7');
+    });
+
+    it('once saved, a person with an invitation waiting goes on to "Calendars"', () => {
+      mounted(ALICE, undefined, undefined, lacking({ calendars: [], invitations: [INVITATION] }));
+      typeIn();
+      submit(find<HTMLFormElement>('#details form'));
+      const saved = personOf('alice', { email: 'alice@example.com', ...TYPED, calendars: [], invitations: [INVITATION] });
+      desk.answer = saved;
+      desk.saved$.next({ status: 'success', me: saved });
+      expect([find('#details').hidden, window.location.hash]).toEqual([true, '#/calendars']);
+      expect(standIn()).toEqual([false, '', PAGE_TEXTS_EN.calendars.none, [], ['Studio Bruno']]);
+    });
+
+    it('a change of language keeps the person at "Your details", in the new language', () => {
+      const account = fakeAccount('en');
+      mounted(ALICE, undefined, () => account, lacking());
+      account.write('it');
+      expect([find('#details').hidden, window.location.hash, find('#details h2').textContent]).toEqual([false, '#/details', PAGE_TEXTS.it.html.details.heading]);
+    });
   });
 
   it('the real MeService unless a test brings its own: one GET /me with the person\'s token, then the calendar it names', async () => {

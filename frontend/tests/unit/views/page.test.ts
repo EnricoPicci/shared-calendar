@@ -1,5 +1,6 @@
 import { CALENDAR_LIMITS } from '@shared-calendar/shared';
 import { readFileSync } from 'node:fs';
+import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 import { loadPage, PAGE_FILE, pageAside } from './page';
 
 // index.html itself: what docs/FRONTEND_ARCHITECTURE.md section 3, rules 2 and 6 ask of the page,
@@ -29,10 +30,10 @@ describe('index.html', () => {
   it('every screen of the frame has an id and starts hidden; the navigation and the lists start empty', () => {
     loadPage();
     const screens = [...document.querySelectorAll<HTMLElement>('#app main.screen > :not(template)')];
-    expect(screens.map((element) => element.id)).toEqual(['calendars', 'week', 'appointments', 'settings', 'users', 'availability', 'password', 'me']);
+    expect(screens.map((element) => element.id)).toEqual(['calendars', 'details', 'week', 'appointments', 'settings', 'users', 'availability', 'password', 'me']);
     expect(screens.every((element) => element.hidden)).toBe(true);
     expect(document.querySelector('#app .nav')!.children).toHaveLength(0);
-    for (const list of document.querySelectorAll('#week .legend, #week .hours, #week .days, #appointments .list, #users .list, #availability .list, #availability .groups, #availability .conflicts-list, #password .needs')) expect(list.children).toHaveLength(0);
+    for (const list of document.querySelectorAll('#week .legend, #week .hours, #week .days, #calendars .list, #appointments .list, #users .list, #availability .list, #availability .groups, #availability .conflicts-list, #password .needs')) expect(list.children).toHaveLength(0);
   });
 
   it('every <template> has an id of its own and holds exactly one element', () => {
@@ -40,11 +41,14 @@ describe('index.html', () => {
     expect(templates.map((template) => template.id)).toEqual([
       'tpl-first-password-need',
       'tpl-nav-link',
+      'tpl-calendar-row',
+      'tpl-invitation-row',
       'tpl-legend-item',
       'tpl-hour',
       'tpl-day',
       'tpl-window',
       'tpl-busy',
+      'tpl-elsewhere',
       'tpl-slot',
       'tpl-appointment',
       'tpl-group',
@@ -83,7 +87,7 @@ describe('index.html', () => {
       const fields = everywhere('input, select, textarea');
       // A start and an end are two lists each, an hour and a minute: five places, ten lists more.
       // The choices of language of the sign-in screen and of "My details" are two of them.
-      expect(fields).toHaveLength(72);
+      expect(fields).toHaveLength(66);
       for (const field of fields) {
         const label = field.closest('label');
         expect(label, field.getAttribute('name')!).not.toBeNull();
@@ -118,6 +122,7 @@ describe('index.html', () => {
       for (const button of everywhere('button')) expect(button.textContent.trim() !== '' || button.hasAttribute('aria-label') || button.children.length > 0, button.className).toBe(true);
       const named = everywhere('button[aria-label]').map((button) => [button.textContent, button.getAttribute('aria-label')]);
       expect(named).toEqual([
+        ['Try again', 'Try again to read your calendars'],
         ['‹', 'Previous week'],
         ['›', 'Next week'],
         ['Try again', 'Try again to read the settings'],
@@ -128,13 +133,13 @@ describe('index.html', () => {
         ['Try again', 'Try again to read this date'],
         ['Try again', 'Try again to read your details'],
       ]);
-      expect(everywhere('.retry')).toHaveLength(7);
+      expect(everywhere('.retry')).toHaveLength(8);
     });
 
     it('a dialog that asks before an action is described by its question, which a screen reader says when it opens', () => {
       loadPage();
       const asking = [...document.querySelectorAll('dialog[aria-describedby]')];
-      expect(asking.map((dialog) => [dialog.parentElement!.id, dialog.className])).toEqual([['users', 'invite'], ['users', 'delete'], ['availability', 'delete']]);
+      expect(asking.map((dialog) => [dialog.parentElement!.id, dialog.className])).toEqual([['calendars', 'leave'], ['users', 'invite'], ['users', 'delete'], ['availability', 'delete']]);
       for (const dialog of asking) expect(document.getElementById(dialog.getAttribute('aria-describedby')!)).toBe(dialog.querySelector('.question'));
     });
 
@@ -142,11 +147,11 @@ describe('index.html', () => {
       const place = (element: Element) => [...element.classList].join('.');
       const alerts = everywhere('[role="alert"]');
       const failures = everywhere('.error');
-      expect(failures).toHaveLength(75);
+      expect(failures).toHaveLength(71);
       expect(alerts).toEqual(failures);
       for (const alert of alerts) expect(['P', alert.textContent], place(alert)).toEqual(['P', '']);
       const loading = everywhere('.loading');
-      expect(loading.map((element) => [element.getAttribute('role'), element.textContent, element.hidden])).toEqual(Array.from({ length: 8 }, () => ['status', 'Loading…', true]));
+      expect(loading.map((element) => [element.getAttribute('role'), element.textContent, element.hidden])).toEqual(Array.from({ length: 9 }, () => ['status', 'Loading…', true]));
       // What else is news: "Password changed" at the login, the appointment being moved, the
       // list of Users being read for the book dialog, where a mail asked for goes,
       // "Settings saved.", "E-mail is not available yet", "Daily e-mail saved.", where an
@@ -175,21 +180,23 @@ describe('index.html', () => {
     for (const template of templates) expect(template.content.querySelectorAll('input, select, textarea'), template.id).toHaveLength(0);
   });
 
-  it('the page has eleven dialogs, closed, each named by its heading: the book dialog, the mail\'s and the list of a group are the week\'s, three are the users\', three the availability\'s and one is "My details", outside the regions that are redrawn; the detail belongs to no screen', () => {
+  it('the page has eleven dialogs, closed, each named by its heading: one is of "Calendars"; the book dialog, the mail\'s and the list of a group are the week\'s, two are the users\', three the availability\'s and one is "My details", outside the regions that are redrawn; the detail belongs to no screen', () => {
     loadPage();
     const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog')];
-    expect(dialogs.map((dialog) => dialog.className)).toEqual(['book', 'mail', 'group', 'edit', 'invite', 'delete', 'rename', 'change', 'delete', 'edit', 'detail']);
+    expect(dialogs.map((dialog) => dialog.className)).toEqual(['leave', 'book', 'mail', 'group', 'invite', 'delete', 'rename', 'change', 'delete', 'edit', 'detail']);
     for (const dialog of dialogs) {
       expect(dialog.open, dialog.className).toBe(false);
       expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)!.tagName, dialog.className).toBe('H3');
     }
-    const [book, mail, group, edit, invite, remove, rename, change, removeAvailability, editMe, detail] = dialogs as HTMLDialogElement[] as [HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement];
+    const [leave, book, mail, group, invite, remove, rename, change, removeAvailability, editMe, detail] = dialogs as HTMLDialogElement[] as [HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement];
     for (const dialog of [book, group, mail]) {
       expect(dialog.parentElement!.id, dialog.className).toBe('week');
       expect(dialog.closest('.week'), dialog.className).toBeNull();
     }
     expect(editMe.parentElement!.id).toBe('me');
-    for (const dialog of [invite, remove, edit]) {
+    expect(leave.parentElement!.id).toBe('calendars');
+    expect(leave.closest('.list')).toBeNull();
+    for (const dialog of [invite, remove]) {
       expect(dialog.parentElement!.id, dialog.className).toBe('users');
       expect(dialog.closest('.list'), dialog.className).toBeNull();
     }
@@ -401,98 +408,132 @@ describe('index.html', () => {
     expect(document.querySelector<HTMLTemplateElement>('#tpl-password-need')!.content.firstElementChild!.outerHTML).toBe('<li class="need"></li>');
   });
 
-  it('the users start with the form empty and the list empty: the username in a field of its own, with its label, its hint and its refusal, which a browser neither offers nor corrects', () => {
+  it('the users start with the form empty and the list empty: the address in a field of its own, with its label and its refusal, which a browser neither offers nor corrects', () => {
     loadPage();
     const one = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(`#users ${selector}`)!;
     const form = one<HTMLFormElement>('form.create');
-    // The script says in words what is wrong with a username: the browser's own check is off.
+    // The script says in words what is wrong with an address: the browser's own check is off.
     expect(form.noValidate).toBe(true);
     expect(form.closest('.list')).toBeNull();
     const fields = [...form.querySelectorAll<HTMLInputElement>('input, select, textarea')];
-    expect(fields.map((field) => field.name)).toEqual(['username', 'givenName', 'familyName', 'email', 'address']);
-    expect([fields[0]!.name, fields[0]!.type, fields[0]!.value, fields[0]!.closest('label')!.textContent.trim()]).toEqual(['username', 'text', '', 'Username']);
+    expect(fields.map((field) => field.name)).toEqual(['email']);
     const field = fields[0]!;
+    expect([field.type, field.value, field.closest('label')!.textContent.trim()]).toEqual(['email', '', PAGE_TEXTS_EN.html.login.email]);
     expect([field.getAttribute('autocomplete'), field.getAttribute('autocapitalize'), field.getAttribute('spellcheck')]).toEqual(['off', 'none', 'false']);
-    // What a username is comes from the script, with the shared rule: no pattern and no length in the page.
+    // What an address is comes from the script, with the shared rule: no pattern and no length in the page.
     expect(['pattern', 'minlength', 'maxlength', 'required', 'aria-invalid'].filter((name) => field.hasAttribute(name))).toEqual([]);
     const box = field.closest('.field')!;
     expect(box.closest('form')).toBe(form);
-    expect([box.querySelector('.hint')!.textContent, box.querySelector('.hint')!.id]).toEqual(['', field.getAttribute('aria-describedby')]);
     expect([box.querySelector('.refusal')!.getAttribute('role'), box.querySelector('.refusal')!.textContent]).toEqual(['alert', '']);
-    // A creation's failure is said in the invitation's dialog, not in the form.
+    // An invitation's failure is said in the invitation's dialog, not in the form.
     expect(form.querySelector('.failure')).toBeNull();
-    expect([one('form.create .submit').textContent, one('.retry').textContent]).toEqual(['Create user', 'Try again']);
+    expect([one('form.create .submit').textContent, one('.retry').textContent]).toEqual(['Invite', 'Try again']);
     expect([one('.loading').hidden, one('.unread').hidden, one('.empty').hidden]).toEqual([true, true, true]);
     expect([one('.unread .error').getAttribute('role'), one('.empty').textContent]).toEqual(['alert', '']);
   });
 
-  it('a row of the users is the username, the name, the e-mail, the state and one group of three buttons of type "button", "Edit", "Resend invitation" (hidden) and "Delete", and nothing in it can be typed in', () => {
+  it('a row of the users is the name, the e-mail, the postal address, the state and one group of two buttons of type "button", "Send again" (hidden) and "Remove", and nothing in it can be typed in', () => {
     const row = pageAside().querySelector<HTMLTemplateElement>('#tpl-user-row')!.content.firstElementChild!;
     expect(row.tagName).toBe('LI');
-    expect([...row.children].map((part) => [part.tagName, part.className, part.textContent, part.hasAttribute('hidden')])).toEqual([
-      ['SPAN', 'username', '', false],
-      ['SPAN', 'name', '', false],
-      ['SPAN', 'email', '', false],
-      ['SPAN', 'status', '', false],
-      ['SPAN', 'row-buttons', 'Edit Resend invitation\n              Delete', false],
+    expect([...row.children].map((part) => [part.tagName, part.className, part.hasAttribute('hidden')])).toEqual([
+      ['SPAN', 'name', false],
+      ['SPAN', 'email', false],
+      ['SPAN', 'address', false],
+      ['SPAN', 'status', false],
+      ['SPAN', 'row-buttons', false],
     ]);
-    // The three buttons in one group, which the style sheet keeps together.
+    expect([...row.children].slice(0, 4).map((part) => part.textContent)).toEqual(['', '', '', '']);
+    // The two buttons in one group, which the style sheet keeps together.
     const buttons = row.querySelector('.row-buttons')!;
     expect([...buttons.children].map((part) => [part.tagName, part.className, part.textContent, part.hasAttribute('hidden')])).toEqual([
-      ['BUTTON', 'ask-edit', 'Edit', false],
-      ['BUTTON', 'ask-resend', 'Resend invitation', true],
-      ['BUTTON', 'danger ask-delete', 'Delete', false],
+      ['BUTTON', 'ask-resend', 'Send again', true],
+      ['BUTTON', 'danger ask-remove', 'Remove', false],
     ]);
-    // Whom they edit, invite again and delete is the script's to say.
+    // Whom they invite again and remove is the script's to say.
     for (const button of row.querySelectorAll('button')) expect([button.getAttribute('type'), button.hasAttribute('aria-label')]).toEqual(['button', false]);
     expect(row.querySelectorAll('input, select, textarea, a')).toHaveLength(0);
   });
 
-  // The fields of the four facts of docs/EMAIL_ARCHITECTURE.md section 4.1, in the three forms
-  // that hold them.
-  it.each([
-    ['#users form.create', 'off'],
-    ['#users dialog.edit form.profile', 'off'],
-    ['#me dialog.edit form.profile', 'own'],
-  ])('the four facts of %s: each in a .field with its label and its refusal, the address on lines, no length or pattern in the page', (selector, autocomplete) => {
+  it('the rows of "Calendars": a calendar is its name, its role, the way in, a link, and "Leave this calendar" (hidden); an invitation its name, its role, "Accept" and "Decline"; the lists and the two parts start empty and hidden', () => {
+    const first = (id: string) => pageAside().querySelector<HTMLTemplateElement>(`#${id}`)!.content.firstElementChild!;
+    const parts = (row: Element) => [...row.querySelector('.row-buttons')!.children].map((part) => [part.tagName, part.className, part.textContent, part.getAttribute('type'), part.hasAttribute('hidden')]);
+    for (const id of ['tpl-calendar-row', 'tpl-invitation-row']) {
+      expect([first(id).tagName, [...first(id).children].map((part) => part.className)], id).toEqual(['LI', ['name', 'role', 'row-buttons']]);
+      expect(first(id).querySelectorAll('input, select, textarea'), id).toHaveLength(0);
+    }
+    expect(parts(first('tpl-calendar-row'))).toEqual([
+      ['A', 'open', 'Open', null, false],
+      ['BUTTON', 'danger ask-leave', 'Leave this calendar', 'button', true],
+    ]);
+    // Where the link leads, and which calendar each names, is the script's to say.
+    expect(first('tpl-calendar-row').querySelector('a')!.hasAttribute('href')).toBe(false);
+    expect(parts(first('tpl-invitation-row'))).toEqual([
+      ['BUTTON', 'primary accept', 'Accept', 'button', false],
+      ['BUTTON', 'decline', 'Decline', 'button', false],
+    ]);
+    loadPage();
+    const one = (selector: string) => document.querySelector<HTMLElement>(`#calendars ${selector}`)!;
+    expect(['.loading', '.unread', '.invitations', '.yours', '.yours .empty'].map((selector) => one(selector).hidden)).toEqual([true, true, true, true, true]);
+    for (const part of ['.invitations', '.yours']) expect(document.getElementById(one(part).getAttribute('aria-labelledby')!)!.tagName).toBe('H3');
+    const dialog = one('dialog.leave');
+    expect([...dialog.querySelectorAll('button')].map((button) => [button.textContent, button.getAttribute('type')])).toEqual([['Stay', 'button'], ['Leave this calendar', 'button']]);
+    expect(dialog.querySelectorAll('input, select, textarea, form')).toHaveLength(0);
+  });
+
+  it('the way back to "Calendars" is a link of the header, hidden until a calendar is on screen', () => {
+    loadPage();
+    const link = document.querySelector<HTMLAnchorElement>('#app .bar .to-calendars')!;
+    expect([link.tagName, link.getAttribute('href'), link.textContent, link.hidden]).toEqual(['A', '#/calendars', 'Calendars', true]);
+  });
+
+  // The fields of the three details of docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.2, in the
+  // two forms that hold them.
+  it.each(['#details form.profile', '#me dialog.edit form.profile'])('the three details of %s: each in a .field with its label and its refusal, the address on lines, no length or pattern in the page, and no field for the e-mail', (selector) => {
     loadPage();
     const form = document.querySelector<HTMLFormElement>(selector)!;
     expect(form.noValidate).toBe(true);
-    const facts = [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.given-name-field *, .family-name-field *, .email-field *, .address-field *')].filter((element) => ['INPUT', 'TEXTAREA'].includes(element.tagName));
-    expect(facts.map((field) => [field.name, field.tagName, field.closest('label')!.firstChild!.textContent!.trim(), field.value])).toEqual([
-      ['givenName', 'INPUT', 'First name', ''],
-      ['familyName', 'INPUT', 'Last name', ''],
-      ['email', 'INPUT', 'E-mail', ''],
-      ['address', 'TEXTAREA', 'Postal address', ''],
+    const facts = [...form.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, select, textarea')];
+    expect(facts.map((field) => [field.name, field.tagName, field.closest('label')!.firstChild!.textContent!.trim(), field.value, field.closest('.field')!.className])).toEqual([
+      ['givenName', 'INPUT', 'First name', '', 'field given-name-field'],
+      ['familyName', 'INPUT', 'Last name', '', 'field family-name-field'],
+      ['address', 'TEXTAREA', 'Postal address', '', 'field address-field'],
     ]);
-    // Another person's facts are never offered from the Administrator's own; one's own are.
-    const offered = facts.map((field) => field.getAttribute('autocomplete'));
-    expect(offered).toEqual(autocomplete === 'off' ? ['off', 'off', 'off', 'off'] : ['given-name', 'family-name', 'email', 'street-address']);
+    // A person's own details are offered by the browser.
+    expect(facts.map((field) => field.getAttribute('autocomplete'))).toEqual(['given-name', 'family-name', 'street-address']);
     for (const field of facts) {
       expect(['pattern', 'minlength', 'maxlength', 'required', 'aria-invalid'].filter((name) => field.hasAttribute(name)), field.name).toEqual([]);
       const refusal = field.closest('.field')!.querySelector('.refusal')!;
       expect([refusal.getAttribute('role'), refusal.textContent]).toEqual(['alert', '']);
     }
+    expect(form.querySelector('.failure')!.getAttribute('role')).toBe('alert');
   });
 
-  it('the Edit dialogs: "Cancel" of type "button" first, "Save" the form\'s; the users\' heading the script\'s, "My details"\' its own', () => {
+  it('"Your details" is a heading, a sentence and one form with "Save", the form\'s own button; nothing leads elsewhere from it', () => {
     loadPage();
-    for (const dialog of document.querySelectorAll('dialog.edit')) {
+    const screen = document.querySelector<HTMLElement>('#details')!;
+    expect([screen.querySelector('h2')!.textContent, screen.querySelector('.about')!.textContent]).toEqual([PAGE_TEXTS_EN.html.details.heading, PAGE_TEXTS_EN.html.details.about]);
+    expect([...screen.querySelectorAll('button')].map((button) => [button.textContent, button.getAttribute('type')])).toEqual([['Save', null]]);
+    expect(screen.querySelectorAll('a, dialog')).toHaveLength(0);
+  });
+
+  it('the Edit dialog of "My details": "Cancel" of type "button" first, "Save" the form\'s, its heading its own', () => {
+    loadPage();
+    const dialogs = [...document.querySelectorAll('dialog.edit')];
+    expect(dialogs).toHaveLength(1);
+    for (const dialog of dialogs) {
       expect([...dialog.querySelectorAll('button')].map((button) => [button.textContent, button.getAttribute('type')])).toEqual([['Cancel', 'button'], ['Save', null]]);
       expect(dialog.querySelector('.failure')!.closest('form')).toBe(dialog.querySelector('form'));
     }
-    expect(document.querySelector('#users dialog.edit h3')!.textContent).toBe('');
     expect(document.querySelector('#me dialog.edit h3')!.textContent).toBe('Edit my details');
   });
 
-  it('"My details" starts with its list hidden and empty, Edit and the sentence for a User hidden', () => {
+  it('"My details" starts with its list hidden and empty, and Edit hidden', () => {
     loadPage();
     const one = (selector: string) => document.querySelector<HTMLElement>(`#me ${selector}`)!;
-    expect([one('.details').hidden, one('.ask-edit').hidden, one('.user-only').hidden, one('.unread').hidden, one('.loading').hidden]).toEqual([true, true, true, true, true]);
-    expect([...one('.details').querySelectorAll('dt')].map((term) => term.textContent)).toEqual(['E-mail', 'Role', 'First name', 'Last name', 'Postal address']);
+    expect([one('.details').hidden, one('.ask-edit').hidden, one('.unread').hidden, one('.loading').hidden]).toEqual([true, true, true, true]);
+    expect([...one('.details').querySelectorAll('dt')].map((term) => term.textContent)).toEqual(['E-mail', 'First name', 'Last name', 'Postal address']);
     expect([...one('.details').querySelectorAll('dd')].map((value) => [value.className, value.textContent])).toEqual([
       ['email', ''],
-      ['role', ''],
       ['given-name', ''],
       ['family-name', ''],
       ['address', ''],
@@ -516,12 +557,12 @@ describe('index.html', () => {
     expect(document.querySelectorAll('[autofocus]')).toHaveLength(0);
   });
 
-  it('the delete dialog starts empty, with "Keep" before "Delete user", and nothing to type', () => {
+  it('the dialog that removes starts empty, with "Keep" before "Remove", and nothing to type', () => {
     loadPage();
     const dialog = document.querySelector<HTMLDialogElement>('#users dialog.delete')!;
-    expect(dialog.querySelector('h3')!.textContent).toBe('Delete user');
+    expect(dialog.querySelector('h3')!.textContent).toBe('Remove from the calendar');
     expect([dialog.querySelector('.question')!.textContent, dialog.querySelector('.error')!.textContent, dialog.querySelector('.error')!.getAttribute('role')]).toEqual(['', '', 'alert']);
-    expect([...dialog.querySelectorAll('button')].map((button) => [button.textContent, button.disabled])).toEqual([['Keep', false], ['Delete user', false]]);
+    expect([...dialog.querySelectorAll('button')].map((button) => [button.textContent, button.disabled])).toEqual([['Keep', false], ['Remove', false]]);
     expect(dialog.querySelectorAll('input, select, textarea, form')).toHaveLength(0);
   });
   describe('the availability', () => {

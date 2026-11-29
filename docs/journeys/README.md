@@ -109,6 +109,9 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`frontend/first-sign-in.md`](frontend/first-sign-in.md) | `frontend/tests/integration/login.service.test.ts`, `first sign-in with a temporary password` |
 | [`frontend/invitation.md`](frontend/invitation.md) | `frontend/tests/integration/login.service.test.ts`, `the invitation` |
 | [`frontend/language.md`](frontend/language.md) | `frontend/tests/integration/language.test.ts`, `the language of a person` |
+| [`frontend/users.md`](frontend/users.md) | `frontend/tests/integration/journeys.test.ts`, `the Users, invited and removed by the Administrator` |
+| [`frontend/two-calendars.md`](frontend/two-calendars.md) | `frontend/tests/integration/two-calendars.test.ts`, `a person with two calendars` |
+| [`frontend/invitations-answered.md`](frontend/invitations-answered.md) | `frontend/tests/integration/invitations.test.ts`, `an invitation accepted in the page, one declined, and a calendar left` |
 
 ### Back end
 

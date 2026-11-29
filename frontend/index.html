@@ -58,8 +58,10 @@
     <div id="app" hidden>
       <header class="bar">
         <strong class="title" data-text="frame.title"></strong>
-        <!-- The name of the calendar on screen, empty while none is -->
+        <!-- The name of the calendar on screen, empty while none is, and beside it the way back
+             to "Calendars", shown while a calendar is on screen -->
         <span class="calendar-name"></span>
+        <a class="to-calendars" href="#/calendars" data-text="frame.calendars" hidden></a>
         <span class="who"><span class="username"></span> <span class="role"></span></span>
         <button type="button" class="sign-out" data-text="frame.signOut"></button>
       </header>
@@ -71,13 +73,90 @@
 
       <main class="screen">
         <!-- The address of a screen of a calendar is #/calendars/, the calendar's identifier, then
-             the screen's own ending: /week for the week (src/views/shell.ts). -->
-        <!-- Where a signed-in person stands while no calendar is on screen (src/views/shell.ts), at
-             the address #/calendars: why the person's calendars could not be read, or that the
-             person is in none. -->
+             the screen's own ending: /week for the week (src/views/shell.ts). Outside a calendar
+             there are three screens: "Calendars" at #/calendars, "My details" at #/me and
+             "Password" at #/password, the last two on the same elements as inside a calendar. -->
+        <!-- "Calendars" (src/views/calendars.view.ts), at the address #/calendars: the invitations
+             that wait, each with "Accept" and "Decline", and the person's calendars, each with the
+             role in it, the way in and, for a User, "Leave this calendar". Each part is hidden
+             while it has nothing to show. -->
         <section id="calendars" class="calendars-screen" hidden>
-          <p class="error failure" role="alert" hidden></p>
-          <p class="empty" hidden></p>
+          <div class="toolbar">
+            <h2 data-text="calendars.heading"></h2>
+            <span class="loading" role="status" data-text="common.loading" hidden></span>
+          </div>
+          <!-- Shown in the place of the lists when they could not be read -->
+          <div class="unread" hidden>
+            <p class="error" role="alert"></p>
+            <button type="button" class="retry" data-label="calendars.retryLabel" data-text="common.retry"></button>
+          </div>
+          <section class="invitations" aria-labelledby="invitations-heading" hidden>
+            <h3 id="invitations-heading" data-text="calendars.invitations"></h3>
+            <p class="error failure" role="alert"></p>
+            <ul class="list"></ul>
+          </section>
+          <section class="yours" aria-labelledby="yours-heading" hidden>
+            <h3 id="yours-heading" data-text="calendars.yours"></h3>
+            <p class="empty" hidden></p>
+            <ul class="list"></ul>
+          </section>
+
+          <!-- A calendar of the person: its name, the role in it, the way in, a link whose name
+               for a screen reader the script completes with the calendar's name, and "Leave this
+               calendar", shown to a User only -->
+          <template id="tpl-calendar-row">
+            <li class="calendar-row">
+              <span class="name"></span> <span class="role"></span>
+              <span class="row-buttons"><a class="open" data-text="calendars.open"></a> <button type="button" class="danger ask-leave" data-text="calendars.leave" hidden></button></span>
+            </li>
+          </template>
+          <!-- An invitation that waits: the calendar's name, the role offered, and its two buttons -->
+          <template id="tpl-invitation-row">
+            <li class="calendar-row">
+              <span class="name"></span> <span class="role"></span>
+              <span class="row-buttons"><button type="button" class="primary accept" data-text="calendars.accept"></button> <button type="button" class="decline" data-text="calendars.decline"></button></span>
+            </li>
+          </template>
+
+          <!-- Asks before the person leaves a calendar. "Stay" comes first: the keyboard is on it
+               when the dialog opens, and a screen reader then says the question, which describes
+               the dialog. -->
+          <dialog class="leave" aria-labelledby="leave-title" aria-describedby="leave-question">
+            <h3 id="leave-title" data-text="calendars.leaveTitle"></h3>
+            <p class="question" id="leave-question"></p>
+            <p class="error" role="alert"></p>
+            <div class="actions">
+              <button type="button" class="keep" data-text="calendars.stay"></button>
+              <button type="button" class="danger submit" data-text="calendars.leave"></button>
+            </div>
+          </dialog>
+        </section>
+
+        <!-- "Your details" (src/views/details.view.ts), at the address #/details: shown alone, with
+             no navigation, while the person's account lacks one of the three details. novalidate:
+             a detail that does not follow its rule is refused by the script, in words, under its
+             field. -->
+        <section id="details" class="details-screen" hidden>
+          <h2 data-text="details.heading"></h2>
+          <p class="about" data-text="details.about"></p>
+          <form class="profile" novalidate>
+            <div class="field given-name-field">
+              <label><span data-text="profile.givenName"></span> <input name="givenName" autocomplete="given-name" /></label>
+              <p class="error refusal" role="alert"></p>
+            </div>
+            <div class="field family-name-field">
+              <label><span data-text="profile.familyName"></span> <input name="familyName" autocomplete="family-name" /></label>
+              <p class="error refusal" role="alert"></p>
+            </div>
+            <div class="field address-field">
+              <label><span data-text="profile.address"></span> <textarea name="address" rows="3" autocomplete="street-address"></textarea></label>
+              <p class="error refusal" role="alert"></p>
+            </div>
+            <p class="error failure" role="alert"></p>
+            <div class="actions">
+              <button class="primary submit" data-text="common.save"></button>
+            </div>
+          </form>
         </section>
 
         <!-- The week (src/views/week.view.ts), whose address ends in /week. An appointment opens the
@@ -205,6 +284,10 @@
           <template id="tpl-busy">
             <div class="block busy"><span class="time"></span> <span data-text="week.busy"></span></div>
           </template>
+          <!-- A time the User is busy in another calendar -->
+          <template id="tpl-elsewhere">
+            <div class="block busy elsewhere"><span class="time"></span> <span data-text="week.busyElsewhere"></span></div>
+          </template>
           <template id="tpl-slot">
             <button type="button" class="block slot"><span class="time"></span> <span class="places"></span></button>
           </template>
@@ -325,42 +408,25 @@
           </section>
         </section>
 
-        <!-- The users (src/views/users.view.ts), whose address ends in /users: a form that creates
-             one, and the list, each row with its "Delete". The form is outside the list the
-             script redraws. The field is a .field: its label, its hint, its refusal. -->
+        <!-- The users (src/views/users.view.ts), whose address ends in /users: a form that invites
+             a person by their e-mail address, and the list, each row with its "Remove". The form
+             is outside the list the script redraws. The field is a .field: its label, its
+             refusal. -->
         <section id="users" class="users-screen" hidden>
           <div class="toolbar">
             <h2 data-text="users.heading"></h2>
             <span class="loading" role="status" data-text="common.loading" hidden></span>
           </div>
-          <!-- novalidate: a text that is not a username, or a fact that does not follow its rule,
-               is refused by the script, in words, under its field. A browser must neither offer
-               nor correct a username, nor fill another person's facts with the Administrator's
-               own. -->
+          <!-- novalidate: a text that is not an e-mail address is refused by the script, in words,
+               under its field. A browser must neither offer nor correct another person's
+               address. -->
           <form class="create" novalidate>
-            <div class="field username-field">
-              <label><span data-text="login.username"></span> <input name="username" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="username-hint" /></label>
-              <p class="hint" id="username-hint"></p>
-              <p class="error refusal" role="alert"></p>
-            </div>
-            <div class="field given-name-field">
-              <label><span data-text="profile.givenName"></span> <input name="givenName" autocomplete="off" /></label>
-              <p class="error refusal" role="alert"></p>
-            </div>
-            <div class="field family-name-field">
-              <label><span data-text="profile.familyName"></span> <input name="familyName" autocomplete="off" /></label>
-              <p class="error refusal" role="alert"></p>
-            </div>
             <div class="field email-field">
-              <label><span data-text="profile.email"></span> <input name="email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-              <p class="error refusal" role="alert"></p>
-            </div>
-            <div class="field address-field">
-              <label><span data-text="profile.address"></span> <textarea name="address" rows="3" autocomplete="off"></textarea></label>
+              <label><span data-text="login.email"></span> <input name="email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
               <p class="error refusal" role="alert"></p>
             </div>
             <div class="actions">
-              <button class="primary submit" data-text="users.create"></button>
+              <button class="primary submit" data-text="users.invite"></button>
             </div>
           </form>
           <!-- Shown in the place of the list when it could not be read -->
@@ -371,48 +437,20 @@
           <p class="empty" hidden></p>
           <ul class="list"></ul>
 
-          <!-- A row of the list: the username, the name, the e-mail and the state of the account
-               (invited or active), and its buttons, whose names for a screen reader the script
-               completes with the username. "Resend invitation" is shown for an invited User only. -->
+          <!-- A row of the list: the name and the postal address, which only a person who accepted
+               shows, the e-mail address and the state of the invitation (invited, accepted or
+               declined), and its buttons, whose names for a screen reader the script completes
+               with the person. "Send again" is shown for an invitation that waits only. -->
           <template id="tpl-user-row">
             <li class="user-row">
-              <span class="username"></span> <span class="name"></span> <span class="email"></span> <span class="status"></span>
-              <span class="row-buttons"><button type="button" class="ask-edit" data-text="common.edit"></button> <button type="button" class="ask-resend" data-text="users.resend" hidden></button>
-              <button type="button" class="danger ask-delete" data-text="common.delete"></button></span>
+              <span class="name"></span> <span class="email"></span> <span class="address"></span> <span class="status"></span>
+              <span class="row-buttons"><button type="button" class="ask-resend" data-text="users.resend" hidden></button>
+              <button type="button" class="danger ask-remove" data-text="users.remove"></button></span>
             </li>
           </template>
 
-          <!-- The four facts of one User, changed by the Administrator. "Cancel" closes it and
-               keeps nothing typed; it closes by itself once a save succeeded. -->
-          <dialog class="edit" aria-labelledby="edit-title">
-            <h3 id="edit-title"></h3>
-            <form class="profile" novalidate>
-              <div class="field given-name-field">
-                <label><span data-text="profile.givenName"></span> <input name="givenName" autocomplete="off" /></label>
-                <p class="error refusal" role="alert"></p>
-              </div>
-              <div class="field family-name-field">
-                <label><span data-text="profile.familyName"></span> <input name="familyName" autocomplete="off" /></label>
-                <p class="error refusal" role="alert"></p>
-              </div>
-              <div class="field email-field">
-                <label><span data-text="profile.email"></span> <input name="email" type="email" autocomplete="off" autocapitalize="none" spellcheck="false" /></label>
-                <p class="error refusal" role="alert"></p>
-              </div>
-              <div class="field address-field">
-                <label><span data-text="profile.address"></span> <textarea name="address" rows="3" autocomplete="off"></textarea></label>
-                <p class="error refusal" role="alert"></p>
-              </div>
-              <p class="error failure" role="alert"></p>
-              <div class="actions">
-                <button type="button" class="cancel" data-text="common.cancel"></button>
-                <button class="primary submit" data-text="common.save"></button>
-              </div>
-            </form>
-          </dialog>
-
-          <!-- The last look before an invitation goes, from "Create user" or from a row's "Resend
-               invitation": the address it goes to. "Back" comes first: the keyboard is on it when
+          <!-- The last look before an invitation goes, from "Invite" or from a row's "Send
+               again": the address it goes to. "Back" comes first: the keyboard is on it when
                the dialog opens, and a screen reader then says the question, which describes the
                dialog. Once the invitation went, the dialog says where, and "Close" is its one
                button; a failure is said in it, and it stays open. -->
@@ -428,16 +466,16 @@
             </div>
           </dialog>
 
-          <!-- Asks before a user is deleted. "Keep" comes first: the keyboard is on it when
-               the dialog opens, and a screen reader then says the question, which describes
-               the dialog. -->
+          <!-- Asks before a person is removed from the calendar, or an invitation withdrawn. "Keep"
+               comes first: the keyboard is on it when the dialog opens, and a screen reader then
+               says the question, which describes the dialog. -->
           <dialog class="delete" aria-labelledby="delete-title" aria-describedby="delete-question">
-            <h3 id="delete-title" data-text="users.deleteUser"></h3>
+            <h3 id="delete-title" data-text="users.removeTitle"></h3>
             <p class="question" id="delete-question"></p>
             <p class="error" role="alert"></p>
             <div class="actions">
               <button type="button" class="keep" data-text="users.keep"></button>
-              <button type="button" class="danger submit" data-text="users.deleteUser"></button>
+              <button type="button" class="danger submit" data-text="users.remove"></button>
             </div>
           </dialog>
         </section>
@@ -831,9 +869,9 @@
             <li class="need"></li>
           </template>
         </section>
-        <!-- My details (src/views/me.view.ts), whose address ends in /me, for both roles: the
-             person's own four facts. The Administrator has "Edit", which opens a dialog with
-             the four fields; a User reads only. A fact the account does not hold yet reads
+        <!-- My details (src/views/me.view.ts), whose address ends in /me, inside a calendar and
+             outside one, for every person: their own e-mail address and three details. "Edit"
+             opens a dialog with the three fields. A detail the account does not hold yet reads
              "Not set". -->
         <section id="me" class="me-screen" hidden>
           <div class="toolbar">
@@ -848,8 +886,6 @@
           <dl class="details" hidden>
             <dt data-text="profile.email"></dt>
             <dd class="email"></dd>
-            <dt data-text="me.role"></dt>
-            <dd class="role"></dd>
             <dt data-text="profile.givenName"></dt>
             <dd class="given-name"></dd>
             <dt data-text="profile.familyName"></dt>
@@ -857,7 +893,6 @@
             <dt data-text="profile.address"></dt>
             <dd class="address"></dd>
           </dl>
-          <p class="about user-only" data-text="me.about" hidden></p>
           <div class="actions">
             <button type="button" class="primary ask-edit" data-text="common.edit" hidden></button>
           </div>
@@ -868,8 +903,9 @@
             <p class="error refusal" role="alert"></p>
           </div>
 
-          <!-- The Administrator's own four facts. "Cancel" closes it and keeps nothing typed; it
-               closes by itself once a save succeeded. -->
+          <!-- The person's own three details; the e-mail address is the sign-in name and is not
+               among them. "Cancel" closes it and keeps nothing typed; it closes by itself once a
+               save succeeded. -->
           <dialog class="edit" aria-labelledby="me-edit-title">
             <h3 id="me-edit-title" data-text="me.editTitle"></h3>
             <form class="profile" novalidate>
@@ -879,10 +915,6 @@
               </div>
               <div class="field family-name-field">
                 <label><span data-text="profile.familyName"></span> <input name="familyName" autocomplete="family-name" /></label>
-                <p class="error refusal" role="alert"></p>
-              </div>
-              <div class="field email-field">
-                <label><span data-text="profile.email"></span> <input name="email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" /></label>
                 <p class="error refusal" role="alert"></p>
               </div>
               <div class="field address-field">

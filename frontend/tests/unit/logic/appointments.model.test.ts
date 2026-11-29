@@ -49,8 +49,8 @@ describe('appointmentRows', () => {
       expect(row({ status: 'cancelled', cancelReason: 'changed', replacedBy: '01M6DMQ0000000000000000002' })).toMatchObject({ kind: 'changed', status: 'Changed' });
     });
 
-    it('cancelled because its User was deleted, or with no reason given: "Cancelled"', () => {
-      expect(row({ status: 'cancelled', cancelReason: 'user_removed' })).toMatchObject({ kind: 'cancelled', status: 'Cancelled' });
+    it('cancelled because its User was removed from the calendar: "User removed"; with no reason given: "Cancelled"', () => {
+      expect(row({ status: 'cancelled', cancelReason: 'user_removed' })).toMatchObject({ kind: 'removed', status: 'User removed' });
       expect(row({ status: 'cancelled', cancelReason: null })).toMatchObject({ kind: 'cancelled', status: 'Cancelled' });
     });
   });

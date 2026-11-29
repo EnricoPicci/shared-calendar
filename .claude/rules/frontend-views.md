@@ -20,7 +20,7 @@ sections 8 and 12.3). Paths are relative to `frontend/`.
 - `tests/unit/views/page.test.ts` holds what a person without a mouse needs of `index.html`
   (its block "without a mouse"): every field inside a `<label>` with words of its own; every
   button with words or a name; every `.error` a `role="alert"` and nothing else an alert; every
-  "Loading…" a `role="status"`; the two dialogs that ask described by their question. It counts
+  "Loading…" a `role="status"`; the dialogs that ask described by their question. It counts
   the fields and the places of a failure: a new field or a new failure line changes a number
   there, on purpose.
 - What a screen reader says aloud, and where the keyboard is after a dialog closes (the table
@@ -113,12 +113,15 @@ What it cannot show is for the browser check.
 
 - It uses the real `SessionStore` (memory only) and resets the emulated page's hash before each
   test.
-- The shell is handed a fake of the read of who the person is (`personReader`), which answers
-  at once: a person in one calendar, whose role is `admin` when the address signed in with
-  starts with `admin`, unless a test brings its own answer or leaves it silent. An address of
-  a screen is `#/calendars/<calendarId>/<screen>` with the test's calendar.
-- `page.test.ts` holds the order of the elements of `main.screen`: `#calendars`, the place of
-  a person with no calendar on screen, comes first.
+- The shell is handed a fake of the `MeService` of a person's stay (`personReader`), whose read
+  answers at once: a person with the three details, in one calendar, whose role is `admin` when
+  the address signed in with starts with `admin`, unless a test brings its own answer or leaves
+  it silent. The result streams of its three writes are subjects the test feeds, and its
+  `person$` gives the person of each success fed. An
+  address of a screen is `#/calendars/<calendarId>/<screen>` with the test's calendar; outside a
+  calendar, `#/calendars`, `#/me` or `#/password`.
+- `page.test.ts` holds the order of the elements of `main.screen`: `#calendars` and `#details`,
+  the two that belong to no calendar, come first.
 - It stubs the global `fetch` for the whole file (unanswered unless a test answers it):
   entering the frame creates the real `CalendarService`, which loads the week, and the real
   `AppointmentsService`, `UsersService`, `CalendarSettingsService`, `AvailabilityTypesService`
@@ -126,8 +129,8 @@ What it cannot show is for the browser check.
   The requests to answer, in this order:
   - the list (`…/appointments`): the settings first, the list second;
   - the settings: one `GET`; after a `PUT` another `GET`;
-  - the users: one `GET /calendars/{calendarId}/users`; another after every "Confirm", "Save" or
-    "Delete user" of the screen, none of which sends a request of its own;
+  - the users: one `GET /calendars/{calendarId}/users`; another after every "Confirm" or
+    "Remove" of the screen, each of which sends a request of its own first;
   - the availability (`…/availability`): three requests, the settings, the types, the patterns,
     and no fourth until a date is shown; after a write to a type another
     `GET /calendars/{calendarId}/types`, after a write to a pattern another

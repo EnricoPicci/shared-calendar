@@ -1,18 +1,16 @@
-import type { EditState } from '../logic/users.screen';
-import { FACTS, type ProfileFields, type ProfileRefusals } from '../logic/profile.model';
+import { FACTS, type EditState, type ProfileFields, type ProfileRefusals } from '../logic/profile.model';
 
-// The four fields of a person's facts (docs/EMAIL_ARCHITECTURE.md section 4.1), which the users
-// screen's create form and the Edit dialogs of the users screen and of "My details" hold the same
-// way: one `.field` per fact, its input (a textarea for the address) and its refusal.
+// The three fields of a person's details (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.2), which
+// the form of "Your details" and the Edit dialog of "My details" hold the same way: one `.field`
+// per detail, its input (a textarea for the address) and its refusal.
 
 const FIELD_CLASS: Record<keyof ProfileFields, string> = {
   givenName: '.given-name-field',
   familyName: '.family-name-field',
-  email: '.email-field',
   address: '.address-field',
 };
 
-/** The four fields inside `container`: read, filled, marked refused, emptied. */
+/** The three fields inside `container`: read, filled, marked refused, emptied. */
 export type ProfileForm = {
   read: () => ProfileFields;
   fill: (fields: ProfileFields) => void;
@@ -51,10 +49,10 @@ export function profileForm(container: HTMLElement): ProfileForm {
 /** What an Edit dialog does at the person's actions. */
 export type EditActions = { opened: () => void; typed: (fields: ProfileFields) => void; save: (fields: ProfileFields) => void };
 
-/** An Edit dialog: opened with the facts to change, showing the state of its save. */
+/** An Edit dialog: opened with the details to change, showing the state of its save. */
 export type EditDialog = { open: (fields: ProfileFields) => void; show: (edit: EditState) => void; clear: () => void };
 
-// The Edit dialog of the four facts (docs/FRONTEND_ARCHITECTURE.md section 4: a dialog with a
+// The Edit dialog of the three details (docs/FRONTEND_ARCHITECTURE.md section 4: a dialog with a
 // form). Opening it fills the fields and asks the logic layer to start clean; "Cancel" closes it,
 // as the Escape key does; it closes by itself when a save asked for since it opened succeeded.
 // Nothing is done when it closes: what it held is replaced at the next opening.

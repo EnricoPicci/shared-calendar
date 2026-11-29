@@ -14,7 +14,7 @@ Each section explains one idea in simple words and names the document that defin
 | `dave`, `erin`, `cap-alice`, `cap-bob`, `cap-carol`, `cap-dan`, `step-alice`, `gate-user` | throw-away Users of the back end's calendar journeys, made straight in the local stack (`createPerson()`), each signing in with its name at `example.com` | `backend/tests/integration/calendar.test.ts` |
 | `gate-pending` | a throw-away person of the back end's gate journey, whose link to the first calendar the test writes in each state | `backend/tests/integration/calendar.test.ts` |
 | `fe-calendar`, `fe-calendar-b` | throw-away Users of the front end's calendar journeys, in the first calendar | `frontend/tests/integration/calendar.test.ts` |
-| `fe-journey` | a throw-away User of the front end's Hello World journeys, in a block that is skipped (see below) | `frontend/tests/integration/journeys.test.ts` |
+| `fe-journey` | the throw-away person of the front end's journey of the Users: invited through `UsersService` by the first calendar's Administrator, given a password, sent the invitation again and removed | `frontend/tests/integration/journeys.test.ts` |
 | `fe-assistant-read`, `fe-assistant-book`, `fe-assistant-decline` | throw-away Users of the front end's assistant journeys, one per block, in the first calendar | `frontend/tests/integration/assistant.test.ts` |
 | `profile-invited` | a throw-away person of the back end's profiles journey, with no detail, a `pending` link to the first calendar and a `declined` one to the second | `backend/tests/integration/journeys.test.ts` |
 | `list-pending` | a throw-away person of the back end's journey of a calendar's Users, whose link to the first calendar is `pending` | `backend/tests/integration/journeys.test.ts` |
@@ -25,9 +25,11 @@ Each section explains one idea in simple words and names the document that defin
 | `leave-both`, `leave-only` | the two Users who leave the first calendar themselves: one of both calendars, one of the first alone | `backend/tests/integration/journeys.test.ts` |
 | `twoadm-pending`, `twoadm-b-user`, `twoadm-known`, `twoadm-fresh` | the people of the journey of two Administrators: a person the second calendar invited who has not answered, two Users of the second calendar alone, of whom the first calendar then invites one, and an address with no account that it invites too | `backend/tests/integration/two-administrators.test.ts` |
 | `limit-last`, `limit-over`, `limit-other` | the people of the journey of the day's limit of invitations: the last one invited, an address refused, which never gets an account, and one the second calendar invites | `backend/tests/integration/journeys.test.ts` |
-| `fe-profile` | a throw-away User of the front end's profiles journey, which is skipped (see below) | `frontend/tests/integration/profiles.test.ts` |
+| `fe-profile` | the throw-away person of the front end's profiles journey: invited through `UsersService`, so that the account holds no detail, then typing the details and accepting | `frontend/tests/integration/profiles.test.ts` |
 | `fe-mail` | a throw-away User of the front end's mail journey, in the first calendar, who asks for every mail of it | `frontend/tests/integration/mail.test.ts` |
-| `fe-invited` | a throw-away User of the front end's invitation journey, which is skipped (see below): created through `UsersService`, it stays invited until its first sign-in | `frontend/tests/integration/login.service.test.ts` |
+| `fe-invited` | the throw-away person of the front end's invitation journey: invited through `UsersService`, signing in for the first time with a temporary password, then accepting | `frontend/tests/integration/login.service.test.ts` |
+| `fe-two` | a throw-away User of both seeded calendars, made straight in the local stack, booked in the first | `frontend/tests/integration/two-calendars.test.ts` |
+| `fe-answer` | a throw-away person with an account and no calendar, whom both seeded calendars invite: declines, accepts, leaves one calendar, then the last | `frontend/tests/integration/invitations.test.ts` |
 | `fe-first` | a throw-away person of the front end's journey of the first sign-in: an account in no calendar, given a temporary password | `frontend/tests/integration/login.service.test.ts` |
 | `fe-password` | a throw-away person of the front end's change of password journey, an account in no calendar, the only account whose password a journey changes | `frontend/tests/integration/change-password.test.ts` |
 | `fe-language` | a throw-away person of the front end's language journey, an account in no calendar | `frontend/tests/integration/language.test.ts` |
@@ -62,28 +64,21 @@ an address of that form ([invitations in the journeys](#invitations-in-the-journ
 emulators: an account for the address `<name>@example.com` (the helper `addressOf(name)`), the
 permanent password `THROWAWAY_PASSWORD`, the three details and an accepted link as a User of the
 first calendar, the file's `CALENDAR`; or, with `createPerson(name, null)`, an account in no
-calendar, which is enough for a journey that only signs in. No invitation is sent: a calendar sends
-at most 20 in a day ([invitations in the journeys](#invitations-in-the-journeys)), and a few runs
-would use them up. The link is written in DynamoDB Local, on the port `DYNAMODB_PORT` names (8000
-unless set), so the front end's journeys take the same `DYNAMODB_PORT` as the back end's.
-`removePerson(name)` of the same file removes one **through the API**: it signs in as the first
-calendar's Administrator and calls `DELETE /calendars/{calendarId}/users/{userId}`, which cancels
-the person's appointments to come, deletes the link and ends the account
-([removing a User, and leaving](#removing-a-user-and-leaving)). An account that was in no calendar
-is answered `user_not_found` there, and the helper then deletes it at cognito-local. A person who
-is not there is not an error.
+calendar, which is enough for a journey that only signs in. `putLink(calendarId, personId)` of the
+same file writes one more accepted link, for a person of both calendars. No invitation is sent: a
+calendar sends at most 20 in a day ([invitations in the journeys](#invitations-in-the-journeys)),
+and a few runs would use them up. A link is written in DynamoDB Local, on the port `DYNAMODB_PORT`
+names (8000 unless set), so the front end's journeys take the same `DYNAMODB_PORT` as the back
+end's. `removePerson(name)` of the same file removes one **through the API**: for each of the two
+seeded calendars it signs in as that calendar's Administrator and calls
+`DELETE /calendars/{calendarId}/users/{userId}`, which cancels the person's appointments to come
+there, deletes the link, whatever its state, and ends an account left with no link
+([removing a User, and leaving](#removing-a-user-and-leaving)). A person with no link to a
+calendar is answered `user_not_found` there, which the helper accepts; an account that was in no
+calendar is then deleted at cognito-local. A person who is not there is not an error.
 
-The seeded people sign in through `signedIn('admin')` and `signedIn('alice')` of that file, which
-sign in by address (the file's `ADDRESSES` and `PASSWORDS`).
-
-**Three blocks of the front end are skipped** (`describe.skip`), since they follow the Users'
-screen and the profiles', whose service `UsersService` still calls routes under `/users` that the
-API no longer has: `the invitation` in `frontend/tests/integration/login.service.test.ts`, the
-block of the Users created and deleted in `frontend/tests/integration/journeys.test.ts`, `users` in
-`frontend/tests/integration/calendar.test.ts`, and with them the whole of
-`frontend/tests/integration/profiles.test.ts`. Their rows above, and the pages
-`docs/journeys/frontend/invitation.md` and `docs/journeys/frontend/profiles.md`, describe them as
-they were written, with usernames.
+The seeded people sign in through `signedIn('admin')`, `signedIn('bruno')` and `signedIn('alice')`
+of that file, which sign in by address (the file's `ADDRESSES` and `PASSWORDS`).
 
 <a id="the-four-facts-of-a-person"></a>
 
@@ -321,6 +316,19 @@ the person accepts or declines (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5
   `<name>@example.com`, and removes them before and after with `removePersonIfPresent(name)`,
   straight in the local stack. The routes that take a person out of a calendar are played by
   journeys of their own ([removing a User, and leaving](#removing-a-user-and-leaving)).
+- **In the front end's journeys** four blocks invite, through `UsersService.inviteUser()`: `the
+  invitation` (one invitation of the first calendar), the block of the Users (two: the
+  invitation and the one sent again), `profiles` (one), and the block of the invitations
+  answered (one of the first calendar, two of the second). A run of every file of the page
+  therefore spends five of the first calendar's 20 of the day and two of the second's; once a
+  calendar has sent its 20, an inviting block fails at its invitation with
+  `invitation_limit_reached`. The
+  front end never deletes a count: the back end's file does, at its start. An invited person is
+  removed with `removePerson(name)`, through the API. For the person to sign in, the journey
+  gives the account a password with `setTemporaryPassword()` or `setPermanentPassword()` of
+  `frontend/tests/integration/local.ts`, by the identifier the invitation answered. An
+  invitation sent again succeeds locally only for a person who has a permanent password: the
+  mailer's mail goes to the fake mail.
 
 ## One local calendar, shared
 
@@ -358,6 +366,12 @@ All journeys and the smoke test use the same local `calendar` table. They treat 
   packages' journeys never run at the same time. Each block removes its User, its window and its
   type before it starts and after it ends (the file's helpers `open()` and `close()`), and looks
   only at what it made, whatever else its day holds.
+
+- **The front end's journey of a person with two calendars never resets it.** It creates the
+  type `fe-two-calendars` in the first calendar and one extra window 05:00–07:00 on the 19th day
+  from today, a day no other journey opens at those hours; it writes nothing in the second
+  calendar but its person's link. It removes its person, its window and its type before it
+  starts and after it ends.
 
 - **The journey of two Administrators, and the journeys of a removal and of a leaving, never
   reset it.** They work in both seeded calendars. Each opens, under types of its own names,
@@ -928,8 +942,9 @@ of `frontend/src/services/`, as a screen will (`docs/FRONTEND_SERVICES.md` secti
 - **A service of a calendar is built with the calendar's identifier**, after the configuration
   and the store: `new AppointmentsService(API, store, CALENDAR.id)`. Every request it sends goes
   to a route under `/calendars/{calendarId}` (`calendarPath()` in `frontend/src/services/api.ts`).
-  In the journeys the calendar is the first seeded one, `CALENDAR` of
-  `frontend/tests/integration/local.ts`. The services of the person (`MeService`, `HelloService`)
+  In most journeys the calendar is the first seeded one, `CALENDAR` of
+  `frontend/tests/integration/local.ts`; the journeys of a person in two calendars also build
+  services with `SECOND_CALENDAR`, the second seeded one. The services of the person (`MeService`, `HelloService`)
   and of the account (`LoginService`, `LogoutService`, `RefreshService`, `ChangePasswordService`,
   `LanguageService`) take no calendar. `AssistantService` takes one optionally, the calendar on
   the person's screen, and sends it with each message.
@@ -940,6 +955,10 @@ of `frontend/src/services/`, as a screen will (`docs/FRONTEND_SERVICES.md` secti
   (`docs/FRONTEND_SERVICES.md` section 8, decision 40).
 - **The helper `outcome(stream, call)`** (`frontend/tests/integration/local.ts`) subscribes to the
   stream first, then makes the call, waits up to 30 seconds for one new value and returns it.
+  `frontend/tests/integration/journeys.test.ts` has a twin of its own.
+- **`MeService` has four pairs of streams** (`getMe`, `saveDetails`, `answerInvitation`,
+  `leaveCalendar`), and each success carries the person as `GET /me` answers them. A leaving
+  that ended the account is a success whose `me` is `null`.
 - **A result** is `{ status: 'success', … }` with what the API answered, or
   `{ status: 'failure', reason, message }`. The `reason` is the API's `error` code
   (`slot_taken`), or one of the service's own (`network`, `not_signed_in`, …). The test helper
@@ -980,7 +999,10 @@ they all notify on **one stream, `outcome$`** (`docs/FRONTEND_SERVICES.md` secti
 ### Refused before sending, or by the API
 
 A service checks its input with the shared schemas (`shared/src/calendar/schemas.ts`) before it
-sends anything. If the input fails, the service answers `invalid_request` at once, with the field
+sends anything. The Users' service checks an address with `InviteUserBody` of
+`shared/src/calendar/calendars.ts` and a person's identifier with `PersonId` of
+`shared/src/person.ts`; the person's service checks the three details with `UpdateMeBody` of
+`shared/src/person.ts`. If the input fails, the service answers `invalid_request` at once, with the field
 in the message (`note: at most 500 characters`), and **no request leaves**
 (`docs/FRONTEND_SERVICES.md` section 8, decision 33). When the input passes, the service sends
 what the schema made of it: a trimmed name or note, a default filled in.

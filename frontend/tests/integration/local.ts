@@ -7,7 +7,6 @@ import type { CognitoConfig } from '../../src/services/cognito';
 import { LoginService } from '../../src/services/login.service';
 import type { LoginResult, Session } from '../../src/services/login.types';
 import { SessionStore } from '../../src/services/session.store';
-import type { NewUser } from '../../src/services/users.service';
 
 // The back end's local stack (docs/FRONTEND_SERVICES.md section 14): cognito-local on 9229, the
 // API of `npm run local:api -w backend` on 3000, and DynamoDB Local on DYNAMODB_PORT (8000 unless
@@ -20,8 +19,11 @@ const DYNAMODB_URL = `http://localhost:${process.env.DYNAMODB_PORT ?? '8000'}/`;
 export const API: ApiConfig = { apiUrl: 'http://127.0.0.1:3000' };
 
 // The first of the two calendars the local stack seeds (backend/scripts/local-seed.sh): its
-// Administrator is `admin`, and `alice` is one of its Users. Every journey of the page works in it.
+// Administrator is `admin`, and `alice` is one of its Users. Most journeys of the page work in it alone.
 export const CALENDAR = { id: '00000000000000000000000000', name: 'Studio Ada' };
+// The second seeded calendar: its Administrator is `bruno`, and `alice` is one of its Users too.
+// The journeys of a person in two calendars reach it.
+export const SECOND_CALENDAR = { id: '00000000000000000000000001', name: 'Studio Bruno' };
 
 function localEnv(): { CLIENT_ID: string; USER_POOL_ID: string } {
   return (JSON.parse(readFileSync(ENV_FILE, 'utf8')) as { AuthorizerFunction: { CLIENT_ID: string; USER_POOL_ID: string } }).AuthorizerFunction;
@@ -37,9 +39,15 @@ export function changePasswordConfig(): ChangePasswordConfig {
   return { cognitoUrl: cognito().cognitoUrl, skipGlobalSignOut: true };
 }
 
-// The two seeded people the journeys sign in as, each by their e-mail address.
-export const ADDRESSES = { alice: 'alice@example.com', admin: 'admin@example.com' };
-export const PASSWORDS = { alice: 'Alice-Local-Pass-1!', admin: 'Admin-Local-Pass-1!' };
+// The seeded people the journeys sign in as, each by their e-mail address: a User of both
+// calendars, and the Administrator of each.
+export const ADDRESSES = { alice: 'alice@example.com', admin: 'admin@example.com', bruno: 'bruno@example.com' };
+export const PASSWORDS = { alice: 'Alice-Local-Pass-1!', admin: 'Admin-Local-Pass-1!', bruno: 'Bruno-Local-Pass-1!' };
+// The Administrator of each seeded calendar, by the key of ADDRESSES.
+const ADMINISTRATORS = [
+  { who: 'admin', calendar: CALENDAR },
+  { who: 'bruno', calendar: SECOND_CALENDAR },
+] as const;
 
 // One of the administrator's calls on cognito-local, which takes them unsigned, so a plain request
 // does it. Returns the HTTP status and the body; a password goes into the body and nowhere else.
@@ -75,17 +83,11 @@ export async function setPermanentPassword(username: string, password: string = 
   return password;
 }
 
-// What "Create user" sends for a throw-away User of a journey: the username and four facts made
-// from it (docs/EMAIL_ARCHITECTURE.md section 4.1). The e-mail is at example.com, a domain kept
-// for examples, so no mail could ever reach a real person.
-export function newUser(username: string): NewUser {
-  return { username, givenName: 'Throw', familyName: `Away ${username}`, email: addressOf(username), address: `Via di Prova 1\n00100 Roma` };
-}
-
 // ── Throw-away people ─────────────────────────────────────────────────────────────────────────
 // A journey that needs a person of its own makes one straight in the emulators, as the back end's
 // journeys do: an invitation through the API would count among the 20 a calendar sends in a day
-// (docs/ARCHITECTURE.md section 4, "Inviting a User"), and a few runs would use them up.
+// (docs/ARCHITECTURE.md section 4, "Inviting a User"), and a few runs would use them up. Only the
+// journeys whose story is an invitation send one.
 
 // The address of a throw-away person: at example.com, a domain kept for examples, so no mail
 // could ever reach a real person.
@@ -117,8 +119,9 @@ async function putCalendarItem(item: Record<string, unknown>): Promise<void> {
 }
 
 // Writes a person's accepted link, of the role `user`, to a calendar, as
-// backend/src/lib/calendarDb.ts stores it: twice, by calendar and by person.
-async function putLink(calendarId: string, personId: string): Promise<void> {
+// backend/src/lib/calendarDb.ts stores it: twice, by calendar and by person. For a throw-away
+// person only.
+export async function putLink(calendarId: string, personId: string): Promise<void> {
   const at = { S: '2026-01-01T00:00:00.000Z' };
   const link = {
     calendarId: { S: calendarId },
@@ -160,21 +163,24 @@ export async function createPerson(name: string, calendarId: string | null = CAL
   return { id, email, password };
 }
 
-// Removes a throw-away person, what an earlier, interrupted run left included. First as the
-// Administrator of the first seeded calendar, through DELETE /calendars/{calendarId}/users/{userId}:
-// the route cancels the person's appointments to come, deletes the link and ends an account left
-// with no link (docs/ARCHITECTURE.md section 4, "Removing a User, leaving a calendar"). Then, for
-// an account that was in no calendar, the account itself at cognito-local. Never call it for a
-// seeded person.
+// Removes a throw-away person, what an earlier, interrupted run left included. First from each of
+// the two seeded calendars, as that calendar's Administrator, through
+// DELETE /calendars/{calendarId}/users/{userId}: the route cancels the person's appointments to
+// come in that calendar, deletes the link, whatever its state, and ends an account left with no
+// link (docs/ARCHITECTURE.md section 4, "Removing a User, leaving a calendar"). Then an account
+// that is still there, having been in no calendar, is deleted at cognito-local. Never call it for
+// a seeded person.
 export async function removePerson(name: string): Promise<void> {
   const id = await idOf(addressOf(name));
   if (id === undefined) return;
-  const admin = await signedIn('admin');
-  const session = await current(admin);
-  admin.clear(); // stops the expiry timer
-  const response = await fetch(`${API.apiUrl}${calendarPath(CALENDAR.id, `/users/${id}`)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${session?.accessToken}` } });
-  const error = response.status === 204 ? undefined : ((await response.json().catch(() => ({}))) as { error?: unknown }).error;
-  if (response.status !== 204 && error !== 'user_not_found') throw new Error(`could not remove ${name} from the calendar: ${response.status} ${String(error)}`);
+  for (const { who, calendar } of ADMINISTRATORS) {
+    const administrator = await signedIn(who);
+    const session = await current(administrator);
+    administrator.clear(); // stops the expiry timer
+    const response = await fetch(`${API.apiUrl}${calendarPath(calendar.id, `/users/${id}`)}`, { method: 'DELETE', headers: { Authorization: `Bearer ${session?.accessToken}` } });
+    const error = response.status === 204 ? undefined : ((await response.json().catch(() => ({}))) as { error?: unknown }).error;
+    if (response.status !== 204 && error !== 'user_not_found') throw new Error(`could not remove ${name} from ${calendar.name}: ${response.status} ${String(error)}`);
+  }
   if ((await idOf(addressOf(name))) === undefined) return;
   const { status } = await cognitoAdmin('AdminDeleteUser', { Username: id });
   if (status !== 200) throw new Error(`could not delete the account of ${name}: ${status}`);
@@ -205,7 +211,7 @@ export async function signedIn(who: keyof typeof PASSWORDS): Promise<SessionStor
 }
 
 // Subscribe first, then call, then wait for the one new outcome (the ReplaySubject replays the
-// previous one at once, which is counted before the call). Used by calendar.test.ts.
+// previous one at once, which is counted before the call). Used by most of the journeys' files.
 export async function outcome<T>(result$: Observable<T>, trigger: () => void): Promise<T> {
   const values: T[] = [];
   const subscription = result$.subscribe((v) => values.push(v));

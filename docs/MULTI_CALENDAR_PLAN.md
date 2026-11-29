@@ -1,6 +1,6 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
+**Version:** v17 (2026-11-29): step cal14 done, the person's screens. v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
 four fixes built (the note under step cal12); the design at v7; decision D9 corrected; part D
 starts. v14 (2026-11-29): step cal12 done, the assistant over every calendar: Stop 3.
 v13 (2026-11-29): step cal11 done, a calendar's life. v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
@@ -1170,7 +1170,53 @@ What differs from the plan, or is left open:
 - **Documents:** `docs/FRONTEND_SERVICES.md`; `docs/FRONTEND_ARCHITECTURE.md` (the screens,
   section 12.4); `docs/FRONTEND_WALK.md` (the checks of these screens).
 
-**As done (step cal14).**
+**As done (step cal14).** Done on 2026-11-29. **"Calendars"** (`#/calendars`): the person's
+calendars with the role in each and a way in, "Leave this calendar" for a User, the
+invitations with Accept and Decline; the header inside a calendar leads back to it. A
+leaving that ends the account signs the person out, and the sign-in says why. **"Your
+details"** (`#/details`) stands before everything while a detail is missing. **"My details"**
+is editable by everyone through `PUT /me`, and with "Password" is reached outside a calendar
+too (`#/me`, `#/password`). **"Users":** invite by address with a last look, the three
+states, "Send again", "Remove" with its two questions. **The week** says "you have another
+appointment" on a time busy elsewhere; the cancel reason "User removed". **Who lands
+where:** a missing detail first, then the address, then the landing: one calendar and no
+invitation goes into it, everybody else to "Calendars". **Check:** typecheck and lint green;
+unit tests 724 (shared), 3048 (back end), 3456 (front end), 100 % lines; the page's twelve
+journey files green, each run alone, nothing skipped: `login.service` 13, `logout.service`
+7, `journeys` 14, `change-password` 5, `language` 8, `mail-settings` 3, `mail` 3,
+`calendar` 29, `assistant` 20, `profiles` 8, `two-calendars` 6 (new), `invitations` 8
+(new). Pages: `invitation.md` and `profiles.md` rewritten, `users.md`, `two-calendars.md`
+and `invitations-answered.md` new, under `docs/journeys/frontend/`. **The look**, in a
+browser, in English, Italian and the padded language: every new and changed screen, no
+English left in Italian, no error in the console.
+
+What differs from the plan, or is left open:
+
+- **The phone's width was looked at for real only for the header** (a headless browser at
+  390 px); the other screens at an emulated width, since the Chrome window would not
+  resize. **The header inside a calendar was too crowded there, and is fixed:** two rows at
+  a phone's width. The whole walk at a real phone's width is step cal16's and the
+  release's.
+- **A full run of the page's journeys spends 5 of the first local calendar's 20
+  invitations of the day and 2 of the second's.** Three or four full runs in a day meet the
+  limit; a restart of the local stack clears the count.
+- **A person whose only link is a declined one** reads "You have no calendar yet." and has
+  no way to drop that link; the inviter can. **To look at with the Product Owner at
+  Stop 4.**
+- **Signing out keeps the address**, so a person who signed out on "Calendars" and signs in
+  again lands there even with one calendar. Harmless; to look at at Stop 4.
+- The invitation's date is not shown on "Calendars" or "Users": outside a calendar there is
+  no time zone to read it in.
+- The gate "Your details" replaces the address, so a link deep into a calendar is lost once
+  the details are saved.
+- **The design's section 5.1, two lines to correct at Stop 4:** its step 6 gives the `202`
+  body without `userId`, which the code and its section 9.3 have; and it counts the
+  invitation before the look-up of the address, the handler after.
+- Locally "Send again" for a person who never signed in answers the general failure:
+  cognito-local cannot resend (`docs/COMMANDS.md`).
+- **For step cal16 (decision D5):** `shared/src/user.ts` still exports names the page no
+  longer uses.
+
 
 ### Step cal15 — The super-user's screens
 
@@ -1349,6 +1395,12 @@ Each line: the text's key, the English, the Italian written, the doubt.
 | `AssistantTexts.reading.calendars` | Looking at your calendars… | Sto guardando i suoi calendari… | None |
 | `failures.reasons.calendar_not_found` (the page) | This calendar does not exist, or your account is not in it. | Questo calendario non esiste, oppure il suo account non ne fa parte. | "non ne fa parte" said of an account |
 | `failures.reasons.not_available` (the page) | This cannot be done from this page yet. | Da questa pagina non è ancora possibile farlo. | Shown only until step cal14 replaces the buttons |
+| `calendars.accountEnded` (the page) | You left your last calendar, so your account was closed. To come back, ask an Administrator for a new invitation. | Ha lasciato il suo ultimo calendario, quindi il suo account è stato chiuso. Per tornare, chieda un nuovo invito a un Amministratore. | "chiuso" for an account that was deleted |
+| `users.status.*` (the page) | invited · accepted · declined | invito in attesa · ha accettato · ha rifiutato | Verb phrases, to avoid the agreement of gender; they do not mirror the English single words |
+| `users.withdrawQuestion` (the page) | Withdraw the invitation of {who}? | Ritirare l’invito a {who}? | "a" and not "di", which would say the invitation comes from the person |
+| `week.elsewhere` (the page) | you have another appointment | ha un altro appuntamento | None |
+| The cancel reason `user_removed` (the page) | User removed · This appointment was cancelled when its user was removed from the calendar. | Utente rimosso · Questo appuntamento è stato annullato quando il suo utente è stato rimosso dal calendario. | Reads oddly to the User who looks at their own history; "its user" / "il suo utente" |
+| `details.about` (the page) | Before you go on, write your first name, your last name and your postal address. The Administrators of your calendars see them. | Prima di continuare, scriva il suo nome, il suo cognome e il suo indirizzo postale. Li vedono gli Amministratori dei suoi calendari. | None |
 
 ---
 

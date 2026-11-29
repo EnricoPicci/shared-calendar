@@ -712,7 +712,7 @@ describe('users', () => {
     const listed = ok(await outcome(s.listUsersResult$, () => s.listUsers()), 'list').users;
     expect(listed.map((u) => u.email)).toEqual(expect.arrayContaining([addressOf(USER), 'alice@example.com']));
     expect(listed.map((u) => u.email)).not.toContain('admin@example.com');
-    expect(listed.find((u) => u.email === addressOf(USER))).toMatchObject({ userId: await idOf(USER), username: `Throw Away ${USER}`, status: 'active' });
+    expect(listed.find((u) => u.email === addressOf(USER))).toMatchObject({ userId: await idOf(USER), givenName: 'Throw', familyName: `Away ${USER}`, status: 'accepted' });
   });
 
   it(`${USER} lists the Users: forbidden`, async () => {

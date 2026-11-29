@@ -141,8 +141,10 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
     element.querySelector('.type-name')!.textContent = block.typeName;
     return element;
   };
-  const busyFor = (block: BusyBlock) => {
-    const element = place('tpl-busy', block);
+  // A time that is full for a User, or one the User is busy in another calendar: its time, and
+  // the fixed words of its template.
+  const busyFor = (block: BusyBlock, id = 'tpl-busy') => {
+    const element = place(id, block);
     element.querySelector('.time')!.textContent = block.time;
     return element;
   };
@@ -188,7 +190,8 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
     body.style.setProperty('--hours', String(model.hours.length));
     body.append(
       ...day.windows.map(windowFor),
-      ...day.busy.map(busyFor),
+      ...day.busy.map((block) => busyFor(block)),
+      ...day.elsewhere.map((block) => busyFor(block, 'tpl-elsewhere')),
       ...day.slots.map((slot) => slotFor(slot, model.timeZone)),
       ...day.appointments.map((block) => appointmentFor(block, day.label)),
       ...day.groups.map(groupFor),

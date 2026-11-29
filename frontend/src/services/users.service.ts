@@ -1,101 +1,82 @@
-import type { ApiErrorCode, CalendarUser, UserProfile, UserSummary } from '@shared-calendar/shared';
-import { BehaviorSubject, Observable, ReplaySubject, Subscription } from 'rxjs';
+import { InviteUserBody, PersonId, type ApiErrorCode, type CalendarUser, type InvitationResponse } from '@shared-calendar/shared';
+import { BehaviorSubject, Observable, ReplaySubject, Subscription, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
-import { apiCall, calendarPath, hasString, unexpectedAnswer, type ApiConfig, type ApiOk } from './api';
+import { apiCall, apiFailure, calendarPath, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
 import type { SessionStore } from './session.store';
 import type {
-  CreateUserResult,
-  CreateUserState,
-  DeleteUserResult,
-  DeleteUserState,
+  InviteUserResult,
+  InviteUserState,
   ListUsersResult,
   ListUsersState,
-  NotAvailable,
+  RemoveUserResult,
+  RemoveUserState,
   ResendInvitationResult,
   ResendInvitationState,
-  UpdateUserResult,
-  UpdateUserState,
 } from './users.types';
 
-// The Users of one calendar (docs/FRONTEND_SERVICES.md section 13): the list, read with
-// GET /calendars/{calendarId}/users, and four calls that send nothing and answer `not_available`,
-// since the service knows no route for them: creating a User, deleting one, changing a User's four
-// facts and sending an invitation again. Five pairs of streams, independent of each other.
+// The Users of one calendar (docs/FRONTEND_SERVICES.md section 13, docs/MULTI_CALENDAR_ARCHITECTURE.md
+// section 9.3): the list, a person invited by their e-mail address, a pending invitation sent
+// again, and a User removed or an invitation withdrawn. Four pairs of streams, independent of
+// each other.
 
 const LIST_CODES = ['forbidden', 'calendar_not_found', 'internal_error'] as const satisfies readonly ApiErrorCode[];
-
-/** What "Create user" hands over: the username and the four facts, as the form holds them. */
-export type NewUser = { username: string } & UserProfile;
-
-// The answer of the four calls that send nothing. The message is for a developer: the page says
-// the sentence of the reason.
-const NOT_AVAILABLE: NotAvailable = { status: 'failure', reason: 'not_available', message: 'The page cannot do this' };
+const INVITE_CODES = [
+  'forbidden',
+  'calendar_not_found',
+  'invalid_json',
+  'invalid_request',
+  'mail_unavailable',
+  'already_invited',
+  'invitation_limit_reached',
+  'concurrent_update',
+  'internal_error',
+] as const satisfies readonly ApiErrorCode[];
+const RESEND_CODES = [
+  'forbidden',
+  'calendar_not_found',
+  'invalid_request',
+  'mail_unavailable',
+  'user_not_found',
+  'not_pending',
+  'invitation_limit_reached',
+  'internal_error',
+] as const satisfies readonly ApiErrorCode[];
+const REMOVE_CODES = ['forbidden', 'calendar_not_found', 'invalid_request', 'user_not_found', 'concurrent_update', 'internal_error'] as const satisfies readonly ApiErrorCode[];
 
 export class UsersService {
-  // Pair 1: create.
-  private readonly createResultSubject = new ReplaySubject<CreateUserResult>(1);
-  readonly createUserResult$: Observable<CreateUserResult> = this.createResultSubject.asObservable();
-  private readonly createStateSubject = new BehaviorSubject<CreateUserState>({ status: 'idle' });
-  readonly createUserState$: Observable<CreateUserState> = this.createStateSubject.asObservable();
-
-  // Pair 2: delete.
-  private readonly deleteResultSubject = new ReplaySubject<DeleteUserResult>(1);
-  readonly deleteUserResult$: Observable<DeleteUserResult> = this.deleteResultSubject.asObservable();
-  private readonly deleteStateSubject = new BehaviorSubject<DeleteUserState>({ status: 'idle' });
-  readonly deleteUserState$: Observable<DeleteUserState> = this.deleteStateSubject.asObservable();
-
-  // Pair 3: list.
+  // Pair 1: list.
   private readonly listUsersResultSubject = new ReplaySubject<ListUsersResult>(1);
   readonly listUsersResult$: Observable<ListUsersResult> = this.listUsersResultSubject.asObservable();
   private readonly listUsersStateSubject = new BehaviorSubject<ListUsersState>({ status: 'idle' });
   readonly listUsersState$: Observable<ListUsersState> = this.listUsersStateSubject.asObservable();
   private pendingList?: Subscription;
 
-  // Pair 4: update.
-  private readonly updateResultSubject = new ReplaySubject<UpdateUserResult>(1);
-  readonly updateUserResult$: Observable<UpdateUserResult> = this.updateResultSubject.asObservable();
-  private readonly updateStateSubject = new BehaviorSubject<UpdateUserState>({ status: 'idle' });
-  readonly updateUserState$: Observable<UpdateUserState> = this.updateStateSubject.asObservable();
+  // Pair 2: invite.
+  private readonly inviteResultSubject = new ReplaySubject<InviteUserResult>(1);
+  readonly inviteUserResult$: Observable<InviteUserResult> = this.inviteResultSubject.asObservable();
+  private readonly inviteStateSubject = new BehaviorSubject<InviteUserState>({ status: 'idle' });
+  readonly inviteUserState$: Observable<InviteUserState> = this.inviteStateSubject.asObservable();
+  private pendingInvite?: Subscription;
 
-  // Pair 5: the invitation sent again.
+  // Pair 3: the invitation sent again.
   private readonly resendResultSubject = new ReplaySubject<ResendInvitationResult>(1);
   readonly resendInvitationResult$: Observable<ResendInvitationResult> = this.resendResultSubject.asObservable();
   private readonly resendStateSubject = new BehaviorSubject<ResendInvitationState>({ status: 'idle' });
   readonly resendInvitationState$: Observable<ResendInvitationState> = this.resendStateSubject.asObservable();
+  private pendingResend?: Subscription;
+
+  // Pair 4: remove.
+  private readonly removeResultSubject = new ReplaySubject<RemoveUserResult>(1);
+  readonly removeUserResult$: Observable<RemoveUserResult> = this.removeResultSubject.asObservable();
+  private readonly removeStateSubject = new BehaviorSubject<RemoveUserState>({ status: 'idle' });
+  readonly removeUserState$: Observable<RemoveUserState> = this.removeStateSubject.asObservable();
+  private pendingRemove?: Subscription;
 
   constructor(
     private readonly config: ApiConfig,
     private readonly store: SessionStore,
     private readonly calendarId: string,
   ) {}
-
-  // Sends nothing: `pending`, then `not_available`, at once.
-  createUser(user: NewUser): void {
-    this.createStateSubject.next({ status: 'pending', username: user.username });
-    this.createStateSubject.next(NOT_AVAILABLE);
-    this.createResultSubject.next(NOT_AVAILABLE);
-  }
-
-  // Sends nothing: `pending`, then `not_available`, at once.
-  deleteUser(username: string): void {
-    this.deleteStateSubject.next({ status: 'pending', username });
-    this.deleteStateSubject.next(NOT_AVAILABLE);
-    this.deleteResultSubject.next(NOT_AVAILABLE);
-  }
-
-  // Sends nothing: `pending`, then `not_available`, at once. The facts are not read.
-  updateUser(username: string, _profile: UserProfile): void {
-    this.updateStateSubject.next({ status: 'pending', username });
-    this.updateStateSubject.next(NOT_AVAILABLE);
-    this.updateResultSubject.next(NOT_AVAILABLE);
-  }
-
-  // Sends nothing: `pending`, then `not_available`, at once.
-  resendInvitation(username: string): void {
-    this.resendStateSubject.next({ status: 'pending', username });
-    this.resendStateSubject.next(NOT_AVAILABLE);
-    this.resendResultSubject.next(NOT_AVAILABLE);
-  }
 
   listUsers(): void {
     this.pendingList?.unsubscribe(); // cancels a pending list only
@@ -110,36 +91,94 @@ export class UsersService {
       // (docs/FRONTEND_SERVICES.md section 3.2).
       .subscribe((result) => this.listUsersResultSubject.next(result));
   }
+
+  // Invites the person of an e-mail address as a User. The address is checked with the shared
+  // schema, and its output, trimmed and in lower case, is what is sent.
+  inviteUser(email: string): void {
+    this.pendingInvite?.unsubscribe(); // cancels a pending invitation only
+    this.inviteStateSubject.next({ status: 'pending', email });
+
+    const body = InviteUserBody.safeParse({ email });
+    const call: Observable<InviteUserResult> = body.success
+      ? apiCall(this.config, this.store, { method: 'POST', path: calendarPath(this.calendarId, '/users'), body: body.data, codes: INVITE_CODES }).pipe(
+          map((answer): InviteUserResult => (answer.status === 'ok' ? toInvited(answer) : answer)),
+        )
+      : of(invalidRequest(body.error)); // no request sent
+
+    this.pendingInvite = call.pipe(tap((result) => this.inviteStateSubject.next(result))).subscribe((result) => this.inviteResultSubject.next(result));
+  }
+
+  // Sends the pending invitation of one person again.
+  resendInvitation(userId: string): void {
+    this.pendingResend?.unsubscribe(); // cancels a pending resend only
+    this.resendStateSubject.next({ status: 'pending', userId });
+
+    const call: Observable<ResendInvitationResult> = PersonId.safeParse(userId).success
+      ? apiCall(this.config, this.store, { method: 'POST', path: calendarPath(this.calendarId, `/users/${encodeURIComponent(userId)}/invitation`), codes: RESEND_CODES }).pipe(
+          map((answer): ResendInvitationResult => (answer.status === 'ok' ? toInvited(answer) : answer)),
+        )
+      : of(notAPerson()); // no request sent
+
+    this.pendingResend = call.pipe(tap((result) => this.resendStateSubject.next(result))).subscribe((result) => this.resendResultSubject.next(result));
+  }
+
+  // Removes one person's link to the calendar, whatever its state: a User who accepted, whose
+  // appointments still to come are cancelled by the server, or an invitation that waits or was
+  // declined.
+  removeUser(userId: string): void {
+    this.pendingRemove?.unsubscribe(); // cancels a pending removal only
+    this.removeStateSubject.next({ status: 'pending', userId });
+
+    const call: Observable<RemoveUserResult> = PersonId.safeParse(userId).success
+      ? apiCall(this.config, this.store, { method: 'DELETE', path: calendarPath(this.calendarId, `/users/${encodeURIComponent(userId)}`), codes: REMOVE_CODES }).pipe(
+          map((answer): RemoveUserResult => {
+            if (answer.status !== 'ok') return answer;
+            return answer.httpStatus === 204 ? { status: 'success', userId } : unexpectedAnswer(answer);
+          }),
+        )
+      : of(notAPerson()); // no request sent
+
+    this.pendingRemove = call.pipe(tap((result) => this.removeStateSubject.next(result))).subscribe((result) => this.removeResultSubject.next(result));
+  }
+}
+
+// The failure for an identifier that is not a person's, answered without sending a request.
+function notAPerson(): ApiFailure<'invalid_request'> {
+  return apiFailure('invalid_request', 'userId: expected a person identifier');
 }
 
 // Whether a value is one User as the route answers it (docs/ARCHITECTURE.md section 4, "The Users
 // of a calendar"): the identifier, the address, the state of the link and when it was made, and for a person who has
-// accepted the three details too.
+// accepted the three details and when they accepted too.
 function isCalendarUser(value: unknown): value is CalendarUser {
   if (!hasString(value, 'userId') || !hasString(value, 'email') || !hasString(value, 'invitedAt')) return false;
   if (value['status'] === 'pending' || value['status'] === 'declined') return true;
-  return value['status'] === 'accepted' && (['givenName', 'familyName', 'address'] as const).every((key) => hasString(value, key));
+  return value['status'] === 'accepted' && (['givenName', 'familyName', 'address', 'acceptedAt'] as const).every((key) => hasString(value, key));
 }
 
-// One User of the route as the page reads a User (docs/FRONTEND_SERVICES.md section 13).
-// - `username` is what the page shows the person by: the first and the last name, or the address
-//   for a person who has none, which is everybody who has not accepted yet.
-// - `status` is `active` for a person who has accepted, who alone can be booked for, and
-//   `invited` for one whose invitation waits.
-function toSummary(user: CalendarUser): UserSummary {
-  const { userId, email, invitedAt: createdAt } = user;
-  if (user.status !== 'accepted') return { userId, username: email, createdAt, status: 'invited', givenName: '', familyName: '', email, address: '' };
-  const { givenName, familyName, address } = user;
-  return { userId, username: `${givenName} ${familyName}`.trim() || email, createdAt, status: 'active', givenName, familyName, email, address };
+// One User with the fields of the contract and no other.
+function toUser(user: CalendarUser): CalendarUser {
+  const { userId, email, invitedAt } = user;
+  if (user.status !== 'accepted') return { userId, email, invitedAt, status: user.status };
+  const { givenName, familyName, address, acceptedAt } = user;
+  return { userId, email, invitedAt, status: 'accepted', givenName, familyName, address, acceptedAt };
 }
 
-// A success is checked for its status, the array under `users` and each of its elements. A person
-// who declined is left out: the page has no word for that state.
+// A success is checked for its status, the array under `users` and each of its elements.
 function toListResult(answer: ApiOk): ListUsersResult {
   const body = answer.body as { users?: unknown } | undefined;
   if (answer.httpStatus === 200 && Array.isArray(body?.users) && body.users.every(isCalendarUser)) {
     const users: CalendarUser[] = body.users;
-    return { status: 'success', users: users.filter((user) => user.status !== 'declined').map(toSummary) };
+    return { status: 'success', users: users.map(toUser) };
+  }
+  return unexpectedAnswer(answer);
+}
+
+// The 202 of an invitation and of its resend: the person's identifier, the address, and `pending`.
+function toInvited(answer: ApiOk): { status: 'success'; user: InvitationResponse } | ApiFailure<never> {
+  const body = answer.body;
+  if (answer.httpStatus === 202 && hasString(body, 'userId') && hasString(body, 'email') && body['status'] === 'pending') {
+    return { status: 'success', user: { userId: body['userId'] as string, email: body['email'] as string, status: 'pending' } };
   }
   return unexpectedAnswer(answer);
 }

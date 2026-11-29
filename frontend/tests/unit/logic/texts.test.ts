@@ -167,7 +167,6 @@ describe('texts', () => {
       'too_many_attempts',
       'password_reset_required',
       'challenge',
-      'no_role',
       'session_expired',
       'password_refused',
       // Booking, cancelling and the list of users.
@@ -185,9 +184,12 @@ describe('texts', () => {
       'appointment_not_found',
       'appointment_not_active',
       'cancellation_notice_too_short',
-      // Creating and deleting a user.
-      'user_exists',
-      'cannot_delete_admin',
+      // The invitations, a person's details and the calendars they are in.
+      'already_invited',
+      'invitation_limit_reached',
+      'not_pending',
+      'invitation_not_found',
+      'details_required',
       // The availability types and the weekly patterns.
       'type_name_exists',
       'type_in_use',
@@ -232,9 +234,9 @@ describe('texts', () => {
       expect(failureText(PAGE_TEXTS_EN.failures, 'user_busy')).toBe('You already have an appointment at this time. To move it, change that appointment instead.');
     });
 
-    it('a username that exists says so and what to do; an Administrator that cannot be deleted says so', () => {
-      expect(failureText(PAGE_TEXTS_EN.failures, 'user_exists')).toBe('A user with this username exists already. Choose another username.');
-      expect(failureText(PAGE_TEXTS_EN.failures, 'cannot_delete_admin')).toBe('An Administrator cannot be deleted.');
+    it('an address invited already says so; an acceptance without the details says what to do first', () => {
+      expect(failureText(PAGE_TEXTS_EN.failures, 'already_invited')).toBe(PAGE_TEXTS_EN.failures.reasons.already_invited);
+      expect(failureText(PAGE_TEXTS_EN.failures, 'details_required')).toContain('details');
     });
 
     it('the availability: a name that exists, a type or a pattern that is gone, a type in use with what "in use" means, an overlap whatever the type, and the appointments in the way', () => {
