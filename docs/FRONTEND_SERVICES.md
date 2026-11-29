@@ -90,8 +90,8 @@ a remote service and exposes the result", and it follows the same pattern as eve
    framework has one).
 2. **Dependencies: `rxjs` and `@shared-calendar/shared` only.** No AWS SDK in the browser:
    every remote call is plain HTTP through RxJS's `fromFetch` (`rxjs/fetch`), which wraps the
-   browser's `fetch`. The shared package gives the API contract types, `Role`/`resolveRole` and
-   the username schema, so the front end and the back end agree by construction.
+   browser's `fetch`. The shared package gives the API contract types, `Role` and
+   the rules of a person's four facts, so the front end and the back end agree by construction.
 3. **Configuration is injected.** URLs, ids and the like arrive through the constructor as one
    plain object. Nothing is read from `import.meta.env`, `window` or a file inside a service, so a
    unit test constructs a service with any configuration it likes. The values come from the
@@ -1382,7 +1382,7 @@ export function apiCall<C extends ApiErrorCode>(
 | any status, non-empty body that is not JSON | `server`, `API answered 502 without JSON` | unchanged |
 | 403 without a string `error` field | `session_rejected` (API Gateway: token expired or invalid) | `clear(used)` |
 | any status, `error` is `availability_conflict` and in `request.codes` (v6) | `availability_conflict` with `conflicts`: the entries of the body's `conflicts` whose four fields are strings, copied field by field (nothing else of an entry); `[]` when `conflicts` is missing or not an array | unchanged |
-| any status, `error` is one of `request.codes` | that code, with the body's `message` (403 `forbidden`, 403 `cannot_delete_admin`, 400 `invalid_request`, 404 `user_not_found`, 409 `user_exists`, 500 `internal_error`, …); no `conflicts` field, even when the body has one | unchanged |
+| any status, `error` is one of `request.codes` | that code, with the body's `message` (403 `forbidden`, 400 `invalid_request`, 404 `user_not_found`, 409 `calendar_name_taken`, 500 `internal_error`, …); no `conflicts` field, even when the body has one | unchanged |
 | any status, `error` not in `request.codes` | `unexpected` | unchanged |
 | 5xx without `error` (API Gateway's 500 at an authorizer outage; 502, 503, 504) | `server` | unchanged |
 | 429 without `error` (stage throttling, 5 req/s) | `server` | unchanged |
@@ -1507,8 +1507,8 @@ section 6, which stays unchanged):
 | token rejected | 403 `{ message: 'Forbidden' }` | `session_rejected`; `session$` gives `null` |
 | header missing | 401 `{ message: 'Unauthorized' }` | `session_rejected`; `session$` gives `null` |
 | handler's 403 | 403 `{ error: 'forbidden', message }` | `forbidden` with the message; the session stays |
-| code in the list | 409 `{ error: 'user_exists', message }` | `user_exists` |
-| code not in the list | 409 `{ error: 'user_exists' }` with `codes: ['forbidden']` | `unexpected` |
+| code in the list | 409 `{ error: 'calendar_name_taken', message }` | `calendar_name_taken` |
+| code not in the list | 409 `{ error: 'calendar_name_taken' }` with `codes: ['forbidden']` | `unexpected` |
 | authorizer outage | 500 `{ message: 'Internal Server Error' }` | `server`; the session stays |
 | throttled | 429 `{ message: 'Too Many Requests' }` | `server` |
 | not JSON | 502 HTML | `server`, `API answered 502 without JSON` |
@@ -3143,7 +3143,7 @@ architecture section 4, which agrees with spec 11.1 on these routes (decision 44
 | Call | Request | Success | Errors besides 403 `forbidden`, 500 `internal_error` |
 |---|---|---|---|
 | `list(query)` | `GET /calendars/{calendarId}/appointments?…`, `AppointmentsQuery` | `200` `{ appointments: Appointment[] }` by start | 400 `invalid_request` · 403 `forbidden` also for a User naming another person's `userId` |
-| `book(booking)` | `POST /calendars/{calendarId}/appointments`, `BookBody` | `201` `Appointment` | 400 `invalid_json` / `invalid_request` · 403 `forbidden` also for a User's `overbook: true` · 404 `user_not_found` · 409 `target_not_user`, `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` |
+| `book(booking)` | `POST /calendars/{calendarId}/appointments`, `BookBody` | `201` `Appointment` | 400 `invalid_json` / `invalid_request` · 403 `forbidden` also for a User's `overbook: true` · 404 `user_not_found` · 409 `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` |
 | `cancel(appointmentId)` | `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel`, no body | `200` `Appointment` (cancelled) | 400 `invalid_request` · 403 `cancellation_notice_too_short` · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
 | `change(appointmentId, change)` | `POST /calendars/{calendarId}/appointments/{appointmentId}/change`, `ChangeBody` | `201` `{ cancelled, booked }` | 400 `invalid_json` / `invalid_request` · 403 `cancellation_notice_too_short` · 404 `appointment_not_found`, `user_not_found` · 409 `appointment_not_active`, the seven booking codes of `book`, `concurrent_update` · 403 `forbidden` also for a User's `overbook: true` |
 | `updateNote(appointmentId, note)` | `PATCH /calendars/{calendarId}/appointments/{appointmentId}`, `{ note }` | `200` `Appointment` | 400 `invalid_json` / `invalid_request` · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
@@ -3233,7 +3233,7 @@ token rules are those of section 10.2.
 The per-method suite of section 14.1 for the five methods, each paired with the next one for the
 cancel test. Per route its codes, and as `unexpected` codes of neighbouring routes (`invalid_json`
 and `appointment_not_found` for `list`; the cancel and conflict codes for `book`; `invalid_json`,
-`user_not_found`, `slot_taken`, `user_busy` for `cancel`; `target_not_user` for `change`;
+`user_not_found`, `slot_taken`, `user_busy` for `cancel`; `availability_conflict` for `change`;
 `cancellation_notice_too_short`, `slot_taken`, `user_busy` for `updateNote`; `user_busy` for
 `list` too). `user_busy` is a route code of `book` and `change`. Invalid inputs: neither or both
 selections, `from` alone, 93 days, an unknown status, a bad `userId`; an instant with seconds, end
@@ -4298,7 +4298,7 @@ Integration, against the local stack (section 14.13):
 
 | Call | Request | Success | Errors (`docs/ARCHITECTURE.md` section 4) |
 |---|---|---|---|
-| `sendCalendar(range)` | `POST /calendars/{calendarId}/mail`, body `MailCalendarBody` `{ from, to }` | `202` `{ status: "queued" }` | 404 `calendar_not_found`, 403 `forbidden`, 503 `mail_unavailable`, 400 `invalid_json` / `invalid_request`, 404 `user_not_found`, 409 `no_email_address`, 429 `mail_limit_reached`, 500 `internal_error` |
+| `sendCalendar(range)` | `POST /calendars/{calendarId}/mail`, body `MailCalendarBody` `{ from, to }` | `202` `{ status: "queued" }` | 404 `calendar_not_found`, 403 `forbidden`, 503 `mail_unavailable`, 400 `invalid_json` / `invalid_request`, 404 `user_not_found`, 429 `mail_limit_reached`, 500 `internal_error` |
 
 Both roles call it. The body holds the two dates only: what the mail holds is the role's, in the
 calendar the service was built with (v19) (the
@@ -4319,7 +4319,7 @@ with a `MeService` of its own for the mail dialog (section 20.6).
 
 ```ts
 type SendCalendarCode = Extract<ApiErrorCode, 'forbidden' | 'calendar_not_found' | 'invalid_request' | 'invalid_json' | 'user_not_found'
-  | 'no_email_address' | 'mail_limit_reached' | 'mail_unavailable' | 'internal_error'>;
+  | 'mail_limit_reached' | 'mail_unavailable' | 'internal_error'>;
 export type SendCalendarFailureReason = SendCalendarCode | TransportFailureReason;
 export type SendCalendarResult = { status: 'success' } | ApiFailure<SendCalendarCode>;
 export type SendCalendarState = { status: 'idle' } | { status: 'pending'; range: MailCalendarBody } | SendCalendarResult;

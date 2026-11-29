@@ -1,5 +1,3 @@
-import type { UserProfile, UserStatus } from './user';
-
 // The error codes the handlers answer with (docs/ARCHITECTURE.md section 4); API Gateway's own
 // 401/403/500 bodies ({ "message": "…" }) are not in this shape.
 export type ApiErrorCode =
@@ -7,9 +5,7 @@ export type ApiErrorCode =
   | 'forbidden'
   | 'invalid_json'
   | 'invalid_request'
-  | 'user_exists'
   | 'user_not_found'
-  | 'cannot_delete_admin'
   | 'internal_error'
   // The shared calendar's codes (docs/SHARED_CALENDAR_SPEC.md section 11.3); the routes that answer
   // each one are listed in docs/ARCHITECTURE.md section 4.
@@ -24,7 +20,6 @@ export type ApiErrorCode =
   | 'date_in_past' // 409, an override or one-off window before today
   | 'availability_overlap' // 409, docs/SHARED_CALENDAR_SPEC.md R-AV-01
   | 'availability_conflict' // 409, docs/SHARED_CALENDAR_SPEC.md R-AV-03; the body carries `conflicts`
-  | 'target_not_user' // 409, docs/SHARED_CALENDAR_SPEC.md R-BOOK-01: the target is not a plain User
   | 'booking_in_past' // 409, docs/SHARED_CALENDAR_SPEC.md R-BOOK-03: the start is not in the future
   | 'booking_notice_too_short' // 409, docs/SHARED_CALENDAR_SPEC.md R-BOOK-04: too little notice
   | 'booking_beyond_horizon' // 409, docs/SHARED_CALENDAR_SPEC.md R-BOOK-05: past the horizon
@@ -43,11 +38,7 @@ export type ApiErrorCode =
   | 'assistant_limit_reached' // 429, the person has sent their messages for today
   | 'assistant_unavailable' // 503, Claude cannot be reached or asked, for a reason that is not the person's
   | 'assistant_budget_reached' // 503, the spending limit of the Anthropic account is reached
-  // The codes of the users' facts and of e-mail, with the routes that answer each one
-  // (docs/EMAIL_ARCHITECTURE.md section 9.1).
-  | 'cannot_edit_admin' // 403, PUT /users/{username} for another administrator, whose facts are their own; POST /users/{username}/invitation for any administrator
-  | 'not_invited' // 409, POST /users/{username}/invitation for an account that has already chosen its password
-  | 'no_email_address' // 409, the person asking for a mail has no e-mail address
+  // The codes of e-mail, with the routes that answer each one (docs/EMAIL_ARCHITECTURE.md section 9.1).
   | 'mail_limit_reached' // 429, the person has asked for their mails of today
   | 'mail_unavailable' // 503, e-mail is not switched on in this stack: the mail routes, the invitation of a User and its resend
   // The codes of several calendars, with the routes that answer each one
@@ -72,15 +63,3 @@ export type ApiErrorBody = { error: ApiErrorCode; message: string; conflicts?: A
 // 201 of POST /hello (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.4). The route names no
 // calendar, so its `role` says only whether the caller is a super-user or any other person.
 export type HelloResponse = { messageId: string; role: 'superuser' | 'person'; message: string; createdAt: string };
-// 201 of POST /users, and 202 of POST /users/{username}/invitation: the account is waiting for its
-// first sign-in. No password: Cognito makes the temporary one and e-mails it to the User
-// (docs/EMAIL_ARCHITECTURE.md section 5.1), so the API never sees it.
-export type CreateUserResponse = { username: string; status: 'invited' };
-
-// One account of GET /users (docs/SHARED_CALENDAR_SPEC.md section 10.1): the members of group
-// `user`, never an administrator, with their four facts and the state of their account
-// (docs/EMAIL_ARCHITECTURE.md section 9.1). Also the answer of PUT /users/{username}.
-// `userId` is the account's identifier, the one an appointment and a booking name the person by.
-export type UserSummary = { userId: string; username: string; createdAt: string; status: UserStatus } & UserProfile;
-// 200 of GET /users.
-export type ListUsersResponse = { users: UserSummary[] };

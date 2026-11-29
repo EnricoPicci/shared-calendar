@@ -16,7 +16,6 @@ const SEND_CODES = [
   'invalid_request',
   'invalid_json',
   'user_not_found',
-  'no_email_address',
   'mail_limit_reached',
   'mail_unavailable',
   'internal_error',

@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar. v23 — the same work: a person is named by identifier, never by username (sections 8, 10, 11, 13, 14.5 and 15). v24 — the same work: what a caller is on the calendar comes from their link to it, and the routes under `/users` are gone (sections 2, 4, 8.2, 10, 11, 14, 17 and 18). v25 — the same work, step cal8: every route names its calendar in its path, `/calendars/{calendarId}/…`, and the view is `GET /calendars/{calendarId}/view` (sections 3, 4, 8, 11, 14, 17 and 18.3); sections 16 and 18.4 still name the paths of the page and of the smoke test, which follow in a later step. v26 — the same work, step cal9: `user_busy` over every calendar of the person, with the person's lock and booked times; R-BOOK-10 is the check of the link and the deleted-user marker is gone; the view's `busyElsewhere`; the removal of a User and a User's leaving, with the reason `user_removed`, and the end of an account with no link (sections 7, 8, 10.2, 11.5, 11.6, 13, 15.1, 17 and 18.3) |
-| Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25; v22 to v26 2026-11-29 |
+| Status | v16 — specification, agreed with the Product Owner (2026-11-10); assumptions confirmed; implemented (plan steps 41–59). v17 — the capacity of a type (decisions D24 to D31): several people in one slot; implemented and deployed (`docs/CAPACITY_PLAN.md` steps u1–u7, 2026-11-24; `docs/RUNBOOK.md` section 5.8). v18 — status only. v19 — times on 5-minute steps (decision D32): the server's rules are built (`docs/SLOT_STEP_PLAN.md` steps s1 and s2) and the assistant is told the 5-minute step (step s3); the page offers each time as an hour and a minute on the 5-minute step and draws a short appointment at least 15 minutes tall (steps s4 and s5); implemented and deployed (step s6, 2026-11-25; `docs/RUNBOOK.md` section 5.9). v20 — windows of whole hours, a User's slots counted from the window's start (decision D33): specified; built: the server's part (`docs/WINDOW_HOURS_PLAN.md` steps w1 and w2), the assistant's (step w3) and the page's (step w4); deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). v22 — several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`), being built by `docs/MULTI_CALENDAR_PLAN.md` and not deployed: every key of section 13 carries its calendar. v23 — the same work: a person is named by identifier, never by username (sections 8, 10, 11, 13, 14.5 and 15). v24 — the same work: what a caller is on the calendar comes from their link to it, and the routes under `/users` are gone (sections 2, 4, 8.2, 10, 11, 14, 17 and 18). v25 — the same work, step cal8: every route names its calendar in its path, `/calendars/{calendarId}/…`, and the view is `GET /calendars/{calendarId}/view` (sections 3, 4, 8, 11, 14, 17 and 18.3); sections 16 and 18.4 still name the paths of the page and of the smoke test, which follow in a later step. v26 — the same work, step cal9: `user_busy` over every calendar of the person, with the person's lock and booked times; R-BOOK-10 is the check of the link and the deleted-user marker is gone; the view's `busyElsewhere`; the removal of a User and a User's leaving, with the reason `user_removed`, and the end of an account with no link (sections 7, 8, 10.2, 11.5, 11.6, 13, 15.1, 17 and 18.3). v27 — the same work, step cal16: sections 16 and 18.4 as the page's services and the smoke test are built, on the paths under `/calendars/{calendarId}` and with people named by identifier |
+| Date | 2026-11-10; v3 to v6 2026-11-12; v7 and v8 2026-11-13; v9, v10, v11, v12 and v13 2026-11-14; v14 and v15 2026-11-15; v16 2026-11-16; v17 2026-11-24; v19, v20 and v21 2026-11-25; v22 to v27 2026-11-29 |
 | Brief | `prompts/40-create-shared-calendar-spec.md` |
 | Depends on | `docs/ARCHITECTURE.md` v11, `docs/FRONTEND_SERVICES.md` v5, `docs/FOLDER_STRUCTURE.md` v1 |
 | Audience | The architect who updates `docs/ARCHITECTURE.md` and `docs/IMPLEMENTATION_PLAN.md`, and the developers who implement the steps |
@@ -38,6 +38,7 @@
 | v24 | 2026-11-29, open | `docs/MULTI_CALENDAR_PLAN.md` step cal6: **the roles come from the links** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 8 and 9; `docs/ARCHITECTURE.md` sections 3 and 4). The Administrator and a User are the people whose accepted link to the calendar has the role `admin` or `user`, and a super-user acts as the Administrator (2, 4); every calendar handler asks the gate `enterCalendar`, and a person who is nothing on the calendar gets `404 calendar_not_found` (4, 11, 14.2). A booking's target must hold an accepted link with the role `user`, otherwise `404 user_not_found`; `409 target_not_user` is answered nowhere (R-BOOK-01, 8.2, 11.1, 11.3). `GET /users` gives way to `GET /calendars/{calendarId}/users` (D14, 10.1, route 21) and `DELETE /users/{username}` is removed, the deleted-user marker staying in the library with no handler that writes it (10.2). The Cognito permission of a calendar function is `AdminGetUser` alone (14.1, 14.4). The journeys make their people straight in the local stack; AC-29 and AC-32 have no journey (18.2, 18.3); the smoke test of 18.4 is not yet brought to the new accounts. |
 | v25 | 2026-11-29, open | `docs/MULTI_CALENDAR_PLAN.md` step cal8: **every route under its calendar** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.4; `docs/ARCHITECTURE.md` sections 3 and 4). The 20 routes of 11.1 move to `/calendars/{calendarId}/…`, and the view, route 15, is `GET /calendars/{calendarId}/view` where it was `GET /calendar`; bodies, answers and the rules of sections 5 to 9 are unchanged. A handler reads the calendar of its path (`400 invalid_request` when it is not a ULID, 11.2), asks the gate for that calendar and answers `404 calendar_not_found` before any other part of the request is read (4, R-PERM-01, 11, 14.2, 17). Every path of this document is the new one, but those of section 16 (the front-end services), 18.4 (the smoke test), 19 and 21, which describe work not yet brought to the new paths or work that is finished. |
 | v26 | 2026-11-29, open | `docs/MULTI_CALENDAR_PLAN.md` step cal9: **busy in another calendar, removing a User and leaving** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 4.4, 6.2, 6.3, 10.3 and 10.4; `docs/ARCHITECTURE.md` sections 4, 5.3 and 6.4). R-BOOK-12, `user_busy`, is checked over every calendar of the person, on the person's booked times, with one answer wherever the appointment in the way is; a booking and a change take two locks, the calendar's and the person's (8.2, 8.4, 13.4). R-BOOK-10 is the link's check, in the place of the deleted-user marker, which is gone (8.2, 13.2, 13.4). The view gains `busyElsewhere`, and a User is offered no slot at a time they are busy in another calendar (R-SLOT-03, R-VIEW-01, R-VIEW-02, 11.6 and its example). Section 10.2 is the removal of a User and a User's leaving, inside one calendar, in chunks of 30, with `cancelReason` `user_removed`, which takes the place of `user_deleted`, and the new rules R-DEL-03 to R-DEL-05 (8.1, 10.2, 11.5, 15.1, 17, AC-29). The items of a person's lock and booked times, and the sizes of the transactions: booking 7, change 9, cancel 4, a removal's chunk at most 94 (13.2, 13.4). The life of an appointment in 8.1 is redrawn as a flowchart. Decision D19 and trade-off T10 keep their words, of a deleted User and of the marker: they record what was decided then. |
+| v27 | 2026-11-29, open | `docs/MULTI_CALENDAR_PLAN.md` step cal16: **sections 16 and 18.4 brought to the code.** 16.2: each service of a calendar is made for one calendar, whose identifier it is given once, and calls the routes under `/calendars/{calendarId}`; `UsersService` lists, invites, sends an invitation again and removes, by `userId`. 16.3, 16.5 and 16.8: no username; the paths as they are. 18.4: the smoke test plays the calendar's journey in a throw-away calendar of its own, which it deletes, so it no longer searches a real calendar for a free hour and leaves no history; `docs/ARCHITECTURE.md` section 9.3 describes the whole script. No rule, route or answer changes. |
 
 ---
 
@@ -1578,12 +1579,17 @@ validation with the shared schemas before any request, and failure reasons typed
 | `CalendarSettingsService` (`calendar-settings.service.ts`) | `load()`, `update(settings)` | `settingsResult$`/`settingsState$`, `updateResult$`/`updateState$` | 1, 2 |
 | `AvailabilityTypesService` (`availability-types.service.ts`) | `load()`, `create(name, capacity?)`, `rename(id, name, capacity?)`, `remove(id)`; a `capacity` left out is not sent (R-TYPE-02, R-TYPE-05) | one pair per method | 3–6 |
 | `AvailabilityRulesService` (`availability-rules.service.ts`, Administrator) | `loadPatterns()`, `createPattern(p)`, `updatePattern(id, p)`, `deletePattern(id)`, `setOverride(date, windows)`, `deleteOverride(date)`, `createWindow(w)`, `deleteWindow(id)` | one pair per method | 7–14 |
-| `UsersService` (existing, extended) | `listUsers()` | `listUsersResult$`/`listUsersState$` | 21 |
+| `UsersService` (`users.service.ts`) | `listUsers()`, `inviteUser(email)`, `resendInvitation(userId)`, `removeUser(userId)` | one pair per method | 21 for the list; the other three are the routes of the Users of a calendar, `docs/ARCHITECTURE.md` section 4 |
+
+Each of these services is made for one calendar: its constructor takes the calendar's
+identifier after `ApiConfig` and `SessionStore`, and every method calls the route under
+`/calendars/{calendarId}` (`docs/FRONTEND_SERVICES.md` section 8, decision 75). The route numbers are those of section
+11.1.
 
 Each service has its own `<name>.types.ts`, with `…Result` / `…State` unions as in
 `hello.types.ts`. Success values carry the API objects of 11.5/11.6 (`{ status: 'success',
 calendar }`, `{ status: 'success', appointment }`, `{ status: 'success', cancelled, booked }`, …).
-A success of a delete carries the id of the call (as `UsersService.deleteUser` carries the username).
+A success of a delete carries the id of the call (as `UsersService.removeUser` carries the `userId`).
 
 ### 16.3 Behaviour that follows the existing decisions
 
@@ -1594,7 +1600,7 @@ A success of a delete carries the id of the call (as `UsersService.deleteUser` c
 - No service refreshes another. After a write succeeds, the view calls `CalendarService.reload()`
   (or `load` with the range it shows). This keeps services independent, as they are today.
 - `cancelState$` and `changeState$` carry the appointment id in `pending`, like
-  `deleteUserState$` carries the username.
+  `removeUserState$` carries the `userId`.
 - `availability_conflict` failures expose `conflicts`, so the view can list the appointments to
   move first.
 - `concurrent_update` is a normal failure reason. The view may offer "try again".
@@ -1607,7 +1613,7 @@ over 500 characters, …), exactly as `UsersService` does with `Username`.
 
 ### 16.5 Security notes
 
-No new secret. Notes and usernames are personal data: like everything else, they are never
+No new secret. Notes, names and e-mail addresses are personal data: like everything else, they are never
 logged by the services (rule 6 already forbids logging in the services layer).
 
 ### 16.6 Unit tests
@@ -1626,10 +1632,10 @@ A new journeys file, `frontend/tests/integration/calendar.test.ts`, against the 
 
 | View | Who | Needs |
 |---|---|---|
-| Week calendar | both | Seven days from `GET /calendar`: windows coloured by type, free slots clickable, own appointments (User) or all appointments with names (Administrator), busy blocks (User). A slot whose type has a capacity above 1 says its places left ("2 of 3 places left"); the Administrator's full slots are drawn apart and can be clicked to book over the capacity (D30). In the Administrator's week, appointments that overlap are drawn side by side, one block each, up to three; four or more are one block ("4 people · Swimming Pool") that opens the list of them, each one opening its detail. Navigation by week. Times shown in the calendar time zone, labelled with it, whatever the browser's zone. On the night clocks go back, two slots or appointments can show the same local time an hour apart: the view must tell them apart, for example by showing the UTC offset ("02:00 +02:00", "02:00 +01:00"). |
-| Book dialog | both | Slot or (Administrator) custom start/end on the 5-minute grid (D32), each time chosen as an hour and a minute, a chosen start setting the end one hour later and a changed end leaving the start alone (`docs/SLOT_STEP_PLAN.md` section 2, decisions S1 to S5, and its finding F8), User picker (`GET /users`, Administrator), note. For the Administrator, a `slot_taken` answer asks "Book anyway?" and sends the same request with `overbook: true`; the same in a change (R-BOOK-13). `user_busy` is said in plain words, with no such offer. |
+| Week calendar | both | Seven days from `GET /calendars/{calendarId}/view`: windows coloured by type, free slots clickable, own appointments (User) or all appointments with names (Administrator), busy blocks (User). A slot whose type has a capacity above 1 says its places left ("2 of 3 places left"); the Administrator's full slots are drawn apart and can be clicked to book over the capacity (D30). In the Administrator's week, appointments that overlap are drawn side by side, one block each, up to three; four or more are one block ("4 people · Swimming Pool") that opens the list of them, each one opening its detail. Navigation by week. Times shown in the calendar time zone, labelled with it, whatever the browser's zone. On the night clocks go back, two slots or appointments can show the same local time an hour apart: the view must tell them apart, for example by showing the UTC offset ("02:00 +02:00", "02:00 +01:00"). |
+| Book dialog | both | Slot or (Administrator) custom start/end on the 5-minute grid (D32), each time chosen as an hour and a minute, a chosen start setting the end one hour later and a changed end leaving the start alone (`docs/SLOT_STEP_PLAN.md` section 2, decisions S1 to S5, and its finding F8), User picker (`GET /calendars/{calendarId}/users`, Administrator), note. For the Administrator, a `slot_taken` answer asks "Book anyway?" and sends the same request with `overbook: true`; the same in a change (R-BOOK-13). `user_busy` is said in plain words, with no such offer. |
 | Appointment detail | both | Fields of 11.5; actions cancel, change, edit note, enabled according to the rules (`cancellableUntil`, status, end); the reason of a failure in plain words. |
-| My appointments | User | `GET /calendar/appointments?upcoming=true`; history with `status=all` and a range. |
+| My appointments | User | `GET /calendars/{calendarId}/appointments?upcoming=true`; history with `status=all` and a range. |
 | Availability management | Administrator | Types list with each type's capacity, set at creation and edit; patterns list grouped by weekday; per-date override editor ("this day only…", "not available"); one-off windows; the conflicts list when a change is refused. In every window form the end is chosen as an hour only, its minute that of the start, and a start chosen sets the end one hour later; a window not whole hours is refused before it is sent (D33; `docs/WINDOW_HOURS_PLAN.md` findings F3 and F4); the start's hour 23 offers the minute 00 only, and a change of the start's minute alone keeps the end's hour. |
 | Settings | Administrator | The four settings, with their defaults and ranges. |
 
@@ -1764,57 +1770,52 @@ proves R-BOOK-10.
 
 ### 18.4 Smoke test (local and cloud)
 
-The script is not yet brought to the accounts and routes of section 4: it still creates and
-deletes its Users through the removed routes under `/users` and books by `username`, so what
-follows describes the script as it is written, not a journey that runs against the API as it is.
+`scripts/smoke.sh` plays one journey of the calendar, against the local stack and, after every
+deploy, the cloud. It uses the API only and never prints a calendar answer body (the status and
+the error code only, since an answer may hold a note). The whole script, with the checks that
+are not this specification's (the people and their invitations, the two calendars kept apart,
+the assistant, the password, the mail, the deletion), is `docs/ARCHITECTURE.md` section 9.3.
 
-`scripts/smoke.sh` gains one journey that works whatever the real settings and availability are
-(v13). It runs between the throw-away User's `/hello` and its deletion, against the local stack and,
-after every deploy, the cloud; it uses the API only and never prints a calendar answer body (the
-status and the error code only, since an answer may hold a note).
-
-1. **Settings.** The admin reads `GET /calendar/settings`; nothing is ever written to them. The
-   Administrator books, so R-BOOK-04, R-BOOK-05 and R-BOOK-09 do not apply: only
-   `cancellationNoticeHours` matters, because the User cancels (R-CAN-03). The earliest start is
-   now + `cancellationNoticeHours` + 24 h. "Local" is the answer's `timeZone`.
-2. **The date.** The preferred date is today + 50 (local); the search starts there, or at the
-   earliest start's date if that is later (never, with the ranges of section 9: 720 h is 30 days).
-   One `GET /calendar` as the admin covers the 31 days from there, forward. A date is taken when
-   03:00 local exists, is a whole hour and 03:00–04:00 lasts 60 real minutes (a DST day where it
-   does not is skipped), starts no earlier than the earliest start, and 03:00–04:05 overlaps none
-   of the date's `windows` (every source) and none of the view's `appointments` (all active ones,
-   for the Administrator), with fewer than 10 one-off windows on the date: the journey's window is
-   03:05–04:05, and the capacity journey of `docs/RUNBOOK.md` section 2.3 uses 03:00–04:00 there
-   after it. None found: a FAIL line
-   naming the range (or, when every date was too soon, the setting and the earliest start) and no
-   calendar journey. Something created between the read and the writes answers 409: FAIL with
-   its code, clean-up, no retry.
-3. **The journey, one check line each** (23 checks with Hello World's 10; the assistant's exchange of `docs/ARCHITECTURE.md` section 9.3 adds 7): the settings read; the
-   free hour found; as the admin, create the type `smoke-<epoch>` (the User's epoch), send the
-   one-off window 03:05–03:50, not whole hours (D33): `400 invalid_request`, and the date shows no
-   window of the type; create the one-off window 03:05–04:05 on the date, book its one slot, 03:05
-   (R-SLOT-01), for the User (`username`, `start`, no `end`,
-   and the note `smoke-test note <epoch>, must never reach a log`; the answer is `booked`, 60
-   minutes, that type, that note); as the User, `upcoming` holds exactly that appointment (id,
-   start, end, type, `booked`, note, a `cancellableUntil`), then cancel it (`cancelled`,
-   `cancelReason` `cancelled`); as the admin, in the same window, book the custom times
-   03:10–03:35 for the User (`username`, `start`, `end`; the answer `booked` with exactly those
-   two instants, D32 and R-BOOK-02), cancel it, and send 03:07–03:35, whose start is off the
-   step: `400 invalid_request`, and the User's appointments (`status=all`) hold none at 03:07;
-   then delete the window, then the type (R-TYPE-03: the cancelled appointments do not block
-   it). The script never prints the note. The journey has 13 lines.
-4. **Clean-up.** After a failed calendar check, and on every exit (Ctrl-C included), the script
-   cancels the appointment if still booked, then deletes the window and the type, through the API
-   as the admin, before the User is deleted; a write whose answer was not read is looked up first.
-   It does not rely on the User's deletion (10.2), which the exit path does directly in Cognito.
-   A clean-up call that fails prints the ids to remove by hand, never a body, and the exit is 1.
-5. **History.** The two appointments, 03:05–04:05 and 03:10–03:35 (cancelled, by the User, by
-   the admin or by the admin's clean-up), their pointers, their two events each and, after the User's deletion through the API, the deleted-user marker stay, as
-   the smoke test's messages do. They carry the username and type name `smoke-<epoch>`.
+1. **A calendar of its own.** The script creates two throw-away calendars and their people
+   (section 4): an Administrator and three Users in the first, "A", where this journey runs.
+   So the journey works whatever the real calendars hold: it never reads or writes one, it
+   searches no free hour, and the settings it meets are a new calendar's defaults (section 9),
+   which it reads and never writes.
+2. **The date.** The first date from today + 50 (local, the zone of the settings' answer) on
+   which 03:00 to 05:00 are two whole hours of 60 real minutes each: a date on which the
+   clocks change is passed over. With the default settings a User may book and cancel there
+   (R-BOOK-04, R-BOOK-05, R-CAN-03).
+3. **The journey, one check line each.** The settings read. As the Administrator: a type
+   `smoke` of capacity 2 (R-TYPE-05); a one-off window 03:05–03:50, not whole hours (D33),
+   refused `400 invalid_request`; the one-off window 03:00–05:00 created. As a User: their own
+   booking of the slot 03:00 (`start`, no `end`, the note `smoke-test note <epoch>, must never
+   reach a log`; the answer is `booked`, 60 minutes, that type, that note); `upcoming` holds
+   that appointment with its note; the change to 04:00 (section 8.4: the old one `cancelled`
+   with `cancelReason` `changed`, the new one `booked` with the note carried over, R-CHG-03);
+   the cancel (`cancelled`, `cancelReason` `cancelled`). As the Administrator: the custom
+   times 03:10–03:35 for the User (`userId`, `start`, `end`; the answer `booked` with exactly
+   those two instants, D32 and R-BOOK-02, and the User named), cancelled; 03:07–03:35, whose
+   start is off the step, refused `400 invalid_request`.
+4. **The capacity** (D24 to D31), in the slot 04:00: a User's own `overbook: true` is `403
+   forbidden` (AC-41); the Administrator books two Users (201 both); the Administrator's view
+   holds the slot with `capacity` 2 and `placesLeft` 0 (R-SLOT-04), a third User's view does
+   not offer it and shows its hour `busy` (R-SLOT-03, R-SLOT-06); booking the third is `409
+   slot_taken` (R-BOOK-07), then 201 with `overbook: true` (R-BOOK-13); booking the first
+   again, forced, is `409 user_busy` (R-BOOK-12).
+5. **Busy in another calendar** (R-BOOK-12 over every calendar of the person, section 8.2):
+   the person of both calendars books 03:00 in the second; in the first their view holds that
+   hour in `busyElsewhere` and offers no slot there, the Administrator's view holds nothing of
+   it, and the Administrator's booking of that person at that hour is `409 user_busy`, with
+   the very body of a User busy in the first calendar itself.
+6. **Clean-up and history.** The script cancels and deletes nothing one by one: at its end,
+   and on every exit (Ctrl-C included), it deletes the two calendars through the API, and the
+   deletion takes their appointments, events, windows and types with it
+   (`docs/ARCHITECTURE.md` section 6.10). No history of a run stays in the table. A removal
+   that fails prints what is left, never a body, and the exit is 1.
 
 AC-36 is checked on top of it: locally by searching `local:api`'s output for every journey's note
 texts, body-only keys, tokens and passwords (plan step 52); in the cloud by searching the calendar
-functions' logs for `must never reach a log` (plan step 55, `docs/RUNBOOK.md`).
+functions' logs for `must never reach a log` (`docs/RUNBOOK.md`).
 
 ---
 

@@ -44,7 +44,7 @@ const updateSettings: MethodSpec<S> = {
     ['204', () => new Response(null, { status: 204 })],
   ],
   codes: ['forbidden', 'calendar_not_found', 'invalid_json', 'invalid_request', 'mail_unavailable', 'internal_error'],
-  notCodes: ['concurrent_update', 'no_email_address'],
+  notCodes: ['concurrent_update', 'mail_limit_reached'],
   invalid: [
     ['an hour of 24', (s) => s.updateSettings({ dailyEnabled: true, dailyHour: 24 }), 'dailyHour: Too big: expected number to be <=23'],
     ['an hour that is not whole', (s) => s.updateSettings({ dailyEnabled: true, dailyHour: 6.5 }), 'dailyHour: Invalid input: expected int, received number'],

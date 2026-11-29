@@ -7,7 +7,7 @@ import type { ApiFailure, TransportFailureReason } from './api';
 // (docs/EMAIL_ARCHITECTURE.md section 9.1). Its success says only that the mail was asked for: it comes a little later.
 type SendCalendarCode = Extract<
   ApiErrorCode,
-  'forbidden' | 'calendar_not_found' | 'invalid_request' | 'invalid_json' | 'user_not_found' | 'no_email_address' | 'mail_limit_reached' | 'mail_unavailable' | 'internal_error'
+  'forbidden' | 'calendar_not_found' | 'invalid_request' | 'invalid_json' | 'user_not_found' | 'mail_limit_reached' | 'mail_unavailable' | 'internal_error'
 >;
 export type SendCalendarFailureReason = SendCalendarCode | TransportFailureReason;
 export type SendCalendarResult = { status: 'success' } | ApiFailure<SendCalendarCode>;

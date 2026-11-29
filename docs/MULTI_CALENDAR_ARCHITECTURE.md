@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposal v7, agreed in its decisions; its facts tried (v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
+| Status | Proposal v8, agreed in its decisions; its facts tried (v8, 2026-11-29: no migration, decided by the Product Owner while step cal16 of `docs/MULTI_CALENDAR_PLAN.md` was built: the release starts clean, section 10.7 and decision K11. v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
 | Date | 2026-11-27, corrected on 2026-11-28, its facts tried on 2026-11-29 |
 | Brief | `prompts/cal-c01-plan-multiple-calendars.md`, with the answers of the clarification round (section 2.2); `prompts/cal-c02-revise-design-and-plan.md` for v4 |
 | Designed against | `main` at commit `491ca3c`, tag `v3.1.0`: e-mail at the stage `on` in SES's sandbox (part A of step m10 of `docs/EMAIL_PLAN.md`, released as `v3.0.0`) and the two languages (`docs/MULTILANGUAGE_PLAN.md`, released as `v3.1.0`), both deployed. Part B of step m10 is still to come |
@@ -123,7 +123,7 @@ in two calendars cannot both pass.
 | K8 | One kind of account. The role belongs to the link between a person and a calendar: `admin` (its Administrator) or `user` |
 | K9 | Only the super-user creates and deletes calendars, and names the Administrator of a new one. An Administrator cannot create a calendar. A calendar has exactly one Administrator, for its whole life: it is never handed to another person |
 | K10 | Deleting a calendar really deletes what it holds. Before that, a last Excel backup of its appointments is e-mailed to its Administrator and to every super-user |
-| K11 | At this release the one calendar of today becomes the first calendar. Its set-up (types, weekly patterns, date overrides, one-off windows, settings) is carried over by a one-time script. People and appointments are not: the Administrator and the Users are invited again, and the appointments still to come are booked again by hand from the last Excel backup |
+| K11 | At this release the one calendar of today becomes the first calendar. Nothing is carried over (corrected on 2026-11-29: at first its set-up was to be moved by a one-time script; the Product Owner chose to start clean, section 10.7). The set-up is made again by hand; people and appointments are not carried over either: the Administrator and the Users are invited again, and the appointments still to come are booked again by hand from the last Excel backup |
 | K12 | A person owns their details: they type their first name, last name and postal address at the first sign-in and correct them later. An Administrator types only the e-mail address of an invitation, and sees a person's details only once that person has accepted |
 | K13 | The super-user is a Cognito group, `superuser`, the only group. There may be several super-users. Each is made by the operator's bootstrap script; the API can never create one, delete one or set its password |
 | K14 | Per calendar, the super-user wins over the Administrator, who wins over the User. On a calendar the super-user does everything its Administrator can, recorded as done by a super-user. Only the super-user sees the list of every calendar and who is linked to which |
@@ -930,39 +930,37 @@ and 10: enough for the load of today's requirement N6 (`docs/ARCHITECTURE.md` se
 which was written for one calendar. **The load this design is written for is about 10 calendars of 10
 people each (point Q3 of section 21); well beyond it, the capacity is looked at again.**
 
-### 10.7 The migration (decision K11)
+### 10.7 No migration: the release starts clean (decision K11, as corrected)
 
-Named here, written in the plan. One script, run once by the operator at the release, between
-the deploy of the new API and the first invitation:
+**Decided by the Product Owner on 2026-11-29, while step cal16 of the plan was built: nothing
+is migrated.** No script moves today's calendar under the first calendar. At the release the
+super-user is made (section 4.3), creates the first calendar through the page, and its
+Administrator sets it up again by hand: the appointment types, the weekly patterns, the
+settings, the daily mail. People are invited again, and the appointments still to come are
+booked again by hand from the last Excel backup, as decision K11 already said of people and
+appointments. At the plan's Stop 1 the cloud's calendar held 2 booked appointments still to
+come; the count is taken again at the release, with the last backup.
 
-1. the super-user is made (section 4.3) and creates the first calendar through the API, naming
-   as its Administrator the address of today's Administrator;
-2. the script copies today's set-up items into the new calendar's partitions: `SETTINGS`,
-   `TYPE`, `PATTERN`, `OVERRIDE`, `WINDOW` become `CAL#<calendarId>#…`, with the same sort keys
-   and attributes, the stored actors (`updatedBy`, `createdBy`) rewritten to the super-user who
-   runs it. The type identifiers are kept, so the patterns and windows still point at their
-   types;
-3. the old items (the set-up just copied, and every `APPT`, `APPTID`, `EVENT`, `DELETEDUSER`
-   and `LOCK`) are deleted, after the operator has the last backup file in hand;
-4. the mail settings of today become the first calendar's; the tables `assistant` and
-   `hello-messages` are left as they are (conversations expire by themselves; the messages are
-   history that names accounts of the old pool);
-5. the accounts of the old pool are not touched by the script. They stop working when the
-   authorizer and the page turn to the new pool, and go with the old pool when it is removed
-   (section 14.1).
+**What stays in the tables, unread.** The new code reads the table `calendar` only under
+`CALENDARS`, `CALNAME#…`, `CAL#<calendarId>#…` and `PERSON#<personId>#…`, and never scans a
+table; no key of today collides with one of these.
 
-The script holds no person's identifier and writes no appointment, so it cannot put an
-appointment under the wrong person. Before the release the Administrator notes, outside the
-system, who must be invited again and the appointments still to come, as at step m9 of
-`docs/EMAIL_PLAN.md`.
+| Table | Items of today's layout | What becomes of them |
+|---|---|---|
+| `calendar` | `LOCK`, `SETTINGS`, `TYPE`, `PATTERN`, `OVERRIDE`, `WINDOW`, `APPT`, `EVENT`, `APPTID#<appointmentId>`, `DELETEDUSER#<sub>` | They stay until somebody deletes them: the table has no expiry. **They hold personal data**, the appointments with their notes and usernames |
+| `mail` | the settings of the daily mail, the daily marks, the counts of a person's mails | The settings stay; the marks and the counts expire by themselves. The first calendar starts with the default: the daily mail on, at 7 |
+| `assistant` | the conversations and the daily use, by the old pool's identifiers | Never read, since no new account has an old identifier; they expire by themselves |
 
-**Counted in the plan's first step**, on 2026-11-29, with one read that answers numbers and no
-item: the cloud's calendar holds **2 booked appointments still to come** (of 54 items from the
-day before onwards, the others cancelled or ended). Carrying over was to be weighed "if the
-calendar holds hundreds of future appointments": it holds two. **Decided by the Product Owner
-at the plan's Stop 1, on 2026-11-29: nothing is carried over**, as decision K11 says; the
-migration deletes the appointments with the rest, and those still to come are booked again by
-hand after the release. The count is taken again at the release, with the last backup.
+The accounts of the old pool are not touched: they stop working when the authorizer and the
+page turn to the new pool, and go with the old pool when it is removed (section 14.1).
+
+**To go back** to the release before is simpler for it: that code finds its calendar as it
+left it, appointments included, since nothing was moved or deleted.
+
+**Left to decide at the release:** when the old items of the table `calendar` are deleted,
+and by whom. While the way back is wanted they are its data; once the old pool is retired
+they are personal data nobody reads, to be removed by the operator, by hand or with a small
+command written then.
 
 ---
 
@@ -1053,7 +1051,7 @@ changes texts in the three objects `main` has. The plan counts them, step by ste
 
 Not translated, by requirement R6 of `docs/MULTILANGUAGE_ARCHITECTURE.md`: the API's error
 codes and `message`, the message of `POST /hello`, the logs, the assistant's instructions and
-tools, what the operator's scripts print (the bootstrap, `test-user`, the migration).
+tools, what the operator's scripts print (the bootstrap, `test-user`).
 
 The Italian is written with the code, in the formal "lei" (decision L14) and within the
 budgets, and read once by the Product Owner before the release. The tests stay in English and
@@ -1406,7 +1404,7 @@ sentences describe what this design changes:
 | `docs/FRONTEND_ARCHITECTURE.md` | the shell's navigation by calendar and role; the new screens of section 13; section 12.4, the new texts and their budgets |
 | `docs/FRONTEND_WALK.md` | the checks of the new screens; every existing check walked inside a calendar; the short lists in Italian and in the padded test language, for the new and changed screens |
 | `docs/journeys/` | every page: the sign-in and the paths; new pages for the journeys of section 12.3 |
-| `docs/RUNBOOK.md`, `docs/COMMANDS.md` | `bootstrap-superuser`; the release's order and the migration; a super-user's removal; a deletion stuck; the local accounts; `docs/RUNBOOK.md` sections 3.3 and 3.4, the invitation and the languages on the new pool, with the facts of section 14.1 as tried; a new record in its section 5 |
+| `docs/RUNBOOK.md`, `docs/COMMANDS.md` | `bootstrap-superuser`; the release's order, with no migration (section 10.7); a super-user's removal; a deletion stuck; the local accounts; `docs/RUNBOOK.md` sections 3.3 and 3.4, the invitation and the languages on the new pool, with the facts of section 14.1 as tried; a new record in its section 5 |
 | `docs/MULTI_CALENDAR_SEQUENCE.md` | the state of its steps, at each of them |
 | `docs/FOLDER_STRUCTURE.md` | the new handlers, `access.ts`, the eraser |
 | `README.md` | what the project is; "Versions": v4.0.0 |
@@ -1432,7 +1430,7 @@ Everything this design needs from the earlier work is on `main`:
 | The details kept in Cognito's standard attributes (section 4.2) | the four facts, and `locale` beside them |
 | `GET /me` (section 9.2) | the route, which this design extends |
 | The texts in two languages (section 11.6) | the three objects of texts, the one list of languages, the invitation function, `DefaultLanguage`, the tests of the texts |
-| The migration's last backup (section 10.7) | the daily mail or a mail on demand |
+| The last backup before the release (section 10.7) | the daily mail or a mail on demand |
 | The operator's command `test-user` (section 5.6) | the command, which this design extends |
 
 **E-mail as it runs today, and what follows:**
@@ -1548,7 +1546,7 @@ languages. Nothing reaches the cloud before step 10.
    new requests written, not run.
 8. **The page**: the services, then the screens, in both languages, with their budgets and the
    looks in Italian and in the padded test language.
-9. **The release prepared**: the migration script and its trial on a copy of the set-up, the
+9. **The release prepared**: the
    smoke test, the runbook, the Italian read by the Product Owner, the full regression, the
    paid evaluation agreed and run.
 10. **The cloud**: the last backup, the deploy from the branch, the API before the page, the
@@ -1595,8 +1593,9 @@ Settled at the plan's Stop 1, on 2026-11-29: people and appointments are not car
 3. Read the Italian of the new texts, once, before the release (section 11.6).
 4. Agree the cost of the assistant's paid evaluation before it runs.
 5. At the release: verify at SES each address that will be invited while the sandbox lasts; run
-   the bootstrap script for your super-user; create the first calendar; run the migration
-   script; see the Administrator's invitation accepted.
+   the bootstrap script for your super-user; create the first calendar; see the
+   Administrator's invitation accepted; the calendar's set-up is made again by hand (section
+   10.7).
 6. When AWS grants production access: the real Users, as section 18 says.
 7. Give the GDPR work this document (section 12.4).
 

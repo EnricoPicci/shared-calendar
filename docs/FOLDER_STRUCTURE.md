@@ -22,7 +22,7 @@ every mechanism is explained in plain terms.
 |---|---|---|---|
 | **Back end** | `backend/` | The API: Lambda functions, the SAM template that declares them, the local Docker stack, the operator scripts | AWS Lambda (cloud), Docker containers (laptop) |
 | **Front end** | `frontend/` | A single-page application in TypeScript, built to static files | The user's browser; the files are served from static hosting |
-| **Shared** | `shared/` | What both need to agree on: the API contract (request and response shapes, error codes, roles) and the username rule | Bundled into whichever of the two imports it; never deployed on its own |
+| **Shared** | `shared/` | What both need to agree on: the API contract (request and response shapes, error codes, roles) and the rules of a person's four facts | Bundled into whichever of the two imports it; never deployed on its own |
 
 Everything else at the root is repository-wide: documentation, the prompts that produced it,
 and the tooling configuration that every component uses (Node version, lint rules, editor
@@ -216,10 +216,9 @@ stays at the root.
     ├── src/
     │   ├── index.ts             # the public surface: re-exports the files below
     │   ├── api.ts               # response bodies, error body, error codes (architecture section 4)
-    │   ├── roles.ts             # Role, the two roles inside a calendar; resolveRole
-    │   ├── user.ts              # the username rule and its schemas; the four facts of a person
-    │   │                        # (UserProfile), CreateUserBody, UpdateUserBody, UserSummary,
-    │   │                        # MeResponse (docs/EMAIL_ARCHITECTURE.md 4)
+    │   ├── roles.ts             # Role, the two roles inside a calendar
+    │   ├── user.ts              # the rules of a person's four facts: PersonName, EmailAddress,
+    │   │                        # PostalAddress, PROFILE_LIMITS (architecture section 4)
     │   ├── password.ts          # the pool's password rule: PASSWORD_POLICY, the 32 symbols,
     │   │                        # passwordProblems and the Password schema (architecture 6.9)
     │   ├── calendar/            # the shared calendar's contract (docs/SHARED_CALENDAR_SPEC.md 12):

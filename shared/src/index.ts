@@ -1,5 +1,5 @@
-// The public surface of the shared package: the API contract, the user account (the username rule
-// and the four facts), the person and the calendars they are linked to, the password rule, the
+// The public surface of the shared package: the API contract, the rules of a person's four
+// facts, the person and the calendars they are linked to, the password rule, the
 // calendar's contract, time model and rules, the list
 // of languages and their ways of writing a date, the assistant's contract and fixed texts, and
 // e-mail's contract and texts (docs/FOLDER_STRUCTURE.md section 6). Consumers import from

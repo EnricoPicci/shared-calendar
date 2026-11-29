@@ -9,7 +9,7 @@ import { call, json, session } from './fixtures';
 
 const CONFIG: ApiConfig = { apiUrl: 'http://api.test' };
 const HELLO: ApiRequest<'forbidden' | 'internal_error'> = { method: 'POST', path: '/hello', codes: ['forbidden', 'internal_error'] };
-const CREATE: ApiRequest<'user_exists'> = { method: 'POST', path: '/users', body: { username: 'carol' }, codes: ['user_exists'] };
+const CREATE: ApiRequest<'calendar_name_taken'> = { method: 'POST', path: '/calendars', body: { name: 'Studio Carla' }, codes: ['calendar_name_taken'] };
 
 let fetchMock: ReturnType<typeof vi.fn>;
 let store: SessionStore;
@@ -49,7 +49,7 @@ describe('apiCall', () => {
     await answer(json(201, {}), CREATE);
     const [, init] = call(fetchMock);
     expect(init.headers).toEqual({ Authorization: 'Bearer access-token-alice', 'Content-Type': 'application/json' });
-    expect(JSON.parse(init.body as string)).toEqual({ username: 'carol' });
+    expect(JSON.parse(init.body as string)).toEqual({ name: 'Studio Carla' });
   });
 
   it('the token is read at the moment of the call', async () => {
@@ -106,11 +106,11 @@ describe('apiCall', () => {
   });
 
   it('a code in the route list: that code', async () => {
-    expect(await answer(json(409, { error: 'user_exists', message: 'exists' }), CREATE)).toMatchObject({ reason: 'user_exists' });
+    expect(await answer(json(409, { error: 'calendar_name_taken', message: 'exists' }), CREATE)).toMatchObject({ reason: 'calendar_name_taken' });
   });
 
   it('a code not in the route list: unexpected', async () => {
-    const outcome = await answer(json(409, { error: 'user_exists', message: 'exists' }));
+    const outcome = await answer(json(409, { error: 'calendar_name_taken', message: 'exists' }));
     expect(outcome).toEqual({ status: 'failure', reason: 'unexpected', message: 'exists' });
   });
 

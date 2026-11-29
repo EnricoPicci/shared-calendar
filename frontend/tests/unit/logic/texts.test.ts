@@ -179,7 +179,6 @@ describe('texts', () => {
       'outside_availability',
       'appointment_limit_reached',
       'user_not_found',
-      'target_not_user',
       'concurrent_update',
       'appointment_not_found',
       'appointment_not_active',
@@ -286,7 +285,7 @@ describe('texts', () => {
       const others = [
         'network', 'server', 'unexpected', 'not_signed_in', 'session_rejected', 'forbidden', 'invalid_request', 'internal_error', 'invalid_json',
         'slot_taken', 'user_busy', 'booking_in_past', 'booking_notice_too_short', 'booking_beyond_horizon', 'outside_availability',
-        'user_not_found', 'concurrent_update', 'appointment_not_found', 'appointment_not_active', 'user_exists', 'cannot_delete_admin',
+        'user_not_found', 'concurrent_update', 'appointment_not_found', 'appointment_not_active',
         'type_in_use', '', 'constructor',
       ];
       for (const reason of others) expect(failureText(PAGE_TEXTS_EN.failures, reason, 'change'), reason).toBe(failureText(PAGE_TEXTS_EN.failures, reason));

@@ -4,7 +4,7 @@
 #   local         the emulators of npm run local:up: ids from env.local.json, dummy credentials
 #   <stack name>  a deployed stack: ids from its CloudFormation outputs, your AWS credentials
 #
-# load_target sets POOL_ID and CLIENT_ID (the pool of people and its app client), ADMIN_USERNAME,
+# load_target sets POOL_ID and CLIENT_ID (the pool of people and its app client),
 # API_URL, TABLE_NAME, CALENDAR_TABLE, COGNITO_URL and DYNAMODB_URL (the last two empty for a
 # stack: the AWS tools then use the real endpoints), and
 # MAIL_STAGE, the stage of e-mail (off, domain or on; docs/EMAIL_ARCHITECTURE.md section 13.2): the
@@ -36,7 +36,6 @@ load_target() {
       [e.AuthorizerFunction.USER_POOL_ID, e.AuthorizerFunction.CLIENT_ID, e.HelloFunction.MESSAGES_TABLE,
         e.Parameters.MAIL_STAGE, e.Parameters.CALENDAR_TABLE].join(" ")')
     read -r POOL_ID CLIENT_ID TABLE_NAME MAIL_STAGE CALENDAR_TABLE <<< "$values"
-    ADMIN_USERNAME="admin"
     API_URL=http://127.0.0.1:3000
     COGNITO_URL=http://localhost:9229
     DYNAMODB_URL="http://localhost:${DYNAMODB_PORT:-8000}"
@@ -53,15 +52,14 @@ load_target() {
         Outputs[?OutputKey==`UserPoolClientId`].OutputValue | [0],
         Outputs[?OutputKey==`MessagesTableName`].OutputValue | [0],
         Outputs[?OutputKey==`ApiUrl`].OutputValue | [0],
-        Parameters[?ParameterKey==`AdminUsername`].ParameterValue | [0],
         Parameters[?ParameterKey==`MailStage`].ParameterValue | [0],
         Outputs[?OutputKey==`CalendarTableName`].OutputValue | [0]]') ||
       die "cannot read stack $target in $AWS_REGION (stack name, region, AWS login?)."
-    read -r POOL_ID CLIENT_ID TABLE_NAME API_URL ADMIN_USERNAME MAIL_STAGE CALENDAR_TABLE <<< "$values"
+    read -r POOL_ID CLIENT_ID TABLE_NAME API_URL MAIL_STAGE CALENDAR_TABLE <<< "$values"
     COGNITO_URL=""
     DYNAMODB_URL=""
   fi
-  for name in POOL_ID CLIENT_ID TABLE_NAME API_URL ADMIN_USERNAME; do
+  for name in POOL_ID CLIENT_ID TABLE_NAME API_URL; do
     [[ -n "${!name}" && "${!name}" != None && "${!name}" != undefined ]] || die "$name not found for target $target."
   done
 }

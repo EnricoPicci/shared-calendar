@@ -94,7 +94,6 @@ const book: MethodSpec<S> = {
     'invalid_json',
     'invalid_request',
     'user_not_found',
-    'target_not_user',
     'booking_in_past',
     'booking_notice_too_short',
     'booking_beyond_horizon',
@@ -179,8 +178,8 @@ const change: MethodSpec<S> = {
     'concurrent_update',
     'internal_error',
   ],
-  // The User of a change is the old appointment's: no target to check.
-  notCodes: ['target_not_user'],
+  // A change touches no availability, so the code of an availability write stays unexpected.
+  notCodes: ['availability_conflict'],
   invalid: [
     [`${NOT_A_ULID[0]} (with a bad body: the path's message)`, (s) => s.change(NOT_A_ULID[1], { start: 'x' }), NOT_A_ULID[2]],
     ['a person in the body', (s) => s.change(ID, { ...CHANGE, userId: ALICE } as never), 'Unrecognized key: "userId"'],

@@ -407,7 +407,7 @@ parameters → body →
   one of the two seeded calendars, written in the answer. Each block
   plays its own throw-away person, or a seeded one. **They never empty the `calendar` table**, nor do
   the mail's or `calendar-life.test.ts`: each creates what it needs through the API on a day of its own, and removes it.
-- Tests of the contract itself (what a schema accepts, `resolveRole`) live in `shared/`; the
+- Tests of the contract itself (what a schema accepts, what a rule answers) live in `shared/`; the
   back end tests what it does with it (the 400 answer, the handlers).
 - Integration files run one at a time and in no fixed order: every file prepares its own state.
 - A journey builds the path of a calendar's route with `calendarPath(rest, calendar?)` of

@@ -217,7 +217,7 @@ export type ChangeBody = z.infer<typeof ChangeBody>;
 export const NoteBody = z.object({ note: Note }).strict();
 export type NoteBody = z.infer<typeof NoteBody>;
 
-// Path parameters: objects, as UsernameParam is, so that a rejection names the field.
+// Path parameters: objects, so that a rejection names the field.
 
 export const TypeIdParam = z.object({ typeId: Ulid }).strict();
 export type TypeIdParam = z.infer<typeof TypeIdParam>;

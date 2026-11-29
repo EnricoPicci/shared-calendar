@@ -49,7 +49,6 @@ const BOOK_CODES = [
   'invalid_json',
   'invalid_request',
   'user_not_found',
-  'target_not_user',
   ...BOOKING_RULE_CODES,
   'concurrent_update',
   'internal_error',

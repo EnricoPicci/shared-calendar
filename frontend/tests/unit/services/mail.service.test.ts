@@ -21,8 +21,8 @@ const sendCalendar: MethodSpec<MailService> = {
     ['202 without a body', () => new Response(null, { status: 202 })],
     ['200', () => json(200, { status: 'queued' })],
   ],
-  codes: ['forbidden', 'calendar_not_found', 'invalid_request', 'invalid_json', 'user_not_found', 'no_email_address', 'mail_limit_reached', 'mail_unavailable', 'internal_error'],
-  notCodes: ['cannot_edit_admin', 'not_invited'],
+  codes: ['forbidden', 'calendar_not_found', 'invalid_request', 'invalid_json', 'user_not_found', 'mail_limit_reached', 'mail_unavailable', 'internal_error'],
+  notCodes: ['already_invited', 'not_pending'],
   invalid: [
     ['the second date before the first', (s) => s.sendCalendar({ from: '2026-12-13', to: '2026-12-07' }), 'to: `from` must not be after `to`'],
     ['367 days', (s) => s.sendCalendar({ from: '2026-01-01', to: '2027-01-02' }), 'to: at most 366 days'],

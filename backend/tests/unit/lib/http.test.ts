@@ -20,10 +20,10 @@ describe('noContent', () => {
 
 describe('error', () => {
   it('returns the { error, message } body shape', () => {
-    const response = error(409, 'user_exists', 'User already exists');
+    const response = error(409, 'already_invited', 'Already invited');
     expect(response.statusCode).toBe(409);
     expect(response.headers).toEqual({ 'content-type': 'application/json' });
-    expect(JSON.parse(response.body as string)).toEqual({ error: 'user_exists', message: 'User already exists' });
+    expect(JSON.parse(response.body as string)).toEqual({ error: 'already_invited', message: 'Already invited' });
   });
 
   it('adds conflicts when given (availability_conflict), and only then', () => {

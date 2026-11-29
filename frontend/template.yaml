@@ -133,7 +133,7 @@ Resources:
   # ---------------------------------------------------------------------------
 
   # A few lines of JavaScript that CloudFront runs on every request for /api/... before passing
-  # it on. The page calls /api/calendar; the API knows the route as /calendar. So the function
+  # it on. The page calls /api/me; the API knows the route as /me. So the function
   # removes the first four characters of the path ("/api") and hands the request back; a path
   # that is then empty becomes "/". It reads no header and no body and sets none
   # (docs/FRONTEND_ARCHITECTURE.md section 13.3, rule 4). The dev server does the same in

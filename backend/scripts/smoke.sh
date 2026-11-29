@@ -1,151 +1,151 @@
 #!/usr/bin/env bash
-# Post-deploy smoke test (docs/ARCHITECTURE.md section 9.3): docs/IMPLEMENTATION_PLAN.md step 9,
-# journeys 3, 4, 6 and 11, with a throw-away user smoke-<timestamp>, and between journeys 3 and 11
-# the calendar journey of docs/SHARED_CALENDAR_SPEC.md section 18.4, then the invitation and a mail
-# (docs/EMAIL_ARCHITECTURE.md section 13.3). Prints PASS, FAIL or SKIP per check (65 checks at the
-# stage 'on', locally 3 of them SKIP; 62 at 'off' and 'domain'); exits 1 if any check failed.
+# Post-deploy smoke test (docs/ARCHITECTURE.md section 9.3), on the API of several calendars. It
+# makes two throw-away calendars and six throw-away people, plays the API on them, and removes all
+# of it again. Prints PASS, FAIL or SKIP per check; exits 1 if any check failed.
 #
-#   npm run smoke <stack-name>   the deployed stack, your AWS login (run after every deploy)
-#   npm run smoke local          the local stack (local:up, local:api and local:lambda; pass DYNAMODB_PORT)
+#   npm run smoke -w backend -- <stack-name>   the deployed stack, your AWS login (after every deploy)
+#   npm run smoke -w backend -- local          the local stack (local:up, local:api and local:lambda;
+#                                              pass DYNAMODB_PORT)
 #
-# The checks follow the stage of e-mail, MAIL_STAGE (docs/EMAIL_ARCHITECTURE.md section 13.2): the
-# stack's parameter MailStage, read by target.sh; the local stack runs at 'on'.
+# What it makes. Two calendars, smoke-<timestamp>-a and smoke-<timestamp>-b ("A" and "B" below),
+# created by a super-user through POST /calendars, each with its own Administrator; a person who is
+# a User of both; a User of A alone and a User of B alone; a third User of A, for the capacity. The
+# lines name a person by what they are ("A's Administrator") and by the account's identifier, never
+# by an address.
 #
-#   on            the throw-away Users are created through POST /users, which answers 201 and the
-#                 state invited, and Cognito e-mails each an invitation; then the script sets them a
-#                 permanent password through scripts/cognito.mjs, so that they sign in without the
-#                 challenge. Their address is SES's mailbox simulator, success@simulator.amazonses.com:
-#                 SES takes the mail, also in the sandbox, and nobody receives it (AWS's Cognito guide,
-#                 "Email settings for Amazon Cognito user pools", and SES's guide on the mailbox
-#                 simulator). Then the invitation's check, the only one that writes to a real mailbox:
-#                 a User smoke-<timestamp>-i with the operator's own address, asked for when the run
-#                 starts and never printed or written down; its state invited in GET /users; the
-#                 invitation sent again (202); the refusals of the resend (409 not_invited for the
-#                 throw-away user, who has chosen a password, 403 cannot_edit_admin for the
-#                 Administrator); the User deleted. Then a mail on demand for the Administrator
-#                 (POST /mail/calendar, today to today, 202) and the mailer's log line with the outcome
-#                 sent, read in its log group.
-#   off, domain   POST /users answers 503 mail_unavailable and makes nothing, which is checked for
-#                 each throw-away User; each is then made straight in Cognito (no invitation, its four
-#                 facts with the simulator's address, the group user) and given a permanent password
-#                 the same way. The resend and POST /mail/calendar answer 503 mail_unavailable. No
-#                 mail is sent, and no address is asked for.
+# The super-user. The script signs in as a super-user who exists already (made with
+# npm run bootstrap-superuser): against a stack it asks for the address and the password, locally
+# for the password of the seeded superuser@example.com. It reads the super-user's account and never
+# changes it: no detail, no password, no conversation with the assistant.
 #
-# The passwords the script sets come from a generator of its own (new_password, node's crypto),
-# each checked against the pool's rule by password_problems in target.sh before it is used. The
-# throw-away Users' four facts are made-up values.
+# How the throw-away people sign in. Each is invited through the API, by POST /calendars (an
+# Administrator) or POST /calendars/{calendarId}/users (a User), so Cognito makes the account with
+# a temporary password and e-mails its invitation. The script cannot read that mail, so it sets
+# each account a permanent password of its own making through scripts/cognito.mjs (new_password,
+# node's crypto, checked against the pool's rule by password_problems in target.sh), and the person
+# signs in without the challenge. Then, as the page does: accepting without the three details is
+# refused, PUT /me stores made-up details, POST /me/invitations/{calendarId}/accept accepts.
 #
-# Locally the invitation goes to cognito-local, which prints it in its log; its address is a
-# made-up one, invitation@smoke.example, and no address is asked for. cognito-local cannot send an
-# invitation again (docs/EMAIL_ARCHITECTURE.md section 14.1): the resend's success is one SKIP line,
-# its refusals are checked as in the cloud. The mailer's log line is printed in local:lambda's
-# terminal, which the script cannot read: locally the check is that the mail reached the fake mail
-# (http://localhost:8025), for the Administrator's address, read with GET /me and never printed.
+# The addresses. Locally smoke-<timestamp>-<person>@example.com, a domain kept for examples:
+# cognito-local sends nothing. Against a stack success+smoke-<timestamp>-<person>@simulator.amazonses.com,
+# SES's mailbox simulator with a label: SES takes the mail, also while the account is in its
+# sandbox, and delivers it to nobody (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.7; SES's guide
+# on the mailbox simulator says that a label after a plus sign is accepted). So no address of a
+# real person is typed, and no mail of the invitations reaches anybody. The closing mail of each
+# deleted calendar is the one mail that reaches real people: it goes to every super-user of the
+# stack (docs/ARCHITECTURE.md section 4, "A calendar being deleted"), two mails a run each.
 #
-# Locally the global sign-out on delete is skipped (SKIP_GLOBAL_SIGN_OUT), so only the cloud run
-# exercises refresh-token revocation; both prove that the deleted user can no longer sign in.
+# The stage of e-mail, MAIL_STAGE (docs/EMAIL_ARCHITECTURE.md section 13.2): the stack's parameter
+# MailStage, read by target.sh; the local stack runs at 'on'. A calendar is created, and deleted,
+# only at 'on', since both are a mail. At 'off' and 'domain' the script checks the sign-in, Hello
+# World, the super-user's list and that POST /calendars answers 503 mail_unavailable and makes
+# nothing, and says that the rest was not run.
 #
-# Locally the throw-away user's own GlobalSignOut is skipped too, for the same reason (cognito-local
-# has none, docs/ARCHITECTURE.md section 8): its two checks print SKIP, never PASS. The cloud run
-# never skips them.
+# The checks, in this order:
+#   - the super-user: sign-in, GET /me, POST /hello and its row in DynamoDB;
+#   - the two calendars created, the same answer for both; each Administrator signs in and accepts;
+#     GET /calendars answers an Administrator 403 forbidden;
+#   - the invitations. Check 2 of docs/MULTI_CALENDAR_ARCHITECTURE.md section 12.3: in A, the
+#     invitation of an address with no account and of one with an account answer the same status
+#     and the same body, but for the person's own identifier and address. An address invited twice
+#     is 409 already_invited. The Users sign in and accept; A's list of Users holds its three;
+#   - POST /hello as a User and its row;
+#   - check 1 of the same section: a calendar that is not the caller's answers 404
+#     calendar_not_found on its routes, with the very body of a calendar that does not exist. Nine
+#     routes, as A's Administrator and A's User on B and as B's Administrator and B's User on A;
+#   - calendar A's set-up and appointments, on the first regular date from 50 days ahead, 03:00 to
+#     05:00 local: the settings read, a type of capacity 2, a one-off window of 45 minutes refused
+#     (a window lasts whole hours, docs/SHARED_CALENDAR_SPEC.md decision D33), the window created;
+#     a User books their own slot with a note, lists it, moves it to the next hour and cancels it;
+#     the Administrator books custom times on the 5-minute step for the User and cancels them
+#     (docs/SHARED_CALENDAR_SPEC.md decision D32), and a start off the step is refused;
+#   - the capacity (docs/SHARED_CALENDAR_SPEC.md decisions D24 to D31), in the slot 04:00: a User's
+#     own overbook refused, two Users booked into the slot, the slot full in the Administrator's
+#     view and not offered, its hour busy, in a third User's view, the third refused slot_taken,
+#     then booked with overbook, the first booked again refused user_busy;
+#   - check 5 of docs/MULTI_CALENDAR_ARCHITECTURE.md section 12.3: the person of both calendars
+#     books 03:00 in B; in A, their view holds that hour in busyElsewhere and offers no slot there,
+#     the Administrator's view holds nothing of it, and the Administrator's booking of that person
+#     at that hour answers 409 user_busy with the very body of a User busy in A itself, which
+#     names no calendar and no appointment;
+#   - a User removed from A by its Administrator: 204, and the account, left with no link, is gone;
+#   - one exchange with the assistant, as A's Administrator: the sentence SMOKE_SENTENCE with A as
+#     the calendar on the screen, continue while the exchange is working (eight steps at most).
+#     Only statuses and counts are printed, never a text. Against a stack the real model answers,
+#     which proves the key, the permissions and the route, and costs about a US cent at Anthropic
+#     (docs/CONVERSATIONAL_ARCHITECTURE.md section 14); without the key the message answers
+#     503 assistant_unavailable, one FAIL line. Locally the fake Claude answers, and its scripted
+#     request reads the settings of a seeded calendar (tests/integration/fake-claude/answers.json),
+#     which is not this person's: the exchange proves the route and the two steps, and that the
+#     read was answered as a calendar that does not exist;
+#   - a person's own change of password at Cognito, as the page does (docs/ARCHITECTURE.md
+#     section 6.9), as A's User: a wrong current password refused, the change, the refresh token
+#     from before it still valid, GlobalSignOut and that token refused (both skipped locally:
+#     cognito-local has no GlobalSignOut, docs/ARCHITECTURE.md section 8), the old password
+#     refused, the new one signing in;
+#   - a mail on demand for A's Administrator (POST /calendars/{calendarId}/mail, 202), and the
+#     proof that the mailer sent it: against a stack its log line with the outcome sent, read in
+#     its log group; locally the mail in the fake mail (http://localhost:8025), since the mailer's
+#     line is printed in local:lambda's terminal, which the script cannot read;
+#   - the deletion: the wrong name refused, an Administrator refused, DELETE /calendars/{calendarId}
+#     with the name answered 202 for both, the calendar answering 404 at once to its Administrator,
+#     both calendars gone from GET /calendars within three minutes (the closing mail, then the
+#     eraser), every throw-away account gone with its last link, a deleted person refused at the
+#     sign-in.
 #
-# The calendar journey works whatever the real calendar holds, and never changes the settings
-# or anything it did not create: it reads the settings and the calendar view, picks the first
-# date from 50 days ahead whose 03:00-04:05 (local, the calendar's zone) is free, creates the type
-# smoke-<timestamp>, sees a one-off window 03:05-03:50 refused 400 invalid_request with nothing
-# written, since a window lasts a whole number of hours (docs/SHARED_CALENDAR_SPEC.md decision D33),
-# then creates the one-off window 03:05-04:05, books its slot 03:05, counted from the window's
-# start, for the throw-away user with a note, lists it as that user (upcoming) and cancels it as that
-# user. In the same window the Administrator then
-# books the custom times 03:10-03:35 for the user, on the 5-minute step of
-# docs/SHARED_CALENDAR_SPEC.md decision D32, reads both times back and cancels it, and the start
-# 03:07, off the step, is refused 400 invalid_request with nothing written. Then it deletes the
-# window and the type. Only the API is used; no calendar answer body is ever printed (status and
-# error code only).
+# What it leaves. Nothing in the pool of people and nothing in the table of the calendars: the
+# eraser deletes what the two calendars held and ends the accounts, and the script deletes its two
+# Hello World rows itself. On every exit, also after a failed check or Ctrl-C, the same removal
+# runs: the assistant's conversation ended, the calendars deleted through the API and waited for,
+# an account still there deleted straight in Cognito, the rows deleted. What stays expires by
+# itself: the items of the ended conversation in the table of the assistant, and the count of the
+# day's mails of one person in the table of the mails. So the script can be run twice in a row.
+# It spends invitations of its own two calendars alone: four of A's twenty of the day, three of B's.
 #
-# Right after it, the capacity journey (docs/SHARED_CALENDAR_SPEC.md decisions D24 to D31), 16
-# checks, each line starting "capacity:", on the same date, in the hour 03:00-04:00, which the
-# calendar journey found free of any window and active appointment, with the five minutes after
-# it, and left so (its cancelled appointment
-# blocks nothing), so its window overlaps no real one. It creates two more throw-away users,
-# smoke-<timestamp>-b and smoke-<timestamp>-c, as the throw-away user is made, and the type
-# smoke-cap-<timestamp> of capacity 2 with a one-off window 03:00-04:00. smoke-<timestamp>-c sending
-# its own booking with overbook: true gets 403 forbidden and nothing is written
-# (docs/SHARED_CALENDAR_SPEC.md AC-41). The Administrator books smoke-<timestamp> and
-# smoke-<timestamp>-b (201 both); the Administrator's view shows the slot with capacity 2 and
-# placesLeft 0, smoke-<timestamp>-c's view does not offer it and shows the hour busy
-# (docs/SHARED_CALENDAR_SPEC.md R-SLOT-03 and R-SLOT-06). The Administrator booking
-# smoke-<timestamp>-c is refused 409 slot_taken, then made with overbook: true (201); booking
-# smoke-<timestamp> again, forced, is 409 user_busy (docs/SHARED_CALENDAR_SPEC.md R-BOOK-12). The
-# Administrator cancels the three appointments, deletes the window and the type, and removes the
-# two users through DELETE /users/{username}. The Administrator books, as in the calendar journey,
-# so the minimum notice, the horizon and the limit of the settings do not bear on the date.
-#
-# After the calendar journey and before the user's deletion, one exchange with the assistant as the
-# throw-away user (docs/ARCHITECTURE.md section 9.3): its conversation ended first, the sentence
-# SMOKE_SENTENCE sent, continue asked for while the exchange is working (at most eight times, the
-# limit of requests to Claude for one message), the conversation ended again. The sentence is a
-# read: the fake Claude answers it with a read of the settings and then a text
-# (tests/integration/fake-claude/answers.json), the real model in the same two steps. Only
-# statuses, codes and counts are printed, never a text of the conversation. Against a stack it
-# proves the key, the permissions and the route, and it costs money at Anthropic: about a US cent,
-# up to 4 when nobody has used the assistant for a few minutes
-# (docs/CONVERSATIONAL_ARCHITECTURE.md section 14). So once the assistant is deployed the smoke
-# test needs the key (npm run assistant-key): without it the message answers
-# 503 assistant_unavailable, one FAIL line, and every other check runs as usual.
-#
-# After the assistant's exchange and before the user's deletion, the throw-away user changes its
-# own password at Cognito, as the page's screen "Password" does (docs/ARCHITECTURE.md section 6.9):
-# a fresh sign-in keeps its access and refresh tokens; ChangePassword with a wrong current password
-# is refused, and the line names Cognito's error (NotAuthorizedException is expected of the real
-# Cognito, InvalidPasswordException of cognito-local); ChangePassword with the right one succeeds;
-# the refresh token from before the change still works, since ChangePassword alone revokes nothing;
-# GlobalSignOut with the access token from before the change succeeds, and that refresh token is
-# then refused (both skipped locally); the old password no longer signs in, the new one does. The
-# new password and the wrong current one come from new_password. Only the cloud run proves
-# which error a wrong current password gets and that GlobalSignOut revokes the refresh token.
-# From the change on, the deletion's check (docs/IMPLEMENTATION_PLAN.md step 9, journey 11) signs
-# in with the new password. Nothing of the change is
-# undone: the user is deleted anyway.
-#
-# Tokens and passwords stay in shell variables and travel through pipes only: never printed,
-# never command-line arguments, never written to disk. On every exit, also after a failed check
-# or Ctrl-C, the assistant's conversation is ended once its message was sent, the calendar
-# journey's appointment is cancelled and its window and type deleted, the capacity journey's
-# appointments are cancelled, its window and type deleted and its two users removed through the
-# API (straight in Cognito if the API fails), the invitation's User removed the same way, and the
-# throw-away user is deleted. What stays, by
-# design, as history: the user's message row, and in the calendar table the calendar journey's
-# two cancelled appointments, 03:05-04:05 and 03:10-03:35 (username and type name
-# smoke-<timestamp>), the capacity journey's three
-# cancelled appointments (type name smoke-cap-<timestamp>), the pointer and the booked and
-# cancelled events of each, and the deleted-user markers of the four users, which the deletion
-# through DELETE /users/{username} (docs/IMPLEMENTATION_PLAN.md step 9, journey 11) writes.
+# Tokens and passwords stay in shell variables and travel through pipes only: never printed, never
+# command-line arguments, never written to disk. No answer body is printed: a status and an error
+# code only.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/target.sh
 
-[[ $# -eq 1 ]] || die "usage: npm run smoke <stack-name|local>"
+[[ $# -eq 1 ]] || die "usage: npm run smoke -w backend -- <stack-name|local>"
 load_target "$1"
 TARGET=$1
 [[ "$MAIL_STAGE" == off || "$MAIL_STAGE" == domain || "$MAIL_STAGE" == on ]] ||
   die "the stage of e-mail of $TARGET is '$MAIL_STAGE', not off, domain or on (a stack made before e-mail?)."
 
-# The address of every throw-away User but the invitation's: SES's mailbox simulator, which takes
-# the mail and delivers it to nobody (the header says where AWS confirms it).
-SIMULATOR_EMAIL="success@simulator.amazonses.com"
-
-SMOKE_USER="smoke-$(date +%s)"
+RUN="smoke-$(date +%s)"
+NAME_A="$RUN-a"
+NAME_B="$RUN-b"
+# The six throw-away people, each a short word that the variables of a person end with
+# (id_<person>, token_<person>, password_<person>, invited_<person>).
+PEOPLE="ada bea both one two cap"
+# An identifier no calendar has, in the shape of one: the calendar that does not exist of check 1.
+NOWHERE="7ZZZZZZZZZZZZZZZZZZZZZZZZZ"
 # The booking's note: the log search of docs/SHARED_CALENDAR_SPEC.md AC-36 looks for "must never
 # reach a log". Never printed.
-SMOKE_NOTE="smoke-test note ${SMOKE_USER#smoke-}, must never reach a log"
-# The assistant's exchange: a read, the same sentence for the fake Claude and the real model. The
-# local log search looks for it too. Never printed.
+SMOKE_NOTE="smoke-test note ${RUN#smoke-}, must never reach a log"
+# The assistant's exchange: a read, the same sentence for the fake Claude and the real model.
+# Never printed.
 SMOKE_SENTENCE="What are the calendar's settings right now?"
+
 failures=0
 skipped=0
-created=false # POST /users was sent: the user may exist
-deleted=false # DELETE /users/{username} answered 204: nothing left to clean up
+cal_a=""
+cal_b=""
+super_token=""
+super_row=""
+person_row=""
+asst_open=false     # the assistant's message was sent and its conversation not ended yet
+removal_done=false  # the calendars were deleted and seen gone by the checks themselves
+cleanup_failed=false
+for person in $PEOPLE; do
+  printf -v "id_$person" '%s' ""
+  printf -v "token_$person" '%s' ""
+  printf -v "password_$person" '%s' ""
+  printf -v "invited_$person" '%s' false
+done
 
 pass() { echo "PASS  $*"; }
 # skip <check>: a check the local stack cannot run; never used against a stack.
@@ -157,74 +157,40 @@ fail() {
   echo "FAIL  $*"
   failures=$((failures + 1))
 }
-
-# What the calendar journey created and has not removed yet (ids), and the write sent whose
-# answer has not been read yet (cal_pending: type, window or appointment), which clean-up looks up.
-cal_type_id=""
-cal_window_id=""
-cal_win_start="" # the instant of the calendar journey's window start, local 03:05
-cal_appt_id=""
-cal_booked=false
-cal_pending=""
-cal_date=""
-cal_start=""
-cal_appt_start="" # the start of the booking sent last, which clean-up looks up when unanswered
-cal_cleanup_failed=false
-cal_done=false # the calendar journey ended with its window and type deleted
-# The capacity journey's names, and what it created and has not removed yet: the type and window
-# ids, the booked appointments' ids (space-separated), the write sent whose answer has not been
-# read yet (cap_pending: type, window or appointment, with the User of an appointment), and its
-# two extra Users, created and removed like the throw-away user.
-CAP_TYPE="smoke-cap-${SMOKE_USER#smoke-}"
-CAP_USER_B="$SMOKE_USER-b"
-CAP_USER_C="$SMOKE_USER-c"
-cap_type_id=""
-cap_window_id=""
-cap_appts=""
-cap_pending=""
-cap_pending_user=""
-cap_token=""
-cap_b_created=false
-cap_b_deleted=false
-cap_c_created=false
-cap_c_deleted=false
-# The assistant's message was sent and its conversation not ended yet: clean-up ends it.
-asst_open=false
-# The invitation's User, created with the operator's own address at stage 'on', and removed like
-# the capacity journey's.
-INV_USER="$SMOKE_USER-i"
-inv_created=false
-inv_deleted=false
-# The password new_password made for the User make_user made last; the caller takes it at once.
-made_password=""
-
-# Ends the throw-away user's conversation with the assistant, then removes what the calendar
-# journey created, then removes the throw-away user straight in Cognito if the API did not
-# delete it.
-cleanup() {
-  local status=$? err
-  assistant_cleanup
-  calendar_cleanup
-  capacity_cleanup
-  cap_user_delete "$INV_USER" inv_created inv_deleted
-  [[ "$cal_cleanup_failed" == true ]] && status=1
-  if [[ "$created" == true && "$deleted" == false ]]; then
-    if err=$(idp admin-delete-user --user-pool-id "$POOL_ID" --username "$SMOKE_USER" 2>&1); then
-      echo "cleanup: $SMOKE_USER deleted directly in Cognito"
-    elif [[ "$err" == *UserNotFoundException* ]]; then
-      echo "cleanup: $SMOKE_USER does not exist, nothing to delete"
-    else
-      echo "CLEANUP FAILED: $SMOKE_USER may still exist in pool $POOL_ID; delete it in the Cognito console." >&2
-      echo "  $err" >&2
-      status=1
-    fi
-  fi
-  exit "$status"
+# stop <check>: a failed check without which nothing after it can run; the removal runs on exit.
+stop() {
+  fail "$* (nothing else can run)"
+  exit 1
 }
-trap cleanup EXIT
-trap 'exit 130' INT TERM
 
-# sign_in <username>: password on stdin, access token on stdout. Fails on a Cognito error (printed
+# label_of <person>: what the lines call a person.
+label_of() {
+  case "$1" in
+    ada) printf "A's Administrator" ;;
+    bea) printf "B's Administrator" ;;
+    both) printf "the User of both" ;;
+    one) printf "A's User" ;;
+    two) printf "B's User" ;;
+    cap) printf "A's third User" ;;
+  esac
+}
+
+# address_of <person>: the throw-away address of a person (the header says why these). Never printed.
+address_of() {
+  if [[ "$TARGET" == local ]]; then
+    printf '%s-%s@example.com' "$RUN" "$1"
+  else
+    printf 'success+%s-%s@simulator.amazonses.com' "$RUN" "$1"
+  fi
+}
+
+# of <kind> <person>: the value of the variable <kind>_<person>.
+of() {
+  local name="$1_$2"
+  printf '%s' "${!name}"
+}
+
+# sign_in <address>: password on stdin, access token on stdout. Fails on a Cognito error (printed
 # to stderr) and when Cognito answers with a challenge instead of tokens.
 sign_in() { cognito sign-in "$CLIENT_ID" "$1"; }
 
@@ -243,23 +209,26 @@ api() {
 field() { printf '%s' "$BODY" | json_field "$1"; }
 
 # The error code of an API answer, safe to print (never the body itself: it may hold a person's
-# facts).
+# details).
 error_code() {
   local code
   code=$(field error)
   printf '%s' "${code:-$(field message)}"
 }
 
-# cal <mode> [args]: the calendar journey's reading and date arithmetic, in node, on the answer in
-# BODY (stdin; never printed, only what a mode returns is written):
-#   plan              settings answer -> "<zone> <notice h> <from> <to> <earliest start>": the
-#                     31 days searched, from today + 50 (or the earliest usable date if later)
-#   pick <zone> <earliest>   calendar view -> "<date> <start> <end>", the instants of 03:00 and
-#                     04:00 of the first date whose 03:00-04:05 is free (the capacity journey's
-#                     hour and the calendar journey's window 03:05-04:05), or "none" / "notice"
-#                     (every date too soon to cancel)
+# answered <status> [code]: whether the last answer has that status and, when given, that error code.
+answered() {
+  [[ "$STATUS" == "$1" ]] || return 1
+  [[ $# -lt 2 || "$(field error)" == "$2" ]]
+}
+
+# cal <mode> [args]: reads the answer in BODY, in node (stdin; never printed, only what a mode
+# returns is written):
 #   test <code> [args]   exit 0 if the JavaScript body <code> returns true for b (answer), a (args)
-#   get <code> [args]    writes the string <code> returns (an id, never the answer itself)
+#   get <code> [args]    writes the string <code> returns (an id, a count; never the answer itself)
+#   day                  settings answer -> "<zone> <date> <instant of 03:00>": the first date from
+#                        50 days ahead whose 03:00, 04:00 and 05:00 local exist and lie 60 real
+#                        minutes apart, so a day on which the clocks change at night is passed over
 # The time helpers are shared/src/calendar/time.ts itself (Node 22 runs it, stripping its types),
 # so local dates and DST follow the back end's rules and never the machine's zone.
 CAL_JS='
@@ -277,36 +246,19 @@ if (mode === "test" || mode === "get") {
 }
 const HOUR = 3600000;
 import(pathToFileURL(path.resolve("../shared/src/calendar/time.ts")).href).then((t) => {
-  if (mode === "plan") {
-    // R-CAN-03: the user must still be allowed to cancel; one day of margin. The Administrator
-    // books, so the minimum notice, the horizon and the limit do not apply (R-BOOK-04, 05, 09).
-    const zone = b.timeZone, notice = b.cancellationNoticeHours;
-    if (!t.isValidTimeZone(zone) || !Number.isInteger(notice) || notice < 0) process.exit(1);
-    const now = a[0] ? Date.parse(a[0]) : Date.now();
-    const earliest = new Date(now + (notice + 24) * HOUR).toISOString();
-    const preferred = t.addDays(t.localDateOf(new Date(now).toISOString(), zone), 50);
-    const first = t.localDateOf(earliest, zone);
-    const from = first > preferred ? first : preferred;
-    out([zone, notice, from, t.addDays(from, 30), earliest].join(" "));
-  } else if (mode === "pick") {
-    const [zone, earliest] = a;
-    const overlaps = (s, e, x) => Date.parse(x.start) < e && s < Date.parse(x.end);
-    let usable = 0;
-    for (const day of b.days || []) {
-      const start = t.toInstant(day.date, "03:00", zone), end = t.toInstant(day.date, "04:00", zone);
-      const s = Date.parse(start), e = Date.parse(end), free = e + 5 * 60000;
-      // A DST day where 03:00 does not exist or 03:00-04:00 is not 60 real minutes: skipped.
-      if (t.localTimeOf(start, zone) !== "03:00" || t.localDateOf(start, zone) !== day.date || e - s !== HOUR) continue;
-      if (s < Date.parse(earliest)) continue;
-      usable++;
-      const windows = day.windows || [];
-      if (windows.some((w) => overlaps(s, free, w))) continue;
-      if (windows.filter((w) => w.source === "one_off").length >= 10) continue;
-      if ((b.appointments || []).some((x) => overlaps(s, free, x))) continue;
-      return out([day.date, start, end].join(" "));
-    }
-    out(usable === 0 ? "notice" : "none");
-  } else process.exit(1);
+  if (mode !== "day") process.exit(1);
+  const zone = b.timeZone;
+  if (!t.isValidTimeZone(zone)) process.exit(1);
+  const first = t.addDays(t.localDateOf(new Date().toISOString(), zone), 50);
+  for (let i = 0; i < 5; i++) {
+    const date = t.addDays(first, i);
+    const at = ["03:00", "04:00", "05:00"].map((time) => t.toInstant(date, time, zone));
+    const regular = at.every((instant, n) => t.localDateOf(instant, zone) === date &&
+      t.localTimeOf(instant, zone) === ["03:00", "04:00", "05:00"][n] &&
+      (n === 0 || Date.parse(instant) - Date.parse(at[n - 1]) === HOUR));
+    if (regular) return out([zone, date, at[0]].join(" "));
+  }
+  process.exit(1);
 }).catch(() => process.exit(1));
 '
 cal() { printf '%s' "$BODY" | node --disable-warning=ExperimentalWarning -e "$CAL_JS" "$@"; }
@@ -314,599 +266,6 @@ cal() { printf '%s' "$BODY" | node --disable-warning=ExperimentalWarning -e "$CA
 # minutes_after <instant> <minutes>: the instant that many real minutes later, in the API's form.
 minutes_after() {
   node -e 'process.stdout.write(new Date(Date.parse(process.argv[1]) + Number(process.argv[2]) * 60000).toISOString())' "$1" "$2"
-}
-
-# hello_message_id <role> <message>: the messageId of the /hello answer in BODY if it has that
-# role and message, otherwise nothing.
-hello_message_id() {
-  [[ "$(field role)" == "$1" && "$(field message)" == "$2" ]] || return 0
-  field messageId
-}
-
-# check_row <messageId> <userName> <role>: the row the API wrote, read straight from DynamoDB.
-check_row() {
-  local row user role user_id
-  row=$(ddb get-item --table-name "$TABLE_NAME" --key "{\"messageId\": {\"S\": \"$1\"}}" \
-    --query 'Item.[userName.S, role.S, userId.S]' --output text 2>/dev/null) || return 1
-  read -r user role user_id <<< "$row"
-  [[ "$user" == "$2" && "$role" == "$3" && -n "$user_id" && "$user_id" != None ]]
-}
-
-# cleanup_failed <what>: one line naming what to remove by hand; ids only, never a body.
-cleanup_failed() {
-  echo "CLEANUP FAILED: $1 -> $STATUS $(error_code); remove it by hand." >&2
-  cal_cleanup_failed=true
-}
-
-# Finds what a write may have created when its answer was never read (timeout, Ctrl-C).
-calendar_resolve_pending() {
-  local id=""
-  case "$cal_pending" in
-    type)
-      api GET /calendar/types "$admin_token"
-      [[ "$STATUS" == 200 ]] &&
-        id=$(cal get 'const x = (b.types || []).find((y) => y.name === a[0]); return x ? x.typeId : "";' "$SMOKE_USER") || id=""
-      [[ -n "$id" ]] && cal_type_id=$id
-      ;;
-    window)
-      api GET "/calendar?from=$cal_date&to=$cal_date" "$admin_token"
-      [[ "$STATUS" == 200 ]] &&
-        id=$(cal get 'const w = (b.days || []).flatMap((d) => d.windows || []).find((y) => y.source === "one_off" && y.typeId === a[0] && y.start === a[1]); return w ? w.sourceId : "";' "$cal_type_id" "$cal_win_start") || id=""
-      [[ -n "$id" ]] && cal_window_id=$id
-      ;;
-    appointment)
-      api GET "/calendar/appointments?upcoming=true&username=$SMOKE_USER" "$admin_token"
-      [[ "$STATUS" == 200 ]] &&
-        id=$(cal get 'const x = (b.appointments || []).find((y) => y.start === a[0]); return x ? x.appointmentId : "";' "$cal_appt_start") || id=""
-      [[ -n "$id" ]] && cal_appt_id=$id && cal_booked=true
-      ;;
-  esac
-  if [[ "$STATUS" != 200 ]]; then
-    cleanup_failed "a $cal_pending of $SMOKE_USER may exist (no answer to its creation; lookup failed)"
-  fi
-  cal_pending=""
-}
-
-# Removes what the calendar journey created, through the API as the Administrator: cancels the
-# appointment, then deletes the window, then the type, the order docs/SHARED_CALENDAR_SPEC.md
-# R-TYPE-03 and R-AV-03 require. Safe to run twice.
-calendar_cleanup() {
-  [[ -n "${admin_token:-}" ]] || return 0
-  [[ -z "$cal_pending" ]] || calendar_resolve_pending
-  if [[ "$cal_booked" == true ]]; then
-    api POST "/calendar/appointments/$cal_appt_id/cancel" "$admin_token"
-    if [[ "$STATUS" == 200 ]]; then
-      echo "cleanup: appointment $cal_appt_id cancelled"
-    else
-      cleanup_failed "appointment $cal_appt_id of $SMOKE_USER, still booked"
-    fi
-    cal_booked=false
-  fi
-  if [[ -n "$cal_window_id" ]]; then
-    api DELETE "/calendar/windows/$cal_window_id" "$admin_token"
-    if [[ "$STATUS" == 204 ]]; then
-      echo "cleanup: one-off window $cal_window_id deleted"
-    else
-      cleanup_failed "one-off window $cal_window_id ($cal_date 03:05-04:05)"
-    fi
-    cal_window_id=""
-  fi
-  if [[ -n "$cal_type_id" ]]; then
-    api DELETE "/calendar/types/$cal_type_id" "$admin_token"
-    if [[ "$STATUS" == 204 ]]; then
-      echo "cleanup: type $cal_type_id ($SMOKE_USER) deleted"
-    else
-      cleanup_failed "type $cal_type_id ($SMOKE_USER)"
-    fi
-    cal_type_id=""
-  fi
-}
-
-# cal_fail <check>: a failed calendar check; what was created so far is removed at once, so the
-# user's deletion still runs on a clean calendar.
-cal_fail() {
-  fail "calendar: $*"
-  calendar_cleanup
-}
-
-# The calendar journey of docs/SHARED_CALENDAR_SPEC.md section 18.4. Stops at the first failed
-# check.
-calendar_journey() {
-  local plan zone notice from to earliest pick status
-  api GET /calendar/settings "$admin_token"
-  if [[ "$STATUS" != 200 ]]; then
-    fail "calendar: GET /calendar/settings -> $STATUS $(error_code)"
-    return 0
-  fi
-  if ! plan=$(cal plan); then
-    fail "calendar: GET /calendar/settings -> 200 without a valid timeZone and cancellationNoticeHours"
-    return 0
-  fi
-  read -r zone notice from to earliest <<< "$plan"
-  pass "calendar: GET /calendar/settings -> 200 (zone $zone, cancellation notice $notice h)"
-
-  api GET "/calendar?from=$from&to=$to" "$admin_token"
-  pick=""
-  if [[ "$STATUS" == 200 ]]; then pick=$(cal pick "$zone" "$earliest") || pick=""; fi
-  case "$pick" in
-    "")
-      fail "calendar: GET /calendar?from=$from&to=$to -> $STATUS $(error_code)"
-      return 0
-      ;;
-    notice)
-      fail "calendar: no usable date: cancellationNoticeHours $notice h needs a start after $earliest; the calendar journey is skipped (settings are not changed)"
-      return 0
-      ;;
-    none)
-      fail "calendar: no free 03:00-04:05 $zone from $from to $to; the calendar journey is skipped"
-      return 0
-      ;;
-  esac
-  read -r cal_date cal_start cal_end <<< "$pick"
-  pass "calendar: 03:00-04:05 $zone free on $cal_date"
-  # The window 03:05-04:05 and its one slot, the hour from the window's start
-  # (docs/SHARED_CALENDAR_SPEC.md R-SLOT-01). cal pick keeps only an hour 03:00-04:00 of 60 real
-  # minutes, so local 03:05 is 03:00 plus 5 minutes.
-  local win_end
-  cal_win_start=$(minutes_after "$cal_start" 5)
-  win_end=$(minutes_after "$cal_start" 65)
-
-  cal_pending="type"
-  api POST /calendar/types "$admin_token" "{\"name\": \"$SMOKE_USER\"}"
-  [[ "$STATUS" == 000 ]] || cal_pending=""
-  [[ "$STATUS" == 201 ]] && cal_type_id=$(field typeId)
-  if [[ -n "$cal_type_id" && "$(field name)" == "$SMOKE_USER" ]]; then
-    pass "calendar: POST /calendar/types $SMOKE_USER -> 201"
-  else
-    cal_fail "POST /calendar/types $SMOKE_USER -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  # A window that is not a whole number of hours, 45 minutes, is refused before anything is
-  # written (docs/SHARED_CALENDAR_SPEC.md decision D33); a window made by mistake is the one the
-  # clean-up deletes.
-  local short_status short_code
-  cal_pending="window"
-  api POST /calendar/windows "$admin_token" \
-    "{\"date\": \"$cal_date\", \"start\": \"03:05\", \"end\": \"03:50\", \"typeId\": \"$cal_type_id\"}"
-  short_status=$STATUS
-  short_code=$(error_code)
-  [[ "$short_status" == 000 ]] || cal_pending=""
-  [[ "$short_status" == 201 ]] && cal_window_id=$(field windowId)
-  api GET "/calendar?from=$cal_date&to=$cal_date" "$admin_token"
-  if [[ "$short_status" == 400 && "$short_code" == invalid_request && "$STATUS" == 200 ]] &&
-    cal test 'return !(b.days || []).flatMap((d) => d.windows || []).some((w) => w.typeId === a[0]);' "$cal_type_id"; then
-    pass "calendar: POST /calendar/windows $cal_date 03:05-03:50 -> 400 invalid_request, nothing written"
-  else
-    cal_fail "POST /calendar/windows $cal_date 03:05-03:50 -> $short_status $short_code, expected 400 invalid_request (the day: $STATUS)"
-    return 0
-  fi
-
-  cal_pending="window"
-  api POST /calendar/windows "$admin_token" \
-    "{\"date\": \"$cal_date\", \"start\": \"03:05\", \"end\": \"04:05\", \"typeId\": \"$cal_type_id\"}"
-  [[ "$STATUS" == 000 ]] || cal_pending=""
-  [[ "$STATUS" == 201 ]] && cal_window_id=$(field windowId)
-  if [[ -n "$cal_window_id" ]] &&
-    cal test 'return b.date === a[0] && b.start === "03:05" && b.end === "04:05" && b.typeId === a[1];' "$cal_date" "$cal_type_id"; then
-    pass "calendar: POST /calendar/windows $cal_date 03:05-04:05 -> 201"
-  else
-    cal_fail "POST /calendar/windows $cal_date 03:05-04:05 -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  cal_appt_start=$cal_win_start
-  cal_pending="appointment"
-  api POST /calendar/appointments "$admin_token" \
-    "{\"username\": \"$SMOKE_USER\", \"start\": \"$cal_win_start\", \"note\": \"$SMOKE_NOTE\"}"
-  [[ "$STATUS" == 000 ]] || cal_pending=""
-  if [[ "$STATUS" == 201 ]]; then
-    cal_appt_id=$(field appointmentId)
-    [[ -n "$cal_appt_id" ]] && cal_booked=true
-  fi
-  if [[ "$cal_booked" == true ]] &&
-    cal test 'return b.status === "booked" && b.username === a[0] && b.start === a[1] && b.end === a[2] && b.typeId === a[3] && b.typeName === a[0] && b.note === a[4];' \
-      "$SMOKE_USER" "$cal_win_start" "$win_end" "$cal_type_id" "$SMOKE_NOTE"; then
-    pass "calendar: book $cal_date 03:05 for $SMOKE_USER -> 201, booked, 60 min, type $SMOKE_USER"
-  else
-    cal_fail "book $cal_date 03:05 for $SMOKE_USER -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  api GET "/calendar/appointments?upcoming=true" "$user_token"
-  if [[ "$STATUS" == 200 ]] &&
-    cal test 'const l = b.appointments || [], x = l[0]; return l.length === 1 && x.appointmentId === a[0] && x.start === a[1] && x.end === a[2] && x.typeId === a[3] && x.status === "booked" && x.note === a[4] && typeof x.cancellableUntil === "string";' \
-      "$cal_appt_id" "$cal_win_start" "$win_end" "$cal_type_id" "$SMOKE_NOTE"; then
-    pass "calendar: upcoming as $SMOKE_USER -> the appointment"
-  else
-    cal_fail "upcoming as $SMOKE_USER -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  api POST "/calendar/appointments/$cal_appt_id/cancel" "$user_token"
-  status=$STATUS
-  if [[ "$status" == 200 ]] && cal test 'return b.status === "cancelled" && b.cancelReason === "cancelled";'; then cal_booked=false; fi
-  if [[ "$status" == 200 && "$cal_booked" == false ]]; then
-    pass "calendar: cancel as $SMOKE_USER -> 200, cancelled (cancelReason cancelled)"
-  else
-    cal_fail "cancel as $SMOKE_USER -> $status $(error_code)"
-    return 0
-  fi
-
-  # The Administrator's custom times on the 5-minute step (docs/SHARED_CALENDAR_SPEC.md decision
-  # D32 and R-BOOK-02), in the same window: 03:10-03:35 is booked for the user, the answer gives
-  # back exactly those two instants, and the Administrator cancels it; then 03:07-03:35, a start
-  # off the step, is refused 400 invalid_request before anything is written. cal pick keeps only
-  # an hour of 60 real minutes, so local 03:10 is the hour's start plus 10 minutes.
-  local step_start step_end off_start code
-  step_start=$(minutes_after "$cal_start" 10)
-  step_end=$(minutes_after "$cal_start" 35)
-  off_start=$(minutes_after "$cal_start" 7)
-  cal_appt_start=$step_start
-  cal_pending="appointment"
-  api POST /calendar/appointments "$admin_token" \
-    "{\"username\": \"$SMOKE_USER\", \"start\": \"$step_start\", \"end\": \"$step_end\"}"
-  [[ "$STATUS" == 000 ]] || cal_pending=""
-  if [[ "$STATUS" == 201 ]]; then
-    cal_appt_id=$(field appointmentId)
-    [[ -n "$cal_appt_id" ]] && cal_booked=true
-  fi
-  if [[ "$cal_booked" == true ]] &&
-    cal test 'return b.status === "booked" && b.username === a[0] && b.start === a[1] && b.end === a[2] && b.typeId === a[3];' \
-      "$SMOKE_USER" "$step_start" "$step_end" "$cal_type_id"; then
-    pass "calendar: book $cal_date 03:10-03:35 for $SMOKE_USER -> 201, the times on the 5-minute step read back"
-  else
-    cal_fail "book $cal_date 03:10-03:35 for $SMOKE_USER -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  api POST "/calendar/appointments/$cal_appt_id/cancel" "$admin_token"
-  status=$STATUS
-  if [[ "$status" == 200 ]] && cal test 'return b.status === "cancelled";'; then cal_booked=false; fi
-  if [[ "$status" == 200 && "$cal_booked" == false ]]; then
-    pass "calendar: cancel 03:10-03:35 as the Administrator -> 200, cancelled"
-  else
-    cal_fail "cancel 03:10-03:35 as the Administrator -> $status $(error_code)"
-    return 0
-  fi
-
-  cal_appt_start=$off_start
-  cal_pending="appointment"
-  api POST /calendar/appointments "$admin_token" \
-    "{\"username\": \"$SMOKE_USER\", \"start\": \"$off_start\", \"end\": \"$step_end\"}"
-  status=$STATUS
-  code=$(error_code)
-  [[ "$status" == 000 ]] || cal_pending=""
-  if [[ "$status" == 201 ]]; then
-    cal_appt_id=$(field appointmentId)
-    [[ -n "$cal_appt_id" ]] && cal_booked=true
-  fi
-  api GET "/calendar/appointments?upcoming=true&status=all&username=$SMOKE_USER" "$admin_token"
-  if [[ "$status" == 400 && "$code" == invalid_request && "$STATUS" == 200 ]] &&
-    cal test 'return !(b.appointments || []).some((x) => x.start === a[0]);' "$off_start"; then
-    pass "calendar: book $cal_date 03:07-03:35 for $SMOKE_USER -> 400 invalid_request, nothing written"
-  else
-    cal_fail "book $cal_date 03:07-03:35 for $SMOKE_USER -> $status $code, expected 400 invalid_request (its appointments: $STATUS)"
-    return 0
-  fi
-
-  api DELETE "/calendar/windows/$cal_window_id" "$admin_token"
-  if [[ "$STATUS" == 204 ]]; then
-    pass "calendar: DELETE /calendar/windows/$cal_window_id -> 204"
-    cal_window_id=""
-  else
-    cal_fail "DELETE /calendar/windows/$cal_window_id -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  api DELETE "/calendar/types/$cal_type_id" "$admin_token"
-  if [[ "$STATUS" == 204 ]]; then
-    pass "calendar: DELETE /calendar/types/$cal_type_id -> 204"
-    cal_type_id=""
-    cal_done=true
-  else
-    cal_fail "DELETE /calendar/types/$cal_type_id -> $STATUS $(error_code)"
-  fi
-}
-
-# cap_user_delete <username> <created flag name> <deleted flag name>: removes one of the capacity
-# journey's Users through DELETE /users/{username}, as the Administrator, if it was created and not
-# removed yet; straight in Cognito when the API fails. Quiet unless something is left behind.
-cap_user_delete() {
-  local name=$1 err
-  [[ "${!2}" == true && "${!3}" == false ]] || return 0
-  if [[ -n "${admin_token:-}" ]]; then
-    api DELETE "/users/$name" "$admin_token"
-    if [[ "$STATUS" == 204 ]]; then
-      echo "cleanup: $name deleted"
-      printf -v "$3" '%s' true
-      return 0
-    elif [[ "$STATUS" == 404 ]]; then
-      printf -v "$3" '%s' true
-      return 0
-    fi
-  fi
-  if err=$(idp admin-delete-user --user-pool-id "$POOL_ID" --username "$name" 2>&1) ||
-    [[ "$err" == *UserNotFoundException* ]]; then
-    echo "cleanup: $name deleted directly in Cognito"
-    printf -v "$3" '%s' true
-  else
-    echo "CLEANUP FAILED: $name may still exist in pool $POOL_ID; delete it in the Cognito console." >&2
-    cal_cleanup_failed=true
-  fi
-}
-
-# Finds what a capacity write may have created when its answer was never read (timeout, Ctrl-C):
-# the type by its name, the window by its type and start, an appointment by its User and start.
-capacity_resolve_pending() {
-  local id=""
-  case "$cap_pending" in
-    type)
-      api GET /calendar/types "$admin_token"
-      [[ "$STATUS" == 200 ]] &&
-        id=$(cal get 'const x = (b.types || []).find((y) => y.name === a[0]); return x ? x.typeId : "";' "$CAP_TYPE") || id=""
-      [[ -n "$id" ]] && cap_type_id=$id
-      ;;
-    window)
-      api GET "/calendar?from=$cal_date&to=$cal_date" "$admin_token"
-      [[ "$STATUS" == 200 ]] &&
-        id=$(cal get 'const w = (b.days || []).flatMap((d) => d.windows || []).find((y) => y.source === "one_off" && y.typeId === a[0] && y.start === a[1]); return w ? w.sourceId : "";' "$cap_type_id" "$cal_start") || id=""
-      [[ -n "$id" ]] && cap_window_id=$id
-      ;;
-    appointment)
-      api GET "/calendar/appointments?upcoming=true&username=$cap_pending_user" "$admin_token"
-      [[ "$STATUS" == 200 ]] &&
-        id=$(cal get 'const x = (b.appointments || []).find((y) => y.start === a[0]); return x ? x.appointmentId : "";' "$cal_start") || id=""
-      [[ -n "$id" ]] && cap_appts="$cap_appts $id"
-      ;;
-  esac
-  if [[ "$STATUS" != 200 ]]; then
-    cleanup_failed "a $cap_pending of the capacity journey may exist (no answer to its creation; lookup failed)"
-  fi
-  cap_pending=""
-}
-
-# Removes what the capacity journey created, as the Administrator: cancels its appointments, then
-# deletes the window, then the type (the order docs/SHARED_CALENDAR_SPEC.md R-TYPE-03 and R-AV-03
-# require), then removes the two extra Users. Safe to run twice.
-capacity_cleanup() {
-  local id
-  if [[ -n "${admin_token:-}" ]]; then
-    [[ -z "$cap_pending" ]] || capacity_resolve_pending
-    for id in $cap_appts; do
-      api POST "/calendar/appointments/$id/cancel" "$admin_token"
-      if [[ "$STATUS" == 200 ]]; then
-        echo "cleanup: appointment $id cancelled"
-      else
-        cleanup_failed "appointment $id of the capacity journey, still booked"
-      fi
-    done
-    cap_appts=""
-    if [[ -n "$cap_window_id" ]]; then
-      api DELETE "/calendar/windows/$cap_window_id" "$admin_token"
-      if [[ "$STATUS" == 204 ]]; then
-        echo "cleanup: one-off window $cap_window_id deleted"
-      else
-        cleanup_failed "one-off window $cap_window_id ($cal_date 03:00-04:00, type $CAP_TYPE)"
-      fi
-      cap_window_id=""
-    fi
-    if [[ -n "$cap_type_id" ]]; then
-      api DELETE "/calendar/types/$cap_type_id" "$admin_token"
-      if [[ "$STATUS" == 204 ]]; then
-        echo "cleanup: type $cap_type_id ($CAP_TYPE) deleted"
-      else
-        cleanup_failed "type $cap_type_id ($CAP_TYPE)"
-      fi
-      cap_type_id=""
-    fi
-  fi
-  cap_user_delete "$CAP_USER_B" cap_b_created cap_b_deleted
-  cap_user_delete "$CAP_USER_C" cap_c_created cap_c_deleted
-}
-
-# cap_fail <check>: a failed capacity check; what was created so far is removed at once.
-cap_fail() {
-  fail "capacity: $*"
-  capacity_cleanup
-}
-
-# cap_book <username> <token> <overbook true|false> [self]: POST /calendar/appointments for
-# <username> at the journey's hour; with "self" the request is the User's own (no username in the
-# body). Sets STATUS and BODY; an appointment the answer says was made is remembered for clean-up,
-# whatever the check expected.
-cap_book() {
-  local body id
-  if [[ "${4:-}" == self ]]; then
-    body="{\"start\": \"$cal_start\""
-  else
-    body="{\"username\": \"$1\", \"start\": \"$cal_start\""
-  fi
-  [[ "$3" == true ]] && body="$body, \"overbook\": true"
-  body="$body}"
-  cap_pending="appointment"
-  cap_pending_user=$1
-  api POST /calendar/appointments "$2" "$body"
-  [[ "$STATUS" == 000 ]] || cap_pending=""
-  if [[ "$STATUS" == 201 ]]; then
-    id=$(field appointmentId)
-    [[ -n "$id" ]] && cap_appts="$cap_appts $id"
-  fi
-}
-
-# cap_booked <username>: the answer in BODY is the appointment of <username>, booked, at the
-# journey's hour, 60 minutes, of the capacity journey's type.
-cap_booked() {
-  cal test 'return b.status === "booked" && b.username === a[0] && b.start === a[1] && b.end === a[2] && b.typeId === a[3];' \
-    "$1" "$cal_start" "$cal_end" "$cap_type_id"
-}
-
-# The capacity journey (docs/SHARED_CALENDAR_SPEC.md decisions D24 to D31), after the calendar
-# journey, on its date and in its hour, which that journey found free and has emptied again: a
-# throw-away type of capacity 2 and its window; a User's own overbook refused with nothing written
-# (docs/SHARED_CALENDAR_SPEC.md AC-41); two Users booked into the slot by the Administrator; the
-# slot full in the Administrator's view and absent, its hour busy, in a third User's view
-# (docs/SHARED_CALENDAR_SPEC.md R-SLOT-03, R-SLOT-04, R-SLOT-06); the third refused slot_taken,
-# then booked with overbook (docs/SHARED_CALENDAR_SPEC.md R-BOOK-07 and R-BOOK-13); the first
-# booked again, forced, refused user_busy (docs/SHARED_CALENDAR_SPEC.md R-BOOK-12). Then everything
-# is removed. Stops at the first failed check.
-capacity_journey() {
-  local id status
-  cap_b_created=true
-  make_user capacity "$CAP_USER_B" || { capacity_cleanup; return 0; }
-  made_password=""
-
-  cap_c_created=true
-  make_user capacity "$CAP_USER_C" || { capacity_cleanup; return 0; }
-  if cap_token=$(printf '%s' "$made_password" | sign_in "$CAP_USER_C"); then
-    pass "capacity: signed in as $CAP_USER_C, no challenge"
-  else
-    cap_token=""
-    cap_fail "sign-in as $CAP_USER_C"
-    return 0
-  fi
-  made_password=""
-
-  cap_pending="type"
-  api POST /calendar/types "$admin_token" "{\"name\": \"$CAP_TYPE\", \"capacity\": 2}"
-  [[ "$STATUS" == 000 ]] || cap_pending=""
-  [[ "$STATUS" == 201 ]] && cap_type_id=$(field typeId)
-  if [[ -n "$cap_type_id" ]] && cal test 'return b.name === a[0] && b.capacity === 2;' "$CAP_TYPE"; then
-    pass "capacity: POST /calendar/types $CAP_TYPE capacity 2 -> 201, capacity 2"
-  else
-    cap_fail "POST /calendar/types $CAP_TYPE capacity 2 -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  cap_pending="window"
-  api POST /calendar/windows "$admin_token" \
-    "{\"date\": \"$cal_date\", \"start\": \"03:00\", \"end\": \"04:00\", \"typeId\": \"$cap_type_id\"}"
-  [[ "$STATUS" == 000 ]] || cap_pending=""
-  [[ "$STATUS" == 201 ]] && cap_window_id=$(field windowId)
-  if [[ -n "$cap_window_id" ]]; then
-    pass "capacity: POST /calendar/windows $cal_date 03:00-04:00 of $CAP_TYPE -> 201"
-  else
-    cap_fail "POST /calendar/windows $cal_date 03:00-04:00 of $CAP_TYPE -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  # A User's own overbook, on a slot with both places left: refused before any check of the
-  # calendar, and nothing is written (the Administrator's list of that User's appointments is empty).
-  cap_book "$CAP_USER_C" "$cap_token" true self
-  status=$STATUS
-  id=$(error_code)
-  api GET "/calendar/appointments?upcoming=true&username=$CAP_USER_C" "$admin_token"
-  if [[ "$status" == 403 && "$id" == forbidden && "$STATUS" == 200 ]] &&
-    cal test 'return (b.appointments || []).length === 0;'; then
-    pass "capacity: overbook: true as $CAP_USER_C -> 403 forbidden, nothing written"
-  else
-    cap_fail "overbook: true as $CAP_USER_C -> $status $id (its appointments: $STATUS)"
-    return 0
-  fi
-
-  cap_book "$SMOKE_USER" "$admin_token" false
-  if [[ "$STATUS" == 201 ]] && cap_booked "$SMOKE_USER"; then
-    pass "capacity: book $cal_date 03:00 for $SMOKE_USER -> 201 (1 of 2)"
-  else
-    cap_fail "book $cal_date 03:00 for $SMOKE_USER -> $STATUS $(error_code)"
-    return 0
-  fi
-  cap_book "$CAP_USER_B" "$admin_token" false
-  if [[ "$STATUS" == 201 ]] && cap_booked "$CAP_USER_B"; then
-    pass "capacity: book $cal_date 03:00 for $CAP_USER_B -> 201 (2 of 2)"
-  else
-    cap_fail "book $cal_date 03:00 for $CAP_USER_B -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  api GET "/calendar?from=$cal_date&to=$cal_date" "$admin_token"
-  if [[ "$STATUS" == 200 ]] &&
-    cal test 'const s = (b.days || []).flatMap((d) => d.slots || []).filter((x) => x.start === a[0] && x.typeId === a[1]); const n = (b.appointments || []).filter((x) => x.start === a[0] && x.typeId === a[1]).length; return s.length === 1 && s[0].capacity === 2 && s[0].placesLeft === 0 && n === 2;' \
-      "$cal_start" "$cap_type_id"; then
-    pass "capacity: the Administrator's view: the slot 03:00 with capacity 2, placesLeft 0, 2 appointments"
-  else
-    cap_fail "the Administrator's view of $cal_date -> $STATUS $(error_code), or the slot 03:00 not full"
-    return 0
-  fi
-
-  api GET "/calendar?from=$cal_date&to=$cal_date" "$cap_token"
-  if [[ "$STATUS" == 200 ]] &&
-    cal test 'const d = (b.days || [])[0] || {}, s = Date.parse(a[0]), e = Date.parse(a[1]); return !(d.slots || []).some((x) => x.start === a[0]) && (d.busy || []).some((x) => Date.parse(x.start) <= s && e <= Date.parse(x.end));' \
-      "$cal_start" "$cal_end"; then
-    pass "capacity: $CAP_USER_C's view: the slot 03:00 not offered, 03:00-04:00 busy"
-  else
-    cap_fail "$CAP_USER_C's view of $cal_date -> $STATUS $(error_code), or the slot 03:00 still offered"
-    return 0
-  fi
-
-  cap_book "$CAP_USER_C" "$admin_token" false
-  if [[ "$STATUS" == 409 && "$(error_code)" == slot_taken ]]; then
-    pass "capacity: book $cal_date 03:00 for $CAP_USER_C -> 409 slot_taken"
-  else
-    cap_fail "book $cal_date 03:00 for $CAP_USER_C -> $STATUS $(error_code), expected 409 slot_taken"
-    return 0
-  fi
-  cap_book "$CAP_USER_C" "$admin_token" true
-  if [[ "$STATUS" == 201 ]] && cap_booked "$CAP_USER_C"; then
-    pass "capacity: book $cal_date 03:00 for $CAP_USER_C with overbook: true -> 201 (3 of 2)"
-  else
-    cap_fail "book $cal_date 03:00 for $CAP_USER_C with overbook: true -> $STATUS $(error_code)"
-    return 0
-  fi
-  cap_book "$SMOKE_USER" "$admin_token" true
-  if [[ "$STATUS" == 409 && "$(error_code)" == user_busy ]]; then
-    pass "capacity: book $cal_date 03:00 for $SMOKE_USER again with overbook: true -> 409 user_busy"
-  else
-    cap_fail "book $cal_date 03:00 for $SMOKE_USER again with overbook: true -> $STATUS $(error_code), expected 409 user_busy"
-    return 0
-  fi
-
-  status=""
-  for id in $cap_appts; do
-    api POST "/calendar/appointments/$id/cancel" "$admin_token"
-    if [[ "$STATUS" == 200 ]] && cal test 'return b.status === "cancelled";'; then
-      cap_appts=${cap_appts/ $id/}
-    else
-      status="$id -> $STATUS $(error_code)"
-      break
-    fi
-  done
-  if [[ -z "$status" && -z "${cap_appts// /}" ]]; then
-    cap_appts=""
-    pass "capacity: the 3 appointments cancelled by the Administrator -> 200 each"
-  else
-    cap_fail "cancel $status"
-    return 0
-  fi
-
-  api DELETE "/calendar/windows/$cap_window_id" "$admin_token"
-  if [[ "$STATUS" == 204 ]]; then
-    pass "capacity: DELETE /calendar/windows/$cap_window_id -> 204"
-    cap_window_id=""
-  else
-    cap_fail "DELETE /calendar/windows/$cap_window_id -> $STATUS $(error_code)"
-    return 0
-  fi
-  api DELETE "/calendar/types/$cap_type_id" "$admin_token"
-  if [[ "$STATUS" == 204 ]]; then
-    pass "capacity: DELETE /calendar/types/$cap_type_id -> 204"
-    cap_type_id=""
-  else
-    cap_fail "DELETE /calendar/types/$cap_type_id -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  cap_token=""
-  api DELETE "/users/$CAP_USER_B" "$admin_token"
-  [[ "$STATUS" == 204 ]] && cap_b_deleted=true
-  status=$STATUS
-  api DELETE "/users/$CAP_USER_C" "$admin_token"
-  [[ "$STATUS" == 204 ]] && cap_c_deleted=true
-  if [[ "$cap_b_deleted" == true && "$cap_c_deleted" == true ]]; then
-    pass "capacity: DELETE /users/$CAP_USER_B and /users/$CAP_USER_C -> 204"
-  else
-    cap_fail "DELETE /users/$CAP_USER_B -> $status, /users/$CAP_USER_C -> $STATUS"
-  fi
 }
 
 # new_password: a new random password of 20 characters, on stdout for the caller's variable only:
@@ -930,302 +289,478 @@ process.stdout.write(chars.join(""));') || return 1
   printf '%s' "$password"
 }
 
-# user_body <username> <email>: the body of POST /users, the four facts made-up but the address. The
-# address is the simulator's or one checked by the shape of the invitation's question, so it holds
-# no quote to escape.
-user_body() {
-  printf '{"username": "%s", "givenName": "Smoke", "familyName": "Test", "email": "%s", "address": "1 Smoke Street"}' "$1" "$2"
+# hello_row <messageId> <role> <account>: whether the row the API wrote, read straight from
+# DynamoDB, holds that role and that account's identifier.
+hello_row() {
+  local row role user_id
+  row=$(ddb get-item --table-name "$TABLE_NAME" --key "{\"messageId\": {\"S\": \"$1\"}}" \
+    --query 'Item.[role.S, userId.S]' --output text 2>/dev/null) || return 1
+  read -r role user_id <<< "$row"
+  [[ "$role" == "$2" && "$user_id" == "$3" ]]
 }
 
-# in_cognito <username>: exit 0 if cognito-local or Cognito has the account.
-in_cognito() { idp admin-get-user --user-pool-id "$POOL_ID" --username "$1" >/dev/null 2>&1; }
-
-# make_user <check prefix> <username>: makes a throw-away User with the simulator's address, as its
-# stage allows (the header says how), and sets it a permanent password; prints one line per check,
-# each starting with the prefix, and stops at the first failure (exit 1). The password is left in
-# made_password for the caller.
-make_user() {
-  local prefix=$1 name=$2
-  made_password=""
-  api POST /users "$admin_token" "$(user_body "$name" "$SIMULATOR_EMAIL")"
-  if [[ "$MAIL_STAGE" == on ]]; then
-    if [[ "$STATUS" == 201 && "$(field username)" == "$name" && "$(field status)" == invited ]]; then
-      pass "$prefix: POST /users $name -> 201, invited"
-    else
-      fail "$prefix: POST /users $name -> $STATUS $(error_code)"
-      return 1
-    fi
+# account_state <person>: "there", "gone", or "unknown" when the pool could not be read; the
+# account is looked for by its address, which is how an account without a known identifier is found.
+account_state() {
+  local output
+  if output=$(idp admin-get-user --user-pool-id "$POOL_ID" --username "$(address_of "$1")" --query Username --output text 2>&1); then
+    printf 'there'
+  elif [[ "$output" == *UserNotFoundException* ]]; then
+    printf 'gone'
   else
-    if [[ "$STATUS" == 503 && "$(error_code)" == mail_unavailable ]] && ! in_cognito "$name"; then
-      pass "$prefix: POST /users $name -> 503 mail_unavailable, nothing made (stage $MAIL_STAGE)"
-    else
-      fail "$prefix: POST /users $name at stage $MAIL_STAGE -> $STATUS $(error_code), expected 503 mail_unavailable and nothing made"
-      return 1
-    fi
-    # Straight in Cognito, as test-user.sh does: the account without a password and without a
-    # message, its four facts through scripts/cognito.mjs (on stdin), then the group.
-    if idp admin-create-user --user-pool-id "$POOL_ID" --username "$name" --message-action SUPPRESS >/dev/null &&
-      printf 'Smoke\nTest\n%s\n1 Smoke Street\n' "$SIMULATOR_EMAIL" | cognito set-profile "$POOL_ID" "$name" &&
-      idp admin-add-user-to-group --user-pool-id "$POOL_ID" --username "$name" --group-name user >/dev/null; then
-      pass "$prefix: $name made straight in Cognito, with its four facts, in group user"
-    else
-      fail "$prefix: $name could not be made straight in Cognito"
-      return 1
-    fi
-  fi
-  if made_password=$(new_password) && printf '%s' "$made_password" | cognito set-password "$POOL_ID" "$name"; then
-    pass "$prefix: a permanent password set for $name through scripts/cognito.mjs"
-  else
-    made_password=""
-    fail "$prefix: no permanent password could be set for $name"
-    return 1
+    printf 'unknown'
   fi
 }
 
-# user_status <username>: the state (invited or active) of <username> in the GET /users answer in
-# BODY, or nothing when it is not listed.
-user_status() { cal get 'const u = (b.users || []).find((x) => x.username === a[0]); return u ? u.status : "";' "$1"; }
+# listed <name>: "<calendarId> <state>" of the calendar of that name in the GET /calendars answer
+# in BODY, or nothing when the list does not hold it.
+listed() { cal get 'const c = (b.calendars || []).find((x) => x.name === a[0]); return c ? c.calendarId + " " + c.state : "";' "$1"; }
 
-# The invitation (docs/EMAIL_ARCHITECTURE.md sections 5.1, 5.3 and 13.3), at stage 'on': a User
-# created with the operator's address, invited in the list, its invitation sent again, the
-# resend's refusals, the User deleted. Stops at the first failed check that leaves nothing to test.
-invitation_journey() {
-  inv_created=true
-  api POST /users "$admin_token" "$(user_body "$INV_USER" "$invitation_email")"
-  if [[ "$STATUS" == 201 && "$(field username)" == "$INV_USER" && "$(field status)" == invited ]]; then
-    pass "invitation: POST /users $INV_USER -> 201, invited: the invitation is on its way"
-  else
-    fail "invitation: POST /users $INV_USER -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  api GET /users "$admin_token"
-  if [[ "$STATUS" == 200 && "$(user_status "$INV_USER")" == invited ]]; then
-    pass "invitation: GET /users lists $INV_USER as invited"
-  else
-    fail "invitation: GET /users -> $STATUS, $INV_USER listed as '$(user_status "$INV_USER")', expected invited"
-  fi
-
-  api POST "/users/$INV_USER/invitation" "$admin_token"
-  if [[ "$STATUS" == 202 && "$(field status)" == invited ]]; then
-    pass "invitation: POST /users/$INV_USER/invitation -> 202, sent again"
-  elif [[ "$TARGET" == local && "$STATUS" == 500 ]]; then
-    skip "invitation: POST /users/$INV_USER/invitation (cognito-local cannot send an invitation again, docs/EMAIL_ARCHITECTURE.md section 14.1)"
-  else
-    fail "invitation: POST /users/$INV_USER/invitation -> $STATUS $(error_code)"
-  fi
-
-  api POST "/users/$SMOKE_USER/invitation" "$admin_token"
-  if [[ "$STATUS" == 409 && "$(error_code)" == not_invited ]]; then
-    pass "invitation: POST /users/$SMOKE_USER/invitation -> 409 not_invited (its password is chosen)"
-  else
-    fail "invitation: POST /users/$SMOKE_USER/invitation -> $STATUS $(error_code), expected 409 not_invited"
-  fi
-  api POST "/users/$ADMIN_USERNAME/invitation" "$admin_token"
-  if [[ "$STATUS" == 403 && "$(error_code)" == cannot_edit_admin ]]; then
-    pass "invitation: POST /users/$ADMIN_USERNAME/invitation -> 403 cannot_edit_admin"
-  else
-    fail "invitation: POST /users/$ADMIN_USERNAME/invitation -> $STATUS $(error_code), expected 403 cannot_edit_admin"
-  fi
-
-  api DELETE "/users/$INV_USER" "$admin_token"
-  [[ "$STATUS" == 204 ]] && inv_deleted=true
-  if [[ "$inv_deleted" == true ]] && ! in_cognito "$INV_USER"; then
-    pass "invitation: DELETE /users/$INV_USER -> 204, the account is gone"
-  else
-    fail "invitation: DELETE /users/$INV_USER -> $STATUS $(error_code), or the account is still there"
-  fi
-}
-
-# fake_mail_count <address>: how many mails the local fake mail holds for <address> (stdin of node,
-# never printed), or nothing when the fake mail cannot be read.
-fake_mail_count() {
-  curl -sS --max-time 10 -G --data-urlencode "to=$1" http://localhost:8025/mails 2>/dev/null |
-    node -e 'try { process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).mails.length)); } catch {}'
-}
-
-# mailer_sent_since <epoch ms>: how many of the mailer's log lines since then say that a calendar
-# mail for the Administrator was sent; read-only, in the stack's log group of the mailer
-# (backend/template.yaml, MailerLogGroup). The AWS CLI reads the answer page by page and prints
-# the query's count once per page, one line each, so the lines are added up into one number.
-mailer_sent_since() {
-  aws logs filter-log-events --log-group-name "/aws/lambda/$TARGET-mailer" --start-time "$1" \
-    --filter-pattern "{ (\$.outcome = \"sent\") && (\$.kind = \"calendar\") && (\$.username = \"$ADMIN_USERNAME\") }" \
-    --query 'length(events)' --output text 2>/dev/null | awk '{ s += $1 } END { print s + 0 }'
-}
-
-# A mail on demand for the Administrator (docs/EMAIL_ARCHITECTURE.md section 13.3): today to
-# today, POST /mail/calendar answers 202; then, for up to a minute, the proof that the mailer sent
-# it (the header says how locally). At a stage other than 'on', the 503 only.
-mail_check() {
-  local today since address before="" count="" tries=0
-  today=$(date -u +%Y-%m-%d)
-  if [[ "$MAIL_STAGE" != on ]]; then
-    api POST /mail/calendar "$admin_token" "{\"from\": \"$today\", \"to\": \"$today\"}"
-    if [[ "$STATUS" == 503 && "$(error_code)" == mail_unavailable ]]; then
-      pass "mail: POST /mail/calendar -> 503 mail_unavailable (stage $MAIL_STAGE)"
-    else
-      fail "mail: POST /mail/calendar at stage $MAIL_STAGE -> $STATUS $(error_code), expected 503 mail_unavailable"
-    fi
-    return 0
-  fi
-
-  if [[ "$TARGET" == local ]]; then
-    api GET /me "$admin_token"
-    address=$(field email)
-    BODY=""
-    [[ -n "$address" ]] && before=$(fake_mail_count "$address")
-    if [[ ! "$before" =~ ^[0-9]+$ ]]; then
-      fail "mail: no address for $ADMIN_USERNAME in GET /me, or the fake mail cannot be read (npm run local:up)"
+# wait_gone: asks GET /calendars every three seconds, three minutes at most, until it lists
+# neither of the two calendars; leaves the seconds it took in waited. Fails when they are still
+# listed at the end, or when the list cannot be read.
+wait_gone() {
+  local started=$SECONDS
+  waited=0
+  while (( SECONDS - started <= 180 )); do
+    api GET /calendars "$super_token"
+    if [[ "$STATUS" == 200 && -z "$(listed "$NAME_A")" && -z "$(listed "$NAME_B")" ]]; then
+      waited=$((SECONDS - started))
       return 0
     fi
-  fi
-  since=$(node -p 'Date.now() - 5000')
-  api POST /mail/calendar "$admin_token" "{\"from\": \"$today\", \"to\": \"$today\"}"
-  if [[ "$STATUS" == 202 && "$(field status)" == queued ]]; then
-    pass "mail: POST /mail/calendar $today to $today as $ADMIN_USERNAME -> 202, queued"
-  else
-    fail "mail: POST /mail/calendar as $ADMIN_USERNAME -> $STATUS $(error_code)"
-    return 0
-  fi
-
-  while (( tries < 12 )); do
-    sleep 5
-    tries=$((tries + 1))
-    if [[ "$TARGET" == local ]]; then
-      count=$(fake_mail_count "$address")
-      [[ "$count" =~ ^[0-9]+$ ]] && (( count > before )) && break
-    else
-      count=$(mailer_sent_since "$since")
-      [[ "$count" =~ ^[0-9]+$ ]] && (( count > 0 )) && break
-    fi
-    count=""
+    sleep 3
   done
-  address=""
-  if [[ -n "$count" && "$TARGET" == local ]]; then
-    pass "mail: the mail reached the fake mail after $((tries * 5)) s (local:lambda's terminal shows the line sent)"
-  elif [[ -n "$count" ]]; then
-    pass "mail: the mailer's log line says sent, after $((tries * 5)) s"
-  elif [[ "$TARGET" == local ]]; then
-    fail "mail: no mail in the fake mail after a minute (is npm run local:lambda running? Its terminal says why)"
+  waited=$((SECONDS - started))
+  return 1
+}
+
+# Removes whatever the run made and has not removed, on every exit: the assistant's conversation,
+# the two calendars through DELETE /calendars/{calendarId} (found by their names in the
+# super-user's list, so one whose creation was never answered is found too), each account the
+# eraser did not end, the two Hello World rows. Quiet when there is nothing to remove.
+cleanup() {
+  local status=$? person name found id token listed_a listed_b
+  trap - EXIT
+  token=$(of token ada)
+  if [[ "$asst_open" == true && -n "$token" ]]; then
+    api DELETE /assistant/conversation "$token"
+    [[ "$STATUS" == 204 ]] && echo "cleanup: the assistant's conversation of A's Administrator ended"
+  fi
+  if [[ "$removal_done" == false && -n "$super_token" ]]; then
+    api GET /calendars "$super_token"
+    if [[ "$STATUS" == 200 ]]; then
+      # Both are looked for in the list before the first is deleted: a deletion's answer takes
+      # the list's place in BODY.
+      found=false
+      listed_a=$(listed "$NAME_A")
+      listed_b=$(listed "$NAME_B")
+      for name in "$NAME_A" "$NAME_B"; do
+        if [[ "$name" == "$NAME_A" ]]; then id=${listed_a%% *}; else id=${listed_b%% *}; fi
+        [[ -n "$id" ]] || continue
+        found=true
+        api DELETE "/calendars/$id" "$super_token" "{\"name\": \"$name\"}"
+        if [[ "$STATUS" == 202 ]]; then
+          echo "cleanup: calendar $id deleted through the API"
+        else
+          echo "CLEANUP FAILED: DELETE /calendars/$id ($name) -> $STATUS $(error_code); delete it as a super-user." >&2
+          cleanup_failed=true
+        fi
+      done
+      if [[ "$found" == true ]]; then
+        if wait_gone; then
+          echo "cleanup: the calendars are gone from GET /calendars after $waited s"
+        else
+          echo "CLEANUP FAILED: a calendar of $RUN is still listed after $waited s; see docs/RUNBOOK.md on a deletion that is stuck." >&2
+          cleanup_failed=true
+        fi
+      fi
+    else
+      echo "CLEANUP FAILED: GET /calendars -> $STATUS; look for the calendars $NAME_A and $NAME_B as a super-user." >&2
+      cleanup_failed=true
+    fi
+  fi
+  for person in $PEOPLE; do
+    [[ "$(of invited "$person")" == true ]] || continue
+    case "$(account_state "$person")" in
+      gone) ;;
+      there)
+        if idp admin-delete-user --user-pool-id "$POOL_ID" --username "$(address_of "$person")" >/dev/null 2>&1; then
+          echo "cleanup: the account of $(label_of "$person") deleted straight in Cognito"
+        else
+          echo "CLEANUP FAILED: the account of $(label_of "$person") of $RUN is still in pool $POOL_ID; delete it in the Cognito console." >&2
+          cleanup_failed=true
+        fi
+        ;;
+      *)
+        echo "CLEANUP FAILED: pool $POOL_ID could not be read for the account of $(label_of "$person") of $RUN." >&2
+        cleanup_failed=true
+        ;;
+    esac
+  done
+  for id in $super_row $person_row; do
+    ddb delete-item --table-name "$TABLE_NAME" --key "{\"messageId\": {\"S\": \"$id\"}}" >/dev/null 2>&1 || {
+      echo "CLEANUP FAILED: the Hello World row $id is still in $TABLE_NAME." >&2
+      cleanup_failed=true
+    }
+  done
+  [[ "$cleanup_failed" == true ]] && status=1
+  exit "$status"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+# enter <person> <calendarId>: the invited person comes in, as the header says: at their first
+# calendar a permanent password, the sign-in, the invitation seen in GET /me, the acceptance
+# refused without the details, the details stored; then the acceptance. Stops the run at the first
+# failure: everything after it needs the person.
+enter() {
+  local person=$1 calendar=$2 label password token
+  label=$(label_of "$person")
+  token=$(of token "$person")
+  if [[ -z "$token" ]]; then
+    password=$(new_password) || stop "people: no password from new_password that passes the pool's rule"
+    printf '%s' "$password" | cognito set-password "$POOL_ID" "$(address_of "$person")" ||
+      stop "people: no permanent password could be set for $label"
+    token=$(printf '%s' "$password" | sign_in "$(address_of "$person")") || stop "people: sign-in as $label"
+    printf -v "password_$person" '%s' "$password"
+    printf -v "token_$person" '%s' "$token"
+    api GET /me "$token"
+    if [[ "$STATUS" == 200 ]] &&
+      cal test 'return b.superuser === false && b.givenName === null && b.calendars.length === 0 && b.invitations.some((i) => i.calendarId === a[0]);' "$calendar"; then
+      printf -v "id_$person" '%s' "$(field id)"
+      pass "people: $label signs in with a password set through scripts/cognito.mjs, no challenge (account $(field id)): no detail, the invitation waiting"
+    else
+      stop "people: GET /me as $label -> $STATUS $(error_code), or not a new person with the invitation"
+    fi
+    api POST "/me/invitations/$calendar/accept" "$token"
+    if answered 409 details_required; then
+      pass "people: $label accepting without the three details -> 409 details_required"
+    else
+      fail "people: $label accepting without the three details -> $STATUS $(error_code), expected 409 details_required"
+    fi
+    api PUT /me "$token" "{\"givenName\": \"Smoke\", \"familyName\": \"Test\", \"address\": \"1 Smoke Street\"}"
+    [[ "$STATUS" == 200 && "$(field givenName)" == Smoke ]] || stop "people: PUT /me as $label -> $STATUS $(error_code)"
+  fi
+  api POST "/me/invitations/$calendar/accept" "$token"
+  if [[ "$STATUS" == 200 ]] && cal test 'return b.calendars.some((c) => c.calendarId === a[0]) && !b.invitations.some((i) => i.calendarId === a[0]);' "$calendar"; then
+    pass "people: $label stores the details and accepts calendar $calendar -> 200, the calendar among theirs"
   else
-    fail "mail: no log line of the mailer saying sent after a minute (/aws/lambda/$TARGET-mailer)"
+    stop "people: $label accepting calendar $calendar -> $STATUS $(error_code)"
   fi
 }
 
-# The change of the throw-away user's own password (the header says what and why). Stops at the
-# first failed check that leaves nothing to test; user_password follows the password the user has.
-password_journey() {
-  local tokens access refresh old new wrong err
-  if ! tokens=$(printf '%s' "$user_password" | cognito tokens "$CLIENT_ID" "$SMOKE_USER"); then
-    fail "password: sign-in as $SMOKE_USER for its access and refresh tokens"
-    return 0
-  fi
-  access=${tokens%%$'\n'*}
-  refresh=${tokens#*$'\n'}
-  refresh=${refresh%$'\n'}
-  tokens=""
-  old=$user_password
-  if ! new=$(new_password) || ! wrong=$(new_password) || [[ "$new" == "$old" || "$wrong" == "$old" ]]; then
-    fail "password: no new password from new_password that passes the pool's rule"
-    return 0
-  fi
+# invite <person> <calendarId> <Administrator's token>: POST /calendars/{calendarId}/users with
+# the person's address; sets STATUS and BODY. The address is made by address_of, so it holds no
+# quote to escape.
+invite() {
+  printf -v "invited_$1" '%s' true
+  api POST "/calendars/$2/users" "$3" "{\"email\": \"$(address_of "$1")\"}"
+}
 
-  if err=$(printf '%s\n%s\n%s\n' "$access" "$wrong" "$new" | cognito change-password 2>&1); then
-    user_password=$new
-    fail "password: ChangePassword with a wrong current password succeeded"
-    return 0
-  elif [[ "$err" == NotAuthorizedException* || "$err" == InvalidPasswordException* ]]; then
-    pass "password: ChangePassword with a wrong current password is refused (${err%% *})"
+# invitation_shape: the status of the invitation's answer in BODY with the names of its fields
+# and its state, which is all of the answer but the person's own identifier and address.
+invitation_shape() {
+  printf '%s ' "$STATUS"
+  cal get 'return Object.keys(b).sort().join(",") + " " + b.status + " " + (typeof b.userId === "string" && b.userId.length > 0 && typeof b.email === "string");'
+}
+
+# The routes of check 1, each "<method> <path after /calendars/{calendarId}> <body or ->". The
+# booking's body would be refused as invalid on a calendar of the caller's: the gate answers first.
+ROUTES='GET /settings -
+GET /types -
+GET /users -
+GET /view?from=2030-01-07&to=2030-01-07 -
+GET /appointments?upcoming=true -
+POST /appointments {}
+POST /mail {"from":"2030-01-07","to":"2030-01-07"}
+PUT / {"name":"smoke"}
+LEAVE / -'
+
+# route_call <calendarId> <token> <method> <path> <body>: one route of ROUTES on that calendar.
+# LEAVE is DELETE /me/calendars/{calendarId}, the one route of the list that is not under
+# /calendars and still answers 404 calendar_not_found.
+route_call() {
+  local body=$5 path="/calendars/$1${4%/}"
+  [[ "$body" == - ]] && body=""
+  if [[ "$3" == LEAVE ]]; then
+    api DELETE "/me/calendars/$1" "$2"
   else
-    fail "password: ChangePassword with a wrong current password is refused for an unexpected reason: $err"
-    return 0
+    api "$3" "$path" "$2" "$body"
   fi
+}
 
-  if err=$(printf '%s\n%s\n%s\n' "$access" "$old" "$new" | cognito change-password 2>&1); then
-    user_password=$new
-    pass "password: ChangePassword as $SMOKE_USER succeeds"
+# The answers of a calendar that does not exist, one line per route of ROUTES, read once.
+nowhere_answers=""
+read_nowhere() {
+  local method path body
+  while read -r method path body; do
+    route_call "$NOWHERE" "$1" "$method" "$path" "$body"
+    nowhere_answers+="$STATUS $BODY"$'\n'
+  done <<< "$ROUTES"
+}
+
+# not_mine <person> <calendar letter> <calendarId>: check 1 for one caller, every route of ROUTES
+# on a calendar that is not theirs: 404 calendar_not_found, and the status and the body equal to
+# those of the calendar that does not exist.
+not_mine() {
+  local token method path body n=0 wrong="" expected
+  token=$(of token "$1")
+  while read -r method path body; do
+    n=$((n + 1))
+    route_call "$3" "$token" "$method" "$path" "$body"
+    expected=$(printf '%s' "$nowhere_answers" | sed -n "${n}p")
+    if ! answered 404 calendar_not_found || [[ "$STATUS $BODY" != "$expected" ]]; then
+      wrong+=" [$method ${path%%\?*} -> $STATUS $(error_code)]"
+    fi
+  done <<< "$ROUTES"
+  if [[ -z "$wrong" ]]; then
+    pass "check 1: $(label_of "$1") on calendar $2: $n routes -> 404 calendar_not_found, the body of a calendar that does not exist"
   else
-    # The answer may have been lost after the change was made: the password the user has decides.
-    if printf '%s' "$new" | sign_in "$SMOKE_USER" >/dev/null 2>&1; then user_password=$new; fi
-    fail "password: ChangePassword as $SMOKE_USER -> $err"
-    return 0
+    fail "check 1: $(label_of "$1") on calendar $2, not the answer of a calendar that does not exist:$wrong"
   fi
+}
 
-  if err=$(printf '%s\n' "$refresh" | cognito refresh "$CLIENT_ID" 2>&1); then
-    pass "password: the refresh token from before the change still works after ChangePassword alone"
+# book <calendarId> <token> <json body>: POST /calendars/{calendarId}/appointments; sets STATUS and
+# BODY, and booked_id to the appointment's id when one was made.
+book() {
+  booked_id=""
+  api POST "/calendars/$1/appointments" "$2" "$3"
+  if [[ "$STATUS" == 201 ]]; then booked_id=$(field appointmentId); fi
+}
+
+# set_up <calendar letter> <calendarId> <Administrator's token> <end>: a type "smoke" of capacity 2
+# and its one-off window from 03:00 to <end> on the run's date; leaves the type's id in type_id.
+set_up() {
+  api POST "/calendars/$2/types" "$3" '{"name": "smoke", "capacity": 2}'
+  type_id=""
+  if [[ "$STATUS" == 201 ]]; then type_id=$(field typeId); fi
+  if [[ -n "$type_id" ]] && cal test 'return b.name === "smoke" && b.capacity === 2;'; then
+    pass "calendar $1: POST /types smoke, capacity 2 -> 201"
   else
-    fail "password: the refresh token from before the change is refused after ChangePassword alone: $err"
+    stop "calendar $1: POST /types smoke, capacity 2 -> $STATUS $(error_code)"
   fi
-
-  if [[ "$TARGET" == local ]]; then
-    skip "password: GlobalSignOut (cognito-local has none, docs/ARCHITECTURE.md section 8)"
-    skip "password: the refresh token from before the change refused after GlobalSignOut"
-  elif err=$(printf '%s\n' "$access" | cognito sign-out 2>&1); then
-    pass "password: GlobalSignOut with the access token from before the change succeeds"
-    if err=$(printf '%s\n' "$refresh" | cognito refresh "$CLIENT_ID" 2>&1); then
-      fail "password: the refresh token from before the change still works after GlobalSignOut"
-    elif [[ "$err" == NotAuthorizedException* ]]; then
-      pass "password: the refresh token from before the change is refused after GlobalSignOut (NotAuthorizedException)"
+  if [[ "$1" == A ]]; then
+    api POST "/calendars/$2/windows" "$3" "{\"date\": \"$day\", \"start\": \"03:05\", \"end\": \"03:50\", \"typeId\": \"$type_id\"}"
+    if answered 400 invalid_request; then
+      pass "calendar A: POST /windows $day 03:05-03:50 -> 400 invalid_request (not whole hours)"
     else
-      fail "password: the refresh token from before the change is refused for an unexpected reason: $err"
+      fail "calendar A: POST /windows $day 03:05-03:50 -> $STATUS $(error_code), expected 400 invalid_request"
+    fi
+  fi
+  api POST "/calendars/$2/windows" "$3" "{\"date\": \"$day\", \"start\": \"03:00\", \"end\": \"$4\", \"typeId\": \"$type_id\"}"
+  if [[ "$STATUS" == 201 && -n "$(field windowId)" ]]; then
+    pass "calendar $1: POST /windows $day 03:00-$4 -> 201"
+  else
+    stop "calendar $1: POST /windows $day 03:00-$4 -> $STATUS $(error_code)"
+  fi
+}
+
+# Calendar A's appointments, as the header says: a User's own booking, its listing, its move and
+# its cancellation, then the Administrator's custom times. A failed check stops this part alone.
+appointments_journey() {
+  local admin user id moved
+  admin=$(of token ada)
+  user=$(of token one)
+  book "$cal_a" "$user" "{\"start\": \"$t0\", \"note\": \"$SMOKE_NOTE\"}"
+  id=$booked_id
+  if [[ -n "$id" ]] &&
+    cal test 'return b.status === "booked" && b.user === undefined && b.start === a[0] && b.end === a[1] && b.typeName === "smoke" && b.note === a[2] && typeof b.cancellableUntil === "string";' "$t0" "$t1" "$SMOKE_NOTE"; then
+    pass "calendar A: A's User books their own slot $day 03:00 with a note -> 201, booked, 60 min, type smoke"
+  else
+    fail "calendar A: A's User booking $day 03:00 -> $STATUS $(error_code)"
+    return 0
+  fi
+
+  api GET "/calendars/$cal_a/appointments?upcoming=true" "$user"
+  if [[ "$STATUS" == 200 ]] &&
+    cal test 'const l = b.appointments || []; return l.length === 1 && l[0].appointmentId === a[0] && l[0].start === a[1] && l[0].note === a[2];' "$id" "$t0" "$SMOKE_NOTE"; then
+    pass "calendar A: upcoming as A's User -> the appointment, with its note"
+  else
+    fail "calendar A: upcoming as A's User -> $STATUS $(error_code)"
+  fi
+
+  api POST "/calendars/$cal_a/appointments/$id/change" "$user" "{\"start\": \"$t1\"}"
+  moved=""
+  if [[ "$STATUS" == 201 ]]; then
+    moved=$(cal get 'return b.booked.appointmentId;')
+  fi
+  if [[ -n "$moved" ]] &&
+    cal test 'return b.cancelled.appointmentId === a[0] && b.cancelled.status === "cancelled" && b.cancelled.cancelReason === "changed" && b.cancelled.replacedBy === b.booked.appointmentId && b.booked.replaces === a[0] && b.booked.start === a[1] && b.booked.status === "booked" && b.booked.note === a[2];' "$id" "$t1" "$SMOKE_NOTE"; then
+    pass "calendar A: A's User moves it to 04:00 -> 201, the old one cancelled (changed), the new one booked with the note"
+  else
+    fail "calendar A: A's User moving the appointment to 04:00 -> $STATUS $(error_code)"
+    return 0
+  fi
+
+  api POST "/calendars/$cal_a/appointments/$moved/cancel" "$user"
+  if [[ "$STATUS" == 200 ]] && cal test 'return b.status === "cancelled" && b.cancelReason === "cancelled";'; then
+    pass "calendar A: A's User cancels it -> 200, cancelled (cancelReason cancelled)"
+  else
+    fail "calendar A: A's User cancelling the appointment -> $STATUS $(error_code)"
+  fi
+
+  # The Administrator's custom times on the 5-minute step (docs/SHARED_CALENDAR_SPEC.md decision
+  # D32 and R-BOOK-02): 03:10-03:35 is booked for the User, the answer gives back exactly those
+  # two instants and names the User, and the Administrator cancels it; then a start at 03:07, off
+  # the step, is refused before anything is written.
+  book "$cal_a" "$admin" "{\"userId\": \"$(of id one)\", \"start\": \"$(minutes_after "$t0" 10)\", \"end\": \"$(minutes_after "$t0" 35)\"}"
+  id=$booked_id
+  if [[ -n "$id" ]] &&
+    cal test 'return b.status === "booked" && b.user && b.user.userId === a[0] && b.start === a[1] && b.end === a[2];' \
+      "$(of id one)" "$(minutes_after "$t0" 10)" "$(minutes_after "$t0" 35)"; then
+    pass "calendar A: the Administrator books $day 03:10-03:35 for A's User -> 201, the times on the 5-minute step read back, the User named"
+    api POST "/calendars/$cal_a/appointments/$id/cancel" "$admin"
+    if [[ "$STATUS" == 200 ]] && cal test 'return b.status === "cancelled";'; then
+      pass "calendar A: the Administrator cancels 03:10-03:35 -> 200, cancelled"
+    else
+      fail "calendar A: the Administrator cancelling 03:10-03:35 -> $STATUS $(error_code)"
     fi
   else
-    fail "password: GlobalSignOut with the access token from before the change -> $err"
+    fail "calendar A: the Administrator booking $day 03:10-03:35 for A's User -> $STATUS $(error_code)"
   fi
-  access=""
-  refresh=""
+  book "$cal_a" "$admin" "{\"userId\": \"$(of id one)\", \"start\": \"$(minutes_after "$t0" 7)\", \"end\": \"$(minutes_after "$t0" 35)\"}"
+  if answered 400 invalid_request; then
+    pass "calendar A: the Administrator booking $day 03:07-03:35 -> 400 invalid_request (off the 5-minute step)"
+  else
+    fail "calendar A: the Administrator booking $day 03:07-03:35 -> $STATUS $(error_code), expected 400 invalid_request"
+  fi
+}
 
-  if err=$(printf '%s' "$old" | sign_in "$SMOKE_USER" 2>&1 >/dev/null); then
-    fail "password: the old password still signs in"
-  elif [[ "$err" == NotAuthorizedException* || "$err" == InvalidPasswordException* ]]; then
-    pass "password: the old password no longer signs in (${err%% *})"
+# The capacity (docs/SHARED_CALENDAR_SPEC.md decisions D24 to D31), in A's slot 04:00, whose type
+# holds two people. It leaves in busy_here the answer of a User busy in A itself, which check 5
+# compares with. A failed check stops this part alone.
+busy_here=""
+capacity_journey() {
+  local admin
+  admin=$(of token ada)
+  book "$cal_a" "$(of token one)" "{\"start\": \"$t1\", \"overbook\": true}"
+  if answered 403 forbidden; then
+    pass "capacity: overbook: true as A's User -> 403 forbidden"
   else
-    fail "password: the old password fails to sign in for an unexpected reason: $err"
+    fail "capacity: overbook: true as A's User -> $STATUS $(error_code), expected 403 forbidden"
   fi
-  if printf '%s' "$new" | sign_in "$SMOKE_USER" >/dev/null; then
-    pass "password: the new password signs in"
+  book "$cal_a" "$admin" "{\"userId\": \"$(of id one)\", \"start\": \"$t1\"}"
+  if [[ "$STATUS" != 201 ]]; then
+    fail "capacity: the Administrator booking $day 04:00 for A's User -> $STATUS $(error_code)"
+    return 0
+  fi
+  book "$cal_a" "$admin" "{\"userId\": \"$(of id cap)\", \"start\": \"$t1\"}"
+  if [[ "$STATUS" == 201 ]]; then
+    pass "capacity: the Administrator books $day 04:00 for A's User and for A's third User -> 201 both (2 of 2)"
   else
-    fail "password: the new password does not sign in"
+    fail "capacity: the Administrator booking $day 04:00 for A's third User -> $STATUS $(error_code)"
+    return 0
+  fi
+
+  api GET "/calendars/$cal_a/view?from=$day&to=$day" "$admin"
+  if [[ "$STATUS" == 200 ]] &&
+    cal test 'const s = b.days[0].slots.filter((x) => x.start === a[0]); return s.length === 1 && s[0].capacity === 2 && s[0].placesLeft === 0 && b.appointments.filter((x) => x.start === a[0]).length === 2;' "$t1"; then
+    pass "capacity: the Administrator's view: the slot 04:00 with capacity 2, placesLeft 0, 2 appointments"
+  else
+    fail "capacity: the Administrator's view of $day -> $STATUS $(error_code), or the slot 04:00 not full"
+  fi
+  api GET "/calendars/$cal_a/view?from=$day&to=$day" "$(of token both)"
+  if [[ "$STATUS" == 200 ]] &&
+    cal test 'const d = b.days[0], s = Date.parse(a[0]), e = Date.parse(a[1]); return !d.slots.some((x) => x.start === a[0]) && d.busy.some((x) => Date.parse(x.start) <= s && e <= Date.parse(x.end)) && b.appointments.length === 0;' "$t1" "$t2"; then
+    pass "capacity: the view of the User of both: the slot 04:00 not offered, 04:00-05:00 busy, nobody's appointment"
+  else
+    fail "capacity: the view of the User of both of $day -> $STATUS $(error_code), or the slot 04:00 still offered"
+  fi
+
+  book "$cal_a" "$admin" "{\"userId\": \"$(of id both)\", \"start\": \"$t1\"}"
+  if answered 409 slot_taken; then
+    pass "capacity: the Administrator booking $day 04:00 for the User of both -> 409 slot_taken"
+  else
+    fail "capacity: the Administrator booking $day 04:00 for the User of both -> $STATUS $(error_code), expected 409 slot_taken"
+  fi
+  book "$cal_a" "$admin" "{\"userId\": \"$(of id both)\", \"start\": \"$t1\", \"overbook\": true}"
+  if [[ "$STATUS" == 201 ]]; then
+    pass "capacity: the same with overbook: true -> 201 (3 of 2)"
+  else
+    fail "capacity: the same with overbook: true -> $STATUS $(error_code)"
+  fi
+  book "$cal_a" "$admin" "{\"userId\": \"$(of id one)\", \"start\": \"$t1\", \"overbook\": true}"
+  if answered 409 user_busy; then
+    busy_here="$STATUS $BODY"
+    pass "capacity: the Administrator booking A's User again at 04:00 with overbook: true -> 409 user_busy"
+  else
+    fail "capacity: the Administrator booking A's User again at 04:00 with overbook: true -> $STATUS $(error_code), expected 409 user_busy"
+  fi
+}
+
+# Check 5 of docs/MULTI_CALENDAR_ARCHITECTURE.md section 12.3, at 03:00, an hour in which calendar
+# A holds no booked appointment: the person of both calendars is busy in B, and A shows it to that
+# person alone, as a time and nothing else.
+busy_elsewhere() {
+  local other
+  book "$cal_b" "$(of token both)" "{\"start\": \"$t0\"}"
+  other=$booked_id
+  if [[ -n "$other" ]]; then
+    pass "check 5: the User of both books their own slot $day 03:00 in calendar B -> 201"
+  else
+    fail "check 5: the User of both booking $day 03:00 in calendar B -> $STATUS $(error_code) (the rest of check 5 is not run)"
+    return 0
+  fi
+
+  api GET "/calendars/$cal_a/view?from=$day&to=$day" "$(of token both)"
+  if [[ "$STATUS" == 200 ]] &&
+    cal test 'return b.busyElsewhere.length === 1 && Object.keys(b.busyElsewhere[0]).sort().join() === "end,start" && b.busyElsewhere[0].start === a[0] && b.busyElsewhere[0].end === a[1] && !b.days[0].slots.some((x) => x.start === a[0]);' "$t0" "$t1" &&
+    [[ "$BODY" != *"$cal_b"* && "$BODY" != *"$other"* ]]; then
+    pass "check 5: in calendar A their view holds 03:00-04:00 in busyElsewhere, a start and an end alone, and offers no slot at 03:00"
+  else
+    fail "check 5: the view of calendar A of the User of both -> $STATUS $(error_code), or busyElsewhere is not the one hour, or it names calendar B"
+  fi
+
+  api GET "/calendars/$cal_a/view?from=$day&to=$day" "$(of token ada)"
+  if [[ "$STATUS" == 200 ]] &&
+    cal test 'return b.busyElsewhere.length === 0 && !b.appointments.some((x) => x.start === a[0]) && b.days[0].slots.some((x) => x.start === a[0] && x.placesLeft === 2);' "$t0" &&
+    [[ "$BODY" != *"$cal_b"* && "$BODY" != *"$other"* ]]; then
+    pass "check 5: the view of A's Administrator holds nothing of it: busyElsewhere empty, the slot 03:00 with both its places"
+  else
+    fail "check 5: the view of A's Administrator -> $STATUS $(error_code), or it holds something of calendar B"
+  fi
+
+  book "$cal_a" "$(of token ada)" "{\"userId\": \"$(of id both)\", \"start\": \"$t0\"}"
+  if answered 409 user_busy && [[ -n "$busy_here" && "$STATUS $BODY" == "$busy_here" && "$BODY" != *"$cal_b"* && "$BODY" != *"$other"* ]]; then
+    pass "check 5: A's Administrator booking that person at 03:00 -> 409 user_busy, the very body of a User busy in calendar A, no place named"
+  elif answered 409 user_busy && [[ -z "$busy_here" ]]; then
+    fail "check 5: A's Administrator booking that person at 03:00 -> 409 user_busy, but the capacity's user_busy to compare its body with was not answered"
+  else
+    fail "check 5: A's Administrator booking that person at 03:00 -> $STATUS $(error_code), expected 409 user_busy with the body of a User busy in calendar A"
   fi
 }
 
 # reply <code>: what the JavaScript body <code> returns for the assistant's answer in BODY, as text
-# (a status, a count; never a text of the conversation). Through cal get, which reads stdin.
+# (a status, a count; never a text of the conversation).
 reply() { cal get "return String($1);"; }
 
-# Ends the throw-away user's conversation if the exchange sent its message and did not end it.
-assistant_cleanup() {
-  [[ "$asst_open" == true && -n "${user_token:-}" ]] || return 0
+# assistant_end: ends the conversation after the message, as a check of its own.
+assistant_end() {
   asst_open=false
-  api DELETE /assistant/conversation "$user_token"
+  api DELETE /assistant/conversation "$(of token ada)"
   if [[ "$STATUS" == 204 ]]; then
-    echo "cleanup: the assistant's conversation of $SMOKE_USER ended"
+    pass "assistant: DELETE /assistant/conversation -> 204, the conversation ended"
   else
-    cleanup_failed "the assistant's conversation of $SMOKE_USER (it runs out by itself within two days)"
+    fail "assistant: DELETE /assistant/conversation at the end -> $STATUS $(error_code)"
   fi
 }
 
-# The assistant's exchange, as the throw-away user. Stops at the first failed check, but always
-# ends the conversation once the message was sent.
+# The assistant's exchange, as A's Administrator, with calendar A as the calendar on the screen.
+# Stops at the first failed check, but always ends the conversation once the message was sent.
 assistant_exchange() {
-  local before="" after steps=1 said=0 n status code
-  api DELETE /assistant/conversation "$user_token"
-  if [[ "$STATUS" != 204 ]]; then
-    fail "assistant: DELETE /assistant/conversation -> $STATUS $(error_code)"
-    return 0
-  fi
-  api GET /assistant/conversation "$user_token"
-  [[ "$STATUS" == 200 ]] && before=$(reply 'b.remainingToday') || before=""
+  local token before="" after steps=1 said=0 n status code refused=false
+  token=$(of token ada)
+  api GET /assistant/conversation "$token"
+  if [[ "$STATUS" == 200 ]]; then before=$(reply 'b.remainingToday') || before=""; fi
   if [[ "$before" =~ ^[0-9]+$ ]]; then
-    pass "assistant: DELETE /assistant/conversation -> 204, GET -> 200 ($before messages left today)"
+    pass "assistant: GET /assistant/conversation -> 200 ($before messages left today)"
   else
     fail "assistant: GET /assistant/conversation -> $STATUS $(error_code)"
     return 0
   fi
 
   asst_open=true
-  api POST /assistant/messages "$user_token" "{\"text\": \"$SMOKE_SENTENCE\"}"
+  api POST /assistant/messages "$token" "{\"text\": \"$SMOKE_SENTENCE\", \"calendarId\": \"$cal_a\"}"
   if [[ "$STATUS" == 200 ]]; then
     pass "assistant: POST /assistant/messages -> 200, status $(reply 'b.status')"
   else
@@ -1242,7 +777,7 @@ assistant_exchange() {
 
   # The first step was the message; each continue is one step more, eight in all at most.
   while [[ "$(reply 'b.status')" == working ]] && (( steps < 8 )); do
-    api POST /assistant/continue "$user_token"
+    api POST /assistant/continue "$token"
     if [[ "$STATUS" != 200 ]]; then
       fail "assistant: POST /assistant/continue (step $((steps + 1))) -> $STATUS $(error_code)"
       assistant_end
@@ -1251,6 +786,7 @@ assistant_exchange() {
     steps=$((steps + 1))
     n=$(reply '(b.messages || []).filter((m) => m.from === "assistant").length') || n=0
     said=$((said + ${n:-0}))
+    if cal test 'return (b.messages || []).some((m) => m.from === "assistant" && m.text.includes("calendar_not_found"));'; then refused=true; fi
   done
 
   status=$(reply 'b.status') || status=""
@@ -1262,14 +798,23 @@ assistant_exchange() {
     return 0
   fi
   if (( steps >= 2 )); then
-    pass "assistant: a read was run ($steps steps: a read, then the answer)"
+    pass "assistant: a tool was asked for ($steps steps: the request, then the answer)"
   else
-    fail "assistant: no read was run (answered in $steps step)"
+    fail "assistant: no tool was asked for (answered in $steps step)"
   fi
   if (( said >= 1 )); then
     pass "assistant: the answer holds $said message(s) of the assistant"
   else
     fail "assistant: the answer holds no message of the assistant"
+  fi
+  # The fake Claude's answer is the result of its read, word for word, and its read names a seeded
+  # calendar, which A's Administrator is nothing on.
+  if [[ "$TARGET" == local ]]; then
+    if [[ "$refused" == true ]]; then
+      pass "assistant: the fake Claude's read of a seeded calendar, not this person's, was answered calendar_not_found"
+    else
+      fail "assistant: the fake Claude's read of a seeded calendar, not this person's, was not answered calendar_not_found"
+    fi
   fi
   after=$(reply 'b.remainingToday') || after=""
   if [[ "$after" == "$((before - 1))" ]]; then
@@ -1280,162 +825,408 @@ assistant_exchange() {
   assistant_end
 }
 
-# assistant_end: ends the conversation after the message, as a check of its own.
-assistant_end() {
-  asst_open=false
-  api DELETE /assistant/conversation "$user_token"
-  if [[ "$STATUS" == 204 ]]; then
-    pass "assistant: DELETE /assistant/conversation -> 204, the conversation ended"
+# The change of A's User's own password (the header says what and why). Stops at the first failed
+# check that leaves nothing to test; password_one follows the password the person has.
+password_journey() {
+  local address tokens access refresh old new wrong err
+  address=$(address_of one)
+  old=$password_one
+  if ! tokens=$(printf '%s' "$old" | cognito tokens "$CLIENT_ID" "$address"); then
+    fail "password: sign-in as A's User for its access and refresh tokens"
+    return 0
+  fi
+  access=${tokens%%$'\n'*}
+  refresh=${tokens#*$'\n'}
+  refresh=${refresh%$'\n'}
+  tokens=""
+  if ! new=$(new_password) || ! wrong=$(new_password) || [[ "$new" == "$old" || "$wrong" == "$old" ]]; then
+    fail "password: no new password from new_password that passes the pool's rule"
+    return 0
+  fi
+
+  if err=$(printf '%s\n%s\n%s\n' "$access" "$wrong" "$new" | cognito change-password 2>&1); then
+    password_one=$new
+    fail "password: ChangePassword with a wrong current password succeeded"
+    return 0
+  elif [[ "$err" == NotAuthorizedException* || "$err" == InvalidPasswordException* ]]; then
+    pass "password: ChangePassword with a wrong current password is refused (${err%% *})"
   else
-    fail "assistant: DELETE /assistant/conversation at the end -> $STATUS $(error_code)"
+    fail "password: ChangePassword with a wrong current password is refused for an unexpected reason: ${err%% *}"
+    return 0
+  fi
+
+  if err=$(printf '%s\n%s\n%s\n' "$access" "$old" "$new" | cognito change-password 2>&1); then
+    password_one=$new
+    pass "password: ChangePassword as A's User succeeds"
+  else
+    # The answer may have been lost after the change was made: the password the person has decides.
+    if printf '%s' "$new" | sign_in "$address" >/dev/null 2>&1; then password_one=$new; fi
+    fail "password: ChangePassword as A's User -> ${err%% *}"
+    return 0
+  fi
+
+  if err=$(printf '%s\n' "$refresh" | cognito refresh "$CLIENT_ID" 2>&1); then
+    pass "password: the refresh token from before the change still works after ChangePassword alone"
+  else
+    fail "password: the refresh token from before the change is refused after ChangePassword alone: ${err%% *}"
+  fi
+
+  if [[ "$TARGET" == local ]]; then
+    skip "password: GlobalSignOut (cognito-local has none, docs/ARCHITECTURE.md section 8)"
+    skip "password: the refresh token from before the change refused after GlobalSignOut"
+  elif err=$(printf '%s\n' "$access" | cognito sign-out 2>&1); then
+    pass "password: GlobalSignOut with the access token from before the change succeeds"
+    if err=$(printf '%s\n' "$refresh" | cognito refresh "$CLIENT_ID" 2>&1); then
+      fail "password: the refresh token from before the change still works after GlobalSignOut"
+    elif [[ "$err" == NotAuthorizedException* ]]; then
+      pass "password: the refresh token from before the change is refused after GlobalSignOut (NotAuthorizedException)"
+    else
+      fail "password: the refresh token from before the change is refused for an unexpected reason: ${err%% *}"
+    fi
+  else
+    fail "password: GlobalSignOut with the access token from before the change -> ${err%% *}"
+  fi
+  access=""
+  refresh=""
+
+  if err=$(printf '%s' "$old" | sign_in "$address" 2>&1 >/dev/null); then
+    fail "password: the old password still signs in"
+  elif [[ "$err" == NotAuthorizedException* || "$err" == InvalidPasswordException* ]]; then
+    pass "password: the old password is refused at the sign-in (${err%% *})"
+  else
+    fail "password: the old password fails to sign in for an unexpected reason: ${err%% *}"
+  fi
+  if printf '%s' "$new" | sign_in "$address" >/dev/null; then
+    pass "password: the new password signs in"
+  else
+    fail "password: the new password does not sign in"
   fi
 }
 
-IFS= read -rs -p "Password of $ADMIN_USERNAME: " admin_password || die "no password entered."
-echo >&2
-# The invitation's address: the operator's own, asked for a stack at stage 'on' only, kept in a
-# variable, never printed, never written down; a made-up one locally (the header says why).
-invitation_email=""
-if [[ "$MAIL_STAGE" == on && "$TARGET" == local ]]; then
-  invitation_email="invitation@smoke.example"
-elif [[ "$MAIL_STAGE" == on ]]; then
-  IFS= read -r -p "Your own e-mail address, for the invitation's check: " invitation_email || die "no address entered."
-  invitation_email=$(printf '%s' "$invitation_email" | tr '[:upper:]' '[:lower:]')
-  [[ "$invitation_email" =~ ^[^[:space:]@\"\\]+@[^[:space:]@\"\\]+\.[^[:space:]@\"\\]+$ ]] ||
-    die "that is not an e-mail address."
+# fake_mail_count <address>: how many mails the local fake mail holds for <address> (stdin of node,
+# never printed), or nothing when the fake mail cannot be read.
+fake_mail_count() {
+  curl -sS --max-time 10 -G --data-urlencode "to=$1" http://localhost:8025/mails 2>/dev/null |
+    node -e 'try { process.stdout.write(String(JSON.parse(require("fs").readFileSync(0, "utf8")).mails.length)); } catch {}'
+}
+
+# mailer_sent_since <epoch ms>: how many of the mailer's log lines since then say that a mail of
+# calendar A was sent on demand; read-only, in the stack's log group of the mailer
+# (backend/template.yaml, MailerLogGroup). The AWS CLI reads the answer page by page and prints
+# the query's count once per page, one line each, so the lines are added up into one number.
+mailer_sent_since() {
+  aws logs filter-log-events --log-group-name "/aws/lambda/$TARGET-mailer" --start-time "$1" \
+    --filter-pattern "{ (\$.outcome = \"sent\") && (\$.kind = \"calendar\") && (\$.calendarId = \"$cal_a\") }" \
+    --query 'length(events)' --output text 2>/dev/null | awk '{ s += $1 } END { print s + 0 }'
+}
+
+# A mail on demand for A's Administrator, today to today: POST /calendars/{calendarId}/mail answers
+# 202; then, for up to a minute, the proof that the mailer sent it (the header says how locally).
+mail_check() {
+  local today since address before="" count="" tries=0
+  today=$(date -u +%Y-%m-%d)
+  if [[ "$TARGET" == local ]]; then
+    address=$(address_of ada)
+    before=$(fake_mail_count "$address")
+    if [[ ! "$before" =~ ^[0-9]+$ ]]; then
+      fail "mail: the fake mail cannot be read (npm run local:up)"
+      return 0
+    fi
+  fi
+  since=$(node -p 'Date.now() - 5000')
+  api POST "/calendars/$cal_a/mail" "$(of token ada)" "{\"from\": \"$today\", \"to\": \"$today\"}"
+  if [[ "$STATUS" == 202 && "$(field status)" == queued ]]; then
+    pass "mail: POST /calendars/{calendarId}/mail $today to $today as A's Administrator -> 202, queued"
+  else
+    fail "mail: POST /calendars/{calendarId}/mail as A's Administrator -> $STATUS $(error_code)"
+    return 0
+  fi
+
+  while (( tries < 12 )); do
+    sleep 5
+    tries=$((tries + 1))
+    if [[ "$TARGET" == local ]]; then
+      count=$(fake_mail_count "$address")
+      [[ "$count" =~ ^[0-9]+$ ]] && (( count > before )) && break
+    else
+      count=$(mailer_sent_since "$since")
+      [[ "$count" =~ ^[0-9]+$ ]] && (( count > 0 )) && break
+    fi
+    count=""
+  done
+  if [[ -n "$count" && "$TARGET" == local ]]; then
+    pass "mail: the mail reached the fake mail after $((tries * 5)) s (local:lambda's terminal shows the line sent)"
+  elif [[ -n "$count" ]]; then
+    pass "mail: the mailer's log line says sent, after $((tries * 5)) s"
+  elif [[ "$TARGET" == local ]]; then
+    fail "mail: no mail in the fake mail after a minute (is npm run local:lambda running? Its terminal says why)"
+  else
+    fail "mail: no log line of the mailer saying sent after a minute (/aws/lambda/$TARGET-mailer)"
+  fi
+}
+
+# The deletion of both calendars, as the header says, and the proof that nothing of the run is left.
+deletion() {
+  local id name state person left="" err
+  api DELETE "/calendars/$cal_a" "$super_token" "{\"name\": \"$NAME_B\"}"
+  if answered 409 name_mismatch; then
+    pass "deletion: DELETE /calendars/{calendarId} of A with another name -> 409 name_mismatch"
+  else
+    fail "deletion: DELETE /calendars/{calendarId} of A with another name -> $STATUS $(error_code), expected 409 name_mismatch"
+  fi
+  api DELETE "/calendars/$cal_a" "$(of token ada)" "{\"name\": \"$NAME_A\"}"
+  if answered 403 forbidden; then
+    pass "deletion: DELETE /calendars/{calendarId} of A as its Administrator -> 403 forbidden"
+  else
+    fail "deletion: DELETE /calendars/{calendarId} of A as its Administrator -> $STATUS $(error_code), expected 403 forbidden"
+  fi
+
+  for name in "$NAME_A" "$NAME_B"; do
+    id=$cal_a
+    [[ "$name" == "$NAME_B" ]] && id=$cal_b
+    api DELETE "/calendars/$id" "$super_token" "{\"name\": \"$name\"}"
+    if [[ "$STATUS" == 202 && "$(field state)" == deleting ]]; then
+      pass "deletion: DELETE /calendars/$id with its name, as the super-user -> 202, deleting"
+    else
+      fail "deletion: DELETE /calendars/$id with its name, as the super-user -> $STATUS $(error_code)"
+    fi
+  done
+  api GET "/calendars/$cal_a/settings" "$(of token ada)"
+  if answered 404 calendar_not_found; then
+    pass "deletion: calendar A answers its Administrator 404 calendar_not_found at once"
+  else
+    fail "deletion: GET /settings of calendar A as its Administrator, after the deletion -> $STATUS $(error_code), expected 404 calendar_not_found"
+  fi
+
+  if wait_gone; then
+    removal_done=true
+    pass "deletion: both calendars are gone from GET /calendars after $waited s (the closing mail, then the eraser)"
+  else
+    fail "deletion: a calendar is still listed by GET /calendars after $waited s (locally: is npm run local:lambda running?)"
+    return 0
+  fi
+
+  for person in $PEOPLE; do
+    state=$(account_state "$person")
+    [[ "$state" == gone ]] || left+=" [$(label_of "$person"): $state]"
+  done
+  if [[ -z "$left" ]]; then
+    pass "deletion: the six throw-away accounts are gone from the pool, each with its last link"
+  else
+    fail "deletion: accounts not gone from the pool:$left"
+  fi
+  if err=$(printf '%s' "$password_one" | sign_in "$(address_of one)" 2>&1 >/dev/null); then
+    fail "deletion: sign-in as the deleted A's User still works"
+  elif [[ "$err" == *NotAuthorizedException* || "$err" == *UserNotFoundException* ]]; then
+    pass "deletion: sign-in as the deleted A's User fails (${err%% *})"
+  else
+    fail "deletion: sign-in as the deleted A's User fails for an unexpected reason: ${err%% *}"
+  fi
+}
+
+# The super-user's sign-in: the address typed against a stack, the seeded one locally; the
+# password typed without echo. Neither is printed or written down.
+if [[ "$TARGET" == local ]]; then
+  super_address="superuser@example.com"
+else
+  IFS= read -r -p "E-mail address of a super-user of $TARGET: " super_address || die "no address entered."
+  super_address=$(printf '%s' "$super_address" | tr '[:upper:]' '[:lower:]')
+  is_address "$super_address" || die "that is not an e-mail address this script takes."
 fi
-echo "Smoke test of $1 ($API_URL), e-mail stage $MAIL_STAGE, with throw-away user $SMOKE_USER"
+IFS= read -rs -p "Password of the super-user: " super_password || die "no password entered."
+echo >&2
+echo "Smoke test of $TARGET ($API_URL), e-mail stage $MAIL_STAGE, run $RUN"
 echo
 
-if admin_token=$(printf '%s' "$admin_password" | sign_in "$ADMIN_USERNAME"); then
-  pass "sign-in as $ADMIN_USERNAME"
+started=$SECONDS
+if super_token=$(printf '%s' "$super_password" | sign_in "$super_address"); then
+  pass "sign-in as the super-user"
 else
-  fail "sign-in as $ADMIN_USERNAME (nothing else can run)"
-  exit 1
+  super_token=""
+  stop "sign-in as the super-user"
 fi
-unset admin_password
+unset super_password super_address
 
-# docs/IMPLEMENTATION_PLAN.md step 9, journey 4: /hello as the Administrator.
-api POST /hello "$admin_token"
-admin_message_id=$(hello_message_id admin "Hello World, the Administrator is speaking")
-if [[ "$STATUS" == 201 && -n "$admin_message_id" ]]; then
-  pass "journey 4: /hello as $ADMIN_USERNAME -> 201, Administrator message"
+api GET /me "$super_token"
+super_id=$(field id)
+if [[ "$STATUS" == 200 && -n "$super_id" ]] && cal test 'return b.superuser === true && b.calendars.length === 0 && b.invitations.length === 0;'; then
+  pass "GET /me as the super-user -> 200, superuser, linked to no calendar"
 else
-  fail "journey 4: /hello as $ADMIN_USERNAME -> $STATUS $BODY"
+  stop "GET /me -> $STATUS $(error_code), or the account is not a super-user's"
 fi
 
-# docs/IMPLEMENTATION_PLAN.md step 9, journey 6: create the throw-away user as its stage allows
-# (the header says how), sign in as it, /hello as it (journey 3 of the same step).
-created=true
-user_password=""
-if make_user "journey 6" "$SMOKE_USER"; then user_password=$made_password; fi
-made_password=""
-
-user_token=""
-if [[ -n "$user_password" ]]; then
-  if user_token=$(printf '%s' "$user_password" | sign_in "$SMOKE_USER"); then
-    pass "journey 6: sign-in as $SMOKE_USER, no challenge"
+# Hello World (docs/ARCHITECTURE.md section 4): the chain API, authorizer, Lambda, DynamoDB.
+api POST /hello "$super_token"
+if [[ "$STATUS" == 201 && "$(field role)" == superuser && "$(field message)" == "Hello World, the super-user is speaking" ]]; then
+  super_row=$(field messageId)
+  pass "hello: POST /hello as the super-user -> 201, the super-user's message"
+  if hello_row "$super_row" superuser "$super_id"; then
+    pass "hello: row $super_row in $TABLE_NAME (superuser, the super-user's identifier)"
   else
-    user_token=""
-    fail "journey 6: sign-in as $SMOKE_USER"
+    fail "hello: row $super_row missing or wrong in $TABLE_NAME"
   fi
+else
+  fail "hello: POST /hello as the super-user -> $STATUS $(error_code)"
 fi
 
-user_message_id=""
-if [[ -n "$user_token" ]]; then
-  api POST /hello "$user_token"
-  user_message_id=$(hello_message_id user "Hello World, I am $SMOKE_USER")
-  if [[ "$STATUS" == 201 && -n "$user_message_id" ]]; then
-    pass "journey 3: /hello as $SMOKE_USER -> 201, 'Hello World, I am $SMOKE_USER'"
+api GET /calendars "$super_token"
+if [[ "$STATUS" == 200 ]] && cal test 'return Array.isArray(b.calendars);'; then
+  pass "calendars: GET /calendars as the super-user -> 200, $(cal get 'return String(b.calendars.length);') calendar(s)"
+else
+  stop "calendars: GET /calendars as the super-user -> $STATUS $(error_code)"
+fi
+
+# Below the stage 'on' a calendar cannot be created: the refusal is checked, and the run ends here.
+if [[ "$MAIL_STAGE" != on ]]; then
+  invited_ada=true
+  api POST /calendars "$super_token" "{\"name\": \"$NAME_A\", \"administratorEmail\": \"$(address_of ada)\"}"
+  state=$(account_state ada)
+  api_status=$STATUS
+  api_code=$(error_code)
+  api GET /calendars "$super_token"
+  if [[ "$api_status" == 503 && "$api_code" == mail_unavailable && "$state" == gone && "$STATUS" == 200 && -z "$(listed "$NAME_A")" ]]; then
+    pass "calendars: POST /calendars -> 503 mail_unavailable, nothing made (stage $MAIL_STAGE)"
   else
-    fail "journey 3: /hello as $SMOKE_USER -> $STATUS $BODY"
+    fail "calendars: POST /calendars at stage $MAIL_STAGE -> $api_status $api_code, expected 503 mail_unavailable and nothing made (the account: $state)"
   fi
+  echo
+  echo "The stage of e-mail is $MAIL_STAGE: no calendar can be created, so the checks of the calendars were NOT run."
+  if (( failures > 0 )); then
+    echo "Smoke test FAILED: $failures check(s)."
+    exit 1
+  fi
+  echo "Smoke test PASSED as far as the stage allows."
+  exit 0
 fi
 
-# Both rows in DynamoDB (docs/ARCHITECTURE.md section 9.3).
-if [[ -n "$admin_message_id" ]]; then
-  if check_row "$admin_message_id" "$ADMIN_USERNAME" admin; then
-    pass "row $admin_message_id in $TABLE_NAME ($ADMIN_USERNAME, admin)"
+# The two calendars, created by the super-user, each with the invitation of its Administrator.
+for letter in A B; do
+  name=$NAME_A
+  person=ada
+  if [[ "$letter" == B ]]; then
+    name=$NAME_B
+    person=bea
+  fi
+  printf -v "invited_$person" '%s' true
+  api POST /calendars "$super_token" "{\"name\": \"$name\", \"administratorEmail\": \"$(address_of "$person")\"}"
+  id=""
+  if [[ "$STATUS" == 201 ]]; then id=$(field calendarId); fi
+  if [[ -n "$id" ]] && cal test 'return b.name === a[0] && b.state === "active" && b.administrator.status === "pending" && b.userCount === 0;' "$name"; then
+    pass "calendars: POST /calendars $name -> 201, active, its Administrator pending (calendar $letter: $id)"
   else
-    fail "row $admin_message_id missing or wrong in $TABLE_NAME"
+    stop "calendars: POST /calendars $name -> $STATUS $(error_code)"
   fi
+  if [[ "$letter" == A ]]; then cal_a=$id; else cal_b=$id; fi
+done
+enter ada "$cal_a"
+enter bea "$cal_b"
+
+api GET /calendars "$token_ada"
+if answered 403 forbidden; then
+  pass "calendars: GET /calendars as A's Administrator -> 403 forbidden"
+else
+  fail "calendars: GET /calendars as A's Administrator -> $STATUS $(error_code), expected 403 forbidden"
 fi
-if [[ -n "$user_message_id" ]]; then
-  if check_row "$user_message_id" "$SMOKE_USER" user; then
-    pass "row $user_message_id in $TABLE_NAME ($SMOKE_USER, user)"
+
+# The invitations. B's Administrator invites first, so that the person of both calendars has an
+# account when A's Administrator invites them: check 2 compares that answer with the one for A's
+# User, whose address has no account yet.
+invite both "$cal_b" "$token_bea"
+[[ "$STATUS" == 202 ]] || stop "invitations: B's Administrator inviting the User of both -> $STATUS $(error_code)"
+invite two "$cal_b" "$token_bea"
+[[ "$STATUS" == 202 ]] || stop "invitations: B's Administrator inviting B's User -> $STATUS $(error_code)"
+pass "invitations: B's Administrator invites two addresses -> 202 both"
+invite one "$cal_a" "$token_ada"
+[[ "$STATUS" == 202 ]] || stop "invitations: A's Administrator inviting A's User -> $STATUS $(error_code)"
+shape_new=$(invitation_shape)
+invite both "$cal_a" "$token_ada"
+[[ "$STATUS" == 202 ]] || stop "invitations: A's Administrator inviting the User of both -> $STATUS $(error_code)"
+shape_known=$(invitation_shape)
+if [[ "$shape_new" == "$shape_known" && "$shape_new" == "202 email,status,userId pending true" ]]; then
+  pass "check 2: in calendar A the invitation of an address with no account and of one with an account answer the same: 202, userId, email, pending"
+else
+  fail "check 2: the two invitations answer differently, or not 202 with userId, email and pending: [$shape_new] and [$shape_known]"
+fi
+invite one "$cal_a" "$token_ada"
+if answered 409 already_invited; then
+  pass "invitations: the same address again -> 409 already_invited"
+else
+  fail "invitations: the same address again -> $STATUS $(error_code), expected 409 already_invited"
+fi
+invite cap "$cal_a" "$token_ada"
+[[ "$STATUS" == 202 ]] || stop "invitations: A's Administrator inviting A's third User -> $STATUS $(error_code)"
+
+enter both "$cal_b"
+enter two "$cal_b"
+enter one "$cal_a"
+enter both "$cal_a"
+enter cap "$cal_a"
+
+api GET "/calendars/$cal_a/users" "$token_ada"
+if [[ "$STATUS" == 200 ]] &&
+  cal test 'const u = b.users || []; return u.length === 3 && u.every((x) => x.status === "accepted" && x.givenName === "Smoke") && a.every((id) => u.some((x) => x.userId === id));' "$id_one" "$id_both" "$id_cap"; then
+  pass "invitations: GET /users of calendar A -> its 3 Users, accepted, with their details"
+else
+  fail "invitations: GET /users of calendar A -> $STATUS $(error_code), or not its 3 accepted Users"
+fi
+
+api POST /hello "$token_one"
+if [[ "$STATUS" == 201 && "$(field role)" == person && "$(field message)" == "Hello World, I am Smoke" ]]; then
+  person_row=$(field messageId)
+  pass "hello: POST /hello as A's User -> 201, 'Hello World, I am Smoke'"
+  if hello_row "$person_row" person "$id_one"; then
+    pass "hello: row $person_row in $TABLE_NAME (person, the User's identifier)"
   else
-    fail "row $user_message_id missing or wrong in $TABLE_NAME"
+    fail "hello: row $person_row missing or wrong in $TABLE_NAME"
   fi
+else
+  fail "hello: POST /hello as A's User -> $STATUS $(error_code)"
 fi
 
-# The calendar journey (docs/SHARED_CALENDAR_SPEC.md section 18.4), before the user is deleted.
-if [[ -n "$user_token" ]]; then calendar_journey; fi
+# Check 1, both ways.
+read_nowhere "$token_ada"
+not_mine ada B "$cal_b"
+not_mine one B "$cal_b"
+not_mine bea A "$cal_a"
+not_mine two A "$cal_a"
 
-# The capacity journey, on the calendar journey's date and hour, only once that journey has ended.
-if [[ "$cal_done" == true ]]; then
-  capacity_journey
-elif [[ -n "$user_token" ]]; then
-  fail "capacity: not run, the calendar journey did not end (it gives the date and the hour)"
+# Calendar A: the settings give the zone and the date; then its set-up and its appointments.
+api GET "/calendars/$cal_a/settings" "$token_ada"
+plan=""
+if [[ "$STATUS" == 200 ]]; then plan=$(cal day) || plan=""; fi
+[[ -n "$plan" ]] || stop "calendar A: GET /settings -> $STATUS $(error_code), or no regular date from 50 days ahead"
+read -r zone day t0 <<< "$plan"
+t1=$(minutes_after "$t0" 60)
+t2=$(minutes_after "$t0" 120)
+pass "calendar A: GET /settings -> 200 (zone $zone); the run's date is $day, 03:00 to 05:00"
+set_up A "$cal_a" "$token_ada" 05:00
+appointments_journey
+capacity_journey
+
+# Calendar B's set-up, then check 5.
+set_up B "$cal_b" "$token_bea" 04:00
+busy_elsewhere
+
+# A User removed by the Administrator: the link goes, and with it, the last one, the account.
+api DELETE "/calendars/$cal_a/users/$id_cap" "$token_ada"
+if [[ "$STATUS" == 204 && "$(account_state cap)" == gone ]]; then
+  pass "removal: DELETE /users/{userId} of A's third User -> 204, the account gone with its last link"
+else
+  fail "removal: DELETE /users/{userId} of A's third User -> $STATUS $(error_code), or the account is still there"
 fi
 
-# The assistant's exchange (docs/ARCHITECTURE.md section 9.3), before the user is deleted.
-if [[ -n "$user_token" ]]; then assistant_exchange; fi
-
-# The change of its own password (docs/ARCHITECTURE.md section 6.9), before the user is deleted.
-if [[ -n "$user_token" ]]; then password_journey; fi
-
-# The invitation, at stage 'on', while the throw-away user still exists for the 409 of the resend;
-# at the other stages the resend's 503.
-if [[ "$MAIL_STAGE" == on && -n "$user_token" ]]; then
-  invitation_journey
-elif [[ "$MAIL_STAGE" != on ]]; then
-  api POST "/users/$SMOKE_USER/invitation" "$admin_token"
-  if [[ "$STATUS" == 503 && "$(error_code)" == mail_unavailable ]]; then
-    pass "invitation: POST /users/$SMOKE_USER/invitation -> 503 mail_unavailable (stage $MAIL_STAGE)"
-  else
-    fail "invitation: POST /users/$SMOKE_USER/invitation at stage $MAIL_STAGE -> $STATUS $(error_code), expected 503 mail_unavailable"
-  fi
-fi
-invitation_email=""
-
-# A mail on demand for the Administrator, and the proof that the mailer sent it.
+assistant_exchange
+password_journey
 mail_check
-
-# docs/IMPLEMENTATION_PLAN.md step 9, journey 11: delete the throw-away user; it can no longer
-# sign in, with the password it has at the end (the new one after a change); its message row stays.
-api DELETE "/users/$SMOKE_USER" "$admin_token"
-if [[ "$STATUS" == 204 ]]; then
-  deleted=true
-  pass "journey 11: DELETE /users/$SMOKE_USER -> 204"
-else
-  fail "journey 11: DELETE /users/$SMOKE_USER -> $STATUS $(error_code)"
-fi
-
-if [[ "$deleted" == true && -n "$user_password" ]]; then
-  if err=$(printf '%s' "$user_password" | sign_in "$SMOKE_USER" 2>&1 >/dev/null); then
-    fail "journey 11: sign-in as the deleted $SMOKE_USER still works"
-  elif [[ "$err" == *NotAuthorizedException* || "$err" == *UserNotFoundException* ]]; then
-    pass "journey 11: sign-in as the deleted $SMOKE_USER fails"
-  else
-    fail "journey 11: sign-in as the deleted $SMOKE_USER fails for an unexpected reason: $err"
-  fi
-fi
-if [[ "$deleted" == true && -n "$user_message_id" ]]; then
-  if check_row "$user_message_id" "$SMOKE_USER" user; then
-    pass "journey 11: row $user_message_id of the deleted $SMOKE_USER is kept"
-  else
-    fail "journey 11: row $user_message_id of the deleted $SMOKE_USER is gone"
-  fi
-fi
-unset admin_token user_token user_password
+deletion
 
 echo
 if (( failures > 0 )); then
-  echo "Smoke test FAILED: $failures check(s)."
+  echo "Smoke test FAILED: $failures check(s), $((SECONDS - started)) s."
   exit 1
 fi
 if (( skipped > 0 )); then
-  echo "Smoke test PASSED ($skipped check(s) skipped on the local stack)."
+  echo "Smoke test PASSED in $((SECONDS - started)) s ($skipped check(s) skipped on the local stack)."
 else
-  echo "Smoke test PASSED."
+  echo "Smoke test PASSED in $((SECONDS - started)) s."
 fi

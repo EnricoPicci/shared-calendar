@@ -15,10 +15,9 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
 ## Folder map
 
 - `src/api.ts`: response and error body types, `ApiErrorCode`.
-- `src/roles.ts`: `Role`, the two roles inside a calendar (`admin`, `user`); `resolveRole`,
-  which reads a token's groups and which no handler calls.
-- `src/user.ts`: the username pattern and schemas; the four facts of a person (`UserProfile`,
-  `PROFILE_LIMITS`), `CreateUserBody`, `UpdateUserBody`, `UserSummary`, `MeResponse`.
+- `src/roles.ts`: `Role`, the two roles inside a calendar (`admin`, `user`).
+- `src/user.ts`: the rules of a person's four facts: `PersonName`, `EmailAddress`,
+  `PostalAddress` and their lengths, `PROFILE_LIMITS`.
 - `src/person.ts`: a person of several calendars: `PersonId`, `UpdateMeBody` (the three details
   of `PUT /me`), `PersonResponse` with the person's calendars and invitations.
 - `src/password.ts`: the pool's password rule (`PASSWORD_POLICY`, `PASSWORD_SYMBOLS`,
@@ -57,6 +56,6 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
 ## Tests
 
 - `vitest.config.ts`: one project (`tests/**/*.test.ts`), 100 % line coverage on `src/`.
-- Tests of the contract itself (what a schema accepts, `resolveRole`) live here; the back end
+- Tests of the contract itself (what a schema accepts, what a rule answers) live here; the back end
   tests what it does with it (the 400 answer, the handlers).
 - `npm run typecheck -w @shared-calendar/shared`: the package has no Node types.

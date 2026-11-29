@@ -590,7 +590,13 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   longer used; it may still be in the operator's `~/.aws/config` (`docs/RENAME_PLAN.md`).
 - **Targets.** A stack target reads its ids from the CloudFormation outputs (read-only
   `describe-stacks`) in `samconfig.toml`'s region unless `AWS_REGION` is set. `local` uses
-  `env.local.json` and dummy credentials.
+  `env.local.json` and dummy credentials. The pool of people and its app client are the
+  outputs `UserPoolId` and `UserPoolClientId`. `backend/scripts/target.sh`, which
+  `bootstrap-superuser`, `test-user` and `smoke` share, reads nothing else of the stack but
+  its table names, the API's address and `MailStage`. The stack's parameter `AdminUsername`
+  is read by no script: it stays in the template and in the deploy's line only because the
+  first account of the pool of before several calendars takes its name from it, and leaves
+  with that pool (`docs/RUNBOOK.md` section 2.5, step R12).
 - `npm run deploy -w backend`: refuses (exit 1, names the reason) unless `.verify-ok` is younger
   than 30 minutes, names HEAD and says `clean`, and the whole repository's tree is still clean
   (front-end work in progress blocks a back-end deploy too; the check is `scripts/deploy-gate.sh`,
@@ -619,7 +625,7 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   `aws s3 cp` by name with content type and `Cache-Control: no-cache` (`index.html` last; never
   `sync` or `--delete`: the bucket's policy names four objects), an invalidation of `/*` that it
   waits for, and four checks with curl and no credentials, PASS or FAIL each (`/` 200 with the
-  Content-Security-Policy, `/app.js` 200, `/api/calendar` 401 and `/api/no-such-route` 404 with
+  Content-Security-Policy, `/app.js` 200, `/api/me` 401 and `/api/no-such-route` 404 with
   the API's JSON).
   - Its only argument is `--dry-run`: the gate, `verify`, the read, the build, then what it would
     deploy, upload, invalidate and check; it changes nothing and does not need the hosting's
@@ -645,7 +651,7 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   your AWS login; **it changes the cloud**): an account for the address, with a **temporary**
   password, so that its first sign-in shows "Choose your password", and an accepted link with
   the role `user` to the calendar (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5.6,
-  `docs/FRONTEND_WALK.md` section 16). It is the one path that links a person to a calendar
+  `docs/FRONTEND_WALK.md` section 6.1). It is the one path that links a person to a calendar
   without their own Accept, and one of the two exceptions the root `CLAUDE.md`'s password rule
   names. Locally use an address at `example.com`
   (`npm run test-user -w backend -- local guest@example.com 00000000000000000000000000`); in the
@@ -660,48 +666,51 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   target is refused. cognito-local checks
   neither the challenge's session nor the rule for the new password: the page does the latter
   itself, and the end of Cognito's 3 minutes is seen only in the cloud.
-- `DYNAMODB_PORT=8002 npm run smoke -w backend -- <stack|local>`: follows the stack's
-  `MailStage` (locally `on`; `docs/RUNBOOK.md` section 2.4): its throw-away Users get SES's
-  mailbox simulator as their address and a permanent password the script makes (node's `crypto`,
-  checked by `password_problems`) and sets through `cognito.mjs`, after `POST /users` at `on`, or
-  straight in Cognito after checking that `POST /users` answers `503` at `off` and `domain`.
-  Journeys 3, 4, 6 and 11 of
-  `docs/IMPLEMENTATION_PLAN.md` step 9 with a throw-away `smoke-<epoch>` user and, before the
-  last, the calendar journey of `docs/SHARED_CALENDAR_SPEC.md` section 18.4 (a type
-  `smoke-<epoch>`, a one-off window 03:05–03:50 refused `400 invalid_request` (not whole hours),
-  and the one-off window 03:05–04:05 on the first date whose 03:00–04:05 is free from 50 days
-  ahead, its slot 03:05 booked for the user, listed and cancelled by it; in that window 03:10–03:35 booked for the user by the
-  Administrator and cancelled, and a start at 03:07, off the 5-minute step, refused
-  `400 invalid_request`; then window and type deleted; settings never changed), then on that date, 03:00–04:00, the capacity journey (`docs/RUNBOOK.md` section 2.3: two
-  more throw-away users `smoke-<epoch>-b` and `-c`, a type `smoke-cap-<epoch>` of capacity 2 and
-  its window; a User's own `overbook: true` refused `403` with nothing written; two people booked
-  into the slot, full in the Administrator's view and busy in the third's; the third refused
-  `409 slot_taken`, then booked with `overbook: true`; the first booked again `409 user_busy`;
-  all cancelled and deleted, the two users removed), then one exchange with the assistant as the user (its conversation ended, the
-  message "What are the calendar's settings right now?", `continue` while `working`, at most
-  eight steps, the conversation ended again; statuses and counts only, never a text), then the
-  change of the user's own password at Cognito through `backend/scripts/cognito.mjs` (a wrong
-  current password refused, the error named; the change; the refresh token from before it still
-  valid after `ChangePassword` alone; `GlobalSignOut`, after which that refresh token is refused;
-  the old password refused, the new one signing in; `docs/RUNBOOK.md` section 2.2), then at `on`
-  the invitation (a User `smoke-<epoch>-i` with an address asked for at the start, your own, never
-  printed: `invited` in the list, the resend `202`, its refusals `409` and `403`, the User
-  deleted) and a mail on demand for the Administrator (`202`, then the mailer's log line `sent`
-  in its log group, read-only), at `off` and `domain` their two `503`s. 65 checks at `on`, 62 at
-  `off` and `domain`, PASS/FAIL each, 13 of them the calendar's (`docs/RUNBOOK.md` section 2, step 5). Locally the two checks of
-  `GlobalSignOut` and the resend's success print `SKIP` (cognito-local has neither), the address
-  of the invitation is made up, the mail is looked for in the fake mail instead of the mailer's
-  log (which `local:lambda` prints), so `local:lambda` must run; the last line counts the
-  `SKIP`s. Only a run against a stack proves which error a wrong current password gets, the
-  revocation and the resend. Against a stack the exchange needs the key
-  (`assistant-key` below) and costs about a US cent at Anthropic; without the key the message
-  answers `503 assistant_unavailable`, one FAIL, and the other checks run. Locally it answers
-  through the fake Claude, whose `answers.json` scripts the sentence as a read of the settings
-  and a text. On every exit it ends the conversation, removes the types, windows and bookings and
-  deletes the four users. Prompts for the admin password, and at `on` against a stack for your
-  e-mail (stdin). Leaves its message rows and, in `calendar`, the four cancelled appointments,
-  their events and the four users' deleted-user markers (history). Its date arithmetic imports `shared/src/calendar/time.ts` in node (Node ≥ 22.18,
-  type stripping).
+- `DYNAMODB_PORT=8002 npm run smoke -w backend -- <stack|local>` (`backend/scripts/smoke.sh`):
+  the smoke test, on the API of several calendars. **What it makes:** two throw-away calendars,
+  `smoke-<epoch>-a` and `smoke-<epoch>-b`, created through `POST /calendars`, and six throw-away
+  people: an Administrator for each, a User of both, a User of each, and a third User of the
+  first. Each is invited through the API; the script then sets the account a permanent password
+  it makes itself (node's `crypto`, checked by `password_problems`) through `cognito.mjs`, signs
+  in, stores made-up details with `PUT /me` and accepts. Their addresses are
+  `smoke-<epoch>-<person>@example.com` locally and SES's mailbox simulator with a label
+  (`success+smoke-<epoch>-<person>@simulator.amazonses.com`) against a stack; no line prints an
+  address, a person is named by what they are and by the account's identifier.
+  **What it needs:** a super-user who exists already, whose password it asks for (stdin; against
+  a stack the address too; locally it is `superuser@example.com` of section 3); the stage of
+  e-mail `on` (at `off` and `domain` no calendar can be created: it checks the sign-in, Hello
+  World, `GET /calendars` and the `503 mail_unavailable` of `POST /calendars`, says that the rest
+  was not run, and exits 0); locally `local:up`, `local:api` and `local:lambda` running, the last
+  for the mail on demand and for the deletion (the closing mail, then the eraser); against a
+  stack your AWS login and, for the assistant's exchange, the key (`assistant-key` below: without
+  it the message answers `503 assistant_unavailable`, one FAIL, and the other checks run).
+  **The checks,** PASS, FAIL or SKIP each, 87 lines at `on`: the super-user's sign-in, `GET /me`
+  and `/hello` with its row; the two calendars and their Administrators; the invitations, with
+  check 2 of `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 12.3 (an address with an account and
+  one without answer the same); `/hello` as a User; check 1 of that section (nine routes of a
+  calendar that is not the caller's answer `404 calendar_not_found` with the body of a calendar
+  that does not exist, for four callers, both ways); the first calendar's type, window, a User's
+  own booking, its move and its cancellation, the Administrator's custom times on the 5-minute
+  step, and the capacity of a type of 2; check 5 of that section (busy in the other calendar:
+  `busyElsewhere` for the person, nothing for the Administrator, `user_busy` with the body of a
+  User busy in the calendar itself); a User removed, the account gone; one exchange with the
+  assistant ("What are the calendar's settings right now?", statuses and counts only); a
+  person's own change of password at Cognito; a mail on demand; the deletion of both calendars
+  with their names, waited for in `GET /calendars` up to three minutes, and every throw-away
+  account gone. Locally the two checks of `GlobalSignOut` print `SKIP` (cognito-local has none),
+  the mail is looked for in the fake mail instead of the mailer's log, and the fake Claude's
+  scripted read names a seeded calendar, so the exchange proves the route and that the read is
+  answered `calendar_not_found`; only a run against a stack proves which error a wrong current
+  password gets, the revocation, the real model's read and SES.
+  **How long, what it costs, what it leaves:** about half a minute locally; against a stack a
+  few minutes, about a US cent at Anthropic, and two closing mails to every super-user, the only
+  mails that reach a person. It removes everything it made, on every exit (a failed check,
+  Ctrl-C): the conversation ended, the calendars deleted through the API and waited for, an
+  account still there deleted straight in Cognito, its two Hello World rows deleted. What stays
+  expires by itself (the ended conversation's items, one person's count of the day's mails), and
+  the lock item of each throw-away person in the table `calendar` (`PERSON#<id>#LOCK`), which
+  nothing deletes. It can be run twice in a row. Its date arithmetic imports
+  `shared/src/calendar/time.ts` in node (Node ≥ 22.18, type stripping).
   `backend/scripts/cognito.mjs`, its helper for the Cognito calls that carry a secret, reads every
   password and token on stdin: `sign-in`, `tokens` (access and refresh token, one per line),
   `refresh`, `change-password` (three lines: access token, current, new), `sign-out`

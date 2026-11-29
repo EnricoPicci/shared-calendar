@@ -32,7 +32,7 @@ export type AppointmentsState = { status: 'idle' } | { status: 'pending'; query:
 // POST /calendars/{calendarId}/appointments, both roles.
 type BookCode = Extract<
   ApiErrorCode,
-  Common | 'invalid_json' | 'invalid_request' | 'user_not_found' | 'target_not_user' | BookingRule | 'concurrent_update'
+  Common | 'invalid_json' | 'invalid_request' | 'user_not_found' | BookingRule | 'concurrent_update'
 >;
 export type BookFailureReason = BookCode | TransportFailureReason;
 export type BookResult = { status: 'success'; appointment: Appointment } | ApiFailure<BookCode>;

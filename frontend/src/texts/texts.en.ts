@@ -220,14 +220,12 @@ export const PAGE_TEXTS_EN: PageTexts = {
       outside_availability: 'This time is not within the hours open for booking. Please choose another time.',
       appointment_limit_reached: 'You have as many upcoming appointments as the calendar allows. Cancel one to book another.',
       user_not_found: 'This user no longer exists.',
-      target_not_user: 'An appointment can be booked for a User only, not for an Administrator.',
       concurrent_update: 'The calendar was being changed at the same moment. Please try again.',
       appointment_not_found: 'This appointment cannot be found.',
       appointment_not_active: 'This appointment has already been cancelled, or it has ended.',
       cancellation_notice_too_short: 'It is too late to cancel this appointment.',
       // E-mail (docs/EMAIL_ARCHITECTURE.md section 9.1). `mail_unavailable` is the answer of a
       // stack where e-mail is not switched on yet (docs/EMAIL_PLAN.md finding F13).
-      no_email_address: 'There is no e-mail address in your details. Ask the Administrator to add one.',
       mail_limit_reached: 'You have asked for as many e-mails as a day allows. Please try again tomorrow.',
       mail_unavailable: 'E-mail is not available yet.',
       // The invitations (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 9.2, 9.3 and 9.6): the

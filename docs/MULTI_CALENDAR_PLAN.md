@@ -1,6 +1,6 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v18 (2026-11-29): step cal15 done, the super-user's screens. v17 (2026-11-29): step cal14 done, the person's screens. v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
+**Version:** v19 (2026-11-29): step cal16 done, the release prepared, with no migration by the Product Owner's word; the build is finished and the work is at Stop 4. v18 (2026-11-29): step cal15 done, the super-user's screens. v17 (2026-11-29): step cal14 done, the person's screens. v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
 four fixes built (the note under step cal12); the design at v7; decision D9 corrected; part D
 starts. v14 (2026-11-29): step cal12 done, the assistant over every calendar: Stop 3.
 v13 (2026-11-29): step cal11 done, a calendar's life. v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
@@ -1273,11 +1273,9 @@ What differs from the plan, or was decided in the step:
 ### Step cal16 — The release prepared
 
 - **Builds:**
-  - **The migration script** (the design's section 10.7): one command of the operator, with a
-    dry run that prints what it would copy and delete and changes nothing. Its logic is a
-    module with unit tests. **Tried locally** on a table filled with items in today's layout,
-    made by the script's own test from `main`'s keys: the set-up found under the new calendar
-    by the API, the patterns still pointing at their types, nothing of the old layout left.
+  - **No migration script** (the Product Owner, 2026-11-29, while this step was built): the
+    release starts clean, and the first calendar's set-up is made again by hand (the
+    design's section 10.7, as corrected).
   - **The smoke test** on the new routes, with two throw-away calendars and the checks 1, 2
     and 5 of the design's section 12.3, removing everything it made, the calendars through
     the eraser.
@@ -1287,12 +1285,53 @@ What differs from the plan, or was decided in the step:
     super-user's removal, a deletion stuck, sections 3.3 and 3.4 on the new pool;
     `README.md`; the root `CLAUDE.md` checked against its own last section.
   - **The Italian to read**, as one list: section 7 and every new text beside its English.
-- **Check:** the short check; the migration's local trial; `bash -n` and a local run of the
+- **Check:** the short check; `bash -n` and a local run of the
   smoke test (`npm run smoke -w backend -- local`).
 - **Documents:** those above; `docs/MULTI_CALENDAR_SEQUENCE.md`.
 - **Stop 4.**
 
-**As done (step cal16).**
+**As done (step cal16).** Built as planned but for the migration, with what follows.
+
+- **No migration.** The Product Owner's word during the step: nothing is migrated, the release
+  starts clean. The script begun for it, its tests and its command are removed;
+  `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.7 says so (v8), and step R8 below makes the
+  super-user and the first calendar by hand. The items of the old layout stay in the cloud's
+  tables, unread; they hold personal data and nothing deletes them: a decision for Stop 4.
+- **The smoke test** (`backend/scripts/smoke.sh`) is rewritten: two throw-away calendars made
+  by the super-user, checks 1, 2 and 5 of `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 12.3,
+  the calendar's routes under their new addresses, and the deletion of both calendars through
+  the eraser at the end. Locally: 87 lines, 85 PASS, 2 SKIP (what the emulators cannot do),
+  nothing left behind. It has never run against the cloud. Its check of the assistant is weak
+  locally: the fake Claude's scripted answer names the seeded calendar.
+- **`shared/` cleaned**: the username, the old bodies and answers of the users' routes, six
+  error codes no route answers and `resolveRole` are gone, with their tests.
+- **Two faults of the scripts, found while writing the runbook and fixed**:
+  `frontend/scripts/deploy.sh` asked `GET /api/calendar` for its 401, a route that is gone
+  (it asks `/api/me`); `backend/scripts/target.sh` required the stack's parameter
+  `AdminUsername`, which no script used (it no longer reads it).
+- **Documents**: `docs/FRONTEND_WALK.md` rewritten whole (283 checks, written from the code,
+  the texts and the journeys' pages, not walked); `README.md`; `docs/RUNBOOK.md` (the smoke
+  test, the release of section 5 as the operator's steps in its section 2.5, the day-to-day of
+  several calendars in its section 7); `docs/MULTI_CALENDAR_SEQUENCE.md`;
+  `docs/ARCHITECTURE.md` (the overview's diagram and section 9.3), `docs/SHARED_CALENDAR_SPEC.md`
+  (v27), `docs/COMMANDS.md`, `docs/CUSTOM_DOMAIN.md`, `docs/FRONTEND_ARCHITECTURE.md`; and the
+  new `docs/MULTI_CALENDAR_ITALIAN.md`, the 100 texts this work added or changed, English
+  beside Italian, with the doubts of section 7 under each group, for the Product Owner's reading.
+  The root `CLAUDE.md` does not name that list: it serves one reading, not every session.
+- **The local API stalled once** during the step's last smoke run (a request without an answer
+  after a restart); a clean restart, the run's two calendars deleted through the API, and the
+  run again was green.
+- **What the release needs that is not built or not tried**, in full in `docs/RUNBOOK.md`
+  sections 2.5 and 5.3: the smoke test in the cloud; the sign-out everywhere on the new pool;
+  the paid evaluation (90 requests, 21 of them and their seeding never played); a `DELETE` with
+  a body through the page's address in the cloud; the way back to `v3.1.0`, never tried, which
+  the new pool's deletion protection blocks as a plain deploy; who deletes the old items and
+  when; the daily mail in Italian; an invitation to an address SES has not verified, in the
+  sandbox; every super-user's address verified at SES, or a closing run fails and the calendar
+  stays in deletion; the eraser's retries, covered by unit tests only; the whole walk at a
+  phone's width; an Administrator who lost the password has no way back in; a missing route
+  signs a person out of the page, a trap between steps R6 and R7. R6's change set will show one
+  replacement to expect, `InviteMessagePermission`, and fourteen new functions, not thirteen.
 
 ---
 
@@ -1309,16 +1348,16 @@ Each item on the Product Owner's word, in this order. A brief of its own is writ
 | R5 | The people told, the last Excel backup in hand, the appointments still to come noted | The operator, outside the system |
 | R6 | The API deployed from this branch | The change set read with `aws cloudformation describe-change-set` (`docs/RUNBOOK.md` section 3.4): the new pool, its client and group **added**; the old pool **not removed, not replaced** (D6); the table `calendar` not replaced; four functions removed, thirteen added. From this moment the old page no longer works |
 | R7 | The page deployed | Right after R6, in a quiet hour: the time between the two is the release's only gap |
-| R8 | The super-user, the first calendar, the migration | `bootstrap-superuser`; the first calendar created in the page, its Administrator at a verified address; the migration's dry run read, then the migration; nobody but the super-user has an account until this is done, so no person can meet the data half moved |
+| R8 | The super-user and the first calendar | `bootstrap-superuser`; the first calendar created in the page, its Administrator at a verified address. **Nothing is migrated** (the design's section 10.7): the Administrator makes the set-up again by hand, the types, the weekly patterns, the settings, the daily mail |
 | R9 | The facts of the new pool checked again, the smoke test, the logs read | The design's section 14.1; every log group searched for `level` `error` |
 | R10 | The operator's look | Two Administrators and one person linked to both, at verified addresses: the invitations, the two calendars, busy elsewhere, the closing mail of a throw-away calendar |
 | R11 | The record in `docs/RUNBOOK.md` section 5, the tag `v4.0.0`, the branch merged into `main` | `docs/MULTI_CALENDAR_SEQUENCE.md` closed |
 | R12 | The old pool retired, from `main` | Two deploys: its deletion protection off, then its resources and the parameter `AdminUsername` removed. Not before the Product Owner says the way back is no longer wanted. What step cal1 showed: a deploy that removes a pool whose protection is on deletes what hangs on the pool first (its app client, its groups, its permissions), then fails at the pool and leaves it, so one deploy would leave the stack half changed. The protection is turned off in the template, never with `aws cognito-idp update-user-pool`, which sets every setting it does not name back to its default; and the first deploy's change set must show the pool "Modify", not "Replace" |
 
 **To go back**, until R12: `main` at `v3.1.0` deployed again, the API then the page. The old
-pool and its accounts are untouched. The set-up of the calendar, which the migration moved, is
-put back by the migration's reverse run; the appointments deleted by R8 are those of the last
-backup.
+pool and its accounts are untouched. Nothing was moved or deleted, so that code finds its calendar as it left it, the
+appointments included. What stays in the tables, unread by the new code, and when it is
+deleted: the design's section 10.7.
 
 **What the release does about the rest:**
 

@@ -197,7 +197,7 @@ The two values are given this one time. They are in no committed file: the stack
 
 ```
 curl -sI https://calendar.example.com/ | head -n 1
-curl -s -o /dev/null -w '%{http_code}\n' https://calendar.example.com/api/calendar
+curl -s -o /dev/null -w '%{http_code}\n' https://calendar.example.com/api/me
 ```
 
 The first says `200`, the second `401` (the API answering, nobody signed in). Then in a
@@ -293,7 +293,7 @@ The release was run by the operator; the stack `shared-calendar-web` reached
 
 - `/` answers 200 with the Content-Security-Policy and the three other headers, as at the
   old address;
-- `/app.js` answers 200 as JavaScript; `/api/calendar` answers 401 and `/api/no-such-route`
+- `/app.js` answers 200 as JavaScript; `/api/me` answers 401 and `/api/no-such-route`
   404, both with the API's JSON;
 - plain `http://` is redirected to `https://` (301); the certificate is accepted;
 - the address `https://<id>.cloudfront.net` still answers 200.

@@ -3,8 +3,10 @@
 What to do, in order, to work on the two deployed stacks, the API's and the page's: the daily
 start, updating the API's stack, releasing the page, deploying from scratch, the assistant's
 key and alarm, the one-time
-setup done during plan step 11 that is easy to forget, and what to tell a person about their
-password (section 6). The tools a machine needs, with their
+setup done during plan step 11 that is easy to forget, what to tell a person about their
+password (section 6), and the day-to-day of several calendars: a super-user made and removed, a
+deletion that is stuck, an account left over, a daily mail that did not start (section 7). The
+release of several calendars, `v4.0.0`, is section 2.5. The tools a machine needs, with their
 versions, are in `README.md`, "Prerequisites". The why behind each rule is in `docs/ARCHITECTURE.md` and `CLAUDE.md`. Which AWS
 identity to sign in with (Identity Center user, root, Builder ID) is in `docs/AWS_ACCOUNTS.md`.
 
@@ -64,11 +66,13 @@ command stops when that stack is missing. One `verify` (step 3) serves both depl
 both fit into its 30 minutes; otherwise run it again before the second.
 
 1. Make the change, commit it. The deploy refuses uncommitted changes.
-2. Start the local stack (two terminals, leave them running):
+2. Start the local stack (`local:api` and `local:lambda` each in a terminal of its own, left
+   running):
 
    ```bash
    DYNAMODB_PORT=8002 npm run local:up -w backend
    npm run local:api -w backend         # wait for "Running on http://127.0.0.1:3000"
+   npm run local:lambda -w backend      # after local:api's build; the mailer and the eraser run here
    ```
 
    They need Docker running. `DYNAMODB_PORT=8002` is for a machine where another project holds
@@ -81,23 +85,30 @@ both fit into its 30 minutes; otherwise run it again before the second.
    and SAM reuses the alert address the stack already has; plan step 55 confirmed it). Run it in
    a terminal set up as in section 1, item 3: without `AWS_PROFILE` the build succeeds and
    `sam deploy` then stops with `Unable to locate credentials`, before anything reaches AWS.
-   Read the change set before answering `y`. **Remove** or **Replace** on `UserPool`,
-   `MessagesTable`, `CalendarTable` or `AdminUser` means data loss: answer N and investigate.
-   The change set of plan step 55 (the shared calendar's first deploy) is in section 5.2.
+   Read the change set before answering `y`. **Remove** or **Replace** on `PeoplePool` (the
+   pool of people, every account), `PeoplePoolClient` (everybody signed out, and a page that no
+   longer signs in until it is released again), `MessagesTable`, `CalendarTable`,
+   `AssistantTable` or `MailTable` means data loss: answer N and investigate. The same on
+   `UserPool` or `AdminUser`, the pool of before several calendars, which nothing uses and
+   which is kept until section 2.5, step R12: answer N, that step alone removes them, in two
+   deploys. The change set of plan step 55 (the shared calendar's first deploy) is in section
+   5.2; the first deploy of several calendars is section 2.5, step R6.
    To keep the output (the Codespace terminal cannot be copied from), record the session with
    `script -q -c "npm run deploy -w backend" /tmp/deploy.txt`: the prompt stays interactive.
    Never `> out.txt` inside the repository: the new file makes the tree dirty and the deploy
    refuses, and the change set and its prompt would go to the file instead of the screen.
-5. `npm run smoke -w backend -- shared-calendar-api` (asks for the admin password, and at
-   `MailStage` `on` for your own e-mail address, for the invitation's check; `-w backend` is
-   needed, the root has no `smoke` script): every line must say PASS. At `on`, 65 lines (11 Hello
-   World and Users checks, 13 calendar checks: section 2.1; 19 of the capacity of a type: section
-   2.3; 7 of the assistant: section 3.2; 7 of the change of password: section 2.2; 6 of the
-   invitation and 2 of the mail: section 2.4); at `off` or `domain`, 62 (section 2.4). At `on`
-   one invitation reaches your mailbox: look that it came. Once the assistant is
-   deployed the smoke test needs its key (section 3.2), and its exchange costs about a US cent
-   at Anthropic. `script -q -c "…" /tmp/smoke.txt` works here too; the
-   password prompt does not echo, so the password does not reach the file.
+5. `npm run smoke -w backend -- shared-calendar-api` (asks for a super-user's e-mail address
+   and password; `-w backend` is needed, the root has no `smoke` script): every line must say
+   PASS, and the last line `Smoke test PASSED in … s.` What it makes, what it needs and what
+   its lines mean: sections 2.1 to 2.4. In short, it needs a super-user made with
+   `bootstrap-superuser` (section 7.1), `MailStage` `on`, the assistant's key (section 3.2),
+   and, while SES keeps the account in its sandbox, **every super-user's address verified at
+   SES**: each run deletes its two throw-away calendars, and each deletion mails every
+   super-user. It costs about a US cent at Anthropic. `script -q -c "…" /tmp/smoke.txt` works
+   here too (macOS: `script -q /tmp/smoke.txt <command>`); the address typed is echoed, so it
+   is in that file: keep the file out of the repository and delete it when read. The password
+   prompt does not echo, so the password does not reach the file. **This script has run
+   against the local stack only**: its first run against the cloud is section 2.5, step R9.
 6. **Releasing the page**, after the back end's deploy and its smoke test, or alone when only
    `frontend/` changed (then steps 1 to 3, and this one): `npm run deploy -w frontend`, from the
    repository root, in a
@@ -118,8 +129,9 @@ both fit into its 30 minutes; otherwise run it again before the second.
    - the build, four uploads (`app.js.map`, `app.js`, `style.css`, `index.html` last), an
      invalidation of `/*` that it waits for (a minute or two);
    - four checks with curl and no credentials, `PASS` or `FAIL` each: `GET /` 200 with the
-     Content-Security-Policy; `GET /app.js` 200 as JavaScript; `GET /api/calendar` 401 and
-     `GET /api/no-such-route` 404, both with the API's own JSON. Then `The page is released:`
+     Content-Security-Policy; `GET /app.js` 200 as JavaScript; `GET /api/me` 401 and
+     `GET /api/no-such-route` 404, both with the API's own JSON (`/me` is a route every
+     version of the API of several calendars has, and it names no calendar). Then `The page is released:`
      and the address. One `FAIL` ends the command with an error: the files are uploaded all
      the same, and what the page then serves is not as designed.
    Record it like the back end's: `script -q -c "npm run deploy -w frontend" /tmp/deploy-web.txt`.
@@ -135,13 +147,17 @@ both fit into its 30 minutes; otherwise run it again before the second.
 Rules:
 
 - Never change `AdminUsername` after the first deploy: CloudFormation would delete and recreate
-  the administrator.
+  `AdminUser`, the first account of the pool of before several calendars. Nobody signs in with
+  it any more; the parameter and that pool leave the template together, in section 2.5, step
+  R12, and not before.
+- No deploy makes a super-user, and no route does: `bootstrap-superuser` (section 7.1).
 - If a deploy rewrites `backend/samconfig.toml`, commit it before the next deploy (and verify again).
   Never commit an e-mail address into it: the repository is public.
 - To change the alert address: `npm run deploy -w backend -- --parameter-overrides AlertEmail=<new>`,
   confirm the new subscription e-mail the same day, and change the budget's recipient in the
   console (Billing → Budgets; `npm run budget -w backend` does not touch an existing budget).
-- Never change `CalendarTimeZone` once the calendar holds data (default `Europe/Rome`): the stored
+- Never change `CalendarTimeZone` once a calendar holds data (default `Europe/Rome`; one zone
+  for every calendar of the stack): the stored
   dates and instants were computed in that zone and would no longer agree with the new one. An
   invalid value makes every calendar request answer 500 (and fires the 5xx alarm).
 - `FunctionArchitecture` stays `arm64` in the cloud; the `x86_64` value is only for the local
@@ -150,64 +166,122 @@ Rules:
   `backend/samconfig.toml` (`AssistantModel`, `AssistantDailyMessageLimit`), committed, then
   deployed; a new model only after the evaluation with the real model (section 3.2).
 
-### 2.1 The smoke test's calendar journey
+### 2.1 The smoke test: what it makes, what it needs, the calendars' lines
 
-Between the throw-away user's `/hello` and its deletion, the smoke test runs one calendar journey
-(spec 18.4) through the API only. It never changes the settings, never touches anything it did not
-create, and never prints a calendar answer body (status and error code only). Its lines, all
-starting with `calendar:`:
+`npm run smoke -w backend -- <stack|local>` (`backend/scripts/smoke.sh`; its header and
+`docs/COMMANDS.md` section 6 say the same at more length). It plays the API of several
+calendars on things of its own making and removes them all again. It never touches a real
+calendar, a real person's account, the settings of anything it did not make, or the
+super-user's account, which it only reads. It never prints an answer's body (a status and an
+error code only), an address, a token or a password; a person is named by what they are ("A's
+Administrator") and by the account's identifier.
+
+**It has run against the local stack only.** Everything this section and the next three say
+about a run against a stack is read from the script, not seen: the first run in the cloud is
+section 2.5, step R9, and what it shows is written here then.
+
+**What it makes, in order:**
+
+1. It signs in as a super-user who exists already and reads `GET /me`, `POST /hello` and
+   `GET /calendars`.
+2. **Two throw-away calendars**, `smoke-<epoch>-a` and `smoke-<epoch>-b` ("A" and "B"), through
+   `POST /calendars`, each with its own Administrator.
+3. **Six throw-away people**: the two Administrators, a User of both calendars, a User of A
+   alone, a User of B alone, and a third User of A for the capacity. Each is invited through
+   the API, so Cognito makes the account and mails its invitation; the script cannot read that
+   mail, so it sets each account a permanent password of its own making and signs in without
+   the "choose your password" step; then, as the page does, it stores made-up details with
+   `PUT /me` and accepts the invitation.
+4. The checks of sections 2.1 to 2.4, on those two calendars.
+5. **The deletion through the eraser**: `DELETE /calendars/{calendarId}` with the name, for
+   both; each sends its closing mail and is then erased, with every throw-away account. The
+   script waits up to three minutes for both to be gone from `GET /calendars`.
+
+**What it needs:**
+
+| | Locally (`local`) | Against a stack |
+|---|---|---|
+| The stack | `local:up`, `local:api` and `local:lambda` running (the last for the mail on demand and for the deletion: the closing mail, then the eraser), and the same `DYNAMODB_PORT` as `local:up` | your AWS login (section 1, item 3) |
+| The super-user | the seeded `superuser@example.com`: it asks for the password alone (`docs/COMMANDS.md` section 3) | one made with `bootstrap-superuser` (section 7.1): it asks for the address, then the password |
+| The stage of e-mail | `on`, which `local:up` sets | **`MailStage` `on`**. At `off` or `domain` no calendar can be created or deleted, both being a mail: the script checks the sign-in, Hello World, `GET /calendars` and that `POST /calendars` answers `503 mail_unavailable` and makes nothing, says `the checks of the calendars were NOT run`, and ends `Smoke test PASSED as far as the stage allows.` |
+| The throw-away people's addresses | `smoke-<epoch>-<person>@example.com`; cognito-local sends nothing | `success+smoke-<epoch>-<person>@simulator.amazonses.com`, SES's mailbox simulator with a label: SES takes the mail, in the sandbox too, and delivers it to nobody. No address is typed for them and none of their mails reaches a person |
+| The closing mails | in the fake mail (http://localhost:8025) | **two real mails to every super-user of the stack, each run**, one per deleted calendar, each with an Excel file. While SES keeps the account in its sandbox, **every super-user's address must be verified at SES** (section 3.3): a mail to an address that is not verified fails, the closing run fails with it, and the calendar stays `deleting` (section 7.2) |
+| The assistant | the fake Claude | the key in Parameter Store (section 3.2). Without it the message answers `503 assistant_unavailable`: one FAIL, and the other checks run. With it, one exchange with the real model, **about a US cent at Anthropic** |
+| The time | about half a minute | a few minutes, most of them the wait for the two deletions |
+
+It spends invitations of its own two calendars alone (four of A's twenty of the day, three of
+B's), and one of the day's five mails on demand of a throw-away Administrator, never a real
+person's.
+
+**The last line.** `Smoke test PASSED in … s.` against a stack; locally `… (2 check(s)
+skipped on the local stack)`, the two of the global sign-out (section 2.2). `Smoke test FAILED:
+<n> check(s)` otherwise, and the command ends with an error. `docs/COMMANDS.md` section 6 counts
+87 lines at `on` for the local run; the count against a stack is not known yet, and one local
+line (the fake Claude's read, section 2.4) has no place there.
+
+**The lines up to the appointments**, each starting with the word before the colon:
 
 | Line | Checks |
 |---|---|
-| `GET /calendar/settings -> 200 (zone …, cancellation notice … h)` | the settings and the zone can be read |
-| `03:00-04:05 <zone> free on <date>` | one calendar view (31 days from 50 days ahead) has a date where 03:00–04:05 holds no window and no active appointment, with fewer than 10 one-off windows: the calendar journey's window 03:05–04:05 and the capacity journey's hour 03:00–04:00 (section 2.3) |
-| `POST /calendar/types smoke-<epoch> -> 201` | a type of its own |
-| `POST /calendar/windows <date> 03:05-03:50 -> 400 invalid_request, nothing written` | a window that is not a whole number of hours is refused (`docs/SHARED_CALENDAR_SPEC.md` decision D33), and the date then shows no window of the type |
-| `POST /calendar/windows <date> 03:05-04:05 -> 201` | a one-off window of that type, of one whole hour from a start that is not on the hour |
-| `book <date> 03:05 for smoke-<epoch> -> 201, booked, 60 min, type …` | the Administrator books for the user, with a note, the window's one slot, counted from its start (`docs/SHARED_CALENDAR_SPEC.md` R-SLOT-01) |
-| `upcoming as smoke-<epoch> -> the appointment` | the user sees exactly it, with its note and `cancellableUntil` |
-| `cancel as smoke-<epoch> -> 200, cancelled (cancelReason cancelled)` | the user cancels |
-| `book <date> 03:10-03:35 for smoke-<epoch> -> 201, the times on the 5-minute step read back` | the Administrator books custom times on the 5-minute step in the same window (`docs/SHARED_CALENDAR_SPEC.md` decision D32, R-BOOK-02); the answer holds exactly those two instants |
-| `cancel 03:10-03:35 as the Administrator -> 200, cancelled` | the Administrator cancels it |
-| `book <date> 03:07-03:35 for smoke-<epoch> -> 400 invalid_request, nothing written` | a start off the step is refused, and the user's appointments, cancelled ones included, hold none at 03:07 |
-| `DELETE /calendar/windows/<id> -> 204`, `DELETE /calendar/types/<id> -> 204` | its window and type are removed |
+| `sign-in as the super-user`, `GET /me as the super-user -> 200, superuser, linked to no calendar` | the super-user's account, its group in the token, and that it holds no link |
+| `hello: POST /hello as the super-user -> 201, …`, `hello: row … in <table> (superuser, …)` | the chain API, authorizer, Lambda, DynamoDB; the row is read in the table |
+| `calendars: GET /calendars as the super-user -> 200, <n> calendar(s)` | the super-user's list; `<n>` counts the real calendars |
+| `calendars: POST /calendars smoke-<epoch>-a -> 201, active, its Administrator pending (calendar A: <id>)`, the same for B | a calendar is created with its Administrator invited; the identifier printed is the one to look for if something is left behind |
+| `people: <who> signs in with a password set through scripts/cognito.mjs, no challenge (account <id>): no detail, the invitation waiting` | an invited person's account, as `GET /me` shows it before anything is typed |
+| `people: <who> accepting without the three details -> 409 details_required` | no invitation is accepted by a person without a name |
+| `people: <who> stores the details and accepts calendar <id> -> 200, the calendar among theirs` | `PUT /me`, then the acceptance |
+| `calendars: GET /calendars as A's Administrator -> 403 forbidden` | the list of every calendar is a super-user's alone |
+| `invitations: B's Administrator invites two addresses -> 202 both` | Users invited |
+| `check 2: in calendar A the invitation of an address with no account and of one with an account answer the same: 202, userId, email, pending` | an Administrator cannot learn from an invitation whether an address has an account (check 2 of `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 12.3) |
+| `invitations: the same address again -> 409 already_invited` | |
+| `invitations: GET /users of calendar A -> its 3 Users, accepted, with their details` | the Users' list |
+| `hello: POST /hello as A's User -> 201, 'Hello World, I am Smoke'`, and its row | Hello World for a person who is no super-user |
+| `check 1: <who> on calendar <A or B>: 9 routes -> 404 calendar_not_found, the body of a calendar that does not exist` | **the privacy gate** (check 1 of the same section): a calendar that is not the caller's answers exactly as one that does not exist. Four callers: A's Administrator and A's User on B, B's Administrator and B's User on A |
+| `calendar A: GET /settings -> 200 (zone …); the run's date is <date>, 03:00 to 05:00` | the settings and the zone; the date is the first regular one from 50 days ahead (a date on which a clock change falls is passed over) |
+| `calendar A: POST /types smoke, capacity 2 -> 201` | a type of its own, which holds two people |
+| `calendar A: POST /windows <date> 03:05-03:50 -> 400 invalid_request (not whole hours)` | a window that is not a whole number of hours is refused (`docs/SHARED_CALENDAR_SPEC.md` decision D33) |
+| `calendar A: POST /windows <date> 03:00-05:00 -> 201` | a one-off window of two hours |
+| `calendar A: A's User books their own slot <date> 03:00 with a note -> 201, booked, 60 min, type smoke` | a User's own booking |
+| `calendar A: upcoming as A's User -> the appointment, with its note` | the User's list |
+| `calendar A: A's User moves it to 04:00 -> 201, the old one cancelled (changed), the new one booked with the note` | the change of an appointment |
+| `calendar A: A's User cancels it -> 200, cancelled (cancelReason cancelled)` | |
+| `calendar A: the Administrator books <date> 03:10-03:35 for A's User -> 201, the times on the 5-minute step read back, the User named` | custom times on the 5-minute step (`docs/SHARED_CALENDAR_SPEC.md` decision D32), and the User's name in the Administrator's answer |
+| `calendar A: the Administrator cancels 03:10-03:35 -> 200, cancelled`, `… booking <date> 03:07-03:35 -> 400 invalid_request (off the 5-minute step)` | |
 
-**What stays in the `calendar` table, by design** (history, like the smoke rows in
-`hello-messages`): per run, two cancelled appointments with username and type name
-`smoke-<epoch>` about 50 days ahead, 03:05–04:05 and 03:10–03:35 local, their pointers, their
-`appointment.booked` and `appointment.cancelled` events, and the `DELETEDUSER` marker that journey 11 writes for the user.
-No type and no window stay. A cancelled appointment blocks nothing. Besides these, the table holds
-one `LOCK` item from the first calendar write on (the calendar lock, one item for the whole
-table); its `version` goes up by one per locked write, 9 for this journey and 12 for the
-capacity journey (section 2.3), so 21 per smoke run on an otherwise unused calendar. No `SETTINGS` item appears: the smoke test only reads the settings, and until an
-Administrator saves them the API answers the defaults.
+Calendar B gets the same type and window (`calendar B: …`), for section 2.3's busy elsewhere.
 
-**When the calendar journey fails:**
+**When one of these fails:**
 
-- `no free 03:00-04:05 … from … to …`: the real calendar has availability or appointments
-  between 03:00 and 04:05 on every one of those 31 days. Nothing was created. Check the calendar view for that
-  range; the test never moves anyone's availability. A run on another day searches other dates.
-- `no usable date: cancellationNoticeHours … h …`: every date searched was too soon for the user
-  to cancel. With the spec's ranges (at most 720 h) this cannot happen; if it does, the settings
-  are outside them. The operator decides; the test never changes the settings.
-- `POST /calendar/types … -> 409 limit_reached`: 20 types exist; nothing was created.
-- a `409` on the window or the booking (`availability_overlap`, `slot_taken`, …): someone wrote at
-  03:00 on that date between the read and the write. Rerun.
-- `POST /calendar/windows … 03:05-03:50 -> 201`: the API deployed does not hold windows to whole
-  hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33); the window made is deleted by the clean-up.
-  Stop before releasing the page (`docs/WINDOW_HOURS_PLAN.md` step w5).
-- `book … 03:10-03:35 … -> 400 invalid_request`, or `… 03:07-03:35 … -> 201`: the API deployed
-  is not on the 5-minute step of `docs/SHARED_CALENDAR_SPEC.md` decision D32. A booking made is
-  cancelled by the clean-up; stop before releasing the page (`docs/SLOT_STEP_PLAN.md` F9).
-- any other failure: the `cleanup:` lines that follow say what was removed. A `CLEANUP FAILED:`
-  line names the appointment, window or type id left behind: cancel the appointment as the
-  Administrator (`POST /calendar/appointments/<id>/cancel`), then delete the window
-  (`DELETE /calendar/windows/<id>`), then the type (`DELETE /calendar/types/<id>`), in this order.
+- `… (nothing else can run)`: a check without which the rest cannot be played (the sign-in, a
+  calendar's creation, the settings). The run stops there and removes what it made.
+- `sign-in as the super-user` fails: a wrong address or password, or an account that is not in
+  the group `superuser` (then `GET /me` says so). Nothing was made.
+- `calendars: POST /calendars … -> 503 mail_unavailable`: the stack is not at `MailStage`
+  `on`. `-> 500`: Cognito could not make the Administrator's account or send its invitation;
+  the function's log line (`/aws/lambda/<stack>-createCalendar`) has the reason.
+- `check 1` or `check 2` fails: **stop, and release nothing.** A route answers something of a
+  calendar to a person who is not in it, or tells an address with an account from one
+  without. It is never worked around; the line names the route and the caller.
+- A `400` where a `201` is expected on the window or on the custom times, or the reverse: the
+  API deployed does not hold the rules of decisions D32 and D33 of
+  `docs/SHARED_CALENDAR_SPEC.md`. Stop before releasing the page.
+- Any other failure: the lines starting `cleanup:` say what was removed; section 2.4 says what a
+  `CLEANUP FAILED:` line asks of you.
 
-**AC-36 in the cloud (plan step 55, by hand).** The booking carries the note
-`smoke-test note <epoch>, must never reach a log`. After the smoke test, CloudWatch → Logs
-Insights over the log groups of `BookAppointmentFunction`, `ListAppointmentsFunction` and
-`CancelAppointmentFunction`, the last hour:
+**What stays, by design.** Nothing in the pool of people, and no item of the two calendars in
+the table `calendar` or `mail`: the eraser deletes what they held, appointments and their
+history included, and ends the six accounts; the script deletes its own two Hello World rows.
+What stays expires by itself (the items of the ended conversation in the table `assistant`, one
+throw-away person's count of the day's mails in the table `mail`), but for one small item per
+throw-away person in the table `calendar`, the person's lock (`PERSON#<id>#LOCK`), which nothing
+deletes and which holds an identifier of an account that no longer exists. The script can be
+run twice in a row.
+
+**The note that must never reach a log** (`docs/SHARED_CALENDAR_SPEC.md` AC-36, by hand, in
+the cloud). The User's booking carries the note `smoke-test note <epoch>, must never reach a
+log`. After the smoke test, CloudWatch → Logs Insights over the log groups
+`/aws/lambda/shared-calendar-api-bookAppointment`, `…-listAppointments`, `…-changeAppointment`
+and `…-cancelAppointment`, the last hour:
 
 ```
 fields @timestamp, @message | filter @message like /must never reach a log/
@@ -217,126 +291,385 @@ must return no rows. The same query with `/eyJ/` (a token) must return none too.
 "records scanned" figure as well: in the first minutes after the smoke test Logs Insights may not
 have indexed the new events yet and scans 0 records, so 0 rows proves nothing. Wait a few minutes
 and rerun until it scans the run's events: 4 or 5 per function call (START, the one log line, END,
-REPORT, and INIT_START on a cold start), so 15 over the three log groups above.
+REPORT, and INIT_START on a cold start).
 
 ### 2.2 The smoke test's change of password
 
-After the assistant's exchange and before the user's deletion, the throw-away user changes its
-own password straight at Cognito, as the page's screen "Password" does (`docs/ARCHITECTURE.md`
-section 6.9). No Lambda runs and nothing reaches a log of the stack. Both passwords, the access
-token and the refresh token stay in the script's variables and pipes; the two new passwords come
-from the script's own generator, checked against the pool's rule. Its lines, all starting
-with `password:`:
+After the assistant's exchange, A's User changes their own password straight at Cognito, as the
+page's screen "Password" does (`docs/ARCHITECTURE.md` section 6.9). No Lambda runs and nothing
+reaches a log of the stack. Both passwords, the access token and the refresh token stay in the
+script's variables and pipes; the new passwords come from the script's own generator, checked
+against the pool's rule. Its lines, all starting with `password:`:
 
 | Line | Checks |
 |---|---|
 | `ChangePassword with a wrong current password is refused (<error>)` | a wrong current password changes nothing; the line names Cognito's error: `NotAuthorizedException` is expected of the real Cognito, `InvalidPasswordException` is cognito-local's. The page reads both as "the current password is not correct" |
-| `ChangePassword as smoke-<epoch> succeeds` | the change with the right current password |
+| `ChangePassword as A's User succeeds` | the change with the right current password |
 | `the refresh token from before the change still works after ChangePassword alone` | `ChangePassword` revokes nothing: why the page signs out everywhere after it |
 | `GlobalSignOut with the access token from before the change succeeds` | the sign-out everywhere the page sends after a change, with the same token |
 | `the refresh token from before the change is refused after GlobalSignOut (NotAuthorizedException)` | every other device is signed out at its next refresh |
-| `the old password no longer signs in (<error>)` | |
-| `the new password signs in` | journey 11 then proves the deletion with the new password |
+| `the old password is refused at the sign-in (<error>)` | |
+| `the new password signs in` | |
 
 Against the local stack the two lines of `GlobalSignOut` print `SKIP`: cognito-local has none
-(`docs/ARCHITECTURE.md` section 8). The local run ends `PASSED (2 check(s) skipped on the local
-stack)`; a run against a stack never skips them. Two wrong passwords in a run (the wrong current
-one, the old one at the sign-in) stay far below Cognito's lockout.
+(`docs/ARCHITECTURE.md` section 8). The local run ends `PASSED … (2 check(s) skipped on the
+local stack)`; a run against a stack never skips them, and **on the pool of people it is the
+first time they run at all** (section 2.5, step R9). Two wrong passwords in a run (the wrong
+current one, the old one at the sign-in) stay far below Cognito's lockout.
 
-### 2.3 The smoke test's capacity journey
+### 2.3 The smoke test's capacity, and busy in another calendar
 
-Right after the calendar journey (section 2.1), on its date and in its hour, 03:00–04:00 local:
-that journey found the hour free of any window and active appointment and left it so (its
-cancelled appointment blocks nothing), so the new window overlaps no real one
-(`docs/SHARED_CALENDAR_SPEC.md` R-AV-01) and there is no second search. It runs only when the
-calendar journey ended; otherwise one line `capacity: not run, …` says so (a FAIL). Two more
-throw-away users, `smoke-<epoch>-b` and `smoke-<epoch>-c`, are made like the first (section
-2.4). The Administrator books, so the settings' notice, horizon and limit do not bear on
-the date; nothing of the settings, no real type and no real person's appointment is touched, and
-no booking is forced on a real slot. Its lines, all starting with `capacity:`:
+**The capacity** (`docs/SHARED_CALENDAR_SPEC.md` decisions D24 to D31), in calendar A, in the
+slot 04:00 of the run's date, with the type of capacity 2 of section 2.1. The Administrator
+books, so the settings' notice, horizon and limit do not bear on the date. Its lines, all
+starting with `capacity:`:
 
 | Line | Checks |
 |---|---|
-| `POST /users smoke-<epoch>-b -> 201, invited`, `a permanent password set for smoke-<epoch>-b …` | the second user, made as section 2.4 says (three lines at `off` and `domain`) |
-| the same two for `smoke-<epoch>-c`, then `signed in as smoke-<epoch>-c, no challenge` | the third user, who also signs in |
-| `POST /calendar/types smoke-cap-<epoch> capacity 2 -> 201, capacity 2` | a type of its own that holds two people |
-| `POST /calendar/windows <date> 03:00-04:00 of smoke-cap-<epoch> -> 201` | its one-off window |
-| `overbook: true as smoke-<epoch>-c -> 403 forbidden, nothing written` | a User's own booking with `overbook` is refused, and that User has no appointment (`docs/SHARED_CALENDAR_SPEC.md` AC-41) |
-| `book <date> 03:00 for smoke-<epoch> -> 201 (1 of 2)`, `… for smoke-<epoch>-b -> 201 (2 of 2)` | two people in one slot |
-| `the Administrator's view: the slot 03:00 with capacity 2, placesLeft 0, 2 appointments` | the full slot is still offered to the Administrator (R-SLOT-04) |
-| `smoke-<epoch>-c's view: the slot 03:00 not offered, 03:00-04:00 busy` | a User does not get a full slot and sees its hour busy, without names (R-SLOT-03, R-SLOT-06) |
-| `book <date> 03:00 for smoke-<epoch>-c -> 409 slot_taken` | no place left (R-BOOK-07) |
-| `book … for smoke-<epoch>-c with overbook: true -> 201 (3 of 2)` | the Administrator goes over the capacity, saying so (R-BOOK-13) |
-| `book … for smoke-<epoch> again with overbook: true -> 409 user_busy` | one place per person, which `overbook` does not lift (R-BOOK-12) |
-| `the 3 appointments cancelled by the Administrator -> 200 each` | |
-| `DELETE /calendar/windows/<id> -> 204`, `DELETE /calendar/types/<id> -> 204` | its window and type are removed |
-| `DELETE /users/smoke-<epoch>-b and /users/smoke-<epoch>-c -> 204` | the two extra users are removed through the API |
+| `overbook: true as A's User -> 403 forbidden` | a User's own booking with `overbook` is refused (`docs/SHARED_CALENDAR_SPEC.md` AC-41) |
+| `the Administrator books <date> 04:00 for A's User and for A's third User -> 201 both (2 of 2)` | two people in one slot |
+| `the Administrator's view: the slot 04:00 with capacity 2, placesLeft 0, 2 appointments` | the full slot is still offered to the Administrator (R-SLOT-04) |
+| `the view of the User of both: the slot 04:00 not offered, 04:00-05:00 busy, nobody's appointment` | a User does not get a full slot and sees its hour busy, without names (R-SLOT-03, R-SLOT-06) |
+| `the Administrator booking <date> 04:00 for the User of both -> 409 slot_taken` | no place left (R-BOOK-07) |
+| `the same with overbook: true -> 201 (3 of 2)` | the Administrator goes over the capacity, saying so (R-BOOK-13) |
+| `the Administrator booking A's User again at 04:00 with overbook: true -> 409 user_busy` | one place per person, which `overbook` does not lift (R-BOOK-12) |
 
-The R-… rules are those of `docs/SHARED_CALENDAR_SPEC.md`. No answer body is printed (status and
-error code only); the passwords of the two users stay in the script's variables, and only the
-third one's is used, to sign in.
+The R-… rules are those of `docs/SHARED_CALENDAR_SPEC.md`.
 
-**What stays in the `calendar` table, by design**, besides what section 2.1 lists: per run,
-three cancelled appointments at 03:00 on the calendar journey's date, of the users
-`smoke-<epoch>`, `smoke-<epoch>-b` and `smoke-<epoch>-c`, with type name `smoke-cap-<epoch>`
-(`cancelReason` `cancelled`, `cancelledBy` the Administrator), their pointers, their
-`appointment.booked` and `appointment.cancelled` events, and the `DELETEDUSER` markers of the two
-extra users. The refused bookings write nothing. No type, no window and no user stay.
-
-**When the capacity journey fails:**
-
-- `POST /users … -> 409`: a user of that name exists; a rerun takes a new epoch.
-- `POST /calendar/types … -> 409 limit_reached`: 20 types exist; only the users were created,
-  and they are removed.
-- a `409` on the window (`availability_overlap`): someone wrote at 03:00 on that date after the
-  calendar journey. Rerun.
-- `overbook: true as … -> 201`, `… -> 409 slot_taken` expected but `201`, or the views not as
-  said: the capacity is not deployed as built. The appointment made is cancelled by the
-  clean-up; stop and investigate before releasing the page.
-- any other failure: the `cleanup:` lines say what was removed, appointments first, then the
-  window, the type and the two users (through `DELETE /users/<name>`, or straight in Cognito when
-  the API fails). A `CLEANUP FAILED:` line names what is left: cancel the appointment as the
-  Administrator, delete the window, then the type, then the user, in this order, as in
-  section 2.1.
-
-### 2.4 The smoke test's Users, invitation and mail
-
-The smoke test reads the stack's `MailStage` and says it on its first line
-(`docs/ARCHITECTURE.md` section 9.3). Its throw-away Users, `smoke-<epoch>` and the capacity
-journey's two, never write to a real mailbox: their address is SES's mailbox simulator,
-`success@simulator.amazonses.com`, and the script gives each a permanent password of its own
-making, so that it signs in without the invitation. Only the invitation's check uses your own
-address.
-
-| Stage | How each throw-away User is made (lines starting `journey 6:` or `capacity:`) |
-|---|---|
-| `on` | `POST /users <name> -> 201, invited` (Cognito mails the simulator), then `a permanent password set for <name> through scripts/cognito.mjs` |
-| `off`, `domain` | `POST /users <name> -> 503 mail_unavailable, nothing made`, then `<name> made straight in Cognito, with its four facts, in group user`, then the password's line |
-
-At `on`, after the change of password, the lines starting `invitation:` and `mail:`:
+**Busy in another calendar** (check 5 of `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 12.3):
+the person of both calendars books 03:00 in B, and calendar A must show that hour taken to
+that person and to nobody else. Its lines, all starting with `check 5:`:
 
 | Line | Checks |
 |---|---|
-| `POST /users smoke-<epoch>-i -> 201, invited: the invitation is on its way` | a User with your address; **the invitation reaches your mailbox**, from `noreply@<domain>`: look for it, and in the spam folder |
-| `GET /users lists smoke-<epoch>-i as invited` | its state in the Users screen |
-| `POST /users/smoke-<epoch>-i/invitation -> 202, sent again` | a second invitation, with a new temporary password, reaches you |
-| `… /users/smoke-<epoch>/invitation -> 409 not_invited` | a User who has chosen a password is not invited again |
-| `… /users/admin/invitation -> 403 cannot_edit_admin` | an administrator is never invited |
-| `DELETE /users/smoke-<epoch>-i -> 204, the account is gone` | the two invitations you received open nothing any more |
-| `POST /mail/calendar <today> to <today> as admin -> 202, queued` | a mail on demand to the Administrator's own address |
-| `the mailer's log line says sent, after <n> s` | the mailer sent it through SES, read in the log group `/aws/lambda/<stack>-mailer` within a minute; the mail itself, with its Excel file, reaches the Administrator's mailbox |
+| `the User of both books their own slot <date> 03:00 in calendar B -> 201` | |
+| `in calendar A their view holds 03:00-04:00 in busyElsewhere, a start and an end alone, and offers no slot at 03:00` | the person sees their own time taken, with no word of where |
+| `the view of A's Administrator holds nothing of it: busyElsewhere empty, the slot 03:00 with both its places` | **A's Administrator learns nothing of calendar B** |
+| `A's Administrator booking that person at 03:00 -> 409 user_busy, the very body of a User busy in calendar A, no place named` | the refusal is the same wherever the appointment in the way is |
 
-At `off` and `domain`, instead, `invitation: … -> 503 mail_unavailable` and `mail: … -> 503
-mail_unavailable`, and no address is asked for.
+Then `removal: DELETE /users/{userId} of A's third User -> 204, the account gone with its last
+link`: an Administrator removes a User, and the account, left with no calendar, is ended.
 
-Against the local stack the invitation's address is a made-up one and cognito-local prints the
-invitation in its log; the resend's success prints `SKIP` (cognito-local cannot resend), and the
-mail's last line is `the mail reached the fake mail …`, since the mailer's own line is in
-`local:lambda`'s terminal. The local run needs `local:lambda` running. It ends `PASSED (3
-check(s) skipped on the local stack)`.
+**When one of these fails:**
 
-If the run stops half-way, the clean-up deletes `smoke-<epoch>-i` with the other Users; a
-`CLEANUP FAILED:` line names it, to delete in the page's Users screen.
+- A line of `check 5` fails: **stop, and release nothing**, as for checks 1 and 2 (section
+  2.1): one calendar's Administrator would learn of another calendar.
+- `overbook: true as … -> 201`, `-> 409 slot_taken` expected but `201`, or the views not as
+  said: the capacity is not deployed as built. Stop and investigate before releasing the page.
+- `removal: … -> 204` but the account still there: the function's log
+  (`/aws/lambda/<stack>-removeUser`) has the warning `account_not_ended` (section 7.3). The
+  clean-up deletes the account straight in Cognito.
+- Nothing is cancelled or deleted one by one at the end: the deletion of the two calendars
+  takes the appointments, the windows and the types with it.
+
+### 2.4 The smoke test's assistant, mail, deletion and clean-up
+
+**The assistant**, one exchange as A's Administrator, with A as the calendar on the screen. Its
+lines start with `assistant:`: the conversation ended and read (`-> 204`, `-> 200 (<n> messages
+left today)`), the message "What are the calendar's settings right now?" sent (`-> 200, status
+…`), continued while the status is `working`, eight steps at most (`the exchange ended idle
+after <n> steps`, `a tool was asked for`, `the answer holds <n> message(s) of the assistant`),
+`<n> messages left today, one less`, and the conversation ended again. Only statuses and counts
+are printed, never a text. Against a stack the real model answers, which proves the key, the
+permissions and the route. Locally the fake Claude's scripted request reads a seeded calendar,
+which is not this person's, so one more line says that the read `was answered
+calendar_not_found`. `POST /assistant/messages -> 503 assistant_unavailable`: no key yet, or
+Anthropic unavailable (section 3.2).
+
+**The mail on demand**, as A's Administrator, whose address is the simulator's:
+
+| Line | Checks |
+|---|---|
+| `mail: POST /calendars/{calendarId}/mail <today> to <today> as A's Administrator -> 202, queued` | the route starts the mailer |
+| `mail: the mailer's log line says sent, after <n> s` | against a stack: the mailer handed the mail to SES, read in the log group `/aws/lambda/<stack>-mailer` within a minute |
+| `mail: the mail reached the fake mail after <n> s …` | locally, in its place: the mailer's own line is in `local:lambda`'s terminal, which the script cannot read |
+
+`no log line of the mailer saying sent after a minute`: read the mailer's log line of that
+minute, its fields `outcome` and `reason` (never the whole message). `AccessDeniedException`
+in the sandbox is section 3.3, "The mailer's role in the sandbox".
+
+**The deletion**, all lines starting with `deletion:`:
+
+| Line | Checks |
+|---|---|
+| `DELETE /calendars/{calendarId} of A with another name -> 409 name_mismatch` | the name typed is the confirmation |
+| `DELETE /calendars/{calendarId} of A as its Administrator -> 403 forbidden` | a super-user alone deletes a calendar |
+| `DELETE /calendars/<id> with its name, as the super-user -> 202, deleting`, for A and for B | the calendar is marked and the closing mail started |
+| `calendar A answers its Administrator 404 calendar_not_found at once` | a calendar being deleted is closed to everybody from that moment |
+| `both calendars are gone from GET /calendars after <n> s (the closing mail, then the eraser)` | the mailer sent each closing mail, to the calendar's Administrator and to every super-user, and the eraser deleted everything. Locally about 2 s; in the cloud not measured |
+| `the six throw-away accounts are gone from the pool, each with its last link` | the eraser ended each account that was left with no calendar |
+| `sign-in as the deleted A's User fails (<error>)` | |
+
+After a run against a stack, **look in each super-user's mailbox for the two closing mails**
+(the subject names the calendar, `smoke-<epoch>-a` or `-b`, and says "deleted, last backup",
+or in Italian "eliminato, ultima copia di sicurezza"), each with its Excel file that opens. They are the only mails of a run that reach a
+person.
+
+`both calendars are gone …` fails after three minutes: a deletion is stuck, section 7.2. The
+most likely cause in the sandbox is a super-user whose address is not verified at SES.
+
+**The clean-up, and what `CLEANUP FAILED` asks of you.** On every exit, also after a failed
+check or Ctrl-C, the script removes whatever it made and has not removed, and says each thing
+on a line starting `cleanup:`. A line starting `CLEANUP FAILED:` names what it could not
+remove; the command then ends with an error even when every check passed. Nothing of it
+touches a real calendar, but do not leave it:
+
+| Line | What to do |
+|---|---|
+| `DELETE /calendars/<id> (smoke-…) -> <status> <code>; delete it as a super-user.` | In the page, as a super-user: "All calendars", the calendar named `smoke-<epoch>-a` or `-b`, "Delete", its name typed. `503 mail_unavailable`: the stage is not `on`, and no calendar can be deleted until it is |
+| `a calendar of smoke-<epoch> is still listed after <n> s; …` | A deletion that is stuck: section 7.2 |
+| `GET /calendars -> <status>; look for the calendars smoke-<epoch>-a and smoke-<epoch>-b as a super-user.` | The list could not be read, so nothing was deleted: sign in at the page as a super-user and delete the two calendars as above, if they are there |
+| `the account of <who> of smoke-<epoch> is still in pool <pool id>; delete it in the Cognito console.` | Cognito console, region Europe (Stockholm), the pool of that id, Users, search `smoke-<epoch>` in the e-mail address, open the account, "Delete user" (disable it first when the console asks). Only an account whose address starts `success+smoke-` is the script's |
+| `pool <pool id> could not be read for the account of <who> …` | Your AWS login expired during the run, most likely: sign in again (section 1, item 3) and look for the accounts as in the row above |
+| `the Hello World row <id> is still in <table>.` | Harmless: a row of the table `hello-messages` with the text of a Hello World. Delete it in the DynamoDB console (Explore items, the row of that `messageId`), or leave it |
+
+When a run was killed so hard that the clean-up did not run (`kill -9`, a closed terminal),
+look for all of the above by hand: the calendars named `smoke-…` in "All calendars", then the
+accounts whose address starts `success+smoke-` in the pool.
+
+### 2.5 The release of several calendars, `v4.0.0` (never run)
+
+The first deploy of the system of several calendars, from the branch `multi-calendar`, in the
+order of `docs/MULTI_CALENDAR_PLAN.md` section 5, items R1 to R12. **Each step is taken on the
+Product Owner's word, one at a time.** Nothing of this section has been run: it is written from
+the plan, the design (`docs/MULTI_CALENDAR_ARCHITECTURE.md`) and the code, and the release
+corrects it as it goes. Its record is written in section 5 when it is done.
+
+**What the release is, in plain words.** Until now the stack had one calendar and one user
+pool, where a person signed in with a username the Administrator chose. The new code has
+several calendars and a second user pool, the pool of people, where a person signs in with
+their e-mail address. The deploy adds the new pool beside the old one and turns every function
+to it. **Nothing is migrated** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.7): no
+account, no appointment and no setting is carried over. The release starts clean: a super-user
+is made, the super-user creates the first calendar, its Administrator sets it up again by hand
+and invites the people again. The old pool, its accounts and the old items of the table
+`calendar` stay where they are, unread, so that the way back stays open until step R12.
+
+**Before the first step, two things to keep in mind** (they are in the list of open items,
+section 5.3):
+
+- The smoke test and the paid evaluation have never run against the cloud or the real model
+  in this shape (steps R4 and R9).
+- The day's limit of invitations is 20 a calendar; SES's sandbox allows 200 mails a day for
+  the whole account. A release day with several smoke tests and looks stays inside both, but
+  count them.
+
+**R1. `main` merged into the branch once more, if it moved.** `git fetch`, then on the branch
+`git merge origin/main`. When it brings something (part B of step m10 of
+`docs/EMAIL_PLAN.md`, a fix of a release), the short check is run again before anything else.
+
+**R2. The full regression**, on the commit to be deployed, clean tree:
+
+- the root `DYNAMODB_PORT=8002 npm run verify` (section 2, steps 2 and 3, with `local:lambda`
+  running too);
+- every journey of both packages, **one package at a time, never together**:
+  `DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w backend`, then the same
+  with `-w frontend`. A full run of the page's journeys spends 5 of the first local
+  calendar's 20 invitations of the day and 2 of the second's: after three or four runs in a
+  day, restart the local stack, which clears the count;
+- `docs/FRONTEND_WALK.md` whole, in English and in Italian, at 1280 × 800 and at a real
+  phone's width, 390 × 844 (the phone's width was looked at for real only for the header so
+  far). Before the walk: `local:down`, `local:up`, `local:api`, `local:lambda`, then
+  `npm run seed:local -w frontend`, since the journeys empty the calendar table;
+- the smoke test locally: `DYNAMODB_PORT=8002 npm run smoke -w backend -- local` (section
+  2.1), every line PASS, 2 SKIP.
+
+**R3. The Italian read by the Product Owner**: `docs/MULTI_CALENDAR_ITALIAN.md`, every new
+text beside its English, with the doubts of `docs/MULTI_CALENDAR_PLAN.md` section 7. A wording
+changed is a change of code: step R2's short check again (`typecheck`, `lint`, `test:unit`).
+
+**R4. The paid evaluation of the assistant, its cost agreed first.** It costs money at
+Anthropic. The list holds **90 requests**; the last run, of 69 requests, cost 52.96 US cents,
+so expect about 70 US cents, and say the figure to the Product Owner before starting. **The 21
+new requests, and the seeding of three calendars they need, have never been played**: the
+command refuses to start without the real Claude, so nothing could try them for free. Expect
+the first run to show faults of the requests themselves, not only of the assistant. How to run
+it: `docs/COMMANDS.md` section 3.4 (the real Claude wired, a stack started afresh, `local:api`
+through `tee`, `local:lambda` running), with a ceiling:
+`DYNAMODB_PORT=8002 npm run assistant:eval -w backend -- --ceiling 2 --out run.json --hand answers.txt`,
+the two files written outside the repository. Read by hand the requests marked "the wrong
+calendar chosen" and the answers of the `--hand` file. A request that fails is played again
+alone (`--only <id>`) before it is believed. Afterwards go back to the fake Claude (a
+`local:up` without the key, `local:api` restarted) and run `verify` again: the stamp of step
+R2 is older than 30 minutes by now in any case.
+
+**R5. The people told, the last backup in hand** (the operator, outside the system). Before
+the deploy, while the old page still works:
+
+- as the Administrator, "E-mail…" over a range that holds every appointment still to come, or
+  the day's daily mail with its backup file: **keep that Excel file**, it is the only copy of
+  the appointments the new calendar will see, and from it they are booked again by hand;
+- note the appointments still to come (at the plan's first stop the cloud's calendar held 2),
+  the appointment types, the weekly patterns, the settings and the daily mail's hour: a
+  screenshot of each screen is enough;
+- note each person's e-mail address, from "Users";
+- tell the people: from the release on they sign in with their e-mail address, they will
+  receive a new invitation, and their old username and password stop working.
+
+**R6. The API deployed from the branch.** Section 2, steps 1 to 4, on the branch
+`multi-calendar` (the deploy does not ask which branch). `backend/samconfig.toml` is not
+changed: `MailStage` stays `on`, `AdminUsername` stays in the line. **Read the change set
+before the `y`, with `aws cloudformation describe-change-set`** and not only on the terminal
+(section 3.4 says why). From `backend/template.yaml` against the template of `v3.1.0`, it must
+show:
+
+| | What |
+|---|---|
+| **Add**, the pool of people | `PeoplePool` (`AWS::Cognito::UserPool`), `PeoplePoolClient`, `SuperuserGroup`: three resources, all new |
+| **Add**, 14 functions | `AcceptInvitationFunction`, `DeclineInvitationFunction`, `LeaveCalendarFunction`, `UpdateMeFunction` (the person); `InviteUserFunction`, `ListCalendarUsersFunction`, `RemoveUserFunction` (a calendar's Users); `ListCalendarsFunction`, `CreateCalendarFunction`, `RenameCalendarFunction`, `DeleteCalendarFunction`, `InviteAdministratorFunction` (a calendar's life); `EraserFunction` and `DailyStarterFunction` (no route). Each with its role and its log group, and the twelve with a route with a permission each |
+| **Add**, two alarms | `EraserErrorsAlarm`, `DailyStarterErrorsAlarm` |
+| **Remove**, 4 functions | `CreateUserFunction`, `DeleteUserFunction`, `ListUsersFunction`, `UpdateUserFunction`, each with its role, log group and permission. **These are the only Removes** |
+| **Modify**, never a replacement | `HttpApi` (the routes), the other 35 functions (their code, and the pool they name), their roles where they name the pool, the daily schedule and its role (the timer starts the starter of the daily mail, no longer the mailer) |
+| **One replacement that is expected** | `InviteMessagePermission`, the permission that lets Cognito call the invitation function: it names the pool of people where it named the old pool, and CloudFormation can only replace a permission. It holds no data. Any other replacement: N |
+| **Not in the list** | `UserPool`, `UserPoolClient`, `AdminGroup`, `UserGroup`, `AdminUser`, `AdminUserToGroup`: the old pool is **not removed and not replaced** (`docs/MULTI_CALENDAR_PLAN.md` decision D6). Its part of the template is the same as at `v3.1.0`, so it should not be listed at all; listed as "Modify" with every detail `RequiresRecreation` `Never` it is harmless; a "Remove" or a "Replace": N |
+| **Not in the list** | `CalendarTable`, `MessagesTable`, `AssistantTable`, `MailTable`, the SES identity and its configuration set: the tables are **not replaced** and not touched |
+
+So the stack goes from 39 functions to 49: 4 removed, 14 added. (The plan's item R6 says
+"thirteen added": it was written before the starter of the daily mail.) **Answer N** on a
+Remove or a Replace of anything else, above all of a table or of either pool. The exact
+counts of Add and Modify are not known before the change set is made: write them in the
+record.
+
+**From the moment the deploy ends, the old page no longer works**: it signs in at the old
+pool, whose tokens the new authorizer refuses, and it calls routes that are gone. Go on to R7
+at once.
+
+**R7. The page deployed, right after R6**, in a quiet hour: the time between the two is the
+release's only gap. Section 2, step 6, inside the same 30 minutes of the same stamp
+(otherwise `verify` again, about ten minutes more of gap: start R6 with a fresh stamp). The
+command reads the new `UserPoolClientId` from the API's stack by itself. The hosting's
+template is the same as at `v3.1.0`, so SAM should say `No changes to deploy`. Its four checks must all say `PASS`. Then, at the page's address, the sign-in screen asks for an e-mail address.
+
+**R8. The super-user, and the first calendar.**
+
+1. `npm run bootstrap-superuser -w backend -- shared-calendar-api` (section 7.1): the
+   super-user's address, **verified at SES** while the sandbox lasts, and a password typed
+   twice. Sign in at the page with them: "All calendars", empty.
+2. **The first calendar, created in the page**: "New calendar", its name, and its
+   Administrator's e-mail address, **verified at SES** too. The Administrator receives
+   Cognito's invitation, signs in with the temporary password, chooses a password, types
+   their details and accepts on "Calendars".
+3. **Nothing is migrated: the Administrator makes the set-up again by hand**, from the notes
+   of step R5: the appointment types, the weekly patterns, the settings, the daily mail's
+   hour (a new calendar has the daily mail on, at 7). Then the people are invited in "Users",
+   each at a verified address while the sandbox lasts, and the appointments still to come
+   are booked again by hand from the last Excel file.
+
+**What stays in the tables, unread** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.7).
+The new code reads only keys that start with a calendar's or a person's identifier, and no key
+of before collides with one:
+
+| Table | What stays | What becomes of it |
+|---|---|---|
+| `calendar` | the old calendar whole: its lock, settings, types, patterns, overrides, windows, appointments, events, pointers, deleted-user markers | **It stays until somebody deletes it: the table has no expiry. It holds personal data**, the appointments with their notes and usernames. While the way back is wanted it is that way's data. **Once the way back is no longer wanted (step R12), the operator deletes these items**, by hand in the DynamoDB console or with a small command written then: who and when is decided at the release |
+| `mail` | the old settings of the daily mail; the daily marks and the counts | the settings stay, harmless; the rest expires by itself |
+| `assistant` | conversations and daily use by the old pool's identifiers | never read; they expire by themselves within two days |
+| the old pool | every old account | untouched; nobody can use one. They go with the pool at step R12 |
+
+**R9. The facts of the new pool checked again, the smoke test, the logs.**
+
+1. **The pool's facts** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 14.1, tried in a
+   trial stack, read once more on the real one), read-only, the pool's id and its client's
+   from the stack's outputs `UserPoolId` and `UserPoolClientId`:
+   - `aws cognito-idp describe-user-pool --user-pool-id <id> --query 'UserPool.{sign:UsernameAttributes,case:UsernameConfiguration,protection:DeletionProtection,trigger:LambdaConfig.CustomMessage,send:EmailConfiguration.EmailSendingAccount,only:AdminCreateUserConfig.AllowAdminCreateUserOnly}'`:
+     the sign-in name `email`, `CaseSensitive` false, the protection `ACTIVE`, the invitation
+     function named, sending `DEVELOPER`, self sign-up off;
+   - `aws cognito-idp describe-user-pool-client --user-pool-id <id> --client-id <client id> --query 'UserPoolClient.{write:WriteAttributes,flows:ExplicitAuthFlows}'`:
+     the write list `locale` alone;
+   - with a throw-away person (the test User of step R10 will do): their own token writes
+     `locale` and is refused on `email` and on `given_name` (the page's change of language
+     works, and CloudTrail's `UpdateUserAttributes` events show the refusals, as in section
+     3.4); the sign-in with the address in capitals reaches the same account; the invitation
+     arrives in the installation's language, with the address in the place of a username, and
+     its resend is a second mail with a new password (the invitation function's log group,
+     `/aws/lambda/shared-calendar-api-invite-message`, shows one line each, `worded`).
+2. **The smoke test**, its first run in the cloud:
+   `npm run smoke -w backend -- shared-calendar-api`, the super-user's address and password
+   typed. Sections 2.1 to 2.4 say what to expect; **correct them with what the run shows**
+   (the number of lines, the seconds the deletions take). Two things only this run proves:
+   **the global sign-out**, which the local stack never ran (the local functions skip it,
+   `SKIP_GLOBAL_SIGN_OUT`, and cognito-local has none): the two `password:` lines of
+   `GlobalSignOut`, and that the removal of a User and the eraser end an account without an
+   error; and SES. Then the two closing mails in the super-user's mailbox.
+3. **The logs**, from the deploy on: every log group of the stack searched for `level`
+   `error` and for `level` `warn`, by field, never the whole message; the access log
+   (`/aws/apigateway/shared-calendar-api-access`) for `status` 500 or more. Expected
+   warnings: none from the smoke test. The note that must never reach a log: section 2.1.
+4. The alarms: all `OK`. `EraserErrorsAlarm` and `DailyStarterErrorsAlarm` are new: look that
+   they exist and that the alarm topic's subscription is still confirmed (section 3, step 6).
+
+**R10. The operator's look**, at the page's address, with **two Administrators and one person
+linked to both calendars, all at addresses verified at SES**:
+
+- a second calendar created as the super-user; its Administrator's invitation, "Send again"
+  while it is pending;
+- the invitations: a person with no account (Cognito's mail, the temporary password, "Choose
+  your password", "Your details", Accept), and the same person invited to the second
+  calendar (the mailer's mail "An invitation is waiting for you", Accept or Decline on
+  "Calendars");
+- the two calendars as that person: the way from one to the other, the role in each;
+- busy elsewhere: a booking in one calendar, and in the other "you have another appointment"
+  on that time for the person, nothing for that calendar's Administrator;
+- **the deletion of a throw-away calendar from the page**: "Delete", the name typed. This is
+  the check that **the page's address in the cloud passes a `DELETE` with a body on to the
+  API** (the distribution in front of the page allows `DELETE`, but was never asked to carry
+  one with a body; locally there is no distribution). If the page says the deletion failed,
+  read the access log for that request's status (a `400` means the body was lost on the
+  way), and do not go on. Then "being deleted" in the list, the closing mail in the
+  Administrator's and the super-users' mailboxes with its Excel file, and the calendar gone;
+- **the daily mail in Italian**, owed since `v3.1.0` (section 5.12): the first calendar's
+  daily mail, its hour set to the next whole hour, received by an Administrator whose
+  language is Italian, with its two files; then the hour set as wanted;
+- one message to the assistant inside a calendar and one on "Calendars", outside any.
+
+**R11. The record, the tag, the merge.** The record in section 5, a new section 5.13: the
+commit, the change set's counts, the smoke test's lines, what the look showed, the cost.
+`docs/MULTI_CALENDAR_SEQUENCE.md` closed (its step 4). The tag `v4.0.0` on the record's
+commit, `README.md` "Versions"; the branch merged into `main`, both pushed, on the Product
+Owner's word.
+
+**R12. The old pool retired, from `main`, in two deploys. Not before the Product Owner says
+the way back is no longer wanted.**
+
+What the plan's first step showed in a trial stack: a deploy that removes a pool whose
+deletion protection is on deletes what hangs on the pool first (its app client, its groups,
+its permissions), then fails at the pool and leaves it, so one deploy would leave the stack
+half changed. Hence two:
+
+1. **Deploy 1: the protection off, in the template.** `DeletionProtection: INACTIVE` on
+   `UserPool` in `backend/template.yaml`, nothing else. **Never with
+   `aws cognito-idp update-user-pool`**, which sets every setting it does not name back to
+   its default. The change set must show the old pool **"Modify", not "Replace"**, and
+   nothing on `PeoplePool`.
+2. **Deploy 2: the old pool's resources and the parameter removed**: `UserPool`,
+   `UserPoolClient`, `AdminGroup`, `UserGroup`, `AdminUser`, `AdminUserToGroup` out of the
+   template, the parameter `AdminUsername` out of the template and of the line of
+   `backend/samconfig.toml`. The change set: those six **Remove**, and nothing else removed.
+   The parameter is in the template and in the deploy's line until this deploy only because
+   the old pool's first account, `AdminUser`, takes its name from it; no script reads it, so
+   the smoke test, `bootstrap-superuser` and `test-user` go on working without it.
+3. Then the old items of the table `calendar`, which are personal data nobody reads any
+   more, deleted by the operator (the table of step R8), and the smoke test once more.
+
+**To go back, until R12.** `main` at `v3.1.0` deployed again: the API (`git switch --detach
+v3.1.0`, section 2, steps 2 to 5 with that version's smoke test), then the page (step 6). The
+change set is the reverse of R6's: the four functions back, the fourteen removed, and
+**`PeoplePool` cannot be removed while its protection is on**: the deploy would fail at it as
+the trial did. So going back needs the new pool kept in the template deployed (a small change
+on top of `v3.1.0`, written then) or its protection taken off first, in the template: **this
+was never tried, and is decided with the Product Owner before it is needed.** What going
+back finds: the old pool and its accounts untouched, and its calendar as it was left,
+appointments included, since nothing was moved or deleted. What is lost: whatever was done in
+the new calendars meanwhile stays in the table, unread by the old code.
+
+**What the release does about the rest** (`docs/MULTI_CALENDAR_PLAN.md` section 5):
+
+- Part B of step m10 of `docs/EMAIL_PLAN.md` (section 3.3) stays owed, from the merged
+  `main`: its "create again the Users" becomes the Administrators' invitations in the new
+  pool; its other items stand, the mailer's role first.
+- The real Users are invited when AWS grants production access; until then every invitation
+  is typed for a verified address.
+- The branches `gdpr` and `whatsapp` merge the new `main` in their own sessions.
 
 ---
 
@@ -361,13 +694,21 @@ Plan step 11 has the full list; in short:
    Without the flag the deploy stops before creating anything: `AlertEmail` must have a value.
    Avoid `--guided`; if you use it, answer N to "Save arguments to configuration file", or SAM
    writes the address into `backend/samconfig.toml`.
-3. `npm run bootstrap-superuser -w backend -- shared-calendar-api`: makes the super-user, its address and
-   password typed (`docs/COMMANDS.md` section 6). Until then the pool holds no account and nobody can sign in.
+   `AdminUsername` is in the command as the template still has it: until section 2.5, step
+   R12, the template also makes the pool of before several calendars, with its one account of
+   that name, which nothing uses and nobody signs in with. A new stack makes that pool too.
+3. **The first account is the super-user's**:
+   `npm run bootstrap-superuser -w backend -- shared-calendar-api` (section 7.1), its address and
+   password typed. The template makes no account in the pool of people: until this command has
+   run, that pool is empty and nobody can sign in.
 4. The assistant's key, `npm run assistant-key -w backend -- shared-calendar-api`, after
    Anthropic's side is ready (section 3.2). Then `npm run smoke -w backend -- shared-calendar-api`:
-   at `MailStage` `off`, 62 PASS (sections 2.1 to 2.4 and 3.2); without the key, the assistant's
-   one FAIL. E-mail's stages follow in section 3.3. On a new
-   stack the calendar is empty, so the first date searched is free.
+   at `MailStage` `off` it can only check the sign-in, Hello World, the super-user's list and
+   that no calendar can be created, and ends `PASSED as far as the stage allows` (section 2.1).
+   **No calendar exists, and none can be made, until e-mail is at the stage `on`**: creating a
+   calendar invites its Administrator, which is a mail. So e-mail's stages come next, section
+   3.3, and after them **the first calendar**, created by the super-user in the page ("All
+   calendars", "New calendar"), with its Administrator's address; then the smoke test whole.
 5. `npm run budget -w backend -- shared-calendar-api --dry-run`, then
    `npm run budget -w backend -- shared-calendar-api`. The
    budget is **not** in the template (CloudFormation has no `AWS::Budgets::Budget` in
@@ -384,21 +725,21 @@ Plan step 11 has the full list; in short:
    aws sns subscribe --topic-arn "$topic" --protocol email --notification-endpoint <AlertEmail>
    ```
 7. Console checks: Billing → Budgets shows `shared-calendar-api-monthly` (1 USD); DynamoDB →
-   `shared-calendar-api-hello-messages` → Explore items shows the smoke rows;
-   `shared-calendar-api-calendar` shows the smoke test's cancelled
-   appointment, its two events and the deleted-user marker (section 2.1).
+   `shared-calendar-api-hello-messages` and `shared-calendar-api-calendar` hold nothing of the
+   smoke test, which removes what it makes (section 2.1), but one small lock item per
+   throw-away person in the second.
 8. The page, which needs this stack: section 3.1.
 
-If the first create fails: CloudFormation rolls back, but cannot delete the three protected
-resources (the tables `<stack>-hello-messages` and `<stack>-calendar`, and the user pool), so the stack may end in
+If the first create fails: CloudFormation rolls back, but cannot delete the protected
+resources (the tables `<stack>-hello-messages`, `<stack>-calendar` and `<stack>-mail`, and the two user pools), so the stack may end in
 `ROLLBACK_FAILED` or `ROLLBACK_COMPLETE`. Read the first `CREATE_FAILED` in
 `aws cloudformation describe-stack-events --stack-name shared-calendar-api` before changing
 anything. Cleaning up means deleting the stack while keeping those resources
-(`--retain-resources MessagesTable CalendarTable UserPool`), then switching off their deletion
+(`--retain-resources MessagesTable CalendarTable MailTable UserPool PeoplePool`), then switching off their deletion
 protection and deleting them by hand; the table names, fixed for a given stack name, would
 otherwise block the next deploy under that name.
-The same holds for removing the stack on purpose: the calendar's appointments and history are lost
-with the `<stack>-calendar` table, so export what must be kept first.
+The same holds for removing the stack on purpose: every calendar's appointments and history are lost
+with the `<stack>-calendar` table, and every account with the pool of people, so export what must be kept first.
 
 A failed change set (for example an unknown resource type) creates nothing: the stack stays in
 `REVIEW_IN_PROGRESS` with 0 resources, and the next deploy simply reuses it.
@@ -518,7 +859,7 @@ why. CloudWatch, Logs Insights, the log groups `/aws/lambda/shared-calendar-api-
 `…-continueAssistant` and `…-confirmProposal`, the hour of the e-mail:
 
 ```
-fields @timestamp, route, username, role, conversationId, outcome, reason, status, model, steps, durationMs
+fields @timestamp, route, userId, superuser, offered, conversationId, outcome, reason, status, model, steps, durationMs
 | filter status >= 500
 | sort @timestamp desc
 ```
@@ -565,6 +906,14 @@ line of `backend/samconfig.toml` changed: `MailStage=off` → `domain` → `on`.
 `MailFromLocalPart`, `MailFromName` and `PageAddress` are already in that line; `MailReplyTo` is
 left out, so replies and bounce reports go to `AlertEmail`. No e-mail address goes into the file.
 
+**With several calendars, read the stages below so.** They were run when the stack had one
+calendar, and their records (section 5.11) say what was seen then. The mechanism is unchanged;
+what differs: **below `on` there is no calendar at all**, since creating one invites its
+Administrator and deleting one sends its closing mail, and both answer `503
+mail_unavailable`. So at `off` and `domain` the stack holds the super-user alone, the smoke
+test checks little (section 2.1), and there is no Administrator's or User's side to try. The
+invitations at `on`, with the pool of people, are at the end of this section.
+
 **Before the deploy at `domain`** (read-only checks):
 
 1. The region: the user pool may send through SES in its own region. AWS's Cognito guide on
@@ -583,10 +932,11 @@ left out, so replies and bounce reports go to `AlertEmail`. No e-mail address go
    deleted in the page, the last thing before the deploy, after noting who needs an account again
    (`docs/EMAIL_PLAN.md` step m9).
 
-**The deploy at `domain`** and its smoke test: 62 PASS, `off`'s count. The new routes' `503
-mail_unavailable` are 5xx answers, so **the API's 5xx alarm goes off at this stage for every
-expected 503**: the smoke test's, and each time the page opens "Settings" (`GET /mail/settings`)
-or someone presses "E-mail…" (`POST /mail/calendar`). It turns OK again by itself within minutes.
+**The deploy at `domain`** and its smoke test, which ends `PASSED as far as the stage allows`
+(62 PASS when it was run, with one calendar). The `503
+mail_unavailable` of the routes that need mail are 5xx answers, so **the API's 5xx alarm goes off at this stage for every
+expected 503**: the smoke test's `POST /calendars`, and each "New calendar" tried in the page.
+It turns OK again by itself within minutes.
 Before taking one for a fault, look at the access log: `status` 503 on those routes, nothing else
 of 5xx (section 5.11 has the search).
 
@@ -615,15 +965,14 @@ of 5xx (section 5.11 has the search).
   `backend/template.yaml`, `InviteMessageTemplate`). The use case of
   `docs/EMAIL_ARCHITECTURE.md` section 8.5 is the summary. Until access is granted SES writes only
   to verified addresses and to the mailbox simulator.
-- **In the page, as the Administrator:** "My details" (the four facts). The daily mail's hour
-  cannot be set yet: `GET` and `PUT /mail/settings` answer `503 mail_unavailable` at any stage but
-  `on`, and "Settings" says "E-mail is not available yet" in its place; it is set at `on`.
-- **The operator's test User**, the one way to try the User's side while `POST /users` answers
-  `503`: `npm run test-user -w backend -- cloud <username>` (your own address and a temporary
-  password, typed), then sign in on the page and choose a password; the week, a booking, a
-  cancellation, the assistant, and "E-mail…", which says "E-mail is not available yet". A second
-  one tries the 3 minutes of "Choose your password" (`docs/FRONTEND_WALK.md` check 216). Delete
-  them in the Users screen when done.
+- **In the page:** nothing to do at this stage with several calendars. The super-user signs
+  in and sees "All calendars", empty; "New calendar" answers that e-mail is not available. A
+  calendar's daily mail and its hour exist once a calendar does, at `on`.
+- **The operator's test User** (`npm run test-user -w backend -- cloud <email> <calendarId>`,
+  `docs/COMMANDS.md` section 6) needs a calendar, so it too waits for `on`. There it is the
+  way to try the 3 minutes of "Choose your password" with a temporary password of your own
+  typing, and to show the User's side at an address of yours. No route removes such a User
+  cleanly but the Administrator's "Remove" in "Users".
 
 **At `on`, part A: in the sandbox, every recipient verified** (`docs/EMAIL_PLAN.md` step m10,
 part A). Until production access SES delivers only to addresses verified in SES and to the
@@ -633,17 +982,18 @@ does not say what `AdminCreateUser` does then, and a mail the mailer sends there
 
 1. Read-only, before: the domain still verified (`aws sesv2 get-email-identity --email-identity
    <domain>` with a `--query` of `VerificationStatus` and `DkimAttributes.Status`: `SUCCESS`).
-2. **Verify each address that will receive a mail**: your own (the smoke test's invitation, a
-   throw-away User), the Administrator's in "My details" (the smoke test's mail on demand, the
-   daily mail), each test User's that will ask for a mail. In the SES console, region Europe
+2. **Verify each address that will receive a mail**: every super-user's (the closing mail of
+   each deleted calendar, so two a smoke test), each calendar's Administrator's (their
+   invitation, the daily mail, a mail on demand), each person's who is invited or will ask
+   for a mail. In the SES console, region Europe
    (Stockholm): Identities, "Create identity", "Email address", the address, "Create identity";
    then the link in the mail from `no-reply-aws@amazon.com` or
    `no-reply-aws@verification.amazonses.com` (valid 24 hours; "Resend" on the identity's page).
    Not "Get started". Checked without printing an address:
    `aws sesv2 list-email-identities --query "EmailIdentities[?IdentityType=='EMAIL_ADDRESS'].VerificationStatus"`,
    each `SUCCESS`; compare the console's list with the addresses by eye.
-3. A test User whose address is not verified: delete it in the Users screen, or never use it for
-   a mail. Create no other User until part B.
+3. A person whose address is not verified: remove them in "Users", or never ask a mail for
+   them. Invite nobody else until part B.
 4. `MailStage=on` in `backend/samconfig.toml`, committed; section 2's steps. The change set before
    "y", from `domain`: 32 changes, no Remove, no Replacement. Add for the mailer, its role, log
    group and error alarm, the hourly schedule and its role; the pool Modify on
@@ -660,16 +1010,17 @@ does not say what `AdminCreateUser` does then, and a mail the mailer sends there
    the template gives the mailer `identity/*`, the From held to `noreply@<domain>` by the
    condition `ses:FromAddress`: the one exception to the root `CLAUDE.md`'s wildcard rule, which
    part B removes (`docs/EMAIL_PLAN.md` step m10).
-5. The smoke test, a verified address typed when asked (an address with a `+label` is its own
-   identity, verified as such): 65 PASS (section 2.4), its mail line `sent` within seconds; its
-   invitation and its resend in your mailbox, from `noreply@<domain>`, Reply-To the alarm
-   address, not in spam; its mail on demand in the Administrator's, its Excel file opening. Then
+5. The smoke test (sections 2.1 to 2.4), as a super-user whose address is verified (an address
+   with a `+label` is its own identity, verified as such): every line PASS, its mail line
+   `sent`; its two closing mails in every super-user's mailbox, from `noreply@<domain>`,
+   Reply-To the alarm address, not in spam, each Excel file opening. Its invitations go to
+   SES's simulator and reach nobody. Then
    every log group since the deploy searched for `level` `error`, and the access log for `status`
    500 or more, by field.
-6. In the page: a throw-away User with a verified address, its invitation, "Resend invitation",
-   the first sign-in with the second password, "Choose your password", `active` in the list, then
-   the User deleted; "E-mail…" in the week as the Administrator and as a test User whose address
-   is verified, each Excel file opened; in "Settings" the daily mail's hour, set to the next whole
+6. In the page: a throw-away person invited in "Users" at a verified address, the invitation,
+   "Send again", the first sign-in with the second password, "Choose your password", "Your
+   details", Accept, "accepted" in the list, then "Remove"; "E-mail…" in the week as the
+   Administrator and as a User whose address is verified, each Excel file opened; in "Settings" the daily mail's hour, set to the next whole
    hour to see the daily mail and its two files the same day, then to the hour wanted.
 7. The API's 5xx alarm should no longer go off for the e-mail routes, which answer `503` only
    below `on`: one now is a fault, looked at in the access log. The mailer's error alarm counts a
@@ -683,21 +1034,53 @@ in section 5.11.
 
 1. The mailer's role back to the domain's identity alone, in `backend/template.yaml`, and the
    root `CLAUDE.md`'s wildcard rule without its exception; committed, then section 2's steps:
-   the change set is the mailer's role alone, Modify. The smoke test again: 65 PASS, its mail on
-   demand `sent`. Checked: `grep -rn 'identity/\*' backend/template.yaml CLAUDE.md
+   the change set is the mailer's role alone, Modify. The smoke test again: every line PASS, its
+   mail on demand `sent`, its closing mails received. Checked: `grep -rn 'identity/\*' backend/template.yaml CLAUDE.md
    docs/ARCHITECTURE.md` finds nothing. AWS does not say whether SES, out of the sandbox, still checks the role against
    a recipient that is a verified identity: if the mail line fails with `AccessDeniedException`,
    delete the address identity of that recipient (step 4) and ask the mail again.
-2. Create again, in the page, the Users who need an account (step m9's list): each receives an
-   invitation; book their future appointments again by hand if wanted. A bounce report, should
-   one come, reaches the Reply-To mailbox: correct the User's address in the Users screen and
-   "Resend invitation".
-3. Delete the test Users in the Users screen.
+2. **"Creating the Users again" is, with several calendars, each calendar's Administrator
+   inviting their people** in "Users", by e-mail address: nobody types a username or a name
+   for them any more. A person with no account receives Cognito's invitation and signs in;
+   one who has an account (invited to another calendar before) receives "An invitation is
+   waiting for you" and accepts on "Calendars". Their future appointments are booked again by
+   hand if wanted. Mind the 20 invitations a calendar and day (below). A bounce report, should
+   one come, reaches the Reply-To mailbox: the address cannot be corrected, so the
+   Administrator removes that person in "Users" and invites the right address.
+3. The test people: each removed in "Users" by their calendar's Administrator.
 4. The address identities verified in part A: keep them, or delete those no longer wanted (SES
    console, Identities, the address, "Delete"). A recipient needs no identity out of the sandbox,
    so nothing depends on them; kept, they spare a new verification should mail be tried in a
    sandbox again. Never delete the domain's identity, which the stack owns.
 5. Update the privacy notice, outside the system (`docs/EMAIL_ARCHITECTURE.md` section 12.3).
+
+**The invitations, with several calendars** (`docs/ARCHITECTURE.md` section 6.3,
+`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5). A person is invited by e-mail address, as a
+User by a calendar's Administrator ("Users") or as a calendar's Administrator by a super-user
+("New calendar"). The page and the API answer the same whether the address had an account or
+not; which mail goes out differs:
+
+| The address | The mail | Sent by | What the person does |
+|---|---|---|---|
+| has no account | "Your invitation to the shared calendar": the page's address, the e-mail address to sign in with, a temporary password valid 7 days | **Cognito itself**, through SES, worded by the invitation function | signs in, chooses a password, types their details, then accepts or declines on "Calendars" |
+| has an account (a person of another calendar) | "An invitation is waiting for you": the page's address, no password, no calendar's name | **the mailer** | signs in as always and accepts or declines on "Calendars" |
+
+- **"Send again"**: for a person who has never signed in, Cognito's invitation again with a
+  new temporary password (the old one opens nothing); for anybody else, the mailer's.
+- **20 invitations a calendar and local day**, the first ones and the ones sent again counted
+  together, a new calendar's own Administrator's among them. The 21st answers `429
+  invitation_limit_reached`, and the page says so; the count starts again the next day. An
+  invitation that was counted and then failed stays counted.
+- **The stage must be `on`** to invite, to send again, to create a calendar and to delete one:
+  otherwise `503 mail_unavailable`, and nothing is made.
+- **In the sandbox, type only verified addresses.** When Cognito cannot send to a new
+  address, the route answers `500` and writes no link; AWS does not say whether the account
+  is then kept (not tried). An account left with no calendar is section 7.3.
+- A super-user's address is refused as a calendar's Administrator (`409
+  administrator_not_allowed`). It can be invited as a User, but that invitation can never be
+  accepted: the Administrator removes it.
+- A person who declines keeps their account while the declined invitation is listed; it goes
+  when the inviter removes that row.
 
 ### 3.4 The languages
 
@@ -713,11 +1096,18 @@ The page, the mails, the Excel files, the invitation and the assistant speak Eng
   the page.
 - **A person's language**: their own choice, on the sign-in screen (remembered by that browser)
   and in "My details" (kept in their account, the attribute `locale`). At a first sign-in the
-  page saves its language into an account that holds none. The Administrator cannot set another
-  person's language and the API has no field for it. After a deploy that brings the languages,
-  the Administrator signs in once so that the daily mail follows their language.
-- **The invitation** is worded by the invitation function (`InviteMessageFunction`), which the
-  stack has only at `MailStage` `on`; the template's English invitation, `InviteMessageTemplate`,
+  page saves its language into an account that holds none. No Administrator and no super-user
+  can set another person's language, and the API has no field for it. A calendar's daily mail
+  follows its Administrator's language from their first sign-in at the page on.
+- **The invitation of a person with no account** (section 3.3) is in the installation's
+  language, `DefaultLanguage`: the account is new and holds no language yet. Sent again to a
+  person who has signed in since, it is in theirs. **The mailer's invitation**, to a person
+  who has an account, and **the closing mail** of a deleted calendar are each in their
+  recipient's own language, the installation's when the account holds none (a super-user who
+  never signed in at the page, a person invited and never signed in); the closing mail's
+  Excel file is built once per language among its recipients.
+- Cognito's invitation is worded by the invitation function (`InviteMessageFunction`), which the
+  stack has only at `MailStage` `on`, and which the pool of people names; the template's English invitation, `InviteMessageTemplate`,
   stays as what Cognito sends when the function's answer is unusable. Its log group is
   `/aws/lambda/<stack>-invite-message`: one line per invitation and per resend, its kind
   (`source`, `CustomMessage_AdminCreateUser` for both), the language's code (`language`) and
@@ -740,9 +1130,9 @@ The page, the mails, the Excel files, the invitation and the assistant speak Eng
     invitation); its first password is chosen on the page before its token is tried. The outcome
     of each `UpdateUserAttributes` is also in CloudTrail (`aws cloudtrail lookup-events`, event
     name `UpdateUserAttributes`, its `errorCode` only).
-  - The Administrator's mail in their language is looked for before the smoke tests of the day
-    or on the next: each smoke test spends one of the Administrator's five mails on demand, and
-    a sixth is `429 mail_limit_reached`. A language equal to `DefaultLanguage` proves nothing in
+  - A person has five mails on demand a day, and a sixth is `429 mail_limit_reached`. At that
+    deploy each smoke test spent one of the Administrator's; the smoke test of several
+    calendars spends a throw-away Administrator's and nobody else's. A language equal to `DefaultLanguage` proves nothing in
     a mail; the stored `locale` is read with `aws cognito-idp admin-get-user` and a `--query` of
     that attribute alone.
 
@@ -865,6 +1255,56 @@ with `npm run deploy -w backend` and no extra argument.
       `DeleteUserFunction` and `DeleteUserRole` also got their calendar part (section 5.2).
 - [x] Plan step 52 (2026-11-14): the smoke test gains the calendar journey (section 2.1); 19/19
       PASS locally, and in the cloud with plan step 55 (section 5.2).
+
+**Open after the build of several calendars** (`docs/MULTI_CALENDAR_PLAN.md`, 2026-11-29; the
+release is section 2.5, and nothing of it has run):
+
+- [ ] **The smoke test has never run against the cloud** in its new shape: sections 2.1 to
+      2.4 are read from the script. Its first run is section 2.5, step R9; the sections are
+      corrected with what it shows.
+- [ ] **The global sign-out has never run on the pool of people**: the local functions skip
+      it (`SKIP_GLOBAL_SIGN_OUT`). First seen at section 2.5, step R9: the smoke test's two
+      `password:` lines, and the accounts ended by a removal and by the eraser.
+- [ ] **The paid evaluation of the assistant: 90 requests, never played whole**; the 21 new
+      ones and their seeding of three calendars never at all (`docs/MULTI_CALENDAR_PLAN.md`
+      step cal12). Its cost is agreed first (section 2.5, step R4).
+- [ ] **A `DELETE` with a body through the page's address in the cloud** (the deletion of a
+      calendar from "All calendars"): never tried (`docs/MULTI_CALENDAR_PLAN.md` step cal15;
+      section 2.5, step R10).
+- [ ] **The way back to `v3.1.0` was never tried**, and the pool of people, with its deletion
+      protection on, cannot simply be removed by a deploy of the old template (section 2.5,
+      "To go back"). To decide before the release.
+- [ ] **The old items of the table `calendar` hold personal data** and are read by nothing
+      after the release: who deletes them and when, once the way back is no longer wanted
+      (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.7). With it, the old pool's two
+      deploys (section 2.5, step R12).
+- [ ] **The daily mail in Italian**, owed since `v3.1.0` (section 5.12): at section 2.5, step
+      R10, at the latest.
+- [ ] **Part B of step m10 of `docs/EMAIL_PLAN.md`** (section 3.3): production access, the
+      mailer's role back to the domain's identity alone and the root `CLAUDE.md`'s rule
+      without its exception, the real people invited, by their Administrators.
+- [ ] **An invitation typed for an address that is not verified, in the sandbox**: what
+      Cognito does, and whether the account is kept, is not known
+      (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5.7 and 14.1).
+- [ ] **The eraser's retries by Lambda and its stop when out of time**: unit tests only
+      (`docs/MULTI_CALENDAR_PLAN.md` step cal11); section 7.2 is written from the code.
+- [ ] **Very many calendars at one hour of the daily mail**: the bounds (the account's
+      concurrent Lambda runs, SES's sending rate, the tables' capacity) are not measured
+      (`docs/EMAIL_ARCHITECTURE.md` section 6.2).
+- [ ] **An Administrator who accepted and then lost their password has no way back in**
+      (section 6): no route sets a password, and an Administrator cannot be replaced
+      (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.3). To decide with the Product Owner.
+- [ ] **A missing route signs a person out of the page** (it reads the API's 403 for an
+      unknown path as a rejected session): a trap whenever the page is behind its API, as
+      between steps R6 and R7 (`docs/MULTI_CALENDAR_PLAN.md` step cal13, for its Stop 4).
+- [ ] **The walk at a real phone's width**, whole (`docs/MULTI_CALENDAR_PLAN.md` step cal14;
+      section 2.5, step R2).
+- [ ] Small, known, left: the lock item of each ended person stays in the table `calendar`
+      (section 2.1); an account ended because its calendar was not written has already had
+      Cognito's invitation; a super-user's address can be invited as a User and can never
+      accept (`docs/MULTI_CALENDAR_PLAN.md`, the note of Stop 3).
+- [ ] The record of the release, a new section 5.13, and sections 2.1 to 2.5 and 7 corrected
+      with what the release shows.
 
 ### 5.4 The rename to shared-calendar (`docs/RENAME_PLAN.md`)
 
@@ -1562,31 +2002,37 @@ no password, token or address.
 
 ## 6. A person's password: what to tell them
 
-Nobody can change another person's password: not the Administrator, not the API, not the
-operator through the page (`docs/ARCHITECTURE.md` section 6.9). Nobody hands a User's password
-over either: Cognito makes the first one and e-mails it (`docs/ARCHITECTURE.md` section 6.3).
-There is no "forgot my password".
+Nobody can change another person's password: not an Administrator, not a super-user, not the
+API, not the operator through the page (`docs/ARCHITECTURE.md` section 6.9). **No route sets a
+password.** Nobody hands a person's password over either: Cognito makes the first one and
+e-mails it (`docs/ARCHITECTURE.md` section 6.3). There is no "forgot my password". A person is
+known by their e-mail address, which is what they sign in with; there are no usernames.
 
-**A new User** (once `MailStage` is `on`):
+**A new person** (`MailStage` must be `on`):
 
-- The Administrator creates the account in the page's "Users", with the person's e-mail. The
-  page shows the address once more before sending: check it, since a wrong address that belongs
-  to someone else would give them the account.
-- The person receives an invitation from `noreply@<domain>`: their username, a temporary
-  password and the page's address. Tell them to look in the spam folder too.
+- A calendar's Administrator invites them in the page's "Users", by e-mail address (a
+  super-user does the same for a calendar's Administrator, in "New calendar"). The page shows
+  the address once more before sending: check it, since a wrong address that belongs to
+  someone else would give them the account.
+- The person receives an invitation from `noreply@<domain>`: the page's address, the e-mail
+  address to sign in with, and a temporary password. Tell them to look in the spam folder too.
 - At the first sign-in with it the page says "Choose your password": they type a password of
-  their own twice, with the same hints as the screen "Password". From then on the Users screen
-  shows them `active`.
+  their own twice, with the same hints as the screen "Password". Then "Your details" asks
+  their first name, last name and postal address, and "Calendars" shows the invitation, to
+  accept or decline. From then on "Users" shows them as accepted.
 - The temporary password works for 7 days. Past that, or if the mail never came, the
-  Administrator presses "Resend invitation" (the User is still `invited`): a new mail, with a new
-  temporary password; the old one opens nothing. A wrong address: correct the e-mail in the Users
-  screen first, then resend. A User shown `active` who says they never signed in: someone else
-  did; delete the account and create it again with the right address.
+  Administrator presses "Send again" (the person is still shown as invited): a new mail, with
+  a new temporary password; the old one opens nothing. **A wrong address cannot be
+  corrected**: the Administrator removes that row in "Users" and invites the right address. A
+  person shown as accepted who says they never signed in: someone else did; remove them and
+  invite the right address.
+- A person who already has an account, from another calendar, gets no password: their mail
+  says an invitation is waiting, and they sign in with the password they have.
 
-**A person who knows their password** and wants another one, a User or the Administrator:
+**A person who knows their password** and wants another one, whoever they are:
 
-- Sign in at the page, open "Password", the last link, and type the current password, then the
-  new one twice. The hints under the fields say what the new one still misses (12 characters or
+- Sign in at the page, open "Password", and type the current password, then the new one
+  twice. The hints under the fields say what the new one still misses (12 characters or
   more, an upper-case letter, a lower-case one, a digit, one of the symbols listed there; no
   space).
 - After the change the page shows the login with "Password changed.": sign in with the new one.
@@ -1596,13 +2042,302 @@ There is no "forgot my password".
 - If the page says the current password is not correct, nothing has changed. After several wrong
   attempts Cognito refuses for a while ("too many attempts"): wait, then try again.
 
-**A person who lost their password:**
+**A person who lost their password.** The account cannot be opened again; it is ended and made
+anew, by address:
 
-- **A User:** the Administrator deletes the account in the page's "Users" and creates it again
-  with the same username and their address: a new invitation goes to them. Deleting the account
-  cancels the User's future appointments (`docs/SHARED_CALENDAR_SPEC.md` section 10.2): book them
-  again for the new account if needed. Before `MailStage` is `on` no User can be created, so this
-  waits.
+- **A User of one calendar:** the Administrator removes them in "Users" and invites the same
+  address again. Removing cancels the User's future appointments in that calendar
+  (`docs/ARCHITECTURE.md` section 6.4): book them again once the person has accepted. The
+  removal ends the account, since it was the person's only calendar, and the new invitation
+  makes a new one, with a temporary password.
+- **A person of several calendars:** the account ends only when their last link goes, so
+  **every** calendar's Administrator must remove them (each removal cancels that calendar's
+  future appointments), and then each invites them again. While one calendar still holds
+  them, a new invitation is the mailer's, with no password, and helps nothing. The operator
+  can tell the person which is the case only by asking them which calendars they are in: no
+  Administrator can see another calendar.
+- **A calendar's Administrator:** an Administrator cannot be removed or replaced
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.3). While their invitation is still
+  pending, a super-user presses "Send again" on "All calendars". Once they have accepted,
+  there is no way but the operator's: **to decide with the Product Owner when it happens**
+  (deleting the calendar and creating it again loses its set-up; the operator setting a
+  temporary password at Cognito breaks the rule above and was never done).
 - **A super-user:** `npm run bootstrap-superuser -w backend -- shared-calendar-api` does not set a
-  password again. The operator removes the account in the Cognito console and makes it again with
-  the script, in a terminal set up as in section 1, item 3 (`docs/ARCHITECTURE.md` section 6.1).
+  password again. The operator removes the account and makes it again with the script
+  (section 7.1).
+
+---
+
+## 7. Day to day with several calendars
+
+Nothing of this section has been run against the cloud: it is written from the code and from
+the local stack, and the first time each is needed, what was seen is written here.
+
+### 7.1 A super-user made, and removed
+
+**Made** with `npm run bootstrap-superuser -w backend -- shared-calendar-api`, in a terminal
+set up as in section 1, item 3; it is the only way, and **it changes the cloud**. It asks for
+the e-mail address to sign in with (made small letters), then for a password, hidden, twice
+(12 characters or more, an upper-case letter, a lower-case one, a digit, a symbol). It
+creates the account without any invitation, puts it in the group `superuser` and sets the
+password as permanent; when a step fails after the creation it deletes the account again. It
+refuses an address that has an account already and changes nothing then: a person who is a
+User or an Administrator somewhere cannot be made a super-user at the same address. Run it
+once per super-user. `docs/COMMANDS.md` section 6 has the rest.
+
+Before making one, while SES keeps the account in its sandbox: **verify the address at SES**
+(section 3.3). Every deleted calendar mails every super-user, and one address that SES refuses
+makes that calendar's closing run fail (section 7.2).
+
+A super-user has every power on every calendar, sees every calendar's people and
+appointments, and is the only one who creates and deletes calendars. Keep them few.
+
+**Removed** by the operator at Cognito: there is no route and no script, on purpose (the API
+can never create a super-user or delete one). In a terminal set up as in section 1, item 3;
+**these commands change the cloud**. The steps mirror what the script did, backwards:
+
+1. The pool's id, read-only:
+
+   ```bash
+   pool=$(aws cloudformation describe-stacks --stack-name shared-calendar-api --region eu-north-1 \
+     --query "Stacks[0].Outputs[?OutputKey=='UserPoolId'].OutputValue" --output text)
+   ```
+
+2. Who is a super-user today, read-only. It prints each account's identifier and state, no
+   address:
+
+   ```bash
+   aws cognito-idp list-users-in-group --user-pool-id "$pool" --group-name superuser --region eu-north-1 \
+     --query 'Users[].[Username,UserStatus,UserCreateDate]' --output text
+   ```
+
+   **Never remove the last one**: with none, nobody can create or delete a calendar, and a
+   calendar with no accepted Administrator could not be deleted at all (section 7.2). Make the
+   new super-user first, then remove the old.
+3. Find the account to remove by its address, which you type (it is an argument, shown by
+   `ps` on this machine for a moment and kept in the shell's history: clear that line after).
+   The answer is its identifier:
+
+   ```bash
+   aws cognito-idp admin-get-user --user-pool-id "$pool" --username <address> --region eu-north-1 \
+     --query Username --output text
+   ```
+
+   Check that the identifier is in the list of step 2.
+4. Sign the account out everywhere, then delete it, by the identifier:
+
+   ```bash
+   aws cognito-idp admin-user-global-sign-out --user-pool-id "$pool" --username <identifier> --region eu-north-1
+   aws cognito-idp admin-delete-user --user-pool-id "$pool" --username <identifier> --region eu-north-1
+   ```
+
+   The sign-out ends the sessions' renewal; an access token already given still works until
+   it expires, within the hour at most. Delete the account: do not only take it out of the
+   group (`admin-remove-user-from-group`), which would leave an account with a password, no
+   calendar and no way to be invited, since its address would be taken.
+5. Step 2 again: the identifier is gone.
+
+The same in the Cognito console, region Europe (Stockholm): the pool of that id, "Groups",
+`superuser`, the member; then "Users", the account, "Disable user access", "Delete user".
+
+**What removing means:**
+
+- The removed person can no longer sign in. Nothing of any calendar changes: a super-user
+  holds no link, books nothing in their own name, and the appointments a super-user booked
+  for Users stay as they are.
+- **The closing mails** of calendars deleted from now on no longer go to that address; a
+  calendar that is `deleting` at this very moment and has not sent its mails yet sends them to
+  the super-users left.
+- The assistant's conversation of that account expires by itself within two days.
+- A person who should stop being a super-user and become a User or an Administrator: remove
+  the account as above, then have them invited at the same address, which makes a new
+  account.
+
+### 7.2 A deletion that is stuck: a calendar left `deleting`
+
+Deleting a calendar is three things in a row, each started by the one before, in the
+background: the route marks the calendar `deleting` and answers at once; the mailer sends the
+closing mail, the last backup, to the calendar's Administrator (if they accepted) and to
+every super-user; the eraser deletes everything the calendar held and ends the accounts left
+with no calendar. Normally the calendar is gone within seconds or minutes. From the moment it
+is marked, the calendar answers "does not exist" to everybody, a super-user included, so a
+stuck deletion harms nobody's data: but the calendar's name stays taken, and what it held is
+still in the tables.
+
+**How to see it.** In the page, as a super-user: "All calendars" shows the calendar as
+"being deleted", and it offers "Delete again" alone. Through the API: `GET /calendars`, the
+calendar with the state `deleting`. One that stays so for more than a few minutes is stuck.
+The smoke test says it too (`CLEANUP FAILED: a calendar of … is still listed`, section 2.4).
+
+**What to read**, in this order, by field, never the whole message:
+
+1. **The mailer's line of the closing mail**, log group `/aws/lambda/shared-calendar-api-mailer`,
+   from the hour of the deletion:
+
+   ```
+   fields @timestamp, level, kind, calendarId, outcome, reason, mailCount, alreadyMailedCount, durationMs
+   | filter kind = "closing"
+   | sort @timestamp desc
+   ```
+
+   | `outcome` | What happened | What to do |
+   |---|---|---|
+   | `sent` | every mail was handed to SES and the eraser was started | the mailer is not the fault: read the eraser's line |
+   | `already_sent` | a "Delete again": no second mail, the eraser started again | the same |
+   | `error`, `reason` `NoRecipientError` | **the closing mail has nobody to go to**: the calendar's Administrator never accepted (or their account is gone) **and the pool holds no super-user account**. Nothing is erased without a backup sent | make a super-user (section 7.1), at an address verified at SES; then "Delete again" |
+   | `error`, another `reason` | SES refused a mail (`MessageRejected` or `AccessDeniedException`: in the sandbox, a recipient whose address is not verified at SES, section 3.3), or the configuration is broken (`MailerSetupError`: the stack has no eraser to start) | verify the address at SES, or remove the super-user who should not get mail (section 7.1); then "Delete again". The people already mailed are remembered on the calendar and are not mailed twice |
+   | `no_calendar` | the calendar is gone, or was never `deleting` | nothing: look at the list again |
+   | no line at all | the mailer was not started: the route's own line, log group `…-deleteCalendar`, has a warning | "Delete again" |
+
+   Lambda tries a failed closing run twice more by itself, minutes apart; the mailer's alarm,
+   `shared-calendar-api`'s `MailerErrorsAlarm`, e-mails `AlertEmail` and turns OK by itself an
+   hour after the last failure.
+2. **The eraser's line**, log group `/aws/lambda/shared-calendar-api-eraser`:
+
+   ```
+   fields @timestamp, level, calendarId, outcome, reason, passes, accountsEnded, accountsNotEnded, durationMs
+   | sort @timestamp desc
+   ```
+
+   | `outcome` | What happened | What to do |
+   |---|---|---|
+   | `erased` | the calendar is gone | nothing; `accountsNotEnded` above 0 is section 7.3 |
+   | `error`, with a `reason` | it failed or ran out of time (`OutOfTimeError`: a very large calendar): what it deleted stays deleted, the calendar is still `deleting` | Lambda runs it twice more; if the calendar is still there after some minutes, "Delete again". Each run goes on where the last stopped |
+   | `no_calendar` (a warning) | another run finished first | nothing |
+   | `not_deleting` (an error) | it was started for a calendar that is not being deleted, and deleted nothing | nothing to repair: write it in section 5, it should not happen |
+   | `account_not_ended` (a warning, its own line, with `userId`) | one account could not be ended; the erasing went on | section 7.3 |
+
+   **`EraserErrorsAlarm`** e-mails `AlertEmail` when a run of the eraser failed at least once
+   in an hour ("The eraser of a deleted calendar failed at least once in an hour"), and turns
+   OK by itself an hour after the last failure. One alarm with the calendar gone from the
+   list afterwards needs nothing: a retry finished the work.
+
+**The fix: start the deletion again.** In the page, as a super-user, "All calendars", the
+calendar, **"Delete again"** (no name to type; the page says that no second e-mail is sent).
+Or the same request as the first, with a super-user's token:
+`DELETE /calendars/{calendarId}` with the body `{"name": "<the calendar's name>"}`: `202`. It
+sends the closing mail only to those who have not had it, and starts the eraser again. It can
+be repeated as often as needed and never deletes anything else. `503 mail_unavailable`: the
+stack is not at `MailStage` `on`, and no deletion can go on until it is.
+
+**Do not delete the calendar's items by hand** in the DynamoDB console: the eraser also frees
+each person's booked times and ends the accounts, in an order that can be started again; a
+hand that deletes the calendar's own item first leaves the rest unreachable.
+
+### 7.3 The warning `account_not_ended`: an account left with no calendar
+
+When a person's last link to a calendar goes (they are removed, they leave, their calendar is
+deleted, or an invitation's link could not be written after the account was made), the code
+ends their account: a sign-out everywhere, then the deletion. When Cognito refuses one of the
+two, the request still succeeds and the function logs a warning, `outcome`
+`account_not_ended`, with the error's name in `reason` and the account's identifier in a
+field that depends on the function (the table below). No alarm rings for it. What is left is an account that can sign in, sees "You have
+no calendar yet", and **whose address cannot be invited as a new person** (it gets the
+mailer's invitation, which is fine: the account works again once it accepts). So it is
+untidy, not dangerous; and it is personal data kept for no reason.
+
+**How to find them.** Logs Insights over the five log groups that can end an account,
+`/aws/lambda/shared-calendar-api-removeUser`, `…-leaveCalendar`, `…-eraser`, `…-inviteUser`
+and `…-createCalendar`, the days since the last look:
+
+```
+fields @timestamp, @log, userId, removedId, invitedId, reason, calendarId
+| filter outcome = "account_not_ended"
+| sort @timestamp desc
+```
+
+| Log group | The account left is in | Mind |
+|---|---|---|
+| `…-eraser`, `…-leaveCalendar` | `userId` | |
+| `…-removeUser` | `removedId` | **not `userId`, which there is the Administrator who removed** |
+| `…-inviteUser`, `…-createCalendar` | `invitedId` | `userId` is the inviter. This account was made for an invitation whose link or calendar was then not written; its owner has had Cognito's invitation, whose temporary password opens an account with nothing in it |
+
+Logs are kept 14 days: look after every deletion of a calendar that reported
+`accountsNotEnded` above 0, and at each release.
+
+**How to remove one**, in a terminal set up as in section 1, item 3 (**it changes the
+cloud**), `pool` as in section 7.1, step 1, `<identifier>` the account's, from the field the
+table names:
+
+1. That the account is still there, and is not a super-user's (read-only; neither prints an
+   address):
+
+   ```bash
+   aws cognito-idp admin-get-user --user-pool-id "$pool" --username <identifier> --region eu-north-1 \
+     --query '[Username,UserStatus]' --output text
+   aws cognito-idp admin-list-groups-for-user --user-pool-id "$pool" --username <identifier> --region eu-north-1 \
+     --query 'Groups[].GroupName' --output text
+   ```
+
+   `UserNotFoundException`: it is gone already (a later request ended it), nothing to do. The
+   group `superuser`: stop, it is not an account to remove.
+2. **That it still has no calendar**: the person may have been invited again since. In the
+   DynamoDB console, table `shared-calendar-api-calendar`, "Explore items", Query, partition
+   key `PERSON#<identifier>#LINK`: no item. With an item, the account is in use: leave it.
+3. The two commands of section 7.1, step 4, with the identifier.
+
+### 7.4 `DailyStarterErrorsAlarm`: a calendar's mail of the day not started
+
+Every hour, at minute 0, a timer starts a small function, the starter of the daily mail. It
+reads the list of the calendars and starts the mailer once for each calendar that is not being
+deleted; each of those runs decides by itself whether this is its calendar's hour, and sends
+its Administrator the day's mail. **`DailyStarterErrorsAlarm`** e-mails `AlertEmail` when the
+starter failed at least once in an hour ("The starter of the daily mail failed at least once
+in an hour"), and turns OK by itself an hour later.
+
+What it means: in that hour the list could not be read, or the mailer could not be started
+for one calendar or more. Lambda runs the starter twice more by itself; if those fail too,
+**the calendars whose hour it was get no daily mail that day**. Nothing else is lost: the
+appointments are in the table, and the next day's mail holds the same backup.
+
+What to read: the log group `/aws/lambda/shared-calendar-api-dailyStarter`, the hour of the
+alarm:
+
+```
+fields @timestamp, level, outcome, reason, reasons, calendarCount, startedCount, failedCount, durationMs
+| sort @timestamp desc
+```
+
+`outcome` `started` with `failedCount` 0 in a later line of the same hour: a retry did it, and
+nothing is owed. `outcome` `error` with counts: `failedCount` calendars were not started;
+`reasons` names the errors (throttling, a missing permission after a deploy). `error` with a
+`reason` and no count: the list of the calendars could not be read. The line names no
+calendar; which calendars got their mail is in the mailer's lines of kind `daily`, one a
+calendar and hour, with `calendarId` and `outcome` (`sent`, `not_the_hour`, `already_sent`,
+`switched_off`, `no_recipient` for a calendar whose Administrator has not accepted yet, which
+is a warning every day until they do).
+
+A mailer's run that fails for one calendar is the mailer's own alarm, `MailerErrorsAlarm`,
+and Lambda's retries of that run; it does not stop the other calendars.
+
+The mail that was missed: section 7.5.
+
+### 7.5 A calendar's daily mail by hand
+
+**In the cloud there is no command for it**, on purpose: the mailer accepts a "now" only on
+the local stack. Two ways, both in the page, as that calendar's Administrator or as a
+super-user inside the calendar:
+
+- **"E-mail…" in the week**, over the dates wanted: a mail on demand with the appointments of
+  that range as an Excel file, to the asker's own address. It is the quick answer to "I did
+  not get today's mail". Five a person and day.
+- **The daily mail itself, at the next whole hour**: "Settings", "Daily e-mail", the hour set
+  to the next whole hour, saved before minute 0; the mail goes to the calendar's
+  Administrator with its two files; then the hour set back. It works once a local day for a
+  calendar: when the day's mail already went (the mailer's line says `already_sent`), it is
+  not sent again, and "E-mail…" is the way.
+
+**On the local stack** (`docs/COMMANDS.md` section 3.5), with `local:up`, `local:api` and
+`local:lambda` running:
+
+- `DYNAMODB_PORT=8002 npm run mail:daily -w backend -- [<instant>]`: starts the starter once,
+  as the timer does, for every local calendar; it takes no calendar. With an instant, a whole
+  minute in UTC such as `2026-12-01T06:00:00.000Z`, the runs behave as if it were that
+  moment, so a calendar whose hour is 7 in `Europe/Rome` gets its mail. To send one
+  calendar's mail again the same day, delete that day's mark in the table `mail`.
+- `DYNAMODB_PORT=8002 npm run mail:send -w backend -- calendar <email> <from> <to> <calendarId>`:
+  one mail on demand of one calendar, to its Administrator's or a super-user's address, the
+  dates as `YYYY-MM-DD`, the calendar by its identifier (left out, the first local
+  calendar); `mine` in the place of `calendar` for a User's own. It counts nothing.
+
+Both mails land in the fake mail, http://localhost:8025.

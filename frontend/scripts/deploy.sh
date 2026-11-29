@@ -222,7 +222,7 @@ if [[ "$dry_run" == true ]]; then
   echo "  8. check, with curl and no credentials:"
   echo "       $PAGE_URL/                   200, Content-Security-Policy: $POLICY"
   echo "       $PAGE_URL/app.js             200, text/javascript"
-  echo "       $PAGE_URL/api/calendar       401, the API's JSON"
+  echo "       $PAGE_URL/api/me             401, the API's JSON"
   echo "       $PAGE_URL/api/no-such-route  404, the API's JSON"
   echo "  9. print $PAGE_URL"
   exit 0
@@ -341,11 +341,11 @@ else
 fi
 
 # No token: the API itself refuses, with its own JSON.
-ask /api/calendar
+ask /api/me
 if [[ "$STATUS" == 401 && "$(header content-type)" == application/json* && "$(api_message)" == Unauthorized ]]; then
-  pass "GET /api/calendar -> 401, the API's JSON"
+  pass "GET /api/me -> 401, the API's JSON"
 else
-  fail "GET /api/calendar -> $STATUS, content type: $(header content-type)"
+  fail "GET /api/me -> $STATUS, content type: $(header content-type)"
 fi
 
 # No route of the API: its own JSON again, not a page of the distribution or of the bucket.

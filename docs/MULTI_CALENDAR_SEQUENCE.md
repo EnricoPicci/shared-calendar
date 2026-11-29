@@ -2,9 +2,9 @@
 
 | | |
 |---|---|
-| Status | Agreed with the Product Owner in the session of 2026-11-27. Steps 1 to 3 are done (`main` at the tag `v3.1.0`). Step 4 is under way: `main` is merged into the branch `multi-calendar`, the design is corrected against it (its version 4, its decisions confirmed) and the plan is written (`docs/MULTI_CALENDAR_PLAN.md`, version 1, for the Product Owner's review); nothing is built. Step 5 is open: AWS has not granted production access |
-| Date | 2026-11-27, the states of the steps as of 2026-11-28 |
-| What it is | The order in which three pieces of work reach `main` and the cloud: e-mail (`docs/EMAIL_PLAN.md`, its step m10), the two languages (`docs/MULTILANGUAGE_PLAN.md`) and several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`, designed, no plan yet) |
+| Status | Agreed with the Product Owner in the session of 2026-11-27. Steps 1 to 3 are done (`main` at the tag `v3.1.0`). Step 4 is under way: its build is finished (steps cal1 to cal16 of `docs/MULTI_CALENDAR_PLAN.md`, on the branch `multi-calendar`, pushed) and its release is not started: nothing of it is deployed, and `main` and the cloud are still at `v3.1.0`. Next: the plan's Stop 4, the Product Owner's word on what the build left open, then the release's own brief. Step 5 is open: AWS has not granted production access |
+| Date | 2026-11-27, the states of the steps as of 2026-11-29 |
+| What it is | The order in which three pieces of work reach `main` and the cloud: e-mail (`docs/EMAIL_PLAN.md`, its step m10), the two languages (`docs/MULTILANGUAGE_PLAN.md`) and several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`, built by `docs/MULTI_CALENDAR_PLAN.md`) |
 | Why it exists | Step m10 of `docs/EMAIL_PLAN.md` waits for AWS to grant production access to Amazon SES, a wait of unknown length that held everything behind it. This order takes that wait off the path |
 | What it does not do | It changes no plan. `docs/EMAIL_PLAN.md` and `docs/MULTILANGUAGE_PLAN.md` were changed by their own sessions, on their own branches (section 4) |
 
@@ -27,7 +27,7 @@
 | 1 | Done | `ef6ddc4`, tag `v3.0.0`: the addresses were verified within part A of step m10 of `docs/EMAIL_PLAN.md` |
 | 2 | Done | `ef6ddc4`, tag `v3.0.0` |
 | 3 | Done | `491ca3c`, tag `v3.1.0` |
-| 4 | Under way | Its point 1, the merge of `main` at `491ca3c` into the branch, is done, and its point 2, the design corrected, is written as version 4 of `docs/MULTI_CALENDAR_ARCHITECTURE.md`, and its point 3 as version 1 of `docs/MULTI_CALENDAR_PLAN.md`. Points 4 and 5 are open |
+| 4 | Under way: built, not released | Its points 1 to 4 are done: `main` at `491ca3c` merged into the branch, the design corrected (`docs/MULTI_CALENDAR_ARCHITECTURE.md`, at its version 8), the plan written, and the plan's steps cal1 to cal16 built on the branch, pushed. Point 5, the release as `v4.0.0` and the merge into `main`, is not started: it follows the plan's Stop 4 and has a brief of its own |
 | 5 | Open | AWS has not granted production access. Part B of step m10 of `docs/EMAIL_PLAN.md` is owed, from `main` |
 
 ---
@@ -138,15 +138,30 @@ section 5.12). Still owed on `main`, by that work: the look at the daily mail in
    runs in the cloud: if the first real invitations show a fault of v3.0.0, `main` must still
    be deployable to fix it.
 5. Deploy v4.0.0 from the branch, then merge the branch into `main`, once, as the branch
-   `slot-5min` was.
+   `slot-5min` was. **Nothing is migrated**: the release starts clean, with a super-user, a
+   first calendar created in the page and its set-up made again by hand
+   (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.7). The order of the release is
+   `docs/MULTI_CALENDAR_PLAN.md` section 5, and the operator's steps are `docs/RUNBOOK.md`
+   section 2.5.
 
 **Done when** v4.0.0 is deployed and the branch is merged into `main`.
 
-**State: under way.** Point 1 is done: `main` at `491ca3c` is merged into the branch, without a
-conflict. Point 2 is written: version 4 of `docs/MULTI_CALENDAR_ARCHITECTURE.md`, its
-decisions confirmed on 2026-11-28. Point 3 is written: version 1 of
-`docs/MULTI_CALENDAR_PLAN.md`, for the Product Owner's review. Points 4 and 5 are open. Whenever `main` moves again (part B
-of step m10, a fix of a release), the branch merges it again.
+**State: under way, built and not released.** Point 1 is done: `main` at `491ca3c` is merged
+into the branch, without a conflict. Point 2 is done: the design was corrected against `main`
+(its version 4, decisions confirmed on 2026-11-28) and then by what the build found, up to
+its version 8. Point 3 is done: `docs/MULTI_CALENDAR_PLAN.md`. **Point 4 is done: the build
+is finished**, the plan's steps cal1 to cal16 in four parts (the facts tried; the back end up
+to the privacy gate; the back end completed; the page, and the release prepared), each
+committed on the branch `multi-calendar`, pushed. **Point 5 is not started**: nothing is
+deployed, the stack `shared-calendar-api` was not read or changed by the build, and `main` and
+the cloud are at `v3.1.0`.
+
+What is next, in this order: the plan's **Stop 4**, where the Product Owner reads the Italian
+wordings and decides what the build left open (the list is `docs/RUNBOOK.md` section 5.3);
+then **the release's brief**, written at that stop; then the release, the items R1 to R12 of
+the plan's section 5, each on the Product Owner's word. There is no migration to write or to
+run. Whenever `main` moves again (part B of step m10, a fix of a release), the branch merges
+it again, which is the release's first item.
 
 ### Step 5. Production access, whenever AWS grants it
 
