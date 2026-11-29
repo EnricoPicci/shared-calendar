@@ -2,8 +2,8 @@
 
 | | |
 |---|---|
-| Status | Proposal v4, agreed in its decisions, for the Product Owner's last reading before the plan (v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. No plan exists yet: `docs/MULTI_CALENDAR_PLAN.md` is written after this document is agreed |
-| Date | 2026-11-27, corrected on 2026-11-28 |
+| Status | Proposal v5, agreed in its decisions; its facts tried (v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
+| Date | 2026-11-27, corrected on 2026-11-28, its facts tried on 2026-11-29 |
 | Brief | `prompts/cal-c01-plan-multiple-calendars.md`, with the answers of the clarification round (section 2.2); `prompts/cal-c02-revise-design-and-plan.md` for v4 |
 | Designed against | `main` at commit `491ca3c`, tag `v3.1.0`: e-mail at the stage `on` in SES's sandbox (part A of step m10 of `docs/EMAIL_PLAN.md`, released as `v3.0.0`) and the two languages (`docs/MULTILANGUAGE_PLAN.md`, released as `v3.1.0`), both deployed. Part B of step m10 is still to come |
 | Builds on | `docs/ARCHITECTURE.md` (sections 3, 4, 5, 6 and 7), `docs/SHARED_CALENDAR_SPEC.md` (sections 4, 8, 10 and 13), `docs/EMAIL_ARCHITECTURE.md` (sections 4, 5, 6 and 13), `docs/CONVERSATIONAL_ARCHITECTURE.md` (sections 4, 8 and 9), `docs/MULTILANGUAGE_ARCHITECTURE.md` (sections 4, 5, 7, 8 and 9) |
@@ -18,8 +18,9 @@ and what you, as Product Owner and operator, have to decide and do. It edits no 
 document: section 17 says, document by document, what the plan's steps will change in each.
 
 The facts about AWS were read on 2026-11-27 in AWS's documentation (section 22). What `main`
-holds was read in the repository on 2026-11-28. Nothing was tried on the local stack: what must
-be tried before the first step is listed in section 14.1.
+holds was read in the repository on 2026-11-28. What had to be tried was tried on 2026-11-28 and
+2026-11-29, on the local stack and in a small stack of its own in AWS: section 14.1 says what
+was found.
 
 ---
 
@@ -445,15 +446,17 @@ Owner before the release (section 11.6).
 
 - **Cognito's invitation.** It cannot name a calendar: Cognito hands the function the account,
   not the reason it was made. "Hello, you have been invited to a shared calendar. Sign in at
-  {page address} with your e-mail address and this temporary password: {password}. You will be
-  asked to choose your own password, then you can accept or decline the invitation. The
-  temporary password works once and expires in 7 days. If you did not expect this e-mail,
-  ignore it." It replaces the words of `MailTexts.invitation`, whose line "Username" goes.
-  Whether Cognito's placeholder for the username prints the address or the made identifier in
-  such a pool is to be confirmed (section 14.1); the message must hold the placeholder
-  (`docs/EMAIL_ARCHITECTURE.md` section 22.1), so the wording follows what it prints. The
-  template's own `InviteMessageTemplate` stays, in English, as what Cognito sends when the
-  function's answer is unusable.
+  {page address} with your e-mail address, {username}, and this temporary password:
+  {password}. You will be asked to choose your own password, then you can accept or decline
+  the invitation. The temporary password works once and expires in 7 days. If you did not
+  expect this e-mail, ignore it." It replaces the words of `MailTexts.invitation`, whose line
+  "Username" goes. The message must hold Cognito's placeholder for the username
+  (`docs/EMAIL_ARCHITECTURE.md` section 22.1), and in such a pool the placeholder prints the
+  e-mail address, not the made identifier (tried, section 14.1): so the sentence shows the
+  person the address to sign in with, which is the one the mail was sent to. The function
+  itself is handed the identifier as the account's name and the placeholder as a word, never
+  the address. The template's own `InviteMessageTemplate` stays, in English, with the same
+  sentence, as what Cognito sends when the function's answer is unusable.
 - **The mailer's invitation.** Subject "An invitation is waiting for you". Body: "Hello, you
   have been invited to a calendar. Sign in at {page address} to accept or decline." No
   calendar's name and no inviter's name: a mail is read on lock screens and forwarded, and the
@@ -865,7 +868,9 @@ Today five items (`docs/ARCHITECTURE.md` section 5.3). It becomes:
 A cancellation updates the appointment, writes the event and deletes the booked time under the
 calendar's lock; it frees time, so it needs no person's lock. A change does both, with both
 locks. A removal of a User cancels in chunks of 30 appointments (three items each, inside
-DynamoDB's limit of 100 items a transaction), where today's deletion takes 40.
+DynamoDB's limit of 100 items a transaction), where today's deletion takes 40. Tried on
+DynamoDB Local (section 14.1): a chunk of 30 with the lock and the link, 92 items, is written;
+101 items are refused.
 
 ### 10.4 The person's lock
 
@@ -933,9 +938,13 @@ appointment under the wrong person. Before the release the Administrator notes, 
 system, who must be invited again and the appointments still to come, as at step m9 of
 `docs/EMAIL_PLAN.md`.
 
-**To decide again when the plan is written**: if the calendar holds hundreds of future
-appointments by then, carrying them over (accounts made by the script and matched by address)
-may be worth its risk. The plan's first step counts them.
+**Counted in the plan's first step**, on 2026-11-29, with one read that answers numbers and no
+item: the cloud's calendar holds **2 booked appointments still to come** (of 54 items from the
+day before onwards, the others cancelled or ended). Carrying over was to be weighed "if the
+calendar holds hundreds of future appointments": it holds two. **Decided by the Product Owner
+at the plan's Stop 1, on 2026-11-29: nothing is carried over**, as decision K11 says; the
+migration deletes the appointments with the rest, and those still to come are booked again by
+hand after the release. The count is taken again at the release, with the last backup.
 
 ---
 
@@ -1171,19 +1180,20 @@ plan, now that a screen is the Administrator's by the calendar chosen and not by
 
 ### 14.1 To try before the first step
 
-The emulator's rows were tried on 2026-11-28, before the plan was written, since the first of
-them could change the design: it does not. What was found is under the table. The other rows
-are tried in the plan's first step, and the design is corrected by what they find.
+Every row is tried, and none changes a decision. The emulator's rows were tried on 2026-11-28,
+before the plan was written, since the first of them could change the design; the others on
+2026-11-28 and 2026-11-29, in the plan's first step. What was found is in the table's last
+column and, at length, under it.
 
-| To try | Why it matters | If it fails |
-|---|---|---|
-| **Tried, below.** `cognito-local` with a pool whose sign-in name is the e-mail address: create, sign in by address, the made identifier, `AdminGetUser` by address | the whole local stack and every journey sign in this way | the local seed makes accounts whose username is the address, behind the module `backend/src/lib/cognito.ts`, and the difference is written in section 8 of `docs/ARCHITECTURE.md` with the other differences of the emulator |
-| What Cognito's `{username}` placeholder prints in the invitation of such a pool | the invitation's text (section 5.5) | the text does without the sentence that repeats the address |
-| The `username` claim of an access token of such a pool | the authorizer passes the identifier on | the handlers use `sub`, which is the identifier in any case |
-| The replacement of the pool in CloudFormation: a new logical resource beside the old one, the old one removed in a later deploy (it has deletion protection) | the release's order (section 18) | the old pool is removed by hand after the release, and the runbook says how |
-| The limit of 100 items a transaction, against the removal's chunks of 30 | section 10.3 | smaller chunks |
-| **Tried, below.** `cognito-local` with such a pool: `GetUser` and `UpdateUserAttributes` with the person's token, `locale` stored and answered | the page's language (section 4.2), tried on today's kind of pool only (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 17) | the same answer as the first row: accounts whose username is the address |
-| `sam local start-api` with the functions this design adds (13 new and 4 removed, on the 39 of today) | the local API has stalled on a new function before (`docs/MULTILANGUAGE_PLAN.md` finding F9) | the time of the first request measured before and after each step that adds functions; a stall told from a slow start with `docker ps`; one restart tried, then the step stops and asks |
+| Tried | Why it matters | If it had failed | Found |
+|---|---|---|---|
+| `cognito-local` with a pool whose sign-in name is the e-mail address: create, sign in by address, the made identifier, `AdminGetUser` by address | the whole local stack and every journey sign in this way | the local seed makes accounts whose username is the address, behind the module `backend/src/lib/cognito.ts`, and the difference is written in section 8 of `docs/ARCHITECTURE.md` with the other differences of the emulator | **Tried, holds.** The fallback is not needed |
+| What Cognito's `{username}` placeholder prints in the invitation of such a pool | the invitation's text (section 5.5) | the text does without the sentence that repeats the address | **Tried in AWS.** It prints the e-mail address. The sentence stays and shows it (section 5.5) |
+| The `username` claim of an access token of such a pool | the authorizer passes the identifier on | the handlers use `sub`, which is the identifier in any case | **Tried in AWS.** The identifier, equal to `sub` |
+| The replacement of the pool in CloudFormation: a new logical resource beside the old one, the old one removed in a later deploy (it has deletion protection) | the release's order (section 18) | the old pool is removed by hand after the release, and the runbook says how | **Tried in AWS, in part.** A new pool is a plain "Add". A pool with deletion protection is not removed by CloudFormation: the removal fails and the pool stays, until its protection is off. Hence two deploys for the old pool, the plan's item R12 |
+| The limit of 100 items a transaction, against the removal's chunks of 30 | section 10.3 | smaller chunks | **Tried on DynamoDB Local.** 92 items written in one transaction, 101 refused. Chunks of 30 stand |
+| `cognito-local` with such a pool: `GetUser` and `UpdateUserAttributes` with the person's token, `locale` stored and answered | the page's language (section 4.2), tried on today's kind of pool only (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 17) | the same answer as the first row: accounts whose username is the address | **Tried, holds** |
+| `sam local start-api` with the functions this design adds (13 new and 4 removed, on the 39 of today) | the local API has stalled on a new function before (`docs/MULTILANGUAGE_PLAN.md` finding F9) | the time of the first request measured before and after each step that adds functions; a stall told from a slow start with `docker ps`; one restart tried, then the step stops and asks | **Measured, as the base.** With today's 39 functions, the first request after a fresh start, authorizer and function both cold: 0.98 s, 0.65 s and 0.61 s in three starts. Each step that adds functions measures again |
 
 **Tried on the local Cognito** (`jagregory/cognito-local:5.3.0`) on 2026-11-28, with a
 throw-away pool whose `UsernameAttributes` is `email`, one person made, read, written and
@@ -1212,30 +1222,62 @@ the cloud will.
 
 **In the cloud, on the new pool.** The cloud's facts of `docs/MULTILANGUAGE_ARCHITECTURE.md`
 section 17 were tried on today's pool. A new pool with a new app client makes one of them
-pointless and four of them new:
+pointless and four of them new. They need a pool in AWS: the emulator knows no write list and
+calls no invitation function. So they were tried in the plan's first step (decision K32), in a
+small stack of its own, and all four hold:
 
 | Fact of that section | On the new pool |
 |---|---|
 | The app client is changed in place, its id unchanged | Pointless: the new pool has a new app client and a new id, which the page receives at its release, as it receives the API's address. Everybody signs in again in any case |
-| A write list of `locale` alone is accepted | **To try again.** A pool whose sign-in name is the e-mail address may count the address as an attribute the app client must be able to write. AWS's guide, read on 2026-11-28, does not say (section 22). The new pool's schema declares no required attribute, as today's, so that nothing forces another name into the list |
-| A person's own token cannot write its e-mail and can write `locale` | **To try again**, and it matters more: the e-mail is the sign-in name |
-| `GetUser` answers `locale` with the default read list | **To try again** |
-| The invitation function is called for an invitation and its resend, and its mail arrives | **To try again**, with what Cognito's placeholder for the username prints (the second row of the table above) |
+| A write list of `locale` alone is accepted | **Tried, holds.** The stack was created and AWS stores the list as `locale` alone. A pool whose sign-in name is the e-mail address does not count the address as an attribute the app client must be able to write. The schema declares no required attribute; Cognito answers `sub` as the only required one |
+| A person's own token cannot write its e-mail and can write `locale` | **Tried, holds.** `locale` is written; `email` is refused, `given_name` is refused, and `locale` with `given_name` in one call is refused whole (`NotAuthorizedException` each time), nothing of it stored |
+| `GetUser` answers `locale` with the default read list | **Tried, holds** |
+| The invitation function is called for an invitation and its resend, and its mail arrives | **Tried, holds.** Two calls in its log, both `CustomMessage_AdminCreateUser`; two mails received, with the function's words, from the sender at the domain |
 
-They need a pool in AWS, and the emulator cannot answer them: it knows no write list and calls
-no invitation function. **They are tried in the plan's first step** (decision K32), in a small
-stack of its own: a pool made as the new one will be, its app client with the write list, the
-invitation function, and nothing of the application. The operator deploys it and deletes it the
-same day, each command on their word; it costs nothing and does not touch the stack
-`shared-calendar-api`. The same stack answers the second and third rows of the first table
-above, what the placeholder for the username prints and what the token's `username` claim
-holds. Its invitation goes to an address verified at SES, the operator's.
+**Tried in AWS** on 2026-11-29, in the stack `shared-calendar-pool-trial` in `eu-north-1`: a
+pool with `UsernameAttributes` `email`, `CaseSensitive` `false`, self sign-up off, deletion
+protection on, sending through the domain's SES identity; its app client with
+`ALLOW_USER_PASSWORD_AUTH` and the write list of `locale`; the group `superuser`; an invitation
+function of a few lines. One person was made at an address of the operator's verified at SES,
+and deleted at the end; the stack and its pool no longer exist. No table, no API, and the
+stack `shared-calendar-api` was not touched.
 
-If a write list of `locale` alone is refused, the list would also name what Cognito demands,
-and the gap that `docs/MULTILANGUAGE_ARCHITECTURE.md` section 4.4 closed would be open again
-for that attribute: decision K26 is then read again with the Product Owner, before the second
-step. The release's deploy reads the same facts once more in its change set and with a
-throw-away person, as a check and no longer as a trial.
+- **The account.** `AdminCreateUser` with the address makes an account whose name is a made
+  identifier, equal to its `sub`, in the state `FORCE_CHANGE_PASSWORD`. A second
+  `AdminCreateUser` for the address is refused (`UsernameExistsException`), and so is one for
+  the address in capitals: one account an address, whatever the case. `AdminGetUser` answers by
+  the address, by the address in capitals and by the identifier, each time with the identifier
+  as the account's name; `ListUsers` finds the address by filter; the resend, the permanent
+  password and the deletion are accepted by the address, the group's call by the identifier.
+- **The sign-in.** By the address and by the address in capitals, to the same account. The
+  access token's `username` and `sub` are both the identifier; it carries no address. The id
+  token carries `email`, and its `cognito:username` is the identifier. A member's new access
+  token holds `superuser` in its groups.
+- **Found, and harmless**: Cognito also signs a person in by the identifier in the place of the
+  address. Nobody is shown an identifier to type, and it opens nothing without the password.
+- **The invitation.** The function is handed the identifier as the account's name and the two
+  placeholders as words (`{username}`, `{####}`). In the mail Cognito prints the e-mail
+  address for the first and the temporary password for the second. The mail comes from the
+  stack's sender at the domain. The resend is a second call of the same kind and a second mail
+  with a new password.
+- **The stack deleted.** CloudFormation deletes what hangs on the pool first (the app client,
+  the group, the permission that lets the pool call the function), then the pool refuses: "The
+  user pool cannot be deleted because deletion protection is activated". The stack ends as
+  `DELETE_FAILED` with the pool left, and with it what was to be deleted after it. With the
+  protection turned off, a second deletion removes the rest. For the trial the protection was
+  turned off with `aws cognito-idp update-user-pool`, a command that sets every setting it
+  does not name back to its default: right for a pool about to be deleted, wrong for one that
+  must go on working, whose protection is changed through the template.
+- **Not tried**: a person invited at an address that is not verified at SES (section 5.7), and
+  the first sign-in with the temporary password through "choose your password", which the
+  emulator's trial covers and the release's look repeats.
+
+**Tried on the local stack** on 2026-11-28: the transaction and the first request of the last
+two rows of the first table. The transaction ran on a throw-away table of DynamoDB Local: per
+appointment an update, an event and a deletion, with the lock's and the link's updates.
+
+The release's deploy reads the same facts once more, in its change set and with a throw-away
+person, as a check and no longer as a trial.
 
 ### 14.2 The local stack
 
@@ -1521,13 +1563,13 @@ the language of each invitation; K28, the default language is the stack's; K29, 
 `POST /hello` in English; K30, the two error codes that go; K31, the documents changed step by
 step; K32, the facts of the new pool tried early, in a stack of its own.
 
-Still to settle, when the plan is written: whether people and appointments are carried over
-after all, by the count of section 10.7; and the trials of section 14.1 that are still open.
+Settled at the plan's Stop 1, on 2026-11-29: people and appointments are not carried over
+(the count of section 10.7 is 2). The trials of section 14.1 are all done.
 
 **Do** (as operator, when the plan reaches them):
 
 1. In the plan's first step: deploy the small stack of decision K32, receive its invitation,
-   and delete the stack the same day.
+   and delete the stack the same day. Done on 2026-11-29.
 2. Before the release of v4.0.0: tell the Administrator and the testers that they will be
    invited again and will sign in with their e-mail address; have the last Excel backup; note
    the appointments still to come.
@@ -1572,9 +1614,11 @@ Read on 2026-11-28:
 Also read on 2026-11-28, the section "Attribute permissions and scopes" of "Working with user
 attributes" (the second source above): an app client with no `WriteAttributes` may write every
 standard attribute, and a list limits it. It does not say whether the app client of a pool
-whose sign-in name is the e-mail address accepts a list of `locale` alone: listed in section
-14.1, to try.
+whose sign-in name is the e-mail address accepts a list of `locale` alone: tried, it does
+(section 14.1).
 
-Not read yet, and listed in section 14.1 to be confirmed before the first step: the printed
-value of the invitation's username placeholder and the token's `username` claim in such a pool,
-the emulator's support, and the replacement of a pool that has deletion protection.
+What AWS's documents did not say was tried, and is no longer open: the printed value of the
+invitation's username placeholder, the token's `username` claim in such a pool, the write list
+of `locale` alone, the emulator's support, and what CloudFormation does with a pool that has
+deletion protection. The answers are in section 14.1, tried on 2026-11-28 (the emulator, the
+local stack) and on 2026-11-29 (AWS).

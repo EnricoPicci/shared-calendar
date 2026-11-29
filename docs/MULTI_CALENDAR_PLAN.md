@@ -1,8 +1,11 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v1 (2026-11-28): the plan, after the Product Owner's decisions of the brief, the
-confirmation of K26 to K32 and the answers to two questions of planning (section 2).
-**Brief:** `prompts/cal-c02-revise-design-and-plan.md`.
+**Version:** v2 (2026-11-29): step cal1 done, the facts tried and every one holding; item R12
+written by what the trial's deletion showed; finding F10's base measured. v1 (2026-11-28): the
+plan, after the Product Owner's decisions of the brief, the confirmation of K26 to K32 and the
+answers to two questions of planning (section 2).
+**Brief:** `prompts/cal-c02-revise-design-and-plan.md`; `prompts/cal-c03-step-cal1-the-facts.md`
+for step cal1.
 **Governed by:** `docs/MULTI_CALENDAR_ARCHITECTURE.md` (decisions K1 to K32, points Q1 to Q6),
 and through it `docs/ARCHITECTURE.md`, `docs/SHARED_CALENDAR_SPEC.md`,
 `docs/EMAIL_ARCHITECTURE.md`, `docs/MULTILANGUAGE_ARCHITECTURE.md` (decisions L1 to L16),
@@ -193,7 +196,10 @@ Read in the code on 2026-11-28, on the branch at `main`'s `491ca3c`.
   that add functions are cal7 (six), cal9 (two) and cal11 (six, one without a route); cal6
   removes five, of which one comes back in cal7. Each of them measures the first request of the local API before and after,
   tells a stall from a slow start with `docker ps`, tries one restart, and stops at a second
-  stall (section 6.3).
+  stall (section 6.3). **The base, measured in step cal1 with the 39 functions of today**: after
+  a fresh `local:api` (build and start 8 to 13 s), the first request to `GET
+  /calendar/settings`, which starts two containers, the authorizer's and the function's, took
+  0.98 s, 0.65 s and 0.61 s in three starts.
 - **F11. The lint rule of the gate.** The rules of `eslint.config.js` forbid imports; none
   demands a call. "A handler of a route that names a calendar calls the gate first" is a rule
   of its own, written as `scripts/eslint-doc-references.mjs` is, with its own test.
@@ -252,7 +258,31 @@ one of section 6.2 unless more is said), the documents it merges into (the desig
 - **Documents:** `docs/MULTI_CALENDAR_ARCHITECTURE.md` alone.
 - **Stop 1.**
 
-**As done (step cal1).**
+**As done (step cal1).** Done on 2026-11-28 and 2026-11-29; every fact holds and no decision
+of the design changes (its version 5, section 14.1, has each answer). **In AWS**, the stack
+`shared-calendar-pool-trial`, seven resources, its change set read before it ran: the app
+client's write list of `locale` alone is accepted; one person, made at an address of the
+operator's verified at SES, got the invitation and its resend, worded by the function, from
+the sender at the domain, with Cognito's placeholder for the username printing the e-mail
+address; the sign-in works by the address and by the address in capitals, and the access
+token's `username` and `sub` are both the made identifier; the person's token writes `locale`
+and is refused on `email` and on `given_name`; a second account for the address is refused,
+in capitals too; `AdminGetUser` answers by the address and by the identifier. Found beside
+them: Cognito also signs in by the identifier, which is harmless. The stack's deletion failed
+at the pool, as expected, after CloudFormation had deleted the app client, the group and the
+function's permission; the operator had the protection turned off and the second deletion
+removed everything: item R12 is written by it. The person, the pool and the stack are gone.
+**Locally**: a transaction of 92 items (a chunk of 30 appointments, the lock, the link) is
+written by DynamoDB Local and one of 101 is refused, so the chunk of 30 stands; the first
+request's base is in finding F10. **The count**: 2 booked appointments still to come in the
+cloud's calendar; at Stop 1 the Product Owner decided that nothing is carried over (the
+design's section 10.7). **Differed from the plan**: the facts' script set a random permanent password for the
+sign-ins and did not use the mail's temporary one, so that no password was typed or shown,
+and the first sign-in through "choose your password" stays proved by the emulator alone until
+the release; the stack's deploy went through a change set made first and executed after its
+reading, not through `sam deploy`'s own question. The trial's folder,
+`backend/scripts/pool-trial/`, is removed. No test, no file of the application. Step cal2
+finds the invitation's sentence settled (the design's section 5.5) and nothing else new.
 
 ### Part B. The back end, up to the privacy gate
 
@@ -602,7 +632,7 @@ Each item on the Product Owner's word, in this order. A brief of its own is writ
 | R9 | The facts of the new pool checked again, the smoke test, the logs read | The design's section 14.1; every log group searched for `level` `error` |
 | R10 | The operator's look | Two Administrators and one person linked to both, at verified addresses: the invitations, the two calendars, busy elsewhere, the closing mail of a throw-away calendar |
 | R11 | The record in `docs/RUNBOOK.md` section 5, the tag `v4.0.0`, the branch merged into `main` | `docs/MULTI_CALENDAR_SEQUENCE.md` closed |
-| R12 | The old pool retired, from `main` | Two deploys: its deletion protection off, then its resources and the parameter `AdminUsername` removed. Not before the Product Owner says the way back is no longer wanted |
+| R12 | The old pool retired, from `main` | Two deploys: its deletion protection off, then its resources and the parameter `AdminUsername` removed. Not before the Product Owner says the way back is no longer wanted. What step cal1 showed: a deploy that removes a pool whose protection is on deletes what hangs on the pool first (its app client, its groups, its permissions), then fails at the pool and leaves it, so one deploy would leave the stack half changed. The protection is turned off in the template, never with `aws cognito-idp update-user-pool`, which sets every setting it does not name back to its default; and the first deploy's change set must show the pool "Modify", not "Replace" |
 
 **To go back**, until R12: `main` at `v3.1.0` deployed again, the API then the page. The old
 pool and its accounts are untouched. The set-up of the calendar, which the migration moved, is
@@ -726,5 +756,5 @@ tried.
 
 Changing one's e-mail address; a second factor for super-users (point Q4); a calendar handed to
 another Administrator; a time zone or a default language per calendar; a Reply-To per calendar;
-notifications to Users; carrying over people and appointments, unless Stop 1 decides otherwise;
+notifications to Users; carrying over people and appointments (decided at Stop 1);
 part B of step m10 of `docs/EMAIL_PLAN.md`; the GDPR work.
