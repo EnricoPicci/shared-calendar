@@ -20,6 +20,8 @@ Ideas used here, explained once for all journeys:
   a super-user and to a User, and the mail follows; what the caller is on the calendar decides
   what it holds, never the body (`docs/EMAIL_ARCHITECTURE.md` section 9.1,
   `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
+- The subject of the Administrator's and of the super-user's mail names the calendar; a User's
+  names none (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
 - The limits: a range longer than 366 days is `400 invalid_request`; the sixth request of a
   local day is `429 mail_limit_reached` (`docs/EMAIL_ARCHITECTURE.md` section 6.5).
 - A person with no accepted link to the calendar is `404 calendar_not_found`
@@ -87,13 +89,15 @@ sequenceDiagram
 
 The Administrator asks. The test checks the answer is exactly `202 { status: "queued" }`. It
 waits for the mail of `admin@example.com` (`waitForMails()`) and checks: exactly one, to that
-address alone, a subject starting `Calendar, ` (the kind `calendar`), and a file whose rows
+address alone, a subject starting `Calendar "Studio Ada", ` (the kind `calendar`, which names
+its calendar), and a file whose rows
 marked `MARK` are three: the journey's appointments, whoever booked them.
 
 ## Test 2: the super-user's mail
 
 The super-user asks. The test checks `202 { status: "queued" }`; then exactly one mail to
-`superuser@example.com`, to that address alone, its subject starting `Calendar, `, and three
+`superuser@example.com`, to that address alone, its subject starting
+`Calendar "Studio Ada", `, and three
 rows marked `MARK` in its file. The gate answers a super-user as `superuser`, which the route
 treats as the Administrator: the kind is `calendar`, and the mail goes to the super-user's own
 address, not to the Administrator's.
@@ -101,7 +105,8 @@ address, not to the Administrator's.
 ## Test 3: a User's mail, with nothing in it
 
 `mail-bob` asks. The test checks `202 { status: "queued" }`; then, in the mail that comes to
-`mail-bob@example.com`, that address as the recipient, the plain text
+`mail-bob@example.com`, that address as the recipient, a subject starting
+`Your appointments, ` that does not hold the calendar's name, the plain text
 `You have no appointments in this period.`, and a file of one row, the headings: the new account
 owns no appointment, so even the one the first `mail-bob` booked on `D` is not there. `mail-bob`
 has used one of the day's five.
@@ -164,4 +169,4 @@ and so a fresh count, and deletes the two seeded people's counts before it asks.
 | The limits | `MAIL_LIMITS` in `shared/src/mail/` |
 | The mailer and the fake mail | as in [the page of the block before](mail-mailer.md) |
 | Test helpers | in the file: `newUser()`, `rowsOf()`, `journeyRows()`, the block's `ask()` and `forgetCountOf()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `subOf()`, `deleteMailItem()`, `waitForMails()`, `forgetMailsTo()` |
-| Constants | `BOB`, `BOB_ADDRESS`, `MAIL_LIMITS.rangeDays`, `MAIL_LIMITS.mailsPerDay`; `ADMIN`, `SUPERUSER`, `DARIO` of `backend/tests/integration/setup.ts` |
+| Constants | `BOB`, `BOB_ADDRESS`, `MAIL_LIMITS.rangeDays`, `MAIL_LIMITS.mailsPerDay`; `ADMIN`, `SUPERUSER`, `DARIO`, `FIRST_CALENDAR` of `backend/tests/integration/setup.ts` |

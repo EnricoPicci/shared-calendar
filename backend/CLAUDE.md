@@ -48,27 +48,6 @@ Paths in this file are relative to `backend/`.
     calendar's and the person's, and checks `user_busy` over the person's booked times in
     every calendar; one that frees time (a cancellation) under the calendar's alone
     (`docs/ARCHITECTURE.md` section 5.3, "The two locks of a booking").
-- `calendarKeys.ts`: `calendarPartition`, the one function that builds a partition key from a
-  calendar's identifier (`CAL#<calendarId>#<kind>`), for `calendarDb.ts`, `calendarEvents.ts`
-  and `mailDb.ts`: none of them writes a partition key of a calendar itself. Also
-  `personPartition` (`PERSON#<personId>#<kind>`) and the keys of the calendars' list and names.
-- `access.ts`: the gate (`docs/ARCHITECTURE.md` section 3). A handler calls
-  `enterCalendar(calendarId, claims)`: `{ ok: true, access, role, actor }` or the answer to give
-  at once (`404 calendar_not_found`, or `500`), with its outcome and log fields. `role` is the
-  role the calendar's rules check (`admin` or `user`; a super-user is `admin`), `actor` what a
-  write stores (`{ id, role }`, a super-user as `superuser`), `access.role` the three-valued
-  role of the log line. `resolveAccess` is the question under it; `isSuperuser` the one of a
-  route that names no calendar. **A handler of a calendar's route calls the gate before any
-  function of `calendarDb.ts`, `mailDb.ts` or `calendarPeople.ts`**: the lint rule
-  `local/calendar-gate` (`scripts/eslint-calendar-gate.mjs`, its test
-  `tests/unit/lint/calendarGate.test.ts`) refuses the others, and any import of
-  `interimCalendar.ts`, once the handler is in `GATED_HANDLERS` of `eslint.config.js`.
-- `auth.ts`: `getClaims(event)` gives `Claims`, `{ sub, groups }`, as the authorizer attached
-  them. The token carries no role, no name and no address.
-- `interimCalendar.ts`: `INTERIM_CALENDAR_ID`, the one calendar of the two parts that are
-  given none (`docs/MULTI_CALENDAR_PLAN.md` decision D2): the assistant, through
-  `src/assistant/tools/calendarPath.ts`, and the daily run of `mailer.ts`. Nothing else
-  imports it: a handler takes its calendar from its path.
   - Its locked writes take the rule check as a callback (`check`), run on the data read inside
     the locked attempt; the writes that compare themselves with the rest of the calendar get
     the availability state (`CalendarState`: types, patterns, overrides and one-off windows
@@ -114,6 +93,27 @@ Paths in this file are relative to `backend/`.
     `end > now`; owner by the stored `userId`; status; by start).
   - A person is stored by identifier only (`userId`, actors `{ id, role }`): no username and
     no name is in the table.
+- `calendarKeys.ts`: `calendarPartition`, the one function that builds a partition key from a
+  calendar's identifier (`CAL#<calendarId>#<kind>`), for `calendarDb.ts`, `calendarEvents.ts`
+  and `mailDb.ts`: none of them writes a partition key of a calendar itself. Also
+  `personPartition` (`PERSON#<personId>#<kind>`) and the keys of the calendars' list and names.
+- `access.ts`: the gate (`docs/ARCHITECTURE.md` section 3). A handler calls
+  `enterCalendar(calendarId, claims)`: `{ ok: true, access, role, actor }` or the answer to give
+  at once (`404 calendar_not_found`, or `500`), with its outcome and log fields. `role` is the
+  role the calendar's rules check (`admin` or `user`; a super-user is `admin`), `actor` what a
+  write stores (`{ id, role }`, a super-user as `superuser`), `access.role` the three-valued
+  role of the log line. `resolveAccess` is the question under it; `isSuperuser` the one of a
+  route that names no calendar. **A handler of a calendar's route calls the gate before any
+  function of `calendarDb.ts`, `mailDb.ts` or `calendarPeople.ts`**: the lint rule
+  `local/calendar-gate` (`scripts/eslint-calendar-gate.mjs`, its test
+  `tests/unit/lint/calendarGate.test.ts`) refuses the others, and any import of
+  `interimCalendar.ts`, once the handler is in `GATED_HANDLERS` of `eslint.config.js`.
+- `auth.ts`: `getClaims(event)` gives `Claims`, `{ sub, groups }`, as the authorizer attached
+  them. The token carries no role, no name and no address.
+- `interimCalendar.ts`: `INTERIM_CALENDAR_ID`, the one calendar of the one part that is
+  given none (`docs/MULTI_CALENDAR_PLAN.md` decision D2): the assistant, through
+  `src/assistant/tools/calendarPath.ts`. Nothing else imports it: a handler takes its
+  calendar from its path, and the mailer's daily run goes over every calendar.
 - `assistantDb.ts` is the only module that knows the `assistant` table's item layout
   (`docs/ARCHITECTURE.md` section 5.4); `assistantConfig()` is read once per container. It
   never deletes, never retries and never logs: a writer that lost the race gets
@@ -185,9 +185,12 @@ Paths in this file are relative to `backend/`.
   the role's kind. Their handlers: `sendCalendarMail.ts` (`POST /calendars/{calendarId}/mail`),
   `getMailSettings.ts` and `updateMailSettings.ts` (`/calendars/{calendarId}/mail/settings`,
   admin), all three through the gate as the calendar's handlers, and `mailer.ts` (no route;
-  kinds `calendar` and `mine`, the appointments of the event's calendar; `daily`, the hourly
-  timer's, which works on `INTERIM_CALENDAR_ID` alone and goes to that calendar's one
-  Administrator; and `invitation`, one mail with no file to a person who has an account,
+  kinds `calendar` and `mine`, the appointments of the event's calendar, `no_calendar` for one
+  that is gone or being deleted; `daily`, the hourly timer's, which goes over every calendar
+  of `listCalendars()`, one after the other, each with its own settings, mark and
+  Administrator: a failed calendar does not stop the others, and the run throws once all were
+  tried; one log line per calendar and one for the run, never a calendar's name; and
+  `invitation`, one mail with no file to a person who has an account,
   with the page's address from `PAGE_ADDRESS`; the error's name only in its log, an SES message
   can quote an address).
 - `http.ts`: `parseJsonBody` for bodies, `parseQuery` for query strings (the object a

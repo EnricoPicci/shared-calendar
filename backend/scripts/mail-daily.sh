@@ -6,10 +6,13 @@
 #
 # Without an instant the run reads the clock; with one (a whole minute, YYYY-MM-DDTHH:mm:00.000Z,
 # in UTC) it runs as if it were that moment, which env.local.json allows the local mailer alone
-# (MAIL_ALLOW_NOW). The run sends only at the hour of the daily mail's settings in the calendar's
-# time zone, at most once a day (docs/EMAIL_ARCHITECTURE.md section 6.2): it says what it did, and
-# its mail lands in the fake mail (http://localhost:8025). To send again the same day, delete that
-# day's mark (PK DAILY, SK the date) in the table mail at http://localhost:8001.
+# (MAIL_ALLOW_NOW). The run goes through every calendar, and takes none as an argument: each
+# calendar gets its mail only at the hour of its own settings in the calendar's time zone, at most
+# once a day (docs/EMAIL_ARCHITECTURE.md section 6.2). It says what it did for each calendar, by
+# identifier, and the mails land in the fake mail (http://localhost:8025). To send a calendar's mail
+# again the same day, delete that day's mark (PK CAL#<calendarId>#DAILY, SK the date) in the table
+# mail at http://localhost:8001. When a calendar fails the run ends in an error, after the others
+# were tried: the terminal of local:lambda has one line per calendar.
 #
 # Needs npm run local:up, local:api (for the build) and local:lambda. Local only: it talks to sam
 # local start-lambda on 127.0.0.1:3001, never to AWS.

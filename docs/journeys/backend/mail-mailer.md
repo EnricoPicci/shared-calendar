@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/mail.test.ts` |
 | `describe` | `the mailer run by hand (6.1, 6.3)` |
-| Tests | 1. "calendar: one mail to the Administrator's own address, From and Reply-To of the stack, the file with every appointment of the day and the names"<br>2. "mine: one mail to the User's own address, their appointments listed and in the file, nobody else's and no name"<br>3. "mine in Italian: a User whose language is Italian gets the mail, its list, its file and the file's name in Italian"<br>4. "an event carrying an address or a name of the account, or a kind not of the role, sends nothing"<br>5. "an identifier no account has is user_not_found, and sends nothing" |
+| Tests | 1. "calendar: one mail to the Administrator's own address, From and Reply-To of the stack, the file with every appointment of the day and the names"<br>2. "mine: one mail to the User's own address, their appointments listed and in the file, nobody else's and no name"<br>3. "mine in Italian: a User whose language is Italian gets the mail, its list, its file and the file's name in Italian"<br>4. "an event carrying an address or a name of the account, or a kind not of the role, sends nothing"<br>5. "an identifier no account has is user_not_found, and sends nothing"<br>6. "a calendar that does not exist, or is being deleted, is no_calendar, and sends nothing" |
 | Runs against | the local stack: the API on port 3000 (`sam local start-api`), the functions' invoke on port 3001 (`npm run local:lambda`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025 (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
@@ -27,7 +27,10 @@ Ideas used here, explained once for all journeys:
   `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
 - The mail, its file and the file's name are in the recipient's own language, read in Cognito
   with the address (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 8).
-- An event the mailer does not accept, or one for an identifier no account has, sends nothing
+- The subject of the Administrator's mail names the calendar, since a person may administer
+  several; a User's names none (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
+- An event the mailer does not accept, one for an identifier no account has, or one for a
+  calendar that does not exist or is being deleted, sends nothing
   (`docs/EMAIL_ARCHITECTURE.md` section 6.1).
 
 ## Who takes part
@@ -101,22 +104,24 @@ sequenceDiagram
   participant F as the fake mail
   end
   T->>L: 1 invoke, kind calendar
-  L->>C: 2 the account, by identifier
-  L->>D: 3 appointments and links
-  L->>C: 3 the Users, by identifier
-  L->>F: 4 SendEmail
-  L-->>T: 5 outcome sent
-  T->>F: 6 the mails of admin
+  L->>D: 2 the calendar
+  L->>C: 3 the account, by identifier
+  L->>D: 4 appointments and links
+  L->>C: 4 the Users, by identifier
+  L->>F: 5 SendEmail
+  L-->>T: 6 outcome sent
+  T->>F: 7 the mails of admin
 ```
 
 | Step | What happens |
 |---|---|
 | 1 | `runMailer()` sends the event `{ kind: calendar, calendarId, sub, role: admin, from: D, to: D, requestId }` and waits; `calendarId` is the first calendar's identifier, `sub` the Administrator's |
-| 2 | the mailer reads the account of that identifier, for its address and language (`getPerson()`) |
-| 3 | at the same time, it reads the appointments of `D`, every status, and the calendar's Users (`usersOfCalendar()`): the links to the calendar that are accepted with the role `user`, then each one's address and names in Cognito. An appointment holds its User's `userId` and nothing else of them |
-| 4 | it sends one mail to `admin@example.com`, with the file |
-| 5 | it answers `{ outcome: sent, appointmentCount }` |
-| 6 | the test reads the mails of `admin@example.com` from the fake |
+| 2 | the mailer reads the calendar of the event (`readCalendar()`): it is there and `active`, and its name, `Studio Ada`, goes into the subject |
+| 3 | it reads the account of that identifier, for its address and language (`getPerson()`) |
+| 4 | at the same time, it reads the appointments of `D`, every status, and the calendar's Users (`usersOfCalendar()`): the links to the calendar that are accepted with the role `user`, then each one's address and names in Cognito. An appointment holds its User's `userId` and nothing else of them |
+| 5 | it sends one mail to `admin@example.com`, with the file |
+| 6 | it answers `{ outcome: sent, appointmentCount }` |
+| 7 | the test reads the mails of `admin@example.com` from the fake |
 
 
 1. `runMailer()` invokes the mailer with the event of kind `calendar` for the Administrator,
@@ -126,7 +131,8 @@ sequenceDiagram
    - the sender `"Shared calendar" <noreply@example.com>` (`FROM`: the template's default
      domain) and the Reply-To `['local@example.invalid']` (`REPLY_TO`: the local stack's
      `AlertEmail`);
-   - a subject starting `Calendar, `, and a file named `calendar-D-to-D.xlsx`.
+   - a subject starting `Calendar "Studio Ada", `, the calendar's name (`FIRST_CALENDAR.name`)
+     between quotation marks, and a file named `calendar-D-to-D.xlsx`.
 3. It opens the file (`rowsOf()`, which also checks there is exactly one file). The test checks
    the heading row: `Date`, `Start`, `End`, `Type`, `E-mail`, `First name`, `Last name`,
    `Status`, `Cancelled because`, `Note`, `Booked at`.
@@ -144,7 +150,8 @@ sequenceDiagram
    `D` to `D`.
    The test checks `outcome` `sent`.
 2. It reads alice's mails. The test checks: exactly one, to `['alice@example.com']`, a subject
-   starting `Your appointments, `, the file `my-appointments-D-to-D.xlsx`.
+   starting `Your appointments, ` that does not hold the calendar's name, the file
+   `my-appointments-D-to-D.xlsx`.
 3. The test checks the plain text lists both of alice's appointments, each as
    `<start>–<end>, mail journey, <status>`. The list names nobody; that mail-bob's is not there
    is seen in the file.
@@ -189,16 +196,37 @@ that goes with the role) before it reads anything.
 The test invokes the mailer with a `mine` event whose `sub` is
 `00000000-0000-4000-8000-000000000000`, an identifier of the right shape that no account has. It
 checks the result is exactly `{ outcome: 'user_not_found' }`, and that `alice@example.com` holds
-no mail. The mailer reads the account first and stops there: it has no address to send to.
+no mail. The mailer finds the calendar, then reads the account and stops there: it has no
+address to send to.
+
+## Test 6: a calendar that is not there, or is being deleted
+
+The mailer reads the calendar of its event before anything else, and sends nothing for one that
+does not exist or whose state is not `active`. A journey reaches the state `deleting` through
+no route, so the test writes it.
+
+1. It removes the calendar item of `00000000000000000000000009` (`CLOSING`), should an
+   interrupted run have left it.
+2. It invokes the mailer with a `calendar` event of the Administrator whose `calendarId` is
+   `00000000000000000000000008` (`NO_CALENDAR`), an identifier of the right shape that no calendar
+   has. The test checks the result is exactly `{ outcome: 'no_calendar' }`.
+3. `putCalendarItem()` writes, straight in the table `calendar`, the calendar `Studio Chiuso`
+   under `CLOSING`'s identifier, in the state `deleting`, with the Administrator of the first
+   calendar as its Administrator. It has no link and no name item: the mailer reads neither.
+4. It invokes the mailer for that calendar twice: a `calendar` event of the Administrator and a
+   `mine` event of alice. The test checks each result is exactly `{ outcome: 'no_calendar' }`.
+5. A `finally` deletes the calendar item.
+
+The test checks that `admin@example.com` and `alice@example.com` hold no mail.
 
 ## What the block leaves
 
 - **The fake mail**: nothing for `admin@example.com`, `alice@example.com` and
-  `mail-bob@example.com` (tests 4 and 5 send none, each test starts by forgetting the first two, and
+  `mail-bob@example.com` (tests 4, 5 and 6 send none, each test starts by forgetting the first two, and
   test 3 forgets the third before and after).
 - **The calendar**: the three appointments of the file's `beforeAll`, as they were, and its
   settings, which the file's `afterAll` writes back; the block changes nothing. The next block
-  uses them.
+  uses them. No item of the calendar `Studio Chiuso`: test 6 deletes the one it wrote.
 - **Cognito**: `mail-bob` as the `beforeAll` made it, with its language Italian since test 3;
   the next block removes it and makes it again.
 
@@ -207,7 +235,9 @@ no mail. The mailer reads the account first and stops there: it has no address t
 A failed check skips the rest of its test; the next test still runs, and needs nothing from the
 one before (each forgets the mails first). A failure in test 3 after its first step leaves
 `mail-bob` Italian and may leave its mail in the fake mail; the account goes with the file's
-`afterAll`. The file's `afterAll` runs whatever happens: it
+`afterAll`. Test 6's `finally` deletes its calendar item even when a check failed; a run killed
+before it leaves a calendar in the state `deleting`, which the daily run passes over and which
+the next run of test 6 deletes first. The file's `afterAll` runs whatever happens: it
 removes what the file made in the calendar (`removeFromCalendar()`: as the Administrator, it
 cancels every appointment of the type `mail journey` still booked from today to 56 days ahead,
 deletes the type's one-off windows found in the view, two reads of at most 31 days, and deletes
@@ -225,7 +255,7 @@ history, which is why the checks look for `MARK`.
 | The mail | `sendMail()` in `backend/src/lib/ses.ts`; the texts `calendarMailText()` and `mineMailText()` of `shared/src/mail/texts.ts` |
 | The address, the language and the people of the file | `getPerson()` in `backend/src/lib/cognito.ts`; `usersOfCalendar()` in `backend/src/lib/calendarPeople.ts` |
 | The words of each language | `mailTexts()` of `shared/src/mail/texts.ts`, with `texts.en.ts` and `texts.it.ts` |
-| The appointments | `listAppointments()` in `backend/src/lib/calendarDb.ts` |
+| The calendar and the appointments | `readCalendar()` and `listAppointments()` in `backend/src/lib/calendarDb.ts` |
 | The fake mail | `backend/docker/fake-mail.mjs` |
-| Test helpers | in the file: `removeFromCalendar()`, `newUser()`, `bookSlot()`, `rowsOf()`, `journeyRows()`, `rowOf()`, `OF_ALICE`; in `backend/tests/integration/setup.ts`: `api()`, `setLanguageOf()`, `signIn()`, `subOf()`, `createPerson()`, `removePersonIfPresent()`, `detailsOf()`, `addressOf()`, `runMailer()`, `waitForMails()`, `forgetMailsTo()` |
-| Constants | `TYPE`, `DAYS_AHEAD`, `MARK`, `FROM`, `REPLY_TO`, `BOB`, `BOB_ADDRESS`, `BOB_DETAILS`; `ADMIN`, `ALICE` of `backend/tests/integration/setup.ts` |
+| Test helpers | in the file: `removeFromCalendar()`, `newUser()`, `bookSlot()`, `rowsOf()`, `journeyRows()`, `rowOf()`, `OF_ALICE`; in `backend/tests/integration/setup.ts`: `api()`, `setLanguageOf()`, `signIn()`, `subOf()`, `createPerson()`, `removePersonIfPresent()`, `detailsOf()`, `addressOf()`, `runMailer()`, `waitForMails()`, `forgetMailsTo()`, `putCalendarItem()`, `deleteCalendarItem()` |
+| Constants | `TYPE`, `DAYS_AHEAD`, `MARK`, `FROM`, `REPLY_TO`, `BOB`, `BOB_ADDRESS`, `BOB_DETAILS`; test 6's `NO_CALENDAR` and `CLOSING`; `ADMIN`, `ALICE`, `FIRST_CALENDAR` of `backend/tests/integration/setup.ts` |

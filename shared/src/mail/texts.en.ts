@@ -20,16 +20,16 @@ export const MAIL_TEXTS_EN: MailTexts = {
     next: 'You will be asked to choose your own password, then you can accept or decline the invitation. The temporary password works once and expires in 7 days.',
     unexpected: 'If you did not expect this e-mail, ignore it.',
   },
-  daily: ({ date, nextCount, backupFrom, nextFile, backupFile }) => ({
-    subject: `Calendar: next 7 days and backup, ${shortDate(date)}`,
+  daily: ({ name, date, nextCount, backupFrom, nextFile, backupFile }) => ({
+    subject: `Calendar "${name}": next 7 days and backup, ${shortDate(date)}`,
     paragraphs: [
       `The next 7 days hold ${appointments(nextCount)}.`,
       `Attached: ${nextFile}, the appointments booked from today for 7 days; ${backupFile}, the backup.`,
       `The backup covers every appointment from ${shortDate(backupFrom)} onwards.`,
     ],
   }),
-  calendar: ({ from, to, count, file }) => ({
-    subject: `Calendar, ${shortDate(from)} to ${shortDate(to)}`,
+  calendar: ({ name, from, to, count, file }) => ({
+    subject: `Calendar "${name}", ${shortDate(from)} to ${shortDate(to)}`,
     paragraphs: [`The calendar from ${shortDate(from)} to ${shortDate(to)} holds ${appointments(count)}, booked and cancelled.`, `Attached: ${file}.`],
   }),
   mine: ({ from, to, appointments: lines, file }) => {

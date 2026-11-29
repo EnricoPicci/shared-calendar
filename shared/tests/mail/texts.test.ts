@@ -16,8 +16,8 @@ const MAIL_FOOTER = mailTexts('en').footer;
 // Test names: the section number is that of docs/EMAIL_ARCHITECTURE.md.
 describe('the texts of the mails (6.6)', () => {
   it('words the daily mail, with the footer last', () => {
-    const mail = dailyMailText('en', { date: '2026-11-26', nextCount: 1, backupFrom: '2026-10-01', nextFile: 'next-7-days.xlsx', backupFile: 'backup.xlsx' });
-    expect(mail.subject).toBe('Calendar: next 7 days and backup, Thu 26 Nov 2026');
+    const mail = dailyMailText('en', { name: 'Studio Ada', date: '2026-11-26', nextCount: 1, backupFrom: '2026-10-01', nextFile: 'next-7-days.xlsx', backupFile: 'backup.xlsx' });
+    expect(mail.subject).toBe('Calendar "Studio Ada": next 7 days and backup, Thu 26 Nov 2026');
     expect(mail.text).toBe(
       'The next 7 days hold 1 appointment.\n\n' +
         'Attached: next-7-days.xlsx, the appointments booked from today for 7 days; backup.xlsx, the backup.\n\n' +
@@ -29,8 +29,8 @@ describe('the texts of the mails (6.6)', () => {
   });
 
   it('words the calendar for the Administrator, the count in the plural', () => {
-    const mail = calendarMailText('en', { from: '2026-12-01', to: '2026-12-07', count: 12, file: 'calendar.xlsx' });
-    expect(mail.subject).toBe('Calendar, Tue 1 Dec 2026 to Mon 7 Dec 2026');
+    const mail = calendarMailText('en', { name: 'Studio Ada', from: '2026-12-01', to: '2026-12-07', count: 12, file: 'calendar.xlsx' });
+    expect(mail.subject).toBe('Calendar "Studio Ada", Tue 1 Dec 2026 to Mon 7 Dec 2026');
     expect(mail.text).toContain('holds 12 appointments, booked and cancelled.');
     expect(mail.text).toContain('Attached: calendar.xlsx.');
   });
@@ -61,8 +61,42 @@ describe('the texts of the mails (6.6)', () => {
     expect(mail.html).not.toContain('<ul>');
   });
 
+  // The two subjects that name the calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2).
+  describe("a calendar's name in a subject", () => {
+    const DAILY = { date: '2026-11-26', nextCount: 1, backupFrom: '2026-10-01', nextFile: 'next.xlsx', backupFile: 'backup.xlsx' };
+    const RANGE = { from: '2026-12-01', to: '2026-12-07', count: 1, file: 'calendar.xlsx' };
+
+    it('is kept as typed, with its quotes, its comma and its letters of any alphabet, in both languages', () => {
+      const name = 'Studio "Ada, Élise & Żółć" «日本»';
+      expect(dailyMailText('en', { name, ...DAILY }).subject).toBe(`Calendar "${name}": next 7 days and backup, Thu 26 Nov 2026`);
+      expect(dailyMailText('it', { name, ...DAILY }).subject).toBe(`Calendario «${name}»: prossimi 7 giorni e copia di sicurezza, gio 26 nov 2026`);
+      expect(calendarMailText('en', { name, ...RANGE }).subject).toBe(`Calendar "${name}", Tue 1 Dec 2026 to Mon 7 Dec 2026`);
+      expect(calendarMailText('it', { name, ...RANGE }).subject).toBe(`Calendario «${name}», dal mar 1 dic 2026 al lun 7 dic 2026`);
+    });
+
+    it('the longest name a calendar may have is whole in the subject', () => {
+      const name = 'è'.repeat(60);
+      expect(dailyMailText('it', { name, ...DAILY }).subject).toContain(`«${name}»`);
+      expect(calendarMailText('en', { name, ...RANGE }).subject).toContain(`"${name}"`);
+    });
+
+    it('no line break and no control character of a name gets into a subject: each run of them is one space', () => {
+      const name = 'Studio\r\nBcc: someone@example.com\u2028two\u2029three\tfour\u0000five';
+      for (const language of SUPPORTED_LANGUAGES) {
+        for (const subject of [dailyMailText(language, { name, ...DAILY }).subject, calendarMailText(language, { name, ...RANGE }).subject, closingMailText(language, { name, count: 1, file: 'last.xlsx' }).subject]) {
+          expect(subject).not.toMatch(/[\p{Cc}\p{Zl}\p{Zp}]/u);
+          expect(subject).toContain('Studio Bcc: someone@example.com two three four five');
+        }
+      }
+    });
+
+    it("the mail of a User's own appointments names no calendar", () => {
+      expect(mineMailText('en', { from: '2026-12-01', to: '2026-12-07', file: 'mine.xlsx', appointments: [] }).subject).toBe('Your appointments, Tue 1 Dec 2026 to Mon 7 Dec 2026');
+    });
+  });
+
   it('escapes the characters HTML gives a meaning', () => {
-    const mail = calendarMailText('en', { from: '2026-12-01', to: '2026-12-01', count: 0, file: 'a&b"c.xlsx' });
+    const mail = calendarMailText('en', { name: 'Studio Ada', from: '2026-12-01', to: '2026-12-01', count: 0, file: 'a&b"c.xlsx' });
     expect(mail.html).toContain('Attached: a&amp;b&quot;c.xlsx.');
   });
 });
@@ -75,10 +109,10 @@ describe('the mails and the files in each language', () => {
     { date: '2026-12-03', start: '09:00', end: '09:30', type: 'Call', status: 'cancelled' as const },
   ];
   const mails = (language: Language) => [
-    dailyMailText(language, { date: '2026-11-26', nextCount: 1, backupFrom: '2026-10-01', nextFile: 'a&b.xlsx', backupFile: 'backup.xlsx' }),
-    dailyMailText(language, { date: '2026-11-26', nextCount: 4, backupFrom: '2026-10-01', nextFile: 'next.xlsx', backupFile: 'backup.xlsx' }),
-    calendarMailText(language, { from: '2026-12-01', to: '2026-12-07', count: 1, file: 'calendar.xlsx' }),
-    calendarMailText(language, { from: '2026-12-01', to: '2026-12-07', count: 12, file: 'calendar.xlsx' }),
+    dailyMailText(language, { name: 'Studio Rossi', date: '2026-11-26', nextCount: 1, backupFrom: '2026-10-01', nextFile: 'a&b.xlsx', backupFile: 'backup.xlsx' }),
+    dailyMailText(language, { name: 'Studio Rossi', date: '2026-11-26', nextCount: 4, backupFrom: '2026-10-01', nextFile: 'next.xlsx', backupFile: 'backup.xlsx' }),
+    calendarMailText(language, { name: 'Studio Rossi', from: '2026-12-01', to: '2026-12-07', count: 1, file: 'calendar.xlsx' }),
+    calendarMailText(language, { name: 'Studio Rossi', from: '2026-12-01', to: '2026-12-07', count: 12, file: 'calendar.xlsx' }),
     mineMailText(language, { from: '2026-12-01', to: '2026-12-07', file: 'mine.xlsx', appointments: LINES }),
     mineMailText(language, { from: '2026-12-01', to: '2026-12-07', file: 'mine.xlsx', appointments: [] }),
     waitingInvitationMailText(language, { page: 'https://calendar.example.com/?a&b' }),
@@ -135,9 +169,9 @@ describe('the mails and the files in each language', () => {
     expect(closedMany!.text).toContain('i suoi 12 appuntamenti, prenotati e annullati.');
     expect(one!.text.startsWith("Nei prossimi 7 giorni c'è 1 appuntamento.\n\n")).toBe(true);
     expect(four!.text.startsWith('Nei prossimi 7 giorni ci sono 4 appuntamenti.\n\n')).toBe(true);
-    expect(one!.subject).toBe('Calendario: prossimi 7 giorni e copia di sicurezza, gio 26 nov 2026');
+    expect(one!.subject).toBe('Calendario «Studio Rossi»: prossimi 7 giorni e copia di sicurezza, gio 26 nov 2026');
     expect(calendarOne!.text).toContain('contiene 1 appuntamento, prenotati e annullati.');
-    expect(calendarMany!.subject).toBe('Calendario, dal mar 1 dic 2026 al lun 7 dic 2026');
+    expect(calendarMany!.subject).toBe('Calendario «Studio Rossi», dal mar 1 dic 2026 al lun 7 dic 2026');
     expect(mine!.text).toContain('- mar 1 dic 2026, 10:00–11:00, Visit <b>, prenotato\n- gio 3 dic 2026, 09:00–09:30, Call, annullato');
     expect(none!.text.startsWith('Non ha appuntamenti in questo periodo.')).toBe(true);
     expect(mailTexts('it').files.mine('2026-12-01', '2026-12-07')).toBe('miei-appuntamenti-dal-2026-12-01-al-2026-12-07.xlsx');

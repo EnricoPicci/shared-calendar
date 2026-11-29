@@ -1,7 +1,7 @@
 import { addDays, calendarMailText, dailyMailText, localDateOf, localTimeOf, mailTexts, mineMailText, readLanguage, waitingInvitationMailText, type Language } from '@shared-calendar/shared';
 import type { Context } from 'aws-lambda';
 import type { ZodError } from 'zod';
-import { calendarConfig, listAppointments, readCalendar, readLink } from '../lib/calendarDb';
+import { calendarConfig, listAppointments, listCalendars, readCalendar, readLink, type CalendarRecord } from '../lib/calendarDb';
 import { usersOfCalendar } from '../lib/calendarPeople';
 import { getPerson, PersonNotFoundError, type Person } from '../lib/cognito';
 import { appointmentsFile } from '../lib/excel';
@@ -9,31 +9,51 @@ import { log } from '../lib/logger';
 import { finishDailyMark, getMailSettings, takeDailyMark, type DailyTake } from '../lib/mailDb';
 import { DailyEvent, InvitationEvent, isDailyEvent, isInvitationEvent, MailerEvent } from '../lib/mailerEvent';
 import { sendMail, XLSX_CONTENT_TYPE } from '../lib/ses';
-import { INTERIM_CALENDAR_ID } from '../lib/interimCalendar';
-
-/** What one run on demand ends with: the outcome of the log line, and the count of appointments sent. */
-export type MailerResult = { outcome: 'sent' | 'invalid_event' | 'user_not_found'; appointmentCount?: number };
 
 /**
- * What one daily run ends with (docs/EMAIL_ARCHITECTURE.md section 6.2): the outcome of the log line
- * and, when the run went as far as the mail, whether it went and the rows of the two files.
+ * What one run on demand ends with: the outcome of the log line, and the count of appointments
+ * sent. `no_calendar`: the calendar of the event does not exist, or is being deleted.
  */
-export type DailyResult = {
+export type MailerResult = { outcome: 'sent' | 'invalid_event' | 'no_calendar' | 'user_not_found'; appointmentCount?: number };
+
+/**
+ * What the daily run did for one calendar (docs/EMAIL_ARCHITECTURE.md section 6.2): the outcome of
+ * that calendar's log line and, when the run went as far as the mail, whether it went and the rows
+ * of the two files. Identifiers and counts only.
+ */
+export type DailyCalendarResult = {
+  calendarId: string;
   outcome:
     | 'sent' // the mail went to the calendar's Administrator
-    | 'no_calendar' // the calendar does not exist, or is being deleted
+    | 'no_calendar' // the calendar is being deleted
     | 'no_recipient' // the mark was taken, but the Administrator has not accepted, or their account is gone
-    | 'invalid_event'
-    | 'mail_unavailable' // the stage is not `on`
-    | 'switched_off' // the daily mail is off in the settings
+    | 'switched_off' // the daily mail is off in the calendar's settings
     | 'not_the_hour' // an earlier hour, or a later one with no mark to take again
     | 'already_sent' // the day's mark is `sent`
-    | 'in_progress'; // the day's mark is `sending`, younger than ten minutes
-  date?: string;
-  hour?: number;
+    | 'in_progress' // the day's mark is `sending`, younger than ten minutes
+    | 'error'; // a read, the mail or a write failed: the mark is `failed`, and the run throws at its end
   mailCount?: number;
   appointmentCount?: number;
   backupCount?: number;
+};
+
+/**
+ * What one daily run ends with: `done` once every calendar was gone through and none failed, with
+ * the local date and hour of the run, how many calendars there are, how many got their mail, how
+ * many were passed over, and each calendar's own result. A run in which a calendar failed answers
+ * nothing: it throws.
+ */
+export type DailyResult = {
+  outcome:
+    | 'done'
+    | 'invalid_event'
+    | 'mail_unavailable'; // the stage is not `on`
+  date?: string;
+  hour?: number;
+  calendarCount?: number;
+  sentCount?: number;
+  skippedCount?: number;
+  calendars?: DailyCalendarResult[];
 };
 
 /** What one run of the invitation ends with: the outcome of the log line. */
@@ -75,10 +95,13 @@ const nameOf = (err: unknown) => {
 // file are those of the calendar's Users (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2), and
 // the texts are those of shared/src/mail/texts.ts. The mailer has no caller to check: the route
 // asked the gate before it started the run. It reads the appointments, the type names and the
-// Users of the calendar of its event, and of no other.
+// Users of the calendar of its event, and of no other. That calendar is read first: one that is
+// gone, or is being deleted, gets no mail (`no_calendar`); its name goes into the subject of the
+// Administrator's mail, since a person may administer several
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2).
 //
-// A run that cannot succeed by being tried again (an event that is not one, an account deleted
-// since) is a logged failure and sends nothing; any other failure is thrown, so that
+// A run that cannot succeed by being tried again (an event that is not one, a calendar or an
+// account deleted since) is a logged failure and sends nothing; any other failure is thrown, so that
 // Lambda tries the run twice more and the mailer's errors count it. One log line per run
 // (docs/EMAIL_ARCHITECTURE.md section 16): the kind, the calendar, the recipient's identifier, the
 // range, the language's code, the count, the SES message id, the outcome; never an address, a
@@ -102,6 +125,8 @@ export const handler = async (event: unknown, context?: Pick<Context, 'awsReques
 
   try {
     const { timeZone } = calendarConfig();
+    const calendar = await readCalendar(calendarId);
+    if (!calendar || calendar.state !== 'active') return done({ outcome: 'no_calendar' }, fields);
     const person = await personOrNull(sub);
     if (!person) return done({ outcome: 'user_not_found' }, fields);
     const address = person.email;
@@ -116,7 +141,7 @@ export const handler = async (event: unknown, context?: Pick<Context, 'awsReques
     const fileName = kind === 'calendar' ? files.calendar(from, to) : files.mine(from, to);
     const text =
       kind === 'calendar'
-        ? calendarMailText(language, { from, to, count: appointments.length, file: fileName })
+        ? calendarMailText(language, { name: calendar.name, from, to, count: appointments.length, file: fileName })
         : mineMailText(language, {
             from,
             to,
@@ -200,78 +225,121 @@ function firstOfLastMonth(date: string): string {
   return month === 1 ? `${year - 1}-12-01` : `${year}-${String(month - 1).padStart(2, '0')}-01`;
 }
 
-// The daily mail (docs/EMAIL_ARCHITECTURE.md sections 6.2 and 6.3), started every hour by the timer,
-// sent at most once a day to the calendar's Administrator
-// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2). The run goes in this order, the first stop
-// deciding:
+// What every calendar of one daily run shares: the run's "now", the moment a mark is finished, the
+// local date and hour of that "now" in the calendars' time zone, and the id of the invocation.
+type DailyRun = { now: string; finished: () => string; date: string; hour: number; timeZone: string; invocationId: string };
+
+// The daily mail (docs/EMAIL_ARCHITECTURE.md sections 6.2 and 6.3), started every hour by the
+// timer: one mail a day per calendar, to that calendar's Administrator, at the hour of that
+// calendar's settings (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2 and decision K20). A
+// super-user gets none. The run goes in this order:
 // 1. the event, then the stage: anything but `on` stops before anything is read, so a stack whose
 //    mail is not ready never calls SES;
-// 2. the calendar: one that does not exist, or is being deleted, stops, with nothing else read or
-//    written;
-// 3. the settings: switched off stops;
-// 4. the hour in the calendar's time zone, with the day's mark. At the chosen hour the mark is
-//    written when absent; at a later hour of the same day only a mark to take again lets the run go
-//    on, so that a failed mail is tried again later that day; either way a mark is taken again from
-//    `failed`, or from `sending` older than ten minutes. An earlier hour stops;
-// 5. the recipient: the calendar's Administrator, at their own address, read in Cognito, in their
-//    own language, else the installation's (docs/MULTILANGUAGE_ARCHITECTURE.md section 8). A
-//    calendar whose Administrator has not accepted, or whose account is gone, gets no mail: the
-//    day's mark is finished as sent, with no mail, and the log line names the identifier;
-// 6. the two files: the next 7 days, booked only, and the backup from the 1st of last month, every
-//    status, read up to today plus 366 days, beyond any booking horizon, with the names of the
-//    calendar's Users in them;
-// 7. the mail, with the text of shared/src/mail/texts.ts, then the mark `sent`.
-// Any failure after the mark sets it `failed` and is thrown, so that Lambda tries the run again and
-// the mailer's error alarm counts it; the retry finds the mark `failed` and takes it. One log line
-// per run (docs/EMAIL_ARCHITECTURE.md section 16): the outcome, the calendar, the date, the hour,
-// the Administrator's identifier, the mails sent, the language's code, the rows of the two files;
-// never an address or a name.
+// 2. the calendars, all of them, in one read;
+// 3. each calendar, one after the other, as `dailyOfCalendar` below does it. A calendar that fails
+//    does not stop the others: its own mark is set `failed`, its own log line says why, and the
+//    run goes on with the next.
+// When at least one calendar failed, the run throws once every calendar was tried, so that Lambda
+// tries the run again and the mailer's error alarm counts it; the retry finds the marks of the
+// others `sent` and sends nothing twice. A failure in reading the calendars is thrown at once.
+// One log line per calendar and one for the run: the outcome, the date, the hour, how many
+// calendars there are, how many got their mail, were passed over, failed.
 async function daily(event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<DailyResult> {
   const started = Date.now();
   const invocationId = context?.awsRequestId ?? 'unknown';
-  const done = (result: DailyResult, fields: Record<string, unknown> = {}): DailyResult => {
-    const level = result.outcome === 'invalid_event' ? 'error' : result.outcome === 'no_recipient' || result.outcome === 'no_calendar' ? 'warn' : 'info';
-    log(level, { requestId: invocationId, invocationId, kind: 'daily', calendarId: INTERIM_CALENDAR_ID, ...fields, ...result, durationMs: Date.now() - started });
-    return result;
+  const line = (level: 'info' | 'error', fields: Record<string, unknown>) => log(level, { requestId: invocationId, invocationId, kind: 'daily', ...fields, durationMs: Date.now() - started });
+  const stopped = (outcome: 'invalid_event' | 'mail_unavailable', fields: Record<string, unknown> = {}): DailyResult => {
+    line(outcome === 'invalid_event' ? 'error' : 'info', { ...fields, outcome });
+    return { outcome };
   };
 
   const parsed = DailyEvent.safeParse(event);
-  if (!parsed.success) return done({ outcome: 'invalid_event' }, { problems: problemsOf(parsed.error) });
-  if (parsed.data.now !== undefined && process.env.MAIL_ALLOW_NOW !== 'true') return done({ outcome: 'invalid_event' }, { problems: ['now'] });
-  if (process.env.MAIL_STAGE !== 'on') return done({ outcome: 'mail_unavailable' });
-  // "Now" is read once per run, or given by the event where that is allowed; the moment the mark
-  // is finished is the clock's, or that same given "now".
+  if (!parsed.success) return stopped('invalid_event', { problems: problemsOf(parsed.error) });
+  if (parsed.data.now !== undefined && process.env.MAIL_ALLOW_NOW !== 'true') return stopped('invalid_event', { problems: ['now'] });
+  if (process.env.MAIL_STAGE !== 'on') return stopped('mail_unavailable');
+  // "Now" is read once per run, or given by the event where that is allowed; the moment a mark is
+  // finished is the clock's, or that same given "now".
   const given = parsed.data.now;
   const now = given ?? new Date(started).toISOString();
   const finished = () => given ?? new Date().toISOString();
 
-  let date: string | undefined;
+  let run: DailyRun;
+  let calendars: CalendarRecord[];
+  try {
+    const { timeZone } = calendarConfig();
+    run = { now, finished, date: localDateOf(now, timeZone), hour: Number(localTimeOf(now, timeZone).slice(0, 2)), timeZone, invocationId };
+    calendars = await listCalendars();
+  } catch (err) {
+    const name = nameOf(err);
+    line('error', { outcome: 'error', reason: name });
+    throw new Error(`The daily mail was not sent: ${name}`);
+  }
+
+  const results: DailyCalendarResult[] = [];
+  for (const calendar of calendars) results.push(await dailyOfCalendar(calendar, run));
+
+  const sentCount = results.filter((r) => r.outcome === 'sent').length;
+  const failedCount = results.filter((r) => r.outcome === 'error').length;
+  const counts = { date: run.date, hour: run.hour, calendarCount: results.length, sentCount, skippedCount: results.length - sentCount - failedCount };
+  if (failedCount > 0) {
+    line('error', { outcome: 'error', ...counts, failedCount });
+    throw new Error(`The daily mail was not sent for ${failedCount} of ${results.length} calendars`);
+  }
+  line('info', { outcome: 'done', ...counts, failedCount });
+  return { outcome: 'done', ...counts, calendars: results };
+}
+
+// One calendar of the daily run. It reads and writes that calendar's own settings, mark,
+// Administrator, appointments and Users, and nothing of another calendar. The first stop decides:
+// 1. the calendar's state: one that is being deleted stops, with nothing read or written;
+// 2. its settings: switched off stops;
+// 3. the hour against the hour of its settings, with its mark of the day. At the chosen hour the
+//    mark is written when absent; at a later hour of the same day only a mark to take again lets
+//    the run go on, so that a failed mail is tried again later that day; either way a mark is
+//    taken again from `failed`, or from `sending` older than ten minutes. An earlier hour stops;
+// 4. the recipient: the calendar's Administrator, at their own address, read in Cognito, in their
+//    own language, else the installation's (docs/MULTILANGUAGE_ARCHITECTURE.md section 8). A
+//    calendar whose Administrator has not accepted, or whose account is gone, gets no mail: the
+//    day's mark is finished as sent, with no mail, and the log line names the identifier;
+// 5. the two files: the next 7 days, booked only, and the backup from the 1st of last month, every
+//    status, read up to today plus 366 days, beyond any booking horizon, with the names of the
+//    calendar's Users in them;
+// 6. the mail, with the text of shared/src/mail/texts.ts and the calendar's name in its subject,
+//    then the mark `sent`.
+// It never throws: any failure sets the mark, once taken, to `failed`, is logged with the error's
+// name, and is answered as the outcome `error`, which the run counts. One log line
+// (docs/EMAIL_ARCHITECTURE.md section 16): the outcome, the calendar's identifier, the date, the
+// hour, the Administrator's identifier, the mails sent, the language's code, the rows of the two
+// files, the time this calendar took; never an address or a name, the calendar's own included.
+async function dailyOfCalendar(calendar: CalendarRecord, run: DailyRun): Promise<DailyCalendarResult> {
+  const started = Date.now();
+  const { calendarId } = calendar;
+  const { now, finished, date, hour, timeZone, invocationId } = run;
+  const done = (result: Omit<DailyCalendarResult, 'calendarId'>, fields: Record<string, unknown> = {}): DailyCalendarResult => {
+    const level = result.outcome === 'error' ? 'error' : result.outcome === 'no_recipient' ? 'warn' : 'info';
+    log(level, { requestId: invocationId, invocationId, kind: 'daily', calendarId, date, hour, ...fields, ...result, durationMs: Date.now() - started });
+    return { calendarId, ...result };
+  };
+
   let mark: { startedAt: string } | undefined;
   let mailCount = 0;
   try {
-    const { timeZone } = calendarConfig();
-    const calendar = await readCalendar(INTERIM_CALENDAR_ID);
-    if (!calendar || calendar.state !== 'active') return done({ outcome: 'no_calendar' });
-    date = localDateOf(now, timeZone);
-    const hour = Number(localTimeOf(now, timeZone).slice(0, 2));
-    const settings = await getMailSettings(INTERIM_CALENDAR_ID);
-    if (!settings.dailyEnabled) return done({ outcome: 'switched_off', date, hour });
-    if (hour < settings.dailyHour) return done({ outcome: 'not_the_hour', date, hour });
+    if (calendar.state !== 'active') return done({ outcome: 'no_calendar' });
+    const settings = await getMailSettings(calendarId);
+    if (!settings.dailyEnabled) return done({ outcome: 'switched_off' });
+    if (hour < settings.dailyHour) return done({ outcome: 'not_the_hour' });
 
     const take: DailyTake = hour === settings.dailyHour ? 'hour' : 'retry';
-    const taken = await takeDailyMark(INTERIM_CALENDAR_ID, date, take, now);
-    if (!taken.taken) {
-      const outcome = taken.state === 'sent' ? 'already_sent' : taken.state === 'sending' ? 'in_progress' : 'not_the_hour';
-      return done({ outcome, date, hour });
-    }
+    const taken = await takeDailyMark(calendarId, date, take, now);
+    if (!taken.taken) return done({ outcome: taken.state === 'sent' ? 'already_sent' : taken.state === 'sending' ? 'in_progress' : 'not_the_hour' });
     mark = { startedAt: taken.startedAt };
 
     const userId = calendar.administratorId;
-    const link = await readLink(INTERIM_CALENDAR_ID, userId);
+    const link = await readLink(calendarId, userId);
     const recipient = link?.state === 'accepted' ? await personOrNull(userId) : null;
     if (!recipient) {
-      await finishDailyMark(INTERIM_CALENDAR_ID, date, mark.startedAt, { state: 'sent', sesMessageIds: [], appointmentCount: 0, backupCount: 0 }, finished());
-      return done({ outcome: 'no_recipient', date, hour, mailCount: 0 }, { userId });
+      await finishDailyMark(calendarId, date, mark.startedAt, { state: 'sent', sesMessageIds: [], appointmentCount: 0, backupCount: 0 }, finished());
+      return done({ outcome: 'no_recipient', mailCount: 0 }, { userId });
     }
     const language = recipient.language ?? defaultLanguage();
 
@@ -279,14 +347,14 @@ async function daily(event: unknown, context?: Pick<Context, 'awsRequestId'>): P
     const lastOfNext = addDays(today, 6);
     const backupFrom = firstOfLastMonth(today);
     const [{ appointments }, names] = await Promise.all([
-      listAppointments(INTERIM_CALENDAR_ID, { from: backupFrom, to: addDays(today, 366) }, { owner: null, status: 'all' }, now),
-      usersOfCalendar(INTERIM_CALENDAR_ID),
+      listAppointments(calendarId, { from: backupFrom, to: addDays(today, 366) }, { owner: null, status: 'all' }, now),
+      usersOfCalendar(calendarId),
     ]);
     const next = appointments.filter(({ appointment: a }) => a.status === 'booked' && a.date >= today && a.date <= lastOfNext);
     const nextFile = mailTexts(language).files.next7Days(today);
     const backupFile = mailTexts(language).files.backup(backupFrom);
     const [nextContent, backupContent] = await Promise.all([appointmentsFile(language, next, timeZone, names), appointmentsFile(language, appointments, timeZone, names)]);
-    const text = dailyMailText(language, { date: today, nextCount: next.length, backupFrom, nextFile, backupFile });
+    const text = dailyMailText(language, { name: calendar.name, date: today, nextCount: next.length, backupFrom, nextFile, backupFile });
     const files = [
       { fileName: nextFile, contentType: XLSX_CONTENT_TYPE, content: nextContent },
       { fileName: backupFile, contentType: XLSX_CONTENT_TYPE, content: backupContent },
@@ -295,16 +363,14 @@ async function daily(event: unknown, context?: Pick<Context, 'awsRequestId'>): P
     const sesMessageIds = [await sendMail(recipient.email, text, files)];
     mailCount = 1;
     const counts = { appointmentCount: next.length, backupCount: appointments.length };
-    const kept = await finishDailyMark(INTERIM_CALENDAR_ID, date, mark.startedAt, { state: 'sent', sesMessageIds, ...counts }, finished());
-    return done({ outcome: 'sent', date, hour, mailCount, ...counts }, { userId, language, sesMessageIds, ...(!kept && { markTakenOver: true }) });
+    const kept = await finishDailyMark(calendarId, date, mark.startedAt, { state: 'sent', sesMessageIds, ...counts }, finished());
+    return done({ outcome: 'sent', mailCount, ...counts }, { userId, language, sesMessageIds, ...(!kept && { markTakenOver: true }) });
   } catch (err) {
-    const name = nameOf(err);
-    if (date !== undefined && mark !== undefined) {
+    if (mark !== undefined) {
       // The mark goes to `failed`, so that the retry takes it at once; should that write fail too,
       // the mark stays `sending` and is taken again after ten minutes.
-      await finishDailyMark(INTERIM_CALENDAR_ID, date, mark.startedAt, { state: 'failed' }, finished()).catch(() => false);
+      await finishDailyMark(calendarId, date, mark.startedAt, { state: 'failed' }, finished()).catch(() => false);
     }
-    log('error', { requestId: invocationId, invocationId, kind: 'daily', calendarId: INTERIM_CALENDAR_ID, date, mailCount, outcome: 'error', reason: name, durationMs: Date.now() - started });
-    throw new Error(`The daily mail was not sent: ${name}`);
+    return done({ outcome: 'error', mailCount }, { reason: nameOf(err) });
   }
 }

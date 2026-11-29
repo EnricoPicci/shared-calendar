@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 # Runs the mailer once by hand on the local stack (docs/EMAIL_ARCHITECTURE.md section 14.2):
 #
-#   npm run mail:send -w backend -- <calendar|mine> <email> <from> <to>
+#   npm run mail:send -w backend -- <calendar|mine> <email> <from> <to> [<calendarId>]
 #
-# calendar: the whole first calendar from <from> to <to> (local dates, YYYY-MM-DD), to its
-# Administrator or a super-user; mine: a User's own appointments in it. The mail goes to the
-# account's own address, as from the page, and lands in the fake mail (http://localhost:8025). The
-# person's identifier is read in cognito-local and what they are on the calendar in the table, as
-# the gate reads it; the mailer itself checks the rest (the range) and says what it did.
+# calendar: one whole calendar from <from> to <to> (local dates, YYYY-MM-DD), to its Administrator
+# or a super-user; mine: a User's own appointments in it. <calendarId> is the calendar's
+# identifier, 26 characters, as the path of its routes carries it; left out, it is the first
+# calendar of the local stack, 00000000000000000000000000 (the second is
+# 00000000000000000000000001). The mail goes to the account's own address, as from the page, and
+# lands in the fake mail (http://localhost:8025). The person's identifier is read in cognito-local
+# and what they are on that calendar in the table, as the gate reads it; the mailer itself checks
+# the rest (the calendar, the range) and says what it did.
 # Unlike the route, nothing is counted: this is a tool of the laptop, not a request of a person.
 #
 # Needs npm run local:up, local:api (for the build) and local:lambda, and DYNAMODB_PORT as they
@@ -16,17 +19,23 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [[ $# -ne 4 ]]; then
-  echo "Usage: npm run mail:send -w backend -- <calendar|mine> <email> <from YYYY-MM-DD> <to YYYY-MM-DD>" >&2
+if [[ $# -lt 4 || $# -gt 5 ]]; then
+  echo "Usage: npm run mail:send -w backend -- <calendar|mine> <email> <from YYYY-MM-DD> <to YYYY-MM-DD> [<calendarId>]" >&2
+  echo "  <calendarId>: the calendar's identifier, 26 characters; left out, the first calendar of the local stack." >&2
   exit 1
 fi
-kind=$1 email=$2 from=$3 to=$4
+# The calendar the mail is of: the one given, else the first calendar of the local stack.
+kind=$1 email=$2 from=$3 to=$4 CALENDAR_ID=${5:-00000000000000000000000000}
 if [[ "$kind" != calendar && "$kind" != mine ]]; then
   echo "ERROR: the kind is calendar (an Administrator's) or mine (a User's), not '$kind'." >&2
   exit 1
 fi
 if [[ ! "$email" =~ ^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$ ]]; then
   echo "ERROR: that is not an e-mail address in small letters." >&2
+  exit 1
+fi
+if [[ ! "$CALENDAR_ID" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]]; then
+  echo "ERROR: '$CALENDAR_ID' is not a calendar's identifier: 26 digits and capital letters." >&2
   exit 1
 fi
 if [[ ! -f env.local.json ]]; then
@@ -40,8 +49,6 @@ export AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local AWS_REGION=eu-west-1 
 unset AWS_PROFILE AWS_SESSION_TOKEN
 idp() { aws cognito-idp --endpoint-url http://localhost:9229 "$@"; }
 ddb() { aws dynamodb --endpoint-url "http://localhost:${DYNAMODB_PORT:-8000}" "$@"; }
-# The first calendar of the local stack: the mail is that calendar's.
-CALENDAR_ID="00000000000000000000000000"
 
 pool=$(node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync("env.local.json", "utf8")).AuthorizerFunction.USER_POOL_ID)')
 if ! sub=$(idp admin-get-user --user-pool-id "$pool" --username "$email" --query Username --output text 2>/dev/null); then
@@ -63,7 +70,7 @@ else
   [[ "$link" == accepted*user ]] && role=user
 fi
 if [[ -z "$role" ]]; then
-  echo "ERROR: that person has no accepted link to the first calendar." >&2
+  echo "ERROR: that person has no accepted link to the calendar $CALENDAR_ID." >&2
   exit 1
 fi
 if [[ "$kind" == calendar && "$role" != admin ]] || [[ "$kind" == mine && "$role" != user ]]; then

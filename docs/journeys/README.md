@@ -153,5 +153,5 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`backend/assistant-mail.md`](backend/assistant-mail.md) | `backend/tests/integration/assistant.test.ts`, `a mail asked for through the assistant (3, 5.4, 5.5)` |
 | [`backend/mail-mailer.md`](backend/mail-mailer.md) | `backend/tests/integration/mail.test.ts`, `the mailer run by hand (6.1, 6.3)` |
 | [`backend/mail-route.md`](backend/mail-route.md) | `backend/tests/integration/mail.test.ts`, `POST /calendars/{calendarId}/mail (6.5, 9.1)` |
-| [`backend/mail-two-calendars.md`](backend/mail-two-calendars.md) | `backend/tests/integration/mail.test.ts`, `two calendars: a mail and the daily settings are those of the calendar in the path` |
+| [`backend/mail-two-calendars.md`](backend/mail-two-calendars.md) | `backend/tests/integration/mail.test.ts`, `two calendars: a mail, the daily settings and the daily mail are each calendar's own` |
 | [`backend/mail-daily.md`](backend/mail-daily.md) | `backend/tests/integration/mail.test.ts`, `the daily mail (6.2, 6.3, 9.1)` |

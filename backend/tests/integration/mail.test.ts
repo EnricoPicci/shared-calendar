@@ -7,6 +7,7 @@ import {
   ALICE_PASSWORD,
   BRUNO,
   BRUNO_PASSWORD,
+  CARLA,
   DARIO,
   DARIO_PASSWORD,
   FIRST_CALENDAR,
@@ -16,11 +17,14 @@ import {
   addressOf,
   api,
   calendarPath,
+  clearLanguageOf,
   createPerson,
+  deleteCalendarItem,
   deleteMailItem,
   detailsOf,
   forgetMailsTo,
   getMailItem,
+  putCalendarItem,
   putLink,
   putMailItem,
   removePersonIfPresent,
@@ -49,10 +53,15 @@ import {
 // file may leave a shorter horizon or a limit; the settings found are written back at the end.
 //
 // The daily mail is run through `npm run local:lambda` with a fixed "now" in its event, which the
-// local mailer honours (MAIL_ALLOW_NOW): on the eight dates before the journey's day, each test on
-// dates of its own, so that the run's day mark never meets one of another test or of a run by hand
-// today. The marks of those dates are removed straight in DynamoDB Local before and after, and the
-// mail settings the block found are written back at its end.
+// local mailer honours (MAIL_ALLOW_NOW). One run goes over every calendar of the local table, so
+// a block that runs it first saves the daily settings of both seeded calendars, each at an hour of
+// the block's choice, and writes back what it found at its end. The runs are on dates far ahead:
+// the eight dates before the journey's day in the daily mail's block, the journey's day and the
+// two after it in the two calendars' block, each test on dates of its own, so that a calendar's
+// day mark never meets one of another test or of a run by hand today. The marks of those dates
+// are removed straight in DynamoDB Local before and after. What a run answers is told per
+// calendar, and its counts are exact only while the table holds no calendar but the two seeded
+// ones and the one a test writes: no other journey leaves a calendar behind.
 //
 // The counts of the mails on demand outlive a run, five a day for each person. The route's block
 // asks as a throw-away User made for it, whose identifier is new at every run, and as two seeded
@@ -156,12 +165,41 @@ async function bookSlot(token: string, place: number): Promise<Booked> {
   return res.body as unknown as Booked;
 }
 
+// One file of a mail, by its place among the mail's files, read back as rows of text: the headings first.
+async function sheetOf(mail: FakeMail, file: number): Promise<(string | null)[][]> {
+  const sheets = await readXlsxFile(Buffer.from(mail.attachments[file]!.content, 'base64'));
+  return sheets[0]!.data as (string | null)[][];
+}
+
 // A mail's one file, read back as rows of text: the headings first.
 async function rowsOf(mail: FakeMail): Promise<(string | null)[][]> {
   expect(mail.attachments).toHaveLength(1);
-  const sheets = await readXlsxFile(Buffer.from(mail.attachments[0]!.content, 'base64'));
-  return sheets[0]!.data as (string | null)[][];
+  return sheetOf(mail, 0);
 }
+
+// The instant of a local date and whole hour, in the calendar's zone, as the timer's "now".
+const at = (date: string, hour: number, minutes = 0) =>
+  new Date(Date.parse(toInstant(date, `${String(hour).padStart(2, '0')}:00`, zone)) + minutes * 60_000).toISOString();
+
+// One daily run of the mailer, over every calendar, as if it were that local date and hour.
+const runDaily = (date: string, hour: number) => runMailer({ kind: 'daily', now: at(date, hour) });
+
+// What a daily run answered for one calendar: its identifier, its outcome and, when the run went
+// as far as the mail, its counts. Undefined when the run did not go through that calendar.
+type DailyOfCalendar = { calendarId: string; outcome: string } & Record<string, unknown>;
+function dailyOf(result: Record<string, unknown>, calendar: { id: string }): DailyOfCalendar | undefined {
+  return (result.calendars as DailyOfCalendar[]).find((c) => c.calendarId === calendar.id);
+}
+
+// What a daily run answers for a calendar whose mail it sent: one mail, and the rows of its two files.
+const sentDaily = (calendar: { id: string }) => ({ calendarId: calendar.id, outcome: 'sent', mailCount: 1, appointmentCount: expect.any(Number) as number, backupCount: expect.any(Number) as number });
+
+// What a daily run answers for a calendar it passed over: the outcome alone.
+const passedOver = (calendar: { id: string }, outcome: string) => ({ calendarId: calendar.id, outcome });
+
+// The partition of a calendar's daily marks, and the key of its daily settings, in the table `mail`.
+const marksOf = (calendar: { id: string }) => `CAL#${calendar.id}#DAILY`;
+const settingsOf = (calendar: { id: string }) => `CAL#${calendar.id}#SETTINGS`;
 
 // The rows of a file that are this run's appointments, as objects by heading.
 function journeyRows(rows: (string | null)[][]): Record<string, string | null>[] {
@@ -246,7 +284,8 @@ describe('the mailer run by hand (6.1, 6.3)', () => {
     expect(mail.to).toEqual([ADMIN]);
     expect(mail.from).toBe(FROM);
     expect(mail.replyTo).toEqual(REPLY_TO);
-    expect(mail.subject).toMatch(/^Calendar, /);
+    // The Administrator's subject names the calendar: a person may administer several.
+    expect(mail.subject).toMatch(new RegExp(`^Calendar "${FIRST_CALENDAR.name}", `));
     expect(mail.attachments[0]!.fileName).toBe(`calendar-${day}-to-${day}.xlsx`);
 
     const rows = await rowsOf(mail);
@@ -267,7 +306,9 @@ describe('the mailer run by hand (6.1, 6.3)', () => {
     const [mail, ...more] = await waitForMails(ALICE, 1);
     expect(more).toEqual([]);
     expect(mail!.to).toEqual([ALICE]);
+    // A User's subject names no calendar.
     expect(mail!.subject).toMatch(/^Your appointments, /);
+    expect(mail!.subject).not.toContain(FIRST_CALENDAR.name);
     expect(mail!.attachments[0]!.fileName).toBe(`my-appointments-${day}-to-${day}.xlsx`);
     // The list names no person; that it holds nobody else's is seen in the file below.
     for (const a of [booked[0]!, booked[2]!]) {
@@ -315,6 +356,35 @@ describe('the mailer run by hand (6.1, 6.3)', () => {
     expect(await runMailer(event('mine', '00000000-0000-4000-8000-000000000000'))).toEqual({ outcome: 'user_not_found' });
     expect(await waitForMails(ALICE, 0)).toEqual([]);
   });
+
+  it('a calendar that does not exist, or is being deleted, is no_calendar, and sends nothing', async () => {
+    // Two identifiers of the test's own: no calendar has the first; the second is written straight
+    // in the table in the state `deleting`, which a journey reaches through no route.
+    const NO_CALENDAR = '00000000000000000000000008';
+    const CLOSING = { id: '00000000000000000000000009', name: 'Studio Chiuso' };
+    const administrator = subOf(adminToken);
+    const removeClosing = () => deleteCalendarItem('CALENDARS', CLOSING.id);
+    await removeClosing();
+    expect(await runMailer({ ...event('calendar', administrator), calendarId: NO_CALENDAR })).toEqual({ outcome: 'no_calendar' });
+    await putCalendarItem({
+      PK: 'CALENDARS',
+      SK: CLOSING.id,
+      name: CLOSING.name,
+      nameKey: CLOSING.name.toLowerCase(),
+      state: 'deleting',
+      administratorId: administrator,
+      createdAt: new Date().toISOString(),
+      createdBy: { id: administrator, role: 'superuser' },
+    });
+    try {
+      expect(await runMailer({ ...event('calendar', administrator), calendarId: CLOSING.id })).toEqual({ outcome: 'no_calendar' });
+      expect(await runMailer({ ...event('mine', subOf(aliceToken)), calendarId: CLOSING.id })).toEqual({ outcome: 'no_calendar' });
+    } finally {
+      await removeClosing();
+    }
+    expect(await waitForMails(ADMIN, 0)).toEqual([]);
+    expect(await waitForMails(ALICE, 0)).toEqual([]);
+  });
 });
 
 // Explained in simple words in docs/journeys/backend/mail-route.md.
@@ -350,7 +420,7 @@ describe('POST /calendars/{calendarId}/mail (6.5, 9.1)', () => {
     const [mail, ...more] = await waitForMails(ADMIN, 1);
     expect(more).toEqual([]);
     expect(mail!.to).toEqual([ADMIN]);
-    expect(mail!.subject).toMatch(/^Calendar, /);
+    expect(mail!.subject).toMatch(new RegExp(`^Calendar "${FIRST_CALENDAR.name}", `));
     expect(journeyRows(await rowsOf(mail!))).toHaveLength(3);
   });
 
@@ -360,7 +430,7 @@ describe('POST /calendars/{calendarId}/mail (6.5, 9.1)', () => {
     const [mail, ...more] = await waitForMails(SUPERUSER, 1);
     expect(more).toEqual([]);
     expect(mail!.to).toEqual([SUPERUSER]);
-    expect(mail!.subject).toMatch(/^Calendar, /);
+    expect(mail!.subject).toMatch(new RegExp(`^Calendar "${FIRST_CALENDAR.name}", `));
     expect(journeyRows(await rowsOf(mail!))).toHaveLength(3);
   });
 
@@ -369,6 +439,8 @@ describe('POST /calendars/{calendarId}/mail (6.5, 9.1)', () => {
 
     const [mail] = await waitForMails(BOB_ADDRESS, 1);
     expect(mail!.to).toEqual([BOB_ADDRESS]);
+    expect(mail!.subject).toMatch(/^Your appointments, /);
+    expect(mail!.subject).not.toContain(FIRST_CALENDAR.name);
     expect(mail!.text).toContain('You have no appointments in this period.');
     expect(await rowsOf(mail!)).toHaveLength(1);
   });
@@ -405,25 +477,28 @@ describe('POST /calendars/{calendarId}/mail (6.5, 9.1)', () => {
 // Test names: section numbers are those of docs/EMAIL_ARCHITECTURE.md.
 describe('the daily mail (6.2, 6.3, 9.1)', () => {
   const HOUR = 7;
+  // The hour of the second calendar's daily mail while this block runs: one that no run of the
+  // block reaches, so every run passes that calendar over.
+  const SECOND_HOUR = 15;
   // The partition of the first calendar's daily marks in the table `mail`.
-  const MARKS = `CAL#${FIRST_CALENDAR.id}#DAILY`;
+  const MARKS = marksOf(FIRST_CALENDAR);
   // The dates of this block: the eight before the journey's day, one or two per test.
   const dates = () => Array.from({ length: 8 }, (_, i) => addDays(day, i - 8));
+  let brunoToken: string;
   let found: { dailyEnabled: boolean; dailyHour: number };
-  // The instant of a local date and whole hour, in the calendar's zone, as the timer's "now".
-  const at = (date: string, hour: number, minutes = 0) =>
-    new Date(Date.parse(toInstant(date, `${String(hour).padStart(2, '0')}:00`, zone)) + minutes * 60_000).toISOString();
-  const runDaily = (date: string, hour: number) => runMailer({ kind: 'daily', now: at(date, hour) });
+  // The second calendar's daily settings found before the block, written back at its end.
+  let foundSecond: { dailyEnabled: boolean; dailyHour: number };
+  // What a run answered for the first calendar.
+  const ofFirst = (result: Record<string, unknown>) => dailyOf(result, FIRST_CALENDAR);
   const removeMarks = async () => {
-    for (const date of dates()) await deleteMailItem(MARKS, date);
+    for (const date of dates()) for (const calendar of [FIRST_CALENDAR, SECOND_CALENDAR]) await deleteMailItem(marksOf(calendar), date);
   };
   const putSettings = (body: unknown) => api('PUT', calendarPath('/mail/settings'), adminToken, body);
+  const putSecondSettings = (body: unknown) => api('PUT', calendarPath('/mail/settings', SECOND_CALENDAR), brunoToken, body);
   // A file of a mail, read back as this run's rows: the date, the start, the person's e-mail
   // address and first name, the status.
-  const fileRows = async (mail: FakeMail, file: number) => {
-    const sheets = await readXlsxFile(Buffer.from(mail.attachments[file]!.content, 'base64'));
-    return journeyRows(sheets[0]!.data as (string | null)[][]).map((r) => [r.Date, r.Start, r['E-mail'], r['First name'], r.Status]);
-  };
+  const fileRows = async (mail: FakeMail, file: number) =>
+    journeyRows(await sheetOf(mail, file)).map((r) => [r.Date, r.Start, r['E-mail'], r['First name'], r.Status]);
   // The three appointments as rows. The second is of the throw-away User who booked it: when the
   // route's journeys ran before, that account is gone and its row names nobody.
   const expectedRows = async () => {
@@ -436,21 +511,29 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
   const byStart = (rows: unknown[][]) => [...rows].sort((a, b) => ((a[1] as string) < (b[1] as string) ? -1 : 1));
 
   beforeAll(async () => {
+    brunoToken = await signIn(BRUNO, BRUNO_PASSWORD);
     const res = await api('GET', calendarPath('/mail/settings'), adminToken);
     expect(res.status).toBe(200);
     found = res.body as typeof found;
+    const second = await api('GET', calendarPath('/mail/settings', SECOND_CALENDAR), brunoToken);
+    expect(second.status).toBe(200);
+    foundSecond = second.body as typeof foundSecond;
     expect((await putSettings({ dailyEnabled: true, dailyHour: HOUR })).status).toBe(200);
+    expect((await putSecondSettings({ dailyEnabled: true, dailyHour: SECOND_HOUR })).status).toBe(200);
     await removeMarks();
   });
 
   beforeEach(async () => {
     await forgetMailsTo(ADMIN);
+    await forgetMailsTo(BRUNO);
   });
 
   afterAll(async () => {
     await removeMarks();
     expect((await putSettings(found)).status).toBe(200);
+    if (foundSecond) expect((await putSecondSettings(foundSecond)).status).toBe(200);
     await forgetMailsTo(ADMIN);
+    await forgetMailsTo(BRUNO);
   });
 
   it('GET and PUT /calendars/{calendarId}/mail/settings: the Administrator and the super-user read and save, a User is refused, a person with no link finds no calendar, an hour out of range is 400', async () => {
@@ -474,23 +557,28 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
     // The journey's day is the last of the next 7 days.
     const date = addDays(day, -6);
     const result = await runDaily(date, HOUR);
-    expect(result).toMatchObject({ outcome: 'sent', date, hour: HOUR, mailCount: 1 });
-    expect(result).not.toHaveProperty('skipped');
+    // The run went over every calendar: the first got its mail, the second, whose hour is later, none.
+    const calendarCount = (result.calendars as unknown[]).length;
+    expect(result).toMatchObject({ outcome: 'done', date, hour: HOUR, calendarCount, sentCount: 1, skippedCount: calendarCount - 1 });
+    expect(ofFirst(result)).toEqual(sentDaily(FIRST_CALENDAR));
+    expect(dailyOf(result, SECOND_CALENDAR)).toEqual(passedOver(SECOND_CALENDAR, 'not_the_hour'));
 
     const [mail, ...more] = await waitForMails(ADMIN, 1);
     expect(more).toEqual([]);
     expect(mail!.to).toEqual([ADMIN]);
-    expect(mail!.subject).toMatch(/^Calendar: next 7 days and backup, /);
+    expect(mail!.subject).toMatch(new RegExp(`^Calendar "${FIRST_CALENDAR.name}": next 7 days and backup, `));
     expect(mail!.attachments.map((a) => a.fileName)).toEqual([`calendar-next-7-days-${date}.xlsx`, expect.stringMatching(/^calendar-backup-from-\d{4}-\d{2}-01\.xlsx$/)]);
     const expected = await expectedRows();
     expect(await fileRows(mail!, 0)).toEqual(byStart([expected[0]!, expected[1]!]));
     expect(await fileRows(mail!, 1)).toEqual(byStart(expected));
+    expect(await waitForMails(BRUNO, 0)).toEqual([]);
     expect(await getMailItem(MARKS, date)).toMatchObject({ state: 'sent', startedAt: at(date, HOUR) });
+    expect(await getMailItem(marksOf(SECOND_CALENDAR), date)).toBeUndefined();
   });
 
   it("a day whose next 7 days end before the journey's day: its rows only in the backup", async () => {
     const date = addDays(day, -7);
-    expect(await runDaily(date, HOUR)).toMatchObject({ outcome: 'sent' });
+    expect(ofFirst(await runDaily(date, HOUR))).toMatchObject({ outcome: 'sent' });
     const [mail] = await waitForMails(ADMIN, 1);
     expect(await fileRows(mail!, 0)).toEqual([]);
     expect(await fileRows(mail!, 1)).toEqual(byStart(await expectedRows()));
@@ -498,19 +586,27 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
 
   it('the same hour twice sends once', async () => {
     const date = addDays(day, -5);
-    expect(await runDaily(date, HOUR)).toMatchObject({ outcome: 'sent' });
-    expect(await runDaily(date, HOUR)).toEqual({ outcome: 'already_sent', date, hour: HOUR });
+    expect(ofFirst(await runDaily(date, HOUR))).toMatchObject({ outcome: 'sent' });
+    const again = await runDaily(date, HOUR);
+    expect(again).toMatchObject({ outcome: 'done', date, hour: HOUR, sentCount: 0 });
+    expect(ofFirst(again)).toEqual(passedOver(FIRST_CALENDAR, 'already_sent'));
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(await waitForMails(ADMIN, 0)).toHaveLength(1);
   });
 
   it('an earlier hour, a later hour with no mark, or the mail switched off, send none', async () => {
     const date = addDays(day, -4);
-    expect(await runDaily(date, HOUR - 1)).toEqual({ outcome: 'not_the_hour', date, hour: HOUR - 1 });
-    expect(await runDaily(date, HOUR + 1)).toEqual({ outcome: 'not_the_hour', date, hour: HOUR + 1 });
+    const earlier = await runDaily(date, HOUR - 1);
+    expect(earlier).toMatchObject({ outcome: 'done', date, hour: HOUR - 1, sentCount: 0 });
+    expect(ofFirst(earlier)).toEqual(passedOver(FIRST_CALENDAR, 'not_the_hour'));
+    const later = await runDaily(date, HOUR + 1);
+    expect(later).toMatchObject({ outcome: 'done', date, hour: HOUR + 1, sentCount: 0 });
+    expect(ofFirst(later)).toEqual(passedOver(FIRST_CALENDAR, 'not_the_hour'));
     expect((await putSettings({ dailyEnabled: false, dailyHour: HOUR })).status).toBe(200);
     try {
-      expect(await runDaily(date, HOUR)).toEqual({ outcome: 'switched_off', date, hour: HOUR });
+      const off = await runDaily(date, HOUR);
+      expect(off).toMatchObject({ outcome: 'done', date, hour: HOUR, sentCount: 0 });
+      expect(ofFirst(off)).toEqual(passedOver(FIRST_CALENDAR, 'switched_off'));
     } finally {
       expect((await putSettings({ dailyEnabled: true, dailyHour: HOUR })).status).toBe(200);
     }
@@ -523,8 +619,12 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
     for (const date of [first, second]) {
       await putMailItem({ PK: MARKS, SK: date, state: 'failed', startedAt: at(date, HOUR), finishedAt: at(date, HOUR) });
     }
-    expect(await runDaily(first, HOUR)).toMatchObject({ outcome: 'sent', date: first, hour: HOUR });
-    expect(await runDaily(second, HOUR + 2)).toMatchObject({ outcome: 'sent', date: second, hour: HOUR + 2 });
+    const atTheHour = await runDaily(first, HOUR);
+    expect(atTheHour).toMatchObject({ outcome: 'done', date: first, hour: HOUR, sentCount: 1 });
+    expect(ofFirst(atTheHour)).toEqual(sentDaily(FIRST_CALENDAR));
+    const later = await runDaily(second, HOUR + 2);
+    expect(later).toMatchObject({ outcome: 'done', date: second, hour: HOUR + 2, sentCount: 1 });
+    expect(ofFirst(later)).toEqual(sentDaily(FIRST_CALENDAR));
     expect(await waitForMails(ADMIN, 2)).toHaveLength(2);
     expect(await getMailItem(MARKS, second)).toMatchObject({ state: 'sent', startedAt: at(second, HOUR + 2) });
   });
@@ -532,9 +632,13 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
   it('a mark sending younger than 10 minutes is not taken; older, at a later hour, it is', async () => {
     const date = addDays(day, -1);
     await putMailItem({ PK: MARKS, SK: date, state: 'sending', startedAt: at(date, HOUR, -5) });
-    expect(await runDaily(date, HOUR)).toEqual({ outcome: 'in_progress', date, hour: HOUR });
+    const young = await runDaily(date, HOUR);
+    expect(young).toMatchObject({ outcome: 'done', date, hour: HOUR, sentCount: 0 });
+    expect(ofFirst(young)).toEqual(passedOver(FIRST_CALENDAR, 'in_progress'));
     expect(await waitForMails(ADMIN, 0)).toEqual([]);
-    expect(await runDaily(date, HOUR + 1)).toMatchObject({ outcome: 'sent', hour: HOUR + 1 });
+    const old = await runDaily(date, HOUR + 1);
+    expect(old).toMatchObject({ outcome: 'done', hour: HOUR + 1, sentCount: 1 });
+    expect(ofFirst(old)).toEqual(sentDaily(FIRST_CALENDAR));
     expect(await waitForMails(ADMIN, 1)).toHaveLength(1);
   });
 
@@ -543,14 +647,18 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
     const administrator = subOf(adminToken);
     await putLink(FIRST_CALENDAR.id, administrator, { role: 'admin', state: 'pending' });
     try {
-      expect(await runDaily(date, HOUR)).toEqual({ outcome: 'no_recipient', date, hour: HOUR, mailCount: 0 });
+      const result = await runDaily(date, HOUR);
+      expect(result).toMatchObject({ outcome: 'done', date, hour: HOUR, sentCount: 0 });
+      expect(ofFirst(result)).toEqual({ ...passedOver(FIRST_CALENDAR, 'no_recipient'), mailCount: 0 });
     } finally {
       // The link as the seed wrote it.
       await putLink(FIRST_CALENDAR.id, administrator, { role: 'admin' });
     }
     expect(await getMailItem(MARKS, date)).toMatchObject({ state: 'sent', startedAt: at(date, HOUR), sesMessageIds: [] });
     // The Administrator is linked again, and the day is done: the mail of that day is not sent late.
-    expect(await runDaily(date, HOUR + 1)).toEqual({ outcome: 'already_sent', date, hour: HOUR + 1 });
+    const later = await runDaily(date, HOUR + 1);
+    expect(later).toMatchObject({ outcome: 'done', date, hour: HOUR + 1, sentCount: 0 });
+    expect(ofFirst(later)).toEqual(passedOver(FIRST_CALENDAR, 'already_sent'));
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(await waitForMails(ADMIN, 0)).toEqual([]);
     expect((await api('GET', calendarPath('/mail/settings'), adminToken)).status).toBe(200);
@@ -558,7 +666,7 @@ describe('the daily mail (6.2, 6.3, 9.1)', () => {
 });
 
 // Explained in simple words in docs/journeys/backend/mail-two-calendars.md.
-describe('two calendars: a mail and the daily settings are those of the calendar in the path', () => {
+describe("two calendars: a mail, the daily settings and the daily mail are each calendar's own", () => {
   // The mail routes work on the calendar their path names (docs/MULTI_CALENDAR_ARCHITECTURE.md
   // sections 9.4 and 11.2). The first calendar holds the file's three appointments, of the type
   // `mail journey`, their notes the run's mark. Here the second calendar's Administrator, the
@@ -569,6 +677,13 @@ describe('two calendars: a mail and the daily settings are those of the calendar
   // type's name nor a note, of this run or of an earlier one. What the block made in the second
   // calendar is removed at its end, as the file removes its own in the first, and so is what an
   // interrupted run left, before it starts.
+  //
+  // The daily run takes no calendar: it goes over all of them, and each gets its own mail at its own
+  // hour (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2). The last three tests save a different
+  // hour on each seeded calendar and run it on the journey's day and the two days after, dates no
+  // other block uses; the third of them writes a third calendar straight in the table, whose
+  // Administrator, a throw-away person, has not accepted. The marks of those dates, the third
+  // calendar and its person are removed before the block starts and at its end.
   const SECOND_TYPE = 'second calendar journey';
   const SECOND_MARK = `second calendar ${Date.now()}`;
   // The words that only the first calendar's appointments carry, and only the second's: the start
@@ -593,9 +708,62 @@ describe('two calendars: a mail and the daily settings are those of the calendar
   const forgetMails = async () => {
     for (const address of [ADMIN, ALICE, BRUNO, DARIO]) await forgetMailsTo(address);
   };
-  // Everything a person reads in a mail, as one text: the subject, the two bodies, the file's
-  // name and every cell of the file.
-  const everyWordOf = async (mail: FakeMail) => JSON.stringify([mail.subject, mail.text, mail.html, mail.attachments[0]!.fileName, await rowsOf(mail)]);
+  // Everything a person reads in a mail, as one text: the subject, the two bodies, each file's
+  // name and every cell of each file.
+  const everyWordOf = async (mail: FakeMail) =>
+    JSON.stringify([mail.subject, mail.text, mail.html, mail.attachments.map((a) => a.fileName), await Promise.all(mail.attachments.map((_, file) => sheetOf(mail, file)))]);
+  // What only the first calendar has, and only the second: the words above, the calendar's name,
+  // its Administrator's address, and the addresses and last names of the Users it alone has.
+  const ONLY_FIRST = [OF_FIRST, FIRST_CALENDAR.name, ADMIN, CARLA, BOB_ADDRESS, BOB_DETAILS.familyName];
+  const ONLY_SECOND = [OF_SECOND, SECOND_CALENDAR.name, BRUNO, DARIO];
+  const holdsNone = async (mail: FakeMail, words: string[]) => {
+    const all = await everyWordOf(mail);
+    for (const word of words) expect(all).not.toContain(word);
+  };
+
+  // The hours of the two calendars' daily mails in the last three tests, and one between them.
+  const FIRST_HOUR = 6;
+  const BETWEEN = 8;
+  const SECOND_HOUR = 9;
+  // The third calendar, written straight in the table, and the short name of the throw-away
+  // person invited as its Administrator, who has not accepted.
+  const THIRD = { id: '00000000000000000000000002', name: 'Studio Terzo' };
+  const EVA = 'mail-eva';
+  // The dates of the daily runs of this block: the journey's day and the two after it.
+  const dailyDates = () => [day, addDays(day, 1), addDays(day, 2)];
+  const removeMarks = async () => {
+    for (const date of dailyDates()) for (const calendar of [FIRST_CALENDAR, SECOND_CALENDAR, THIRD]) await deleteMailItem(marksOf(calendar), date);
+  };
+  // Removes the third calendar when it is there: its person with their link, the calendar, its
+  // name and its daily settings.
+  const removeThird = async () => {
+    await removePersonIfPresent(EVA);
+    await deleteCalendarItem('CALENDARS', THIRD.id);
+    await deleteCalendarItem(`CALNAME#${THIRD.name.toLowerCase()}`, 'CALNAME');
+    await deleteMailItem(settingsOf(THIRD), 'SETTINGS');
+  };
+  const dailySettings = (calendar: { id: string }, token: string) => api('GET', calendarPath('/mail/settings', calendar), token);
+  const saveDaily = (calendar: { id: string }, token: string, body: unknown) => api('PUT', calendarPath('/mail/settings', calendar), token, body);
+  // Runs a test's steps with the first calendar's daily mail on at FIRST_HOUR and the second's on
+  // at SECOND_HOUR, then writes back the settings found on each, whatever the steps did.
+  const atTwoHours = async (steps: () => Promise<void>) => {
+    const foundFirst = await dailySettings(FIRST_CALENDAR, adminToken);
+    const foundSecond = await dailySettings(SECOND_CALENDAR, brunoToken);
+    expect(foundFirst.status).toBe(200);
+    expect(foundSecond.status).toBe(200);
+    try {
+      expect((await saveDaily(FIRST_CALENDAR, adminToken, { dailyEnabled: true, dailyHour: FIRST_HOUR })).status).toBe(200);
+      expect((await saveDaily(SECOND_CALENDAR, brunoToken, { dailyEnabled: true, dailyHour: SECOND_HOUR })).status).toBe(200);
+      await steps();
+    } finally {
+      expect((await saveDaily(FIRST_CALENDAR, adminToken, foundFirst.body)).status).toBe(200);
+      expect((await saveDaily(SECOND_CALENDAR, brunoToken, foundSecond.body)).status).toBe(200);
+    }
+  };
+  // The rows of one file of a daily mail that are this run's appointments of the first calendar,
+  // and of the second.
+  const firstRowsOf = async (mail: FakeMail, file: number) => journeyRows(await sheetOf(mail, file));
+  const secondRowsOf = async (mail: FakeMail, file: number) => secondRows(await sheetOf(mail, file));
   // The rows of a file that are this run's appointment in the second calendar, as objects by heading.
   const secondRows = (rows: (string | null)[][]) => {
     const [headings, ...rest] = rows;
@@ -622,9 +790,13 @@ describe('two calendars: a mail and the daily settings are those of the calendar
     inSecond = res.body as unknown as Booked;
     await forgetCounts();
     await forgetMails();
+    await removeThird();
+    await removeMarks();
   });
 
   afterAll(async () => {
+    await removeThird();
+    await removeMarks();
     await removeFromCalendar(SECOND_CALENDAR, brunoToken, SECOND_TYPE);
     if (secondLeftover) expect((await api('PUT', calendarPath('/settings', SECOND_CALENDAR), brunoToken, secondLeftover)).status).toBe(200);
     await forgetCounts();
@@ -637,7 +809,7 @@ describe('two calendars: a mail and the daily settings are those of the calendar
     const [mail, ...more] = await waitForMails(BRUNO, 1);
     expect(more).toEqual([]);
     expect(mail!.to).toEqual([BRUNO]);
-    expect(mail!.subject).toMatch(/^Calendar, /);
+    expect(mail!.subject).toMatch(new RegExp(`^Calendar "${SECOND_CALENDAR.name}", `));
     expect(secondRows(await rowsOf(mail!))).toEqual([secondRow(OF_ALICE)]);
     expect(journeyRows(await rowsOf(mail!))).toEqual([]);
     expect(await everyWordOf(mail!)).not.toContain(OF_FIRST);
@@ -651,6 +823,7 @@ describe('two calendars: a mail and the daily settings are those of the calendar
     const [mail, ...more] = await waitForMails(ADMIN, 1);
     expect(more).toEqual([]);
     expect(mail!.to).toEqual([ADMIN]);
+    expect(mail!.subject).toMatch(new RegExp(`^Calendar "${FIRST_CALENDAR.name}", `));
     expect(journeyRows(await rowsOf(mail!))).toHaveLength(3);
     expect(secondRows(await rowsOf(mail!))).toEqual([]);
     expect(await everyWordOf(mail!)).not.toContain(OF_SECOND);
@@ -674,14 +847,14 @@ describe('two calendars: a mail and the daily settings are those of the calendar
     expect(ofSecond.text).toContain(`${localTimeOf(inSecond.start, zone)}–${localTimeOf(inSecond.end, zone)}, ${SECOND_TYPE}, booked`);
     expect(secondRows(await rowsOf(ofSecond))).toEqual([secondRow()]);
     expect(await everyWordOf(ofSecond)).not.toContain(OF_FIRST);
+    // A User's subject names no calendar, on either path.
+    for (const mail of [ofFirst!, ofSecond]) for (const name of [FIRST_CALENDAR.name, SECOND_CALENDAR.name]) expect(mail.subject).not.toContain(name);
   });
 
   it("the settings of the daily mail are each calendar's own: saved on one path, read unchanged on the other", async () => {
-    const settingsOf = (calendar: { id: string }, token: string) => api('GET', calendarPath('/mail/settings', calendar), token);
-    const save = (calendar: { id: string }, token: string, body: unknown) => api('PUT', calendarPath('/mail/settings', calendar), token, body);
-    const stored = (calendar: { id: string }) => getMailItem(`CAL#${calendar.id}#SETTINGS`, 'SETTINGS');
-    const foundFirst = await settingsOf(FIRST_CALENDAR, adminToken);
-    const foundSecond = await settingsOf(SECOND_CALENDAR, brunoToken);
+    const stored = (calendar: { id: string }) => getMailItem(settingsOf(calendar), 'SETTINGS');
+    const foundFirst = await dailySettings(FIRST_CALENDAR, adminToken);
+    const foundSecond = await dailySettings(SECOND_CALENDAR, brunoToken);
     expect(foundFirst.status).toBe(200);
     expect(foundSecond.status).toBe(200);
     // Two hours that differ from each other, and each from the hour found on its calendar.
@@ -689,18 +862,18 @@ describe('two calendars: a mail and the daily settings are those of the calendar
     const hourSecond = (hourFirst + 5) % 24 === foundSecond.body?.dailyHour ? (hourFirst + 6) % 24 : (hourFirst + 5) % 24;
     try {
       const second = { dailyEnabled: false, dailyHour: hourSecond };
-      expect(await save(SECOND_CALENDAR, brunoToken, second)).toEqual({ status: 200, body: second });
-      expect(await settingsOf(FIRST_CALENDAR, adminToken)).toEqual(foundFirst);
+      expect(await saveDaily(SECOND_CALENDAR, brunoToken, second)).toEqual({ status: 200, body: second });
+      expect(await dailySettings(FIRST_CALENDAR, adminToken)).toEqual(foundFirst);
       const first = { dailyEnabled: false, dailyHour: hourFirst };
-      expect(await save(FIRST_CALENDAR, adminToken, first)).toEqual({ status: 200, body: first });
-      expect(await settingsOf(SECOND_CALENDAR, brunoToken)).toEqual({ status: 200, body: second });
-      expect(await settingsOf(FIRST_CALENDAR, adminToken)).toEqual({ status: 200, body: first });
+      expect(await saveDaily(FIRST_CALENDAR, adminToken, first)).toEqual({ status: 200, body: first });
+      expect(await dailySettings(SECOND_CALENDAR, brunoToken)).toEqual({ status: 200, body: second });
+      expect(await dailySettings(FIRST_CALENDAR, adminToken)).toEqual({ status: 200, body: first });
       // In the table, one item per calendar, each under its calendar's key.
       expect(await stored(FIRST_CALENDAR)).toMatchObject(first);
       expect(await stored(SECOND_CALENDAR)).toMatchObject(second);
     } finally {
-      expect((await save(FIRST_CALENDAR, adminToken, foundFirst.body)).status).toBe(200);
-      expect((await save(SECOND_CALENDAR, brunoToken, foundSecond.body)).status).toBe(200);
+      expect((await saveDaily(FIRST_CALENDAR, adminToken, foundFirst.body)).status).toBe(200);
+      expect((await saveDaily(SECOND_CALENDAR, brunoToken, foundSecond.body)).status).toBe(200);
     }
   });
 
@@ -718,5 +891,147 @@ describe('two calendars: a mail and the daily settings are those of the calendar
     }
     await new Promise((resolve) => setTimeout(resolve, 3000));
     for (const address of [ADMIN, BRUNO, DARIO]) expect(await waitForMails(address, 0)).toEqual([]);
+  });
+
+  it("the daily mail at two hours: at each calendar's hour one mail, to that calendar's Administrator, named after it and holding its appointments alone; between the two hours none", async () => {
+    // The journey's day: its next 7 days begin with the appointments of both calendars.
+    const date = day;
+    await forgetMails();
+    await atTwoHours(async () => {
+      const early = await runDaily(date, FIRST_HOUR);
+      expect(early).toMatchObject({ outcome: 'done', date, hour: FIRST_HOUR, sentCount: 1 });
+      expect(dailyOf(early, FIRST_CALENDAR)).toEqual(sentDaily(FIRST_CALENDAR));
+      expect(dailyOf(early, SECOND_CALENDAR)).toEqual(passedOver(SECOND_CALENDAR, 'not_the_hour'));
+      const [ofFirst, ...more] = await waitForMails(ADMIN, 1);
+      expect(more).toEqual([]);
+      expect(ofFirst!.to).toEqual([ADMIN]);
+      expect(ofFirst!.subject).toMatch(new RegExp(`^Calendar "${FIRST_CALENDAR.name}": next 7 days and backup, `));
+      expect(ofFirst!.attachments).toHaveLength(2);
+      // The booked two of the first calendar in the next 7 days, all three in the backup, and no
+      // row of the second calendar in either.
+      expect(await firstRowsOf(ofFirst!, 0)).toHaveLength(2);
+      expect(await firstRowsOf(ofFirst!, 1)).toHaveLength(3);
+      expect(await secondRowsOf(ofFirst!, 0)).toEqual([]);
+      expect(await secondRowsOf(ofFirst!, 1)).toEqual([]);
+      await holdsNone(ofFirst!, ONLY_SECOND);
+      expect(await waitForMails(BRUNO, 0)).toEqual([]);
+
+      const between = await runDaily(date, BETWEEN);
+      expect(between).toMatchObject({ outcome: 'done', date, hour: BETWEEN, sentCount: 0 });
+      expect(dailyOf(between, FIRST_CALENDAR)).toEqual(passedOver(FIRST_CALENDAR, 'already_sent'));
+      expect(dailyOf(between, SECOND_CALENDAR)).toEqual(passedOver(SECOND_CALENDAR, 'not_the_hour'));
+      expect(await getMailItem(marksOf(SECOND_CALENDAR), date)).toBeUndefined();
+
+      const late = await runDaily(date, SECOND_HOUR);
+      expect(late).toMatchObject({ outcome: 'done', date, hour: SECOND_HOUR, sentCount: 1 });
+      expect(dailyOf(late, FIRST_CALENDAR)).toEqual(passedOver(FIRST_CALENDAR, 'already_sent'));
+      expect(dailyOf(late, SECOND_CALENDAR)).toEqual(sentDaily(SECOND_CALENDAR));
+      const [ofSecond, ...others] = await waitForMails(BRUNO, 1);
+      expect(others).toEqual([]);
+      expect(ofSecond!.to).toEqual([BRUNO]);
+      expect(ofSecond!.subject).toMatch(new RegExp(`^Calendar "${SECOND_CALENDAR.name}": next 7 days and backup, `));
+      expect(ofSecond!.attachments).toHaveLength(2);
+      // Alice's appointment of the second calendar, with her name, in both files, and no row of
+      // the first calendar in either.
+      expect(await secondRowsOf(ofSecond!, 0)).toEqual([secondRow(OF_ALICE)]);
+      expect(await secondRowsOf(ofSecond!, 1)).toEqual([secondRow(OF_ALICE)]);
+      expect(await firstRowsOf(ofSecond!, 0)).toEqual([]);
+      expect(await firstRowsOf(ofSecond!, 1)).toEqual([]);
+      await holdsNone(ofSecond!, ONLY_FIRST);
+      // Three runs, and the first calendar's Administrator still holds one mail.
+      expect(await waitForMails(ADMIN, 0)).toHaveLength(1);
+    });
+    // In the table, one mark per calendar, each taken at its own hour.
+    expect(await getMailItem(marksOf(FIRST_CALENDAR), date)).toMatchObject({ state: 'sent', startedAt: at(date, FIRST_HOUR) });
+    expect(await getMailItem(marksOf(SECOND_CALENDAR), date)).toMatchObject({ state: 'sent', startedAt: at(date, SECOND_HOUR) });
+  });
+
+  // The recipient's language (docs/MULTILANGUAGE_ARCHITECTURE.md section 8).
+  it("the daily mail in its Administrator's language: Italian for the second calendar, whose Administrator chose it, English for the first", async () => {
+    const date = addDays(day, 1);
+    await forgetMails();
+    await setLanguageOf(BRUNO, 'it');
+    try {
+      await atTwoHours(async () => {
+        expect(dailyOf(await runDaily(date, FIRST_HOUR), FIRST_CALENDAR)).toEqual(sentDaily(FIRST_CALENDAR));
+        expect(dailyOf(await runDaily(date, SECOND_HOUR), SECOND_CALENDAR)).toEqual(sentDaily(SECOND_CALENDAR));
+      });
+    } finally {
+      // The account as the seed made it: with no language of its own.
+      await clearLanguageOf(BRUNO);
+    }
+    const [ofSecond, ...more] = await waitForMails(BRUNO, 1);
+    expect(more).toEqual([]);
+    expect(ofSecond!.subject).toMatch(new RegExp(`^Calendario «${SECOND_CALENDAR.name}»: prossimi 7 giorni e copia di sicurezza, `));
+    expect(ofSecond!.text).toContain('Nei prossimi 7 giorni');
+    expect(ofSecond!.text).toContain("Questa è un'e-mail automatica.");
+    expect(ofSecond!.html).toContain('<div lang="it">');
+    expect(ofSecond!.attachments.map((a) => a.fileName)).toEqual([`calendario-prossimi-7-giorni-${date}.xlsx`, expect.stringMatching(/^calendario-copia-dal-\d{4}-\d{2}-01\.xlsx$/)]);
+    // The backup, in Italian: its headings, and alice's appointment of the second calendar.
+    const backup = await sheetOf(ofSecond!, 1);
+    expect(backup[0]).toEqual(['Data', 'Inizio', 'Fine', 'Tipo', 'E-mail', 'Nome', 'Cognome', 'Stato', "Motivo dell'annullamento", 'Nota', 'Prenotato il']);
+    expect(backup.slice(1).filter((row) => row[9] === SECOND_MARK).map((row) => [row[0], row[1], row[4], row[5], row[7]])).toEqual([[day, localTimeOf(inSecond.start, zone), ALICE, 'Alice', 'prenotato']]);
+    await holdsNone(ofSecond!, ONLY_FIRST);
+
+    // The first calendar's mail of the same day, to an Administrator with no language of their own, is in English.
+    const [ofFirst, ...others] = await waitForMails(ADMIN, 1);
+    expect(others).toEqual([]);
+    expect(ofFirst!.subject).toMatch(new RegExp(`^Calendar "${FIRST_CALENDAR.name}": next 7 days and backup, `));
+    expect(ofFirst!.attachments[0]!.fileName).toBe(`calendar-next-7-days-${date}.xlsx`);
+    await holdsNone(ofFirst!, ONLY_SECOND);
+  });
+
+  it('a calendar whose Administrator has not accepted gets no daily mail, while the other calendars get theirs', async () => {
+    const date = addDays(day, 2);
+    await forgetMails();
+    await removeThird();
+    // The third calendar as a new one is until its Administrator accepts: active, the link pending.
+    const eva = await createPerson(EVA, { calendarId: THIRD.id, link: { role: 'admin', state: 'pending' } });
+    await forgetMailsTo(eva.email);
+    await putCalendarItem({ PK: `CALNAME#${THIRD.name.toLowerCase()}`, SK: 'CALNAME', calendarId: THIRD.id });
+    await putCalendarItem({
+      PK: 'CALENDARS',
+      SK: THIRD.id,
+      name: THIRD.name,
+      nameKey: THIRD.name.toLowerCase(),
+      state: 'active',
+      administratorId: eva.id,
+      createdAt: new Date().toISOString(),
+      createdBy: { id: eva.id, role: 'superuser' },
+    });
+    // Its daily mail is on, at the hour of the first calendar's.
+    await putMailItem({ PK: settingsOf(THIRD), SK: 'SETTINGS', dailyEnabled: true, dailyHour: FIRST_HOUR });
+    try {
+      await atTwoHours(async () => {
+        const early = await runDaily(date, FIRST_HOUR);
+        expect(early).toMatchObject({ outcome: 'done', date, hour: FIRST_HOUR, sentCount: 1 });
+        expect(dailyOf(early, FIRST_CALENDAR)).toEqual(sentDaily(FIRST_CALENDAR));
+        expect(dailyOf(early, SECOND_CALENDAR)).toEqual(passedOver(SECOND_CALENDAR, 'not_the_hour'));
+        expect(dailyOf(early, THIRD)).toEqual({ ...passedOver(THIRD, 'no_recipient'), mailCount: 0 });
+        expect(await waitForMails(ADMIN, 1)).toHaveLength(1);
+
+        const late = await runDaily(date, SECOND_HOUR);
+        expect(late).toMatchObject({ outcome: 'done', date, hour: SECOND_HOUR, sentCount: 1 });
+        expect(dailyOf(late, FIRST_CALENDAR)).toEqual(passedOver(FIRST_CALENDAR, 'already_sent'));
+        expect(dailyOf(late, SECOND_CALENDAR)).toEqual(sentDaily(SECOND_CALENDAR));
+        expect(dailyOf(late, THIRD)).toEqual(passedOver(THIRD, 'already_sent'));
+        expect(await waitForMails(BRUNO, 1)).toHaveLength(1);
+      });
+      // Nobody got a mail of the third calendar: not its invited Administrator, and the two others
+      // hold their own calendar's mail alone.
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+      expect(await waitForMails(eva.email, 0)).toEqual([]);
+      const [ofFirst, ...more] = await waitForMails(ADMIN, 0);
+      expect(more).toEqual([]);
+      expect(ofFirst!.subject).toContain(FIRST_CALENDAR.name);
+      const [ofSecond, ...others] = await waitForMails(BRUNO, 0);
+      expect(others).toEqual([]);
+      expect(ofSecond!.subject).toContain(SECOND_CALENDAR.name);
+      for (const mail of [ofFirst!, ofSecond!]) await holdsNone(mail, [THIRD.name, eva.email]);
+      // In the table, the third calendar's day is finished with no mail.
+      expect(await getMailItem(marksOf(THIRD), date)).toMatchObject({ state: 'sent', startedAt: at(date, FIRST_HOUR), sesMessageIds: [] });
+    } finally {
+      await removeThird();
+    }
   });
 });

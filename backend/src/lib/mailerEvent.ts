@@ -34,7 +34,8 @@ export function kindFor(role: MailerEvent['role']): MailerEvent['kind'] {
 
 /**
  * The daily run's event (docs/EMAIL_ARCHITECTURE.md section 6.2): `{ kind: "daily" }`, as the hourly
- * timer sends it, with nothing about a person: the mailer finds the recipients itself. It may carry
+ * timer sends it, with nothing about a person and no calendar: the run goes through every calendar
+ * and finds each one's recipient itself. It may carry
  * `now`, a whole minute as an instant, which the mailer honours only where MAIL_ALLOW_NOW is `true`
  * (the local stack, for the journeys and `npm run mail:daily`, docs/EMAIL_ARCHITECTURE.md section
  * 14.2); anywhere else an event with `now` is refused.

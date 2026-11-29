@@ -84,8 +84,9 @@ the scripts themselves win, and this document is fixed.
 **The local accounts** (`backend/scripts/local-seed.sh`). A person signs in with their e-mail
 address; every address is invented, at `example.com`, and every link is accepted. The first
 calendar, "Studio Ada", has the identifier `00000000000000000000000000`: it is the one calendar
-the assistant and the daily mail work on (`docs/MULTI_CALENDAR_PLAN.md` decision D2); every
-other route takes its calendar from its path, `/calendars/{calendarId}/…`. The second, "Studio Bruno", is `00000000000000000000000001`.
+the assistant works on (`docs/MULTI_CALENDAR_PLAN.md` decision D2); every
+other route takes its calendar from its path, `/calendars/{calendarId}/…`, and the daily mail
+goes over every calendar. The second, "Studio Bruno", is `00000000000000000000000001`.
 
 | Address | Password | What they are |
 |---|---|---|
@@ -318,11 +319,15 @@ the pool and the emulator's address.
   Docker Desktop. **On Linux, a Codespace among them, it is not tried**: `host.docker.internal`
   needs the mapping `--add-host host.docker.internal:host-gateway` and the process a bind other
   than `127.0.0.1`, neither of which the scripts set.
-- **The mailer by hand**: `npm run mail:send -w backend -- <kind> <email> <from> <to>`, the
-  kind `calendar` for an administrator, `mine` for a User, the dates `YYYY-MM-DD`. It reads the
-  account's `sub` and groups in cognito-local, refuses a kind that is not the role's, invokes
-  the mailer through `local:lambda`, for the first calendar, and waits, prints its result (`{"outcome": "sent",
-  "appointmentCount": N}` or why not) and the fake mail's page. It counts nothing: the five
+- **The mailer by hand**: `npm run mail:send -w backend -- <kind> <email> <from> <to>
+  [<calendarId>]`, the kind `calendar` for the calendar's Administrator or a super-user, `mine`
+  for a User, the dates `YYYY-MM-DD`. `<calendarId>` is the calendar's identifier, 26 characters
+  (`00000000000000000000000001` for the second local calendar); left out, it is the first local
+  calendar. It reads the account's `sub` in cognito-local and what the person is on that calendar
+  in the table, as the gate does, refuses a person with no accepted link to it and a kind that is
+  not the role's, invokes the mailer through `local:lambda` for that calendar, and waits, prints
+  its result (`{"outcome": "sent", "appointmentCount": N}` or why not, `no_calendar` among them)
+  and the fake mail's page. The Administrator's subject names the calendar. It counts nothing: the five
   a day are the route's.
 - **The five a day.** `POST /calendars/{calendarId}/mail` counts per account (`sub`) and local day in the
   table `mail`. The seeded people keep their identifier across `local:up`, so after five requests
@@ -335,13 +340,19 @@ the pool and the emulator's address.
   "Italiano" in that person's "My details" on the local page, then send.
 - **The daily mail by hand**: `npm run mail:daily -w backend -- [<instant>]`. The hourly timer
   of the cloud does not run locally; this starts the mailer's daily run once through
-  `local:lambda`, waits and prints its result (`{"outcome": "sent", "mailCount": 1, …}`, or why
-  not: `switched_off`, `not_the_hour`, `already_sent`, …). Without an instant the run reads the
-  clock; with one, a whole minute in UTC such as `2026-12-01T06:00:00.000Z`, it runs as if it
-  were that moment. It sends only at the hour of the mail settings ("Settings", "Daily e-mail";
-  until saved, 07:00) in the calendar's time zone, at most once a local day: to send again the
-  same day, delete that day's mark (`PK` `DAILY`, `SK` the date) in the table `mail` at
-  http://localhost:8001. Nothing seeds the mail settings.
+  `local:lambda`, waits and prints its result. The run takes no calendar: it goes over every
+  local calendar and answers `{"outcome": "done", "date": …, "hour": …, "calendarCount": 2,
+  "sentCount": …, "skippedCount": …, "calendars": [{"calendarId": …, "outcome": "sent",
+  "mailCount": 1, …}, …]}`, one result per calendar, by identifier (`sent`, or why not:
+  `switched_off`, `not_the_hour`, `already_sent`, `no_recipient`, …). When a calendar fails, the
+  others are still tried and the command ends in an error; the terminal of `local:lambda` has
+  one line per calendar. Without an instant the run reads the clock; with one, a whole minute in
+  UTC such as `2026-12-01T06:00:00.000Z`, it runs as if it were that moment. A calendar gets its
+  mail only at the hour of its own mail settings ("Settings", "Daily e-mail"; until saved,
+  07:00, so both seeded calendars at once) in the calendars' time zone, at most once a local
+  day: to send a calendar's mail again the same day, delete that day's mark (`PK`
+  `CAL#<calendarId>#DAILY`, `SK` the date) in the table `mail` at http://localhost:8001. Nothing
+  seeds the mail settings.
 - **`MAIL_ALLOW_NOW`**: `local:up` writes it `true` into `env.local.json` for the mailer alone,
   so that the script and the journeys may give the daily run its "now". The template declares it
   empty: in the cloud an event with a "now" is refused. A stack started before this variable

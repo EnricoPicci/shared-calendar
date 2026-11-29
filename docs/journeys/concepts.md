@@ -37,6 +37,7 @@ Each section explains one idea in simple words and names the document that defin
 | `chat-cap-one`, `chat-cap-two`, `chat-cap-three` | the throw-away Users the Administrator books into one slot through the assistant | `backend/tests/integration/assistant.test.ts` |
 | `chat-mail` | the throw-away User who asks the assistant for a mail | `backend/tests/integration/assistant.test.ts` |
 | `mail-bob` | a throw-away User of the mail journeys, made straight in the local stack (`createPerson()`): books one of their appointments, then, made again with a new identifier, asks for mails through the route | `backend/tests/integration/mail.test.ts` |
+| `mail-eva` | a throw-away person of the mail journeys, invited as the Administrator of a third calendar the journey writes straight in the table; their link stays `pending` | `backend/tests/integration/mail.test.ts` |
 | `smoke-<epoch>` | the smoke test's throw-away User | `backend/scripts/smoke.sh` |
 
 Every test file removes its own throw-away Users before it starts and after it ends, so it can be
@@ -154,10 +155,11 @@ calendar)` of `backend/tests/integration/setup.ts`: `rest` is what follows the c
 unless another is given. On a page, a route written `GET /calendars/{calendarId}/settings` is
 called on the first calendar unless the page says otherwise.
 
-Two parts of the back end are given no calendar, and work on the first one
+One part of the back end is given no calendar, and works on the first one
 (`INTERIM_CALENDAR_ID` in `backend/src/lib/interimCalendar.ts`): the assistant, whose routes
 under `/assistant` name none (`assistantCalendar()` and `calendarCall()` in
-`backend/src/assistant/tools/calendarPath.ts`), and the mailer's daily run.
+`backend/src/assistant/tools/calendarPath.ts`). The mailer's daily run is given none either, and
+goes over every calendar ([the daily mail in the journeys](#the-daily-mail-in-the-journeys)).
 
 A path that no route has (`/calendar/settings`, with no calendar) reaches no function: the local
 API (`sam local`) answers it `403 { message: 'Missing Authentication Token' }`, with a valid
@@ -765,12 +767,22 @@ the local date).
 
 ## The daily mail in the journeys
 
-Once a day, at the hour of the mail settings in the calendar's time zone, the mailer sends the
-calendar's Administrator one mail with two files (`docs/EMAIL_ARCHITECTURE.md` sections 6.2
-and 6.3, `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2). The journeys run it for the first
-seeded calendar, whose Administrator is `admin@example.com`. In the cloud an hourly timer starts it with the event `{ kind: 'daily' }`; locally
+Once a day, at the hour of a calendar's mail settings in the calendars' time zone, the mailer
+sends that calendar's Administrator one mail with two files, the calendar's name in its subject
+(`docs/EMAIL_ARCHITECTURE.md` sections 6.2 and 6.3, `docs/MULTI_CALENDAR_ARCHITECTURE.md`
+section 11.2). In the cloud an hourly timer starts it with the event `{ kind: 'daily' }`; locally
 nothing runs it on its own, so a journey invokes it with `runMailer()`, as `npm run mail:daily`
 does.
+
+- **One run, every calendar.** The event names no calendar. The run reads every calendar of the
+  table and goes through them one after the other, each with its own settings, its own mark, its
+  own Administrator and its own appointments. It answers `{ outcome: 'done', date, hour,
+  calendarCount, sentCount, skippedCount, calendars }`, where `calendars` holds one result per
+  calendar: `calendarId`, `outcome` and, when the run went as far as the mail, `mailCount`,
+  `appointmentCount` and `backupCount`. A calendar that fails does not stop the others; the run
+  then throws once all were tried. So a journey that runs it first saves the settings of both
+  seeded calendars, the first's Administrator being `admin@example.com` and the second's
+  `bruno@example.com`, and looks at the result of the calendar it means.
 
 - **A fixed "now".** The local mailer accepts a `now` in the event, because `env.local.json` sets
   `MAIL_ALLOW_NOW` for it alone; in the cloud such an event is refused. A journey runs it at a
@@ -779,14 +791,16 @@ does.
   date, in the table `mail`, keeps the day's run: `sending`, then `sent` or `failed`. It is what makes the mail go at most once a day:
   each run takes it with one conditional write. At the chosen hour a run takes a missing mark; at
   that hour or later the same day it also takes one that is `failed`, or `sending` for more than
-  10 minutes; otherwise it stops and says why (`already_sent`, `in_progress`, `not_the_hour`).
+  10 minutes; otherwise it stops and says why (`already_sent`, `in_progress`, `not_the_hour`),
+  for that calendar alone.
   A run that took the mark and then finds the Administrator's link to the calendar not accepted,
   or their account gone, finishes the mark as `sent` with no mail, and answers `no_recipient`.
   The journeys write a mark straight in DynamoDB Local to make a state only a failure would
   leave (`putMailItem()`), read it (`getMailItem()`), and remove the marks of their dates first
   and last (`deleteMailItem()`).
-- **The settings** (item `SETTINGS`): on or off, and the hour, 0 to 23. Until saved, the defaults
-  apply, on at 7. They are one for the whole calendar, so a journey writes back what it found.
+- **The settings** (item `PK` `CAL#<the calendar's identifier>#SETTINGS`, `SK` `SETTINGS`): on
+  or off, and the hour, 0 to 23. Until saved, the defaults apply, on at 7. They are one for the
+  whole calendar, so a journey writes back what it found.
 
 ## The front end's services in the journeys
 

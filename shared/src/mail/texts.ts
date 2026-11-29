@@ -17,11 +17,11 @@ export type MailText = { subject: string; text: string; html: string };
 /** One appointment as a line of a User's mail: its local date and times, its type, its status. */
 export type MailLine = { date: string; start: string; end: string; type: string; status: AppointmentStatus };
 
-/** The daily mail: today's date, the count of the next 7 days, the backup's first date, the two files. */
-export type DailyMailFacts = { date: string; nextCount: number; backupFrom: string; nextFile: string; backupFile: string };
+/** The daily mail: the calendar's name, today's date, the count of the next 7 days, the backup's first date, the two files. */
+export type DailyMailFacts = { name: string; date: string; nextCount: number; backupFrom: string; nextFile: string; backupFile: string };
 
-/** The Administrator's calendar on demand: the dates asked, the count, the file. */
-export type CalendarMailFacts = { from: string; to: string; count: number; file: string };
+/** The Administrator's calendar on demand: the calendar's name, the dates asked, the count, the file. */
+export type CalendarMailFacts = { name: string; from: string; to: string; count: number; file: string };
 
 /** A User's own appointments on demand: the dates asked, the appointments in order, the file. */
 export type MineMailFacts = { from: string; to: string; appointments: MailLine[]; file: string };
@@ -59,7 +59,9 @@ export type MailTexts = {
     next: string;
     unexpected: string;
   };
-  // The mailer's mails, from their facts.
+  // The mailer's mails, from their facts. The subjects of the daily mail and of the
+  // Administrator's calendar name the calendar, since a person may administer several
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.2).
   daily: (facts: DailyMailFacts) => MailParts;
   calendar: (facts: CalendarMailFacts) => MailParts;
   mine: (facts: MineMailFacts) => MailParts;
@@ -101,6 +103,11 @@ export function mailTexts(language: Language): MailTexts {
 // so that a type's name or a file name is shown as typed and never read as markup.
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
+// A subject is one line of a mail's header, and it may carry a calendar's name, a text a person
+// typed: every control character and every line or paragraph separator in it becomes a space, so
+// that no subject can break into a second line.
+const oneLine = (subject: string) => subject.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+
 // A mail made of paragraphs, and of one list where `items` is given, after the first paragraph,
 // with the footer last. The plain text puts a blank line between paragraphs and "- " before an
 // item. The HTML is one block marked with the mail's language, so that a reader pronounces it
@@ -111,7 +118,7 @@ function mail(language: Language, { subject, paragraphs, items }: MailParts): Ma
   const htmlList = items === undefined ? [] : [`<ul>${items.map((item) => `<li>${escapeHtml(item)}</li>`).join('')}</ul>`];
   const text = [first!, ...textList, ...rest].join('\n\n') + '\n';
   const html = `<div lang="${language}">${[`<p>${escapeHtml(first!)}</p>`, ...htmlList, ...rest.map((p) => `<p>${escapeHtml(p)}</p>`)].join('\n')}</div>`;
-  return { subject, text, html };
+  return { subject: oneLine(subject), text, html };
 }
 
 /**

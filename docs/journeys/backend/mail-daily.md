@@ -22,8 +22,12 @@ Ideas used here, explained once for all journeys:
   User may not; a person with no accepted link to the calendar finds no calendar; an hour
   outside 0 to 23 is refused (`docs/EMAIL_ARCHITECTURE.md` section 9.1,
   `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 8.1).
-- The daily mail goes to the calendar's Administrator, at their own address, and to nobody while
-  their link is not accepted (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
+- One daily run goes over every calendar and answers what it did for each; a calendar whose
+  hour it is not is passed over while another gets its mail
+  (`docs/EMAIL_ARCHITECTURE.md` section 6.2).
+- The daily mail goes to the calendar's Administrator, at their own address, with the calendar's
+  name in its subject, and to nobody while their link is not accepted
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.2).
 - At the chosen hour the daily mail goes once, with two files: the booked appointments of the
   next 7 days and a backup of every status from the 1st of last month
   (`docs/EMAIL_ARCHITECTURE.md` sections 6.2 and 6.3).
@@ -41,6 +45,9 @@ Ideas used here, explained once for all journeys:
   refused.
 - **`dario@example.com`** (seeded), a User of the second calendar only: tries them too, and
   finds no calendar.
+- **The Administrator of the second calendar** (the seeded `bruno@example.com`, `BRUNO`): saves
+  the second calendar's daily settings at an hour no run of this block reaches, and must get no
+  mail.
 - **The mailer**, run through `npm run local:lambda` by `runMailer()` with the event
   `{ kind: 'daily', now }` (`runDaily()`); **the fake mail**, which keeps the mails;
   **DynamoDB Local**, where the test writes, reads and removes the daily marks of the table `mail`.
@@ -65,17 +72,33 @@ block have nothing to say about whose it is: its `E-mail`, `First name` and `Las
 
 The block's own `beforeAll`:
 
-1. Reads the settings (`GET /calendars/{calendarId}/mail/settings`) and keeps them as `found`, to write them back at the
-   end.
-2. Saves `{ dailyEnabled: true, dailyHour: 7 }` (`HOUR`).
-3. Removes the daily marks of the eight dates before `D` (`removeMarks()`, straight in DynamoDB
-   Local): the dates this block uses, one or two per test. The marks of the first calendar are
-   the items of the partition `CAL#<the calendar's identifier>#DAILY` (`MARKS`), one per date.
+1. Signs in `bruno@example.com`.
+2. Reads the settings of the first calendar (`GET /calendars/{calendarId}/mail/settings`) as its
+   Administrator and keeps them as `found`, and those of the second calendar as
+   `bruno@example.com` and keeps them as `foundSecond`, to write both back at the end; it checks
+   both answers are `200`.
+3. Saves `{ dailyEnabled: true, dailyHour: 7 }` (`HOUR`) on the first calendar and
+   `{ dailyEnabled: true, dailyHour: 15 }` (`SECOND_HOUR`) on the second: no run of this block is
+   at 15 or later, so each run passes the second calendar over as `not_the_hour`.
+4. Removes the daily marks of both calendars on the eight dates before `D` (`removeMarks()`,
+   straight in DynamoDB Local): the dates this block uses, one or two per test. The marks of a
+   calendar are the items of the partition `CAL#<the calendar's identifier>#DAILY`
+   (`marksOf()`; `MARKS` is the first calendar's), one per date.
 
-Before each test the fake mail forgets the mails of `admin@example.com`.
+Before each test the fake mail forgets the mails of `admin@example.com` and of
+`bruno@example.com`.
 
 Each run is given its "now" as `at(date, hour)`: that local date and whole hour in the calendar's
-zone, as an instant. The test checks a file's rows by the date, start, `E-mail`, `First name` and status of the
+zone, as an instant (`runDaily()`). A run goes over every calendar of the table, and answers
+`{ outcome: 'done', date, hour, calendarCount, sentCount, skippedCount, calendars }`, where
+`calendars` holds one result per calendar: its `calendarId`, its `outcome` and, when the run went
+as far as the mail, `mailCount`, `appointmentCount` and `backupCount`. The tests read the first
+calendar's result with `ofFirst()` and compare it with `sentDaily()` (the outcome `sent`, one
+mail, two counts that are numbers) or with `passedOver()` (the identifier and the outcome, and
+nothing else). `sentCount` is of the whole run: it is 1 or 0 here because the table holds the two
+seeded calendars and no other journey leaves a calendar behind.
+
+The test checks a file's rows by the date, start, `E-mail`, `First name` and status of the
 rows marked `MARK` (`fileRows()`), never by a count of the file. What it expects
 (`expectedRows()`): `alice@example.com` and `Alice` for alice's two; for the second appointment,
 the address and first name of the accepted User who has the identifier it was booked under,
@@ -118,57 +141,67 @@ sequenceDiagram
   participant F as the fake mail
   end
   T->>L: 1 kind daily, now
-  L->>M: 2 calendar, settings, mark
-  L->>C: 3 the Administrator
-  L->>M: 4 appointments and links
-  L->>F: 5 SendEmail
-  L->>M: 6 the mark sent
-  L-->>T: 7 outcome sent
-  T->>F: 8 the mails of admin
+  L->>M: 2 the calendars
+  L->>M: 3 settings, mark
+  L->>C: 4 the Administrator
+  L->>M: 5 appointments and links
+  L->>F: 6 SendEmail
+  L->>M: 7 the mark sent
+  L->>M: 8 the second calendar
+  L-->>T: 9 outcome done
+  T->>F: 10 the mails of admin
 ```
 
 | Step | What happens |
 |---|---|
 | 1 | `runDaily(D − 6, 7)`: the event `{ kind: daily, now }`, `now` 07:00 of `D − 6` in the calendar's zone |
-| 2 | the mailer reads the calendar, which names its Administrator by identifier, and the settings (on, 7: the hour), and takes the day's mark: no mark yet, so it writes one, `sending` |
-| 3 | it reads the Administrator's link to the calendar, which is accepted, then their account in Cognito, for the address and the language: `admin@example.com` |
-| 4 | one read of the appointments, every status, from the 1st of last month to a year ahead, and one of the calendar's Users with their e-mail addresses and names (`usersOfCalendar()`) |
-| 5 | one mail to `admin@example.com` with the two files |
-| 6 | the mark becomes `sent` |
-| 7 | it answers `{ outcome: sent, date, hour, mailCount, … }` |
-| 8 | the test reads the mails of `admin@example.com` |
+| 2 | the mailer reads every calendar in one read (`listCalendars()`), in the order of their identifiers: the first, then the second. Each names its Administrator by identifier. It goes through them one after the other (`dailyOfCalendar()`) |
+| 3 | the first calendar: it reads its settings (on, 7: the hour) and takes its mark of the day: no mark yet, so it writes one, `sending` |
+| 4 | it reads the Administrator's link to the calendar, which is accepted, then their account in Cognito, for the address and the language: `admin@example.com` |
+| 5 | one read of the appointments, every status, from the 1st of last month to a year ahead, and one of the calendar's Users with their e-mail addresses and names (`usersOfCalendar()`) |
+| 6 | one mail to `admin@example.com` with the two files, the calendar's name in its subject |
+| 7 | the mark becomes `sent` |
+| 8 | the second calendar: it reads its settings (on, 15) and stops, `not_the_hour`: no mark, no mail |
+| 9 | it answers `{ outcome: done, date, hour, calendarCount, sentCount, skippedCount, calendars }` |
+| 10 | the test reads the mails of `admin@example.com` |
 
 The test checks:
 
-- the result holds `outcome` `sent`, the `date` `D − 6`, the `hour` 7 and `mailCount` 1, and no
-  field `skipped`;
+- the result holds `outcome` `done`, the `date` `D − 6`, the `hour` 7, a `calendarCount` equal
+  to the number of results in `calendars`, `sentCount` 1 and a `skippedCount` of all the others;
+- the first calendar's result is exactly its identifier, `outcome` `sent`, `mailCount` 1 and two
+  counts that are numbers; the second calendar's is exactly its identifier and `not_the_hour`;
 - exactly one mail, to `['admin@example.com']`, its subject starting
-  `Calendar: next 7 days and backup, `;
+  `Calendar "Studio Ada": next 7 days and backup, `;
 - its two files, in this order: `calendar-next-7-days-<D − 6>.xlsx` and a backup named
   `calendar-backup-from-<a 1st of a month>.xlsx`;
 - the first file's rows marked `MARK` are alice's booked one, with `alice@example.com` and
   `Alice`, and the one the first mail-bob booked, with the two cells of the person empty, by
   start: not the cancelled one;
 - the backup's rows marked `MARK` are all three, the cancelled one too, each with its person the
-  same way.
+  same way;
+- `bruno@example.com` holds no mail.
 
-In the table, the test checks that the mark of `D − 6` is `sent`, with `startedAt` the run's now.
+In the table, the test checks that the first calendar's mark of `D − 6` is `sent`, with
+`startedAt` the run's now, and that the second calendar has no mark of that date.
 
 ## Test 3: a day whose next 7 days end before `D`
 
-`runDaily(D − 7, 7)`. The test checks `outcome` `sent`; then that in the one mail the first file
+`runDaily(D − 7, 7)`. The test checks the first calendar's `outcome` is `sent`; then that in the one mail the first file
 has no row marked `MARK` (its days, `D − 7` to `D − 1`, do not reach `D`), and the backup has
 all three, each with its person as in test 2.
 
 ## Test 4: the same hour twice
 
-Two runs on `D − 5` at 7. The test checks the first is `sent` and the second exactly
-`{ outcome: already_sent, date, hour }`: the mark of the day is `sent`, and the conditional write
-that takes it fails. After a second's wait, the test checks the fake holds one mail.
+Two runs on `D − 5` at 7. The test checks the first calendar's result is `sent` in the first run;
+that the second run is `done` with its date, its hour and `sentCount` 0; and that the first
+calendar's result in it is exactly `{ calendarId, outcome: already_sent }`: the mark of the day is
+`sent`, and the conditional write that takes it fails. After a second's wait, the test checks the fake holds one mail.
 
 ## Test 5: no mail at the wrong moment
 
-On `D − 4`, the test checks three runs, each answered exactly with its `date` and `hour`:
+On `D − 4`, the test checks three runs, each `done` with its `date`, its `hour` and `sentCount`
+0, and in each the first calendar's result, exactly its identifier and the outcome:
 
 1. at 6, `not_the_hour`: an hour before the chosen one stops before the mark;
 2. at 8, `not_the_hour`: a later hour may only retake a mark that is `failed` or `sending` too
@@ -182,17 +215,19 @@ the three wrote one.
 ## Test 6: a failed mark is taken again
 
 The test writes, straight in DynamoDB Local, a mark `failed` on `D − 3` and on `D − 2`, as a run
-that failed at 7 would leave it. It checks that a run on `D − 3` at 7 and a run on `D − 2` at 9
-(`HOUR + 2`) are both `sent`, with their date and hour, and that two mails came. In the table, the
+that failed at 7 would leave it, both in the first calendar's partition. It checks that a run on
+`D − 3` at 7 and a run on `D − 2` at 9 (`HOUR + 2`) are both `done`, with their date and hour and
+`sentCount` 1, the first calendar's result in each `sent` with one mail, and that two mails came. In the table, the
 test checks that the mark of `D − 2` is `sent`, with `startedAt` the second run's now (09:00): the
 run took it over.
 
 ## Test 7: a mark still sending
 
 The test writes a mark `sending` on `D − 1` started at 06:55 (`at(D − 1, 7, −5)`), as a run under
-way would leave it. A run at 7 is five minutes later: the test checks it is exactly
-`{ outcome: in_progress, date, hour }`, and that no mail came. A run at 8 finds the mark 65
-minutes old, a run cut off: the test checks it is `sent` at hour 8, and that one mail came.
+way would leave it. A run at 7 is five minutes later: the test checks it is `done` with
+`sentCount` 0, the first calendar's result exactly `{ calendarId, outcome: in_progress }`, and
+that no mail came. A run at 8 finds the mark 65 minutes old, a run cut off: the test checks it is
+`done` at hour 8 with `sentCount` 1, the first calendar's result `sent`, and that one mail came.
 
 ## Test 8: the Administrator has not accepted
 
@@ -201,12 +236,14 @@ route of this file can make that state, so the test writes it.
 
 1. `putLink()` rewrites the Administrator's link to the first calendar, straight in the table,
    with the role `admin` and the state `pending`.
-2. `runDaily(D − 8, 7)`. The test checks the result is exactly
-   `{ outcome: no_recipient, date, hour: 7, mailCount: 0 }`. The mailer took the day's mark
-   first, then read the link, found it not accepted, and finished the mark with no mail.
+2. `runDaily(D − 8, 7)`. The test checks the run is `done` with its date, hour 7 and `sentCount`
+   0, and the first calendar's result exactly `{ calendarId, outcome: no_recipient, mailCount: 0 }`.
+   The mailer took the calendar's mark of the day first, then read the link, found it not
+   accepted, and finished the mark with no mail.
 3. In a `finally`, `putLink()` writes the link again as the seed wrote it: `admin`, `accepted`.
-4. A run on `D − 8` at 8, with the Administrator linked again: the test checks it is exactly
-   `{ outcome: already_sent, date, hour: 8 }`. The day is done; its mail is not sent late.
+4. A run on `D − 8` at 8, with the Administrator linked again: the test checks it is `done` at
+   hour 8 with `sentCount` 0, and the first calendar's result exactly
+   `{ calendarId, outcome: already_sent }`. The day is done; its mail is not sent late.
 5. After a second's wait, the test checks that `admin@example.com` holds no mail, and that
    `GET /calendars/{calendarId}/mail/settings` as the Administrator answers `200`: the link works again.
 
@@ -218,24 +255,27 @@ Administrator `404 calendar_not_found`; the test calls none then.
 
 ## What the block leaves
 
-- **The table `mail`**: no daily mark on the eight dates before `D` (the `afterAll` removes
-  them); the settings as the block found them (written back, `200` checked). A first run on a
-  fresh stack found none saved and leaves them saved with the defaults' values.
-- **The fake mail**: nothing for `admin@example.com` (the `afterAll` forgets it).
+- **The table `mail`**: no daily mark of either calendar on the eight dates before `D` (the
+  `afterAll` removes them); the settings of both calendars as the block found them (written
+  back, `200` checked). A first run on a fresh stack found none saved and leaves them saved with
+  the defaults' values.
+- **The fake mail**: nothing for `admin@example.com` and `bruno@example.com` (the `afterAll`
+  forgets them).
 - **The calendar**: unchanged by this block; the Administrator's link is `accepted`, as the seed
   wrote it (test 8 rewrote it, with the seed's values). The file's `afterAll` then removes its
   type, window and appointments.
 
-[The block after](mail-two-calendars.md) counts on the three appointments of `D` and reads the
-mail settings this block wrote back.
+[The block after](mail-two-calendars.md) counts on the three appointments of `D`, reads the
+mail settings of both calendars this block wrote back, and runs the daily mail on `D` and the
+two days after it, dates this block never uses.
 
 ## If the block fails halfway
 
 A failed check skips the rest of its test; the next tests still run, each on dates of its own.
 Test 5's `finally` switches the mail on again even when its check failed, and test 8's `finally`
 writes the Administrator's link back even when its check failed. The `afterAll` runs
-whatever happens: it removes the eight dates' marks, writes back the settings found and forgets
-the mails; the next run's `beforeAll` removes the marks again first. A run killed between steps 1
+whatever happens: it removes the eight dates' marks of both calendars, writes back the settings
+found on each and forgets the mails; the next run's `beforeAll` removes the marks again first. A run killed between steps 1
 and 3 of test 8 leaves the Administrator's link `pending`, and every later request of the
 Administrator `404`: `npm run local:up -w backend` writes the seeded links again, and so does the
 back end's calendar journeys' `resetCalendarTable()`.
@@ -245,9 +285,9 @@ back end's calendar journeys' `resetCalendarTable()`.
 | What | Where |
 |---|---|
 | The settings' routes | `backend/src/handlers/getMailSettings.ts`, `backend/src/handlers/updateMailSettings.ts`; the gate `enterCalendar()` of `backend/src/lib/access.ts`; the body `MailSettingsBody` of `shared/src/mail/` |
-| The daily run | `daily()` in `backend/src/handlers/mailer.ts`; its event `DailyEvent` in `backend/src/lib/mailerEvent.ts` |
+| The daily run | `daily()`, the run over every calendar, and `dailyOfCalendar()`, one calendar of it, in `backend/src/handlers/mailer.ts`; its event `DailyEvent` in `backend/src/lib/mailerEvent.ts` |
 | The settings and the mark | `getMailSettings()`, `putMailSettings()`, `takeDailyMark()`, `finishDailyMark()` in `backend/src/lib/mailDb.ts` |
-| The recipient and the people of the files | `readCalendar()` and `readLink()` in `backend/src/lib/calendarDb.ts`, `getPerson()` in `backend/src/lib/cognito.ts`; `usersOfCalendar()` in `backend/src/lib/calendarPeople.ts` |
+| The calendars, the recipient and the people of the files | `listCalendars()` and `readLink()` in `backend/src/lib/calendarDb.ts`, `getPerson()` in `backend/src/lib/cognito.ts`; `usersOfCalendar()` in `backend/src/lib/calendarPeople.ts` |
 | The files and the text | `appointmentsFile()` in `backend/src/lib/excel.ts`; `dailyMailText()` of `shared/src/mail/texts.ts` |
-| Test helpers | in the block: `at()`, `runDaily()`, `removeMarks()`, `putSettings()`, `fileRows()`, `expectedRows()`, `byStart()`; in the file: `journeyRows()`, `whoseSecond()`, `OF_ALICE`, `NOBODY`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `subOf()`, `putLink()`, `runMailer()`, `waitForMails()`, `forgetMailsTo()`, `putMailItem()`, `getMailItem()`, `deleteMailItem()` |
-| Constants | `HOUR`, `MARKS`; the file's `DAYS_AHEAD`, `MARK`; `ADMIN`, `SUPERUSER`, `DARIO`, `FIRST_CALENDAR` of `backend/tests/integration/setup.ts` |
+| Test helpers | in the block: `ofFirst()`, `removeMarks()`, `putSettings()`, `putSecondSettings()`, `fileRows()`, `expectedRows()`, `byStart()`; in the file: `at()`, `runDaily()`, `dailyOf()`, `sentDaily()`, `passedOver()`, `marksOf()`, `sheetOf()`, `journeyRows()`, `whoseSecond()`, `OF_ALICE`, `NOBODY`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `subOf()`, `putLink()`, `runMailer()`, `waitForMails()`, `forgetMailsTo()`, `putMailItem()`, `getMailItem()`, `deleteMailItem()` |
+| Constants | `HOUR`, `SECOND_HOUR`, `MARKS`; the file's `DAYS_AHEAD`, `MARK`; `ADMIN`, `BRUNO`, `SUPERUSER`, `DARIO`, `FIRST_CALENDAR`, `SECOND_CALENDAR` of `backend/tests/integration/setup.ts` |

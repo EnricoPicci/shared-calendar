@@ -21,16 +21,16 @@ export const MAIL_TEXTS_IT: MailTexts = {
     next: "Le verrà chiesto di scegliere una password sua, poi potrà accettare o rifiutare l'invito. La password temporanea vale una sola volta e scade dopo 7 giorni.",
     unexpected: 'Se non si aspettava questa e-mail, la ignori.',
   },
-  daily: ({ date, nextCount, backupFrom, nextFile, backupFile }) => ({
-    subject: `Calendario: prossimi 7 giorni e copia di sicurezza, ${shortDate(date)}`,
+  daily: ({ name, date, nextCount, backupFrom, nextFile, backupFile }) => ({
+    subject: `Calendario «${name}»: prossimi 7 giorni e copia di sicurezza, ${shortDate(date)}`,
     paragraphs: [
       nextCount === 1 ? "Nei prossimi 7 giorni c'è 1 appuntamento." : `Nei prossimi 7 giorni ci sono ${appointments(nextCount)}.`,
       `In allegato: ${nextFile}, gli appuntamenti prenotati da oggi per 7 giorni; ${backupFile}, la copia di sicurezza.`,
       `La copia di sicurezza comprende ogni appuntamento dal ${shortDate(backupFrom)} in poi.`,
     ],
   }),
-  calendar: ({ from, to, count, file }) => ({
-    subject: `Calendario, dal ${shortDate(from)} al ${shortDate(to)}`,
+  calendar: ({ name, from, to, count, file }) => ({
+    subject: `Calendario «${name}», dal ${shortDate(from)} al ${shortDate(to)}`,
     paragraphs: [`Il calendario dal ${shortDate(from)} al ${shortDate(to)} contiene ${appointments(count)}, prenotati e annullati.`, `In allegato: ${file}.`],
   }),
   mine: ({ from, to, appointments: lines, file }) => {

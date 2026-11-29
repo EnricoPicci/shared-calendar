@@ -1,6 +1,6 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
+**Version:** v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
 (the note under step cal9); the design at v6; part C starts. v10 (2026-11-29): step cal9 done, busy elsewhere, the removal of a User and the
 leaving, and the journey of two Administrators green: Stop 2. v9 (2026-11-29): step cal8 done, every route of the calendar and of e-mail under
 its calendar. v8 (2026-11-29): step cal7 done, the invitations, accepting and declining, and a
@@ -867,7 +867,39 @@ started, with the three permissions of section 2.2.
 - **Journeys:** `mail.test.ts`, its three pages.
 - **Documents:** `docs/ARCHITECTURE.md` section 5.5; `docs/EMAIL_ARCHITECTURE.md` (the note).
 
-**As done (step cal10).**
+**As done (step cal10).** Done on 2026-11-29. **The daily run** reads the calendars and goes
+through the active ones, one after the other, each with its own settings, mark and
+Administrator, in the Administrator's language. A calendar that fails has its mark set
+`failed` and does not stop the others; the run throws once all were tried, and the retry
+sends only what failed. One log line per calendar and one for the run, never a calendar's
+name. **The two subjects** name the calendar: `Calendar "Studio Ada": next 7 days and backup,
+…` and `Calendar "Studio Ada", … to …`; a subject is made one line, since a name may hold a
+line separator. **A mail on demand** for a calendar that is gone or being deleted is not sent
+(`no_calendar`). `interimCalendar.ts` is used by the assistant alone. `mail:send` takes an
+optional calendar and `mail:daily` runs them all. **Check:** typecheck and lint green; unit
+tests 721 (shared), 2655 (back end), 3327 (front end), 100 % lines; journeys `mail` 28,
+`journeys` 47, `assistant` 115, each run alone. `backend/template.yaml` not changed. Pages:
+`mail-daily.md`, `mail-two-calendars.md`, `mail-mailer.md`, `mail-route.md` under
+`docs/journeys/backend/`, four and not the plan's three: the last quoted the old subject.
+
+What differs from the plan and the design, or is left open:
+
+- **The mail on demand already read its calendar** since step cal8; this step added the name
+  and the refusal for a calendar being deleted.
+- **A known limit, open: the run's 30 seconds.** The calendars are gone through one after the
+  other inside one run of the mailer, and every calendar starts at the same default hour, 7.
+  By the code, some 30 small calendars or 4 to 5 large ones fit. On a time-out the calendar
+  in flight stays `sending` until the next hour, and the ones not reached have no mark and
+  lose the day's mail unless Lambda's retries fall in the same hour. Written in
+  `docs/EMAIL_ARCHITECTURE.md` section 6.2. The ways out: a longer time limit, or one start
+  of the mailer per calendar. **To decide before many calendars exist; at the latest at
+  Stop 4.**
+- **A calendar whose Administrator has not accepted** has its day's mark finished as sent: an
+  acceptance later that day sends nothing late.
+- **The closing mail's subject does not quote the name** as these two do; step cal11 aligns it.
+- `docs/FRONTEND_WALK.md` still quotes the old subjects; it is rewritten with the page
+  (decision D4).
+
 
 ### Step cal11 — A calendar's life
 
@@ -1125,6 +1157,8 @@ Each line: the text's key, the English, the Italian written, the doubt.
 | `MailTexts.invitation`, first sentence | Hello, you have been invited to a shared calendar. | Buongiorno, ha ricevuto un invito a un calendario condiviso. | Approved as written by the Product Owner, 2026-11-29 |
 | `MailTexts.invitation`, the sign-in | Sign in at {page} with your e-mail address, {address}, and this temporary password: {password}. | Acceda da {page} con il suo indirizzo e-mail, {address}, e con questa password temporanea: {password}. | Approved as written by the Product Owner, 2026-11-29 |
 | `MailTexts.invitation`, what follows | You will be asked to choose your own password, then you can accept or decline the invitation. The temporary password works once and expires in 7 days. | Le verrà chiesto di scegliere una password sua, poi potrà accettare o rifiutare l'invito. La password temporanea vale una sola volta e scade dopo 7 giorni. | Approved as written by the Product Owner, 2026-11-29 |
+| `MailTexts.daily`, subject | Calendar "{name}": next 7 days and backup, {date} | Calendario «{name}»: prossimi 7 giorni e copia di sicurezza, {date} | The name between « »; a long name pushes the date out of sight in a mail program |
+| `MailTexts.calendar`, subject | Calendar "{name}", {from} to {to} | Calendario «{name}», dal {from} al {to} | The same |
 
 ---
 

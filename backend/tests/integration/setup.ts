@@ -1,5 +1,6 @@
 import {
   AdminCreateUserCommand,
+  AdminDeleteUserAttributesCommand,
   AdminDeleteUserCommand,
   AdminGetUserCommand,
   AdminSetUserPasswordCommand,
@@ -168,7 +169,7 @@ export const CARLA_PASSWORD = 'Carla-Local-Pass-1!';
 export const DARIO = 'dario@example.com';
 export const DARIO_PASSWORD = 'Dario-Local-Pass-1!';
 
-/** The first calendar, the one the assistant's tools and the daily mail work on. */
+/** The first calendar, the one the assistant's tools work on. */
 export const FIRST_CALENDAR = { id: '00000000000000000000000000', name: 'Studio Ada' };
 /** The second calendar. */
 export const SECOND_CALENDAR = { id: '00000000000000000000000001', name: 'Studio Bruno' };
@@ -769,4 +770,11 @@ export async function removeTypesAndTheirs(calendar: { id: string }, administrat
   for (const pattern of patterns.filter(theirs)) await call('DELETE', `/patterns/${pattern.patternId}`, 204);
 
   for (const type of types) await call('DELETE', `/types/${type.typeId}`, 204);
+}
+
+// Takes an account's own language away, the attribute `locale`, straight in cognito-local: the
+// account is then as the seed made it, with no language of its own, and gets the installation's.
+// For a seeded person whose language a journey set with setLanguageOf.
+export async function clearLanguageOf(username: string): Promise<void> {
+  await cognito.send(new AdminDeleteUserAttributesCommand({ UserPoolId: localPool().userPoolId, Username: username, UserAttributeNames: ['locale'] }));
 }
