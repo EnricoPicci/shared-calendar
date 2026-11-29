@@ -1,4 +1,4 @@
-import type { PasswordProblem, Role } from '@shared-calendar/shared';
+import type { PasswordProblem } from '@shared-calendar/shared';
 
 // The types of LoginService and the Session (docs/FRONTEND_SERVICES.md section 4.3).
 
@@ -10,11 +10,12 @@ export type Tokens = {
   expiresAt: Date; // claim `exp` of the access token (15 minutes)
 };
 
-// What a signed-in person is, for the whole front end: the tokens, and what GET /me answered at
-// the sign-in. A refresh changes the tokens only.
+// What a signed-in person is, for the whole front end: the tokens, and the e-mail address the
+// person signed in with. A refresh changes the tokens only. The session holds no role: a person's
+// role is theirs in one calendar, and the shell reads it from GET /me for the calendar on screen
+// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 13).
 export type Session = Tokens & {
-  email: string; // the address the person signs in with, as GET /me answers it
-  role: Role; // what the screens show the person as: `roleOf` of src/services/person.role.ts
+  email: string; // the address typed at the sign-in, trimmed and in lower case
 };
 
 export type LoginFailureReason =
@@ -25,12 +26,9 @@ export type LoginFailureReason =
   // The answer to NEW_PASSWORD_REQUIRED came after Cognito's 3 minutes: the person signs in again
   // (docs/FRONTEND_SERVICES.md section 4.9).
   | 'session_expired'
-  | 'no_role' // signed in, but neither a super-user nor in a calendar: there is nothing to show
   | 'network' // fetch rejected: offline, DNS, CORS, refused
   | 'server' // HTTP 5xx, or a body that is not JSON
-  // Any other __type, an access token whose claims cannot be read, or a GET /me that did not
-  // answer the person.
-  | 'unexpected';
+  | 'unexpected'; // any other __type; an access token whose claims cannot be read
 
 // Why a new password was not taken while the challenge NEW_PASSWORD_REQUIRED stays open
 // (docs/FRONTEND_SERVICES.md section 4.9): the shared rule refused it before any request, with
@@ -42,7 +40,7 @@ export type NewPasswordRefusal =
 // The success carries no token: the Session goes to the SessionStore only
 // (docs/FRONTEND_SERVICES.md section 2, rule 9, and docs/FRONTEND_SERVICES.md section 8, decision 28).
 export type LoginResult =
-  | { status: 'success'; email: string; role: Role; expiresAt: Date }
+  | { status: 'success'; email: string; expiresAt: Date }
   // message: human text for the view, never the password.
   | { status: 'failure'; reason: LoginFailureReason; message: string }
   // The password is temporary: a new one is needed before Cognito gives a token. The challenge's

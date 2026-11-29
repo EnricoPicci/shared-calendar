@@ -1,17 +1,18 @@
 import { MailCalendarBody, type ApiErrorCode } from '@shared-calendar/shared';
 import { BehaviorSubject, Observable, ReplaySubject, Subscription, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
-import { apiCall, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiOk } from './api';
+import { apiCall, calendarPath, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiOk } from './api';
 import type { SendCalendarResult, SendCalendarState } from './mail.types';
 import type { SessionStore } from './session.store';
 
-// Asks for the mail of a range of dates with POST /mail/calendar, as the signed-in person, either
-// role (docs/FRONTEND_SERVICES.md section 24). What the mail holds is the role's: the whole
+// Asks for the mail of a range of dates with POST /calendars/{calendarId}/mail, as the signed-in
+// person, either role (docs/FRONTEND_SERVICES.md section 24). What the mail holds is the role's: the whole
 // calendar for the Administrator, their own appointments for a User; it goes to the person's own
 // address, which the request does not carry (docs/EMAIL_ARCHITECTURE.md section 9.1).
 
 const SEND_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_request',
   'invalid_json',
   'user_not_found',
@@ -31,6 +32,7 @@ export class MailService {
   constructor(
     private readonly config: ApiConfig,
     private readonly store: SessionStore,
+    private readonly calendarId: string,
   ) {}
 
   // The range is checked with the shared rule before anything is sent: two dates, `from` not
@@ -42,7 +44,7 @@ export class MailService {
     const checked = MailCalendarBody.safeParse(range);
     const call: Observable<SendCalendarResult> = !checked.success
       ? of(invalidRequest(checked.error)) // no request sent
-      : apiCall(this.config, this.store, { method: 'POST', path: '/mail/calendar', body: checked.data, codes: SEND_CODES }).pipe(
+      : apiCall(this.config, this.store, { method: 'POST', path: calendarPath(this.calendarId, '/mail'), body: checked.data, codes: SEND_CODES }).pipe(
           map((answer): SendCalendarResult => (answer.status === 'ok' ? toSendResult(answer) : answer)),
         );
 

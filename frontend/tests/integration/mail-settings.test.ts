@@ -1,13 +1,14 @@
 import { MailSettingsService } from '../../src/services/mail-settings.service';
 import type { SessionStore } from '../../src/services/session.store';
-import { API, outcome, signedIn } from './local';
+import { API, CALENDAR, outcome, signedIn } from './local';
 
 // The daily mail's settings of docs/EMAIL_ARCHITECTURE.md section 9.1: MailSettingsService against
 // the back end's local stack (docs/FRONTEND_SERVICES.md section 25), where e-mail is switched on.
 // Runs only with RUN_INTEGRATION=1.
 //
-// The settings are one for the whole calendar: the file reads those it finds, changes them, and
-// writes back what it found at the end, as the calendar journeys do with the calendar's settings.
+// The settings are the calendar's own, here the first seeded one's: the file reads those it
+// finds, changes them, and writes back what it found at the end, as the calendar journeys do with
+// the calendar's settings.
 // It sends no mail: the daily run itself is the back end's journey.
 
 let admin: SessionStore;
@@ -15,11 +16,11 @@ let alice: SessionStore;
 let found: { dailyEnabled: boolean; dailyHour: number } | undefined;
 
 const read = (store: SessionStore) => {
-  const service = new MailSettingsService(API, store);
+  const service = new MailSettingsService(API, store, CALENDAR.id);
   return outcome(service.settingsResult$, () => service.getSettings());
 };
 const save = (store: SessionStore, settings: { dailyEnabled: boolean; dailyHour: number }) => {
-  const service = new MailSettingsService(API, store);
+  const service = new MailSettingsService(API, store, CALENDAR.id);
   return outcome(service.updateResult$, () => service.updateSettings(settings));
 };
 

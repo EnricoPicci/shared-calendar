@@ -22,7 +22,7 @@ const STORED_WINDOW: OneOffWindow = { ...WINDOW, windowId: WINDOW_ID, createdAt:
 const NO_CONTENT = () => new Response(null, { status: 204 });
 
 type S = AvailabilityRulesService;
-const make = (store: ConstructorParameters<typeof AvailabilityRulesService>[1]) => new AvailabilityRulesService(CONFIG, store);
+const make = (store: ConstructorParameters<typeof AvailabilityRulesService>[1]) => new AvailabilityRulesService(CONFIG, store, 'calendar-1');
 
 const loadPatterns: MethodSpec<S> = {
   name: 'loadPatterns',
@@ -30,14 +30,14 @@ const loadPatterns: MethodSpec<S> = {
   state$: (s) => s.patternsState$,
   call: (s) => s.loadPatterns(),
   pending: { status: 'pending' },
-  request: { method: 'GET', path: '/calendar/patterns' },
+  request: { method: 'GET', path: '/calendars/calendar-1/patterns' },
   ok: () => json(200, { patterns: [STORED_PATTERN] }),
   success: { status: 'success', patterns: [STORED_PATTERN] },
   wrong: [
     ['200 without patterns', () => json(200, { types: [] })],
     ['an element without patternId', () => json(200, { patterns: [PATTERN] })],
   ],
-  codes: ['forbidden', 'internal_error'],
+  codes: ['forbidden', 'calendar_not_found', 'internal_error'],
 };
 
 const createPattern: MethodSpec<S> = {
@@ -46,7 +46,7 @@ const createPattern: MethodSpec<S> = {
   state$: (s) => s.createPatternState$,
   call: (s) => s.createPattern(PATTERN),
   pending: { status: 'pending', pattern: PATTERN },
-  request: { method: 'POST', path: '/calendar/patterns', body: PATTERN },
+  request: { method: 'POST', path: '/calendars/calendar-1/patterns', body: PATTERN },
   ok: () => json(201, STORED_PATTERN),
   success: { status: 'success', pattern: STORED_PATTERN },
   wrong: [
@@ -55,6 +55,7 @@ const createPattern: MethodSpec<S> = {
   ],
   codes: [
     'forbidden',
+    'calendar_not_found',
     'invalid_json',
     'invalid_request',
     'type_not_found',
@@ -80,12 +81,13 @@ const updatePattern: MethodSpec<S> = {
   state$: (s) => s.updatePatternState$,
   call: (s) => s.updatePattern(PATTERN_ID, PATTERN),
   pending: { status: 'pending', patternId: PATTERN_ID, pattern: PATTERN },
-  request: { method: 'PUT', path: `/calendar/patterns/${PATTERN_ID}`, body: PATTERN },
+  request: { method: 'PUT', path: `/calendars/calendar-1/patterns/${PATTERN_ID}`, body: PATTERN },
   ok: () => json(200, STORED_PATTERN),
   success: { status: 'success', pattern: STORED_PATTERN },
   wrong: [['201 instead of 200', () => json(201, STORED_PATTERN)]],
   codes: [
     'forbidden',
+    'calendar_not_found',
     'invalid_json',
     'invalid_request',
     'pattern_not_found',
@@ -110,11 +112,11 @@ const deletePattern: MethodSpec<S> = {
   state$: (s) => s.deletePatternState$,
   call: (s) => s.deletePattern(PATTERN_ID),
   pending: { status: 'pending', patternId: PATTERN_ID },
-  request: { method: 'DELETE', path: `/calendar/patterns/${PATTERN_ID}` },
+  request: { method: 'DELETE', path: `/calendars/calendar-1/patterns/${PATTERN_ID}` },
   ok: NO_CONTENT,
   success: { status: 'success', patternId: PATTERN_ID },
   wrong: [['200 with the pattern', () => json(200, STORED_PATTERN)]],
-  codes: ['forbidden', 'invalid_request', 'pattern_not_found', 'availability_conflict', 'concurrent_update', 'internal_error'],
+  codes: ['forbidden', 'calendar_not_found', 'invalid_request', 'pattern_not_found', 'availability_conflict', 'concurrent_update', 'internal_error'],
   // Removing a pattern cannot create an overlap (docs/SHARED_CALENDAR_SPEC.md section 11.1,
   // footnote 1; docs/FRONTEND_SERVICES.md section 8, decision 32), and a delete reads no body, so
   // invalid_json cannot happen either.
@@ -128,7 +130,7 @@ const setOverride: MethodSpec<S> = {
   state$: (s) => s.setOverrideState$,
   call: (s) => s.setOverride(DATE, WINDOWS),
   pending: { status: 'pending', date: DATE, windows: WINDOWS },
-  request: { method: 'PUT', path: `/calendar/overrides/${DATE}`, body: { windows: WINDOWS } },
+  request: { method: 'PUT', path: `/calendars/calendar-1/overrides/${DATE}`, body: { windows: WINDOWS } },
   ok: () => json(200, OVERRIDE),
   success: { status: 'success', override: OVERRIDE },
   wrong: [
@@ -137,6 +139,7 @@ const setOverride: MethodSpec<S> = {
   ],
   codes: [
     'forbidden',
+    'calendar_not_found',
     'invalid_json',
     'invalid_request',
     'date_in_past',
@@ -160,12 +163,13 @@ const deleteOverride: MethodSpec<S> = {
   state$: (s) => s.deleteOverrideState$,
   call: (s) => s.deleteOverride(DATE),
   pending: { status: 'pending', date: DATE },
-  request: { method: 'DELETE', path: `/calendar/overrides/${DATE}` },
+  request: { method: 'DELETE', path: `/calendars/calendar-1/overrides/${DATE}` },
   ok: NO_CONTENT,
   success: { status: 'success', date: DATE },
   wrong: [['200 {}', () => json(200, {})]],
   codes: [
     'forbidden',
+    'calendar_not_found',
     'invalid_request',
     'override_not_found',
     'date_in_past',
@@ -184,7 +188,7 @@ const createWindow: MethodSpec<S> = {
   state$: (s) => s.createWindowState$,
   call: (s) => s.createWindow(WINDOW),
   pending: { status: 'pending', window: WINDOW },
-  request: { method: 'POST', path: '/calendar/windows', body: WINDOW },
+  request: { method: 'POST', path: '/calendars/calendar-1/windows', body: WINDOW },
   ok: () => json(201, STORED_WINDOW),
   success: { status: 'success', window: STORED_WINDOW },
   wrong: [
@@ -193,6 +197,7 @@ const createWindow: MethodSpec<S> = {
   ],
   codes: [
     'forbidden',
+    'calendar_not_found',
     'invalid_json',
     'invalid_request',
     'date_in_past',
@@ -218,11 +223,11 @@ const deleteWindow: MethodSpec<S> = {
   state$: (s) => s.deleteWindowState$,
   call: (s) => s.deleteWindow(WINDOW_ID),
   pending: { status: 'pending', windowId: WINDOW_ID },
-  request: { method: 'DELETE', path: `/calendar/windows/${WINDOW_ID}` },
+  request: { method: 'DELETE', path: `/calendars/calendar-1/windows/${WINDOW_ID}` },
   ok: NO_CONTENT,
   success: { status: 'success', windowId: WINDOW_ID },
   wrong: [['201 {}', () => json(201, {})]],
-  codes: ['forbidden', 'invalid_request', 'window_not_found', 'date_in_past', 'availability_conflict', 'concurrent_update', 'internal_error'],
+  codes: ['forbidden', 'calendar_not_found', 'invalid_request', 'window_not_found', 'date_in_past', 'availability_conflict', 'concurrent_update', 'internal_error'],
   notCodes: ['availability_overlap'],
   invalid: [['windowId with an I', (s) => s.deleteWindow('01JCIIIIIIIIIIIIIIIIIIIIII'), 'windowId: expected a ULID']],
 };
@@ -240,7 +245,7 @@ describe('AvailabilityRulesService', () => {
       const fetchMock = vi.fn().mockResolvedValueOnce(json(409, { error: 'availability_conflict', message: '1 appointment', conflicts: [CONFLICT] }));
       vi.stubGlobal('fetch', fetchMock);
       const store = new SessionStore();
-      store.set(session({ role: 'admin' }));
+      store.set(session());
       const service = make(store);
       const results: unknown[] = [];
       spec.result$(service).subscribe((r) => results.push(r));

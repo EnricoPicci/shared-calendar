@@ -1,7 +1,7 @@
 import { CalendarQuery, type ApiErrorCode, type CalendarView } from '@shared-calendar/shared';
 import { BehaviorSubject, Observable, ReplaySubject, Subscription, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
-import { apiCall, apiFailure, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiOk } from './api';
+import { apiCall, apiFailure, calendarPath, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiOk } from './api';
 import type { CalendarResult, CalendarState } from './calendar.types';
 import type { SessionStore } from './session.store';
 
@@ -10,7 +10,7 @@ import type { SessionStore } from './session.store';
 // methods: a reload is the same load again, so a new call of either cancels the other's pending
 // call (docs/FRONTEND_SERVICES.md section 8, decision 39).
 
-const CALENDAR_CODES = ['forbidden', 'invalid_request', 'internal_error'] as const satisfies readonly ApiErrorCode[];
+const CALENDAR_CODES = ['forbidden', 'calendar_not_found', 'invalid_request', 'internal_error'] as const satisfies readonly ApiErrorCode[];
 
 export class CalendarService {
   private readonly calendarResultSubject = new ReplaySubject<CalendarResult>(1);
@@ -24,6 +24,7 @@ export class CalendarService {
   constructor(
     private readonly config: ApiConfig,
     private readonly store: SessionStore,
+    private readonly calendarId: string,
   ) {}
 
   load(from: string, to: string): void {
@@ -56,7 +57,7 @@ export class CalendarService {
       query.success
         ? apiCall(this.config, this.store, {
             method: 'GET',
-            path: '/calendar',
+            path: calendarPath(this.calendarId, '/view'),
             query: { from: query.data.from, to: query.data.to },
             codes: CALENDAR_CODES,
           }).pipe(map((answer): CalendarResult => (answer.status === 'ok' ? toCalendarResult(answer) : answer)))

@@ -107,11 +107,11 @@ front end, the page says so per list.
   tests of the block still run: say which of them need something from an earlier one.
 - **How people are removed**: `removePersonIfPresent()` in `backend/tests/integration/setup.ts`
   deletes the account and its links straight in the local stack (nothing cancelled); the front
-  end's `removeUsers()` goes through a route. Say which one the block and the file use.
+  end's `removePerson()` goes through a route, which cancels. Say which one the block and the file use.
 - **What the next run starts from**: the file's `beforeAll` (the back end empties the table; the
   front end removes its users, then `cleanUp()` its types and their rules, and writes back
-  settings a killed run left changed), and what stays as history (cancelled appointments, events,
-  markers).
+  settings a killed run left changed), and what stays as history (cancelled appointments,
+  events).
 
 ## 6. Write the page
 

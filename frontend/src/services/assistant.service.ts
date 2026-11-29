@@ -68,9 +68,14 @@ export class AssistantService {
   // The pending request of each call: a call made again abandons its own, never another call's.
   private readonly pending: Partial<Record<AssistantCall, Subscription>> = {};
 
+  // `calendarId` is the calendar on the person's screen, sent with each message so that the
+  // assistant knows which calendar "the calendar" is; none on a screen that shows no calendar
+  // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.4). The conversation itself is the person's,
+  // the same in every calendar.
   constructor(
     private readonly config: ApiConfig,
     private readonly store: SessionStore,
+    private readonly calendarId?: string,
   ) {}
 
   // Reads the whole conversation, or an empty reply when the person has none.
@@ -98,10 +103,15 @@ export class AssistantService {
 
   // Sends a message of the person, with the page's language when it is given: the server takes it
   // for a first message written in none of the calendar's languages
-  // (docs/MULTILANGUAGE_ARCHITECTURE.md section 9). The text is checked with the shared schema,
+  // (docs/MULTILANGUAGE_ARCHITECTURE.md section 9); and with the calendar on screen when the
+  // service was given one. The text is checked with the shared schema,
   // which also trims it: an empty or too long one is answered here, with no request.
   send(text: string, language?: Language): void {
-    const body = AssistantMessageBody.safeParse(language === undefined ? { text } : { text, language });
+    const body = AssistantMessageBody.safeParse({
+      text,
+      ...(language === undefined ? {} : { language }),
+      ...(this.calendarId === undefined ? {} : { calendarId: this.calendarId }),
+    });
     this.run(
       'send',
       body.success

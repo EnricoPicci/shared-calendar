@@ -179,6 +179,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
       forbidden: 'Il suo account non è autorizzato a farlo.',
       invalid_request: 'La richiesta non è stata accettata. Controlli i dati inseriti e riprovi.',
       internal_error: 'Qualcosa non ha funzionato sul server. Riprovi tra poco.',
+      calendar_not_found: 'Questo calendario non esiste, oppure il suo account non ne fa parte.',
       invalid_json: 'Il server non ha potuto leggere la richiesta. Riprovi.',
       slot_taken: 'Questo orario è pieno: non c’è più posto. Il calendario è stato aggiornato: scelga un altro orario.',
       user_busy: 'Ha già un appuntamento a quest’ora. Per spostarlo, modifichi quell’appuntamento.',
@@ -200,6 +201,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
       no_email_address: 'Nei suoi dati non c’è un indirizzo e-mail. Chieda all’Amministratore di aggiungerlo.',
       mail_limit_reached: 'Ha chiesto tutte le e-mail che un giorno consente. Riprovi domani.',
       mail_unavailable: 'L’e-mail non è ancora disponibile.',
+      not_available: 'Da questa pagina non è ancora possibile farlo.',
       type_name_exists: 'Esiste già un tipo di appuntamento con questo nome. Scelga un altro nome.',
       type_in_use:
         'Questo tipo di appuntamento è in uso, quindi non si può eliminare. Un tipo è in uso finché lo usa un orario settimanale, un giorno da oggi in poi o un appuntamento futuro.',

@@ -17,16 +17,16 @@ import type { ApiFailure, TransportFailureReason } from './api';
 // (docs/SHARED_CALENDAR_SPEC.md section 11.1, footnote 1). A failure with `availability_conflict`
 // carries `conflicts` (docs/FRONTEND_SERVICES.md section 10.2).
 
-type Common = 'forbidden' | 'internal_error';
+type Common = 'forbidden' | 'calendar_not_found' | 'internal_error';
 type Write = Common | 'invalid_request' | 'concurrent_update';
 
-// GET /calendar/patterns.
+// GET /calendars/{calendarId}/patterns.
 type LoadPatternsCode = Extract<ApiErrorCode, Common>;
 export type PatternsFailureReason = LoadPatternsCode | TransportFailureReason;
 export type PatternsResult = { status: 'success'; patterns: WeeklyPattern[] } | ApiFailure<LoadPatternsCode>;
 export type PatternsState = { status: 'idle' } | { status: 'pending' } | PatternsResult;
 
-// POST /calendar/patterns.
+// POST /calendars/{calendarId}/patterns.
 type CreatePatternCode = Extract<
   ApiErrorCode,
   Write | 'invalid_json' | 'type_not_found' | 'limit_reached' | 'availability_overlap' | 'availability_conflict'
@@ -35,7 +35,7 @@ export type CreatePatternFailureReason = CreatePatternCode | TransportFailureRea
 export type CreatePatternResult = { status: 'success'; pattern: WeeklyPattern } | ApiFailure<CreatePatternCode>;
 export type CreatePatternState = { status: 'idle' } | { status: 'pending'; pattern: PatternBody } | CreatePatternResult;
 
-// PUT /calendar/patterns/{patternId}.
+// PUT /calendars/{calendarId}/patterns/{patternId}.
 type UpdatePatternCode = Extract<
   ApiErrorCode,
   Write | 'invalid_json' | 'pattern_not_found' | 'type_not_found' | 'availability_overlap' | 'availability_conflict'
@@ -47,13 +47,13 @@ export type UpdatePatternState =
   | { status: 'pending'; patternId: string; pattern: PatternBody }
   | UpdatePatternResult;
 
-// DELETE /calendar/patterns/{patternId}.
+// DELETE /calendars/{calendarId}/patterns/{patternId}.
 type DeletePatternCode = Extract<ApiErrorCode, Write | 'pattern_not_found' | 'availability_conflict'>;
 export type DeletePatternFailureReason = DeletePatternCode | TransportFailureReason;
 export type DeletePatternResult = { status: 'success'; patternId: string } | ApiFailure<DeletePatternCode>;
 export type DeletePatternState = { status: 'idle' } | { status: 'pending'; patternId: string } | DeletePatternResult;
 
-// PUT /calendar/overrides/{date}.
+// PUT /calendars/{calendarId}/overrides/{date}.
 type SetOverrideCode = Extract<
   ApiErrorCode,
   Write | 'invalid_json' | 'date_in_past' | 'type_not_found' | 'availability_overlap' | 'availability_conflict'
@@ -65,7 +65,7 @@ export type SetOverrideState =
   | { status: 'pending'; date: string; windows: WindowBody[] }
   | SetOverrideResult;
 
-// DELETE /calendar/overrides/{date}.
+// DELETE /calendars/{calendarId}/overrides/{date}.
 type DeleteOverrideCode = Extract<
   ApiErrorCode,
   Write | 'override_not_found' | 'date_in_past' | 'availability_overlap' | 'availability_conflict'
@@ -74,7 +74,7 @@ export type DeleteOverrideFailureReason = DeleteOverrideCode | TransportFailureR
 export type DeleteOverrideResult = { status: 'success'; date: string } | ApiFailure<DeleteOverrideCode>;
 export type DeleteOverrideState = { status: 'idle' } | { status: 'pending'; date: string } | DeleteOverrideResult;
 
-// POST /calendar/windows.
+// POST /calendars/{calendarId}/windows.
 type CreateWindowCode = Extract<
   ApiErrorCode,
   Write | 'invalid_json' | 'date_in_past' | 'type_not_found' | 'limit_reached' | 'availability_overlap'
@@ -83,7 +83,7 @@ export type CreateWindowFailureReason = CreateWindowCode | TransportFailureReaso
 export type CreateWindowResult = { status: 'success'; window: OneOffWindow } | ApiFailure<CreateWindowCode>;
 export type CreateWindowState = { status: 'idle' } | { status: 'pending'; window: OneOffWindowBody } | CreateWindowResult;
 
-// DELETE /calendar/windows/{windowId}.
+// DELETE /calendars/{calendarId}/windows/{windowId}.
 type DeleteWindowCode = Extract<ApiErrorCode, Write | 'window_not_found' | 'date_in_past' | 'availability_conflict'>;
 export type DeleteWindowFailureReason = DeleteWindowCode | TransportFailureReason;
 export type DeleteWindowResult = { status: 'success'; windowId: string } | ApiFailure<DeleteWindowCode>;

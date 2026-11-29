@@ -18,8 +18,8 @@ const VIEW: CalendarView = {
   appointments: [],
   busyElsewhere: [],
 };
-const PATH = `/calendar?from=${FROM}&to=${TO}`;
-const CODES = ['forbidden', 'invalid_request', 'internal_error'] as const;
+const PATH = `/calendars/calendar-1/view?from=${FROM}&to=${TO}`;
+const CODES = ['forbidden', 'calendar_not_found', 'invalid_request', 'internal_error'] as const;
 const WRONG: MethodSpec<S>['wrong'] = [
   ['201 instead of 200', () => json(201, VIEW)],
   ['200 without timeZone', () => json(200, { ...VIEW, timeZone: undefined })],
@@ -31,7 +31,7 @@ const WRONG: MethodSpec<S>['wrong'] = [
 ];
 
 type S = CalendarService;
-const make = (store: SessionStore) => new CalendarService(CONFIG, store);
+const make = (store: SessionStore) => new CalendarService(CONFIG, store, 'calendar-1');
 
 const load: MethodSpec<S> = {
   name: 'load',
@@ -80,7 +80,7 @@ describe('CalendarService', () => {
       fetchMock = vi.fn();
       vi.stubGlobal('fetch', fetchMock);
       store = new SessionStore();
-      store.set(session({ role: 'admin', accessToken: 'access-token-admin' }));
+      store.set(session({ accessToken: 'access-token-admin' }));
       service = make(store);
       results = [];
       states = [];
@@ -136,7 +136,7 @@ describe('CalendarService', () => {
       await next(json(200, VIEW), () => service.load(FROM, TO));
       await next(json(200, VIEW), () => service.load('2027-11-01', '2027-11-07'));
       await next(json(200, VIEW), () => service.reload());
-      expect(call(fetchMock, 2)[0]).toBe(`${CONFIG.apiUrl}/calendar?from=2027-11-01&to=2027-11-07`);
+      expect(call(fetchMock, 2)[0]).toBe(`${CONFIG.apiUrl}/calendars/calendar-1/view?from=2027-11-01&to=2027-11-07`);
     });
 
     // Both directions share one pending call (docs/FRONTEND_SERVICES.md section 8, decision 39).

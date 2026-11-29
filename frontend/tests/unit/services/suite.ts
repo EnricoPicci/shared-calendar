@@ -55,7 +55,7 @@ export function describeMethod<S>(make: (store: SessionStore) => S, spec: Method
       spec.result$(h.service).subscribe((r) => h.results.push(r));
       spec.state$(h.service).subscribe((s) => h.states.push(s));
       h.store.session$.subscribe((s) => h.sessions.push(s));
-      h.admin = session({ email: 'admin@example.com', role: 'admin', accessToken: 'access-token-admin' });
+      h.admin = session({ email: 'admin@example.com', accessToken: 'access-token-admin' });
       h.store.set(h.admin);
     });
     afterEach(() => {

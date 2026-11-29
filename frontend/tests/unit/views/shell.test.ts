@@ -1,4 +1,5 @@
 import { BehaviorSubject, firstValueFrom, Observable, ReplaySubject, Subscription } from 'rxjs';
+import { take } from 'rxjs/operators';
 import { PageLanguage } from '../../../src/logic/language';
 import { padded, PADDED_CLOSE, PADDED_OPEN } from '../../../src/texts/padded';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
@@ -6,10 +7,11 @@ import { PAGE_TEXTS } from '../../../src/texts/texts';
 import type { Language, PersonResponse } from '@shared-calendar/shared';
 import type { LanguageReadResult, LanguageWriteResult } from '../../../src/services/language.types';
 import type { LoginState, Session } from '../../../src/services/login.types';
+import type { MeResult } from '../../../src/services/me.types';
 import { LogoutService } from '../../../src/services/logout.service';
 import { SessionStore } from '../../../src/services/session.store';
 import type { LoginDeps } from '../../../src/views/login.view';
-import { mountShell, runShell, SCREENS, type AccountLanguage, type Screen } from '../../../src/views/shell';
+import { mountShell, runShell, SCREENS, type AccountLanguage, type PersonReader, type Screen } from '../../../src/views/shell';
 import { appointment, person, personId, STUDIO, view, winterWeek } from '../logic/fixtures';
 import { call, cognitoError, cognitoTokens, json, jwt, personOf, session } from '../services/fixtures';
 import { find, loadPage, setTime, submit, timeIn, useRealPage } from './page';
@@ -60,13 +62,22 @@ const accountTarget = (init?: RequestInit) => (init?.headers as Record<string, s
 const accountAnswer = (_url: string, init?: RequestInit) =>
   Promise.resolve(json(200, accountTarget(init).endsWith('GetUser') ? { Username: 'someone', UserAttributes: [] } : {}, 'application/x-amz-json-1.1'));
 
+// The calendar of the tests, by its identifier, and what GET /me answers the shell for the person
+// of an address: a User of that calendar, and its Administrator for the address that starts with
+// "admin".
+const CALENDAR = '01M6DMBE00CA1ENDAR00000001';
+const inCalendar = (email: string): MeResult => ({
+  status: 'success',
+  me: personOf(email.split('@')[0]!, { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: email.startsWith('admin') ? 'admin' : 'user' }] }),
+});
+
 const ALICE = session();
-const ADMIN = session({ email: 'admin@example.com', role: 'admin', accessToken: 'access-token-admin', idToken: 'id-token-admin', refreshToken: 'refresh-token-admin' });
+const ADMIN = session({ email: 'admin@example.com', accessToken: 'access-token-admin', idToken: 'id-token-admin', refreshToken: 'refresh-token-admin' });
 const TOKENS = [ALICE, ADMIN].flatMap((s) => [s.accessToken, s.idToken, s.refreshToken]);
 
 const html = () => document.documentElement.outerHTML;
-// A user as GET /users answers one: the username, the creation date, the state and four facts
-// made from the username.
+// A person made from a name, with the four facts the create form of the users screen is typed
+// with.
 const summary = (username: string, createdAt = '2026-11-01T10:00:00.000Z') => ({
   userId: personId(username),
   username,
@@ -76,6 +87,16 @@ const summary = (username: string, createdAt = '2026-11-01T10:00:00.000Z') => ({
   familyName: `Family-${username}`,
   email: `${username}@example.com`,
   address: `Street of ${username}`,
+});
+// A User of the calendar as GET /calendars/{calendarId}/users answers one who accepted, or with
+// `pending` one whose invitation waits. The last name is empty, so the page shows the first by
+// the name alone; the second it shows by the address.
+const linked = (name: string, status: 'accepted' | 'pending' = 'accepted') => ({
+  userId: personId(name),
+  email: `${name}@example.com`,
+  invitedAt: '2026-11-01T10:00:00.000Z',
+  status,
+  ...(status === 'accepted' ? { givenName: name, familyName: '', address: `Street of ${name}`, acceptedAt: '2026-11-02T10:00:00.000Z' } : {}),
 });
 // What a field of the page holds: its value, or for a checkbox, whose value never changes,
 // whether it is ticked.
@@ -87,8 +108,9 @@ const held = (field: HTMLTextAreaElement | HTMLSelectElement | HTMLInputElement)
 let shell: Subscription | undefined;
 let fetchMock: ReturnType<typeof vi.fn>;
 let accountMock: ReturnType<typeof vi.fn>;
-// For runShell, whose real LoginService asks GET /me with the tokens of a sign-in before anybody
-// is signed in: the person each access token of a sign-in stands for, by its Authorization header.
+// For runShell, and for a shell mounted without a reader of its own, whose real MeService asks
+// GET /me when a person arrives: the person each access token stands for, by its Authorization
+// header.
 // That request is answered from here, not by `fetchMock`, so that the tests' queued answers and
 // their count of the API's calls are those of the screens.
 const arrivals = new Map<string, PersonResponse>();
@@ -120,8 +142,33 @@ const apiCalls = () =>
     .map(([url, init]) => [url, (init.headers as Record<string, string>).Authorization]);
 const cognitoCalls = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url === CONFIG.cognitoUrl);
 
-function mounted(first: Session | null = null, screens?: readonly Screen[], account: () => AccountLanguage = () => fakeAccount()) {
+// A fake MeService for mountShell, on the test's store: the read is answered at once with what
+// `people` makes of the address of the person signed in, or never when `people` is `silent`.
+function readerOn(store: SessionStore, people: ((email: string) => MeResult) | 'silent' = inCalendar, asked: () => void = () => {}): () => PersonReader {
+  return () => {
+    const me$ = new ReplaySubject<MeResult>(1);
+    return {
+      meResult$: me$.asObservable(),
+      getMe: () => {
+        asked();
+        if (people === 'silent') return;
+        store.session$.pipe(take(1)).subscribe((session) => me$.next(people(session!.email)));
+      },
+    };
+  };
+}
+
+// `people` is what GET /me answers the shell for the person of an address, at once; `silent`
+// leaves it unanswered.
+function mounted(
+  first: Session | null = null,
+  screens?: readonly Screen[],
+  account: () => AccountLanguage = () => fakeAccount(),
+  people: ((email: string) => MeResult) | 'silent' = inCalendar,
+) {
   const store = new SessionStore();
+  let reads = 0;
+  const personReader = readerOn(store, people, () => reads++);
   if (first) store.set(first);
   const state$ = new BehaviorSubject<LoginState>({ status: 'idle' });
   // Counts the mounts of the login view: each one subscribes once.
@@ -137,17 +184,19 @@ function mounted(first: Session | null = null, screens?: readonly Screen[], acco
   // unless a test answers it. The fake login has nothing to put back.
   const logout = new LogoutService(CONFIG, store, []);
   const language = english();
-  shell = mountShell(document.body, { config: CONFIG, language, store, login, logout, accountLanguage: account, ...(screens ? { screens } : {}) });
+  shell = mountShell(document.body, { config: CONFIG, language, store, login, logout, accountLanguage: account, personReader, ...(screens ? { screens } : {}) });
   return {
     store,
     language,
     state$,
     login,
     loginMounts: () => loginMounts,
+    reads: () => reads,
     loginRoot: find('#login'),
     frame: find('#app'),
     username: find('#app .username'),
     role: find('#app .role'),
+    calendarName: find('#app .calendar-name'),
     signOut: find<HTMLButtonElement>('#app .sign-out'),
   };
 }
@@ -242,7 +291,7 @@ describe('mountShell', () => {
     store.set(ALICE);
     const logout = { logout: vi.fn<() => void>() };
     const login: LoginDeps = { loginState$: new BehaviorSubject<LoginState>({ status: 'idle' }), login: vi.fn<LoginDeps['login']>() };
-    shell = mountShell(document.body, { config: CONFIG, language: english(), store, login, logout, accountLanguage: () => fakeAccount() });
+    shell = mountShell(document.body, { config: CONFIG, language: english(), store, login, logout, accountLanguage: () => fakeAccount(), personReader: readerOn(store) });
 
     find('#app .sign-out').click();
     expect(logout.logout).toHaveBeenCalledTimes(1);
@@ -328,12 +377,6 @@ describe('mountShell', () => {
     expect(loginMounts()).toBe(0);
   });
 
-  it('the same name with another role is another frame', () => {
-    const { store, role } = mounted(ALICE);
-    store.set(session({ role: 'admin' }));
-    expect(role.textContent).toBe('Administrator');
-  });
-
   it('ending the shell leaves the view on screen and hides everything', () => {
     const { store, state$, loginRoot, frame, username } = mounted(ALICE);
     shell?.unsubscribe();
@@ -367,11 +410,11 @@ describe('runShell', () => {
     find<HTMLInputElement>('#login [name="password"]').value = password;
     submit(find<HTMLFormElement>('#login form'));
   }
-  // Cognito's tokens for the person named, and what GET /me then answers the sign-in for them: an
+  // Cognito's tokens for the person named, and what GET /me then answers the shell for them: an
   // Administrator or a User of one calendar.
   const tokensFor = (name: string, role: 'admin' | 'user', exp = EXP) => {
     const accessToken = jwt({ sub: `id-${name}`, username: `id-${name}`, exp });
-    arrivals.set(`Bearer ${accessToken}`, personOf(name, { calendars: [{ calendarId: 'calendar-1', name: 'Studio', role }] }));
+    arrivals.set(`Bearer ${accessToken}`, personOf(name, { calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role }] }));
     return cognitoTokens({ AccessToken: accessToken, IdToken: 'id-token', RefreshToken: 'refresh-token' });
   };
 
@@ -648,8 +691,8 @@ describe('runShell', () => {
 
     await vi.waitFor(() => expect(document.querySelectorAll('#week .day')).toHaveLength(7));
     expect(apiCalls()).toHaveLength(1);
-    expect(apiCalls()[0]![0]).toMatch(/^http:\/\/api\.test\/calendar\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$/);
-    expect(window.location.hash).toBe('#/week');
+    expect(apiCalls()[0]![0]).toMatch(/^http:\/\/api\.test\/calendars\/01M6DMBE00CA1ENDAR00000001\/view\?from=\d{4}-\d\d-\d\d&to=\d{4}-\d\d-\d\d$/);
+    expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
     expect(html()).not.toContain('refresh-token');
   });
 });
@@ -666,7 +709,7 @@ describe('the navigation', () => {
     vi.setSystemTime(new Date('2026-11-19T10:00:00.000Z'));
   });
 
-  const WEEK_URL = 'http://api.test/calendar?from=2026-11-16&to=2026-11-22';
+  const WEEK_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-16&to=2026-11-22';
   const links = () => [...document.querySelectorAll<HTMLAnchorElement>('#app .nav a')];
   const days = () => [...document.querySelectorAll<HTMLElement>('#week .day')];
   const weekDrawn = () => vi.waitFor(() => expect(days()).toHaveLength(7));
@@ -674,8 +717,8 @@ describe('the navigation', () => {
   const adminWeek = () => ({ ...winterWeek(), appointments: winterWeek().appointments.map((a) => ({ ...a, user: person('bob'), note: 'Bob\'s note' })) });
 
   it.each([
-    ['a User', ALICE, 'access-token-alice', [['Week', '#/week', 'page'], ['My appointments', '#/appointments', null], ['My details', '#/me', null], ['Password', '#/password', null]]],
-    ['the Administrator', ADMIN, 'access-token-admin', [['Week', '#/week', 'page'], ['Settings', '#/settings', null], ['Users', '#/users', null], ['Availability', '#/availability', null], ['My details', '#/me', null], ['Password', '#/password', null]]],
+    ['a User', ALICE, 'access-token-alice', [['Week', '#/calendars/01M6DMBE00CA1ENDAR00000001/week', 'page'], ['My appointments', '#/calendars/01M6DMBE00CA1ENDAR00000001/appointments', null], ['My details', '#/calendars/01M6DMBE00CA1ENDAR00000001/me', null], ['Password', '#/calendars/01M6DMBE00CA1ENDAR00000001/password', null]]],
+    ['the Administrator', ADMIN, 'access-token-admin', [['Week', '#/calendars/01M6DMBE00CA1ENDAR00000001/week', 'page'], ['Settings', '#/calendars/01M6DMBE00CA1ENDAR00000001/settings', null], ['Users', '#/calendars/01M6DMBE00CA1ENDAR00000001/users', null], ['Availability', '#/calendars/01M6DMBE00CA1ENDAR00000001/availability', null], ['My details', '#/calendars/01M6DMBE00CA1ENDAR00000001/me', null], ['Password', '#/calendars/01M6DMBE00CA1ENDAR00000001/password', null]]],
   ])('the first screen of %s is the week: the address, the links of the role with the week\'s marked, the week of today loaded', async (_name, who, token, navigation) => {
     fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
     const { store } = mounted();
@@ -683,7 +726,7 @@ describe('the navigation', () => {
     expect(find('#week').hidden).toBe(true);
 
     store.set(who);
-    expect(window.location.hash).toBe('#/week');
+    expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
     expect(links().map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual(navigation);
     expect(find('#week').hidden).toBe(false);
     expect([find('#appointments').hidden, find('#settings').hidden, find('#users').hidden, find('#availability').hidden]).toEqual([true, true, true, true]);
@@ -714,7 +757,7 @@ describe('the navigation', () => {
     window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
     const steps = window.history.length;
     mounted(ALICE);
-    expect(window.location.hash).toBe('#/week');
+    expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
     expect(window.history.length).toBe(steps);
     expect(find('#week').hidden).toBe(false);
     expect(links()[0]!.getAttribute('aria-current')).toBe('page');
@@ -725,11 +768,11 @@ describe('the navigation', () => {
     ['before the strip\'s left end', { left: -30, right: 50 }, 120 - 30],
     ['inside the strip', { left: 100, right: 180 }, 120],
   ])('the link of the screen on show, %s, is brought within the navigation strip by scrolling the strip alone', (_name, shown, scrolled) => {
-    window.history.replaceState(null, '', `${window.location.pathname}#/password`);
+    window.history.replaceState(null, '', `${window.location.pathname}#/calendars/01M6DMBE00CA1ENDAR00000001/password`);
     const box = (left: number, right: number) => ({ left, right, top: 0, bottom: 40, width: right - left, height: 40, x: left, y: 0, toJSON: () => ({}) });
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       if (this.matches('#app .nav')) return box(0, 390) as DOMRect;
-      if (this.matches('a[href="#/password"]')) return box(shown.left, shown.right) as DOMRect;
+      if (this.matches('a[href="#/calendars/01M6DMBE00CA1ENDAR00000001/password"]')) return box(shown.left, shown.right) as DOMRect;
       return box(0, 0) as DOMRect;
     });
     const nav = find('#app .nav');
@@ -746,8 +789,8 @@ describe('the navigation', () => {
     await weekDrawn();
     const drawn = days()[0];
 
-    window.location.hash = '#/nothing';
-    await vi.waitFor(() => expect(window.location.hash).toBe('#/week'));
+    window.location.hash = '#/calendars/01M6DMBE00CA1ENDAR00000001/nothing';
+    await vi.waitFor(() => expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week'));
     expect(find('#week').hidden).toBe(false);
     expect(days()[0]).toBe(drawn);
     expect(apiCalls()).toHaveLength(1);
@@ -768,7 +811,7 @@ describe('the navigation', () => {
 
     // The next call carries the new token: the service reads it from the store at that moment.
     find('#week .next').click();
-    expect(apiCalls()[1]).toEqual(['http://api.test/calendar?from=2026-11-23&to=2026-11-29', 'Bearer access-token-2']);
+    expect(apiCalls()[1]).toEqual(['http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-23&to=2026-11-29', 'Bearer access-token-2']);
   });
 
   it('sign out and in as another person: no link, no week and no name of the first is left', async () => {
@@ -780,7 +823,7 @@ describe('the navigation', () => {
     expect(html()).toContain('Bob\'s note');
 
     signOut.click();
-    expect(window.location.hash).toBe('#/week'); // signing out leaves the address as it is
+    expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week'); // signing out leaves the address as it is
     expect(links()).toHaveLength(0);
     expect(days()).toHaveLength(0);
     expect(find('#week').hidden).toBe(true);
@@ -821,9 +864,9 @@ describe('the navigation', () => {
     expect(find('#week').hidden).toBe(true);
     expect(links()).toHaveLength(0);
 
-    window.location.hash = '#/nothing';
+    window.location.hash = '#/calendars/01M6DMBE00CA1ENDAR00000001/nothing';
     await new Promise((resolve) => setTimeout(resolve, 10));
-    expect(window.location.hash).toBe('#/nothing');
+    expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/nothing');
   });
 
   // Booking and cancelling with the real services of the session behind the stubbed fetch
@@ -849,7 +892,7 @@ describe('the navigation', () => {
 
       await vi.waitFor(() => expect(book().open).toBe(false));
       const [url, init] = calls()[1]!;
-      expect([url, init.method]).toEqual(['http://api.test/calendar/appointments', 'POST']);
+      expect([url, init.method]).toEqual(['http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments', 'POST']);
       expect(JSON.parse(String(init.body))).toEqual({ start: '2026-11-16T07:00:00.000Z', note: 'First lesson' });
       // The third call is the same week again.
       expect(apiCalls()).toHaveLength(3);
@@ -879,7 +922,7 @@ describe('the navigation', () => {
     it('a User cancels an appointment from its detail: the call, the dialog closed, the week loaded again', async () => {
       // 14 November: the appointment of Monday 16 can still be cancelled.
       vi.setSystemTime(new Date('2026-11-14T10:00:00.000Z'));
-      const week = 'http://api.test/calendar?from=2026-11-09&to=2026-11-15';
+      const week = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-09&to=2026-11-15';
       const id = '01M6DMQ0000000000000000001';
       fetchMock.mockResolvedValueOnce(json(200, { ...winterWeek(), appointments: [{ ...OWN, appointmentId: id }] }));
       mounted(ALICE);
@@ -893,7 +936,7 @@ describe('the navigation', () => {
 
       await vi.waitFor(() => expect(detail().open).toBe(false));
       const [url, init] = calls()[1]!;
-      expect([url, init.method, init.body]).toEqual([`http://api.test/calendar/appointments/${id}/cancel`, 'POST', undefined]);
+      expect([url, init.method, init.body]).toEqual([`http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments/${id}/cancel`, 'POST', undefined]);
       expect(apiCalls()).toHaveLength(3);
       expect(apiCalls()[2]![0]).toBe(week);
     });
@@ -903,9 +946,9 @@ describe('the navigation', () => {
       mounted(ADMIN);
       await weekDrawn();
 
-      fetchMock.mockResolvedValueOnce(json(200, { users: [summary('alice', '2026-11-01T10:00:00.000Z'), summary('bob', '2026-11-02T10:00:00.000Z')] }));
+      fetchMock.mockResolvedValueOnce(json(200, { users: [linked('alice'), linked('bob')] }));
       find('#week .slot').click();
-      expect(apiCalls()[1]).toEqual(['http://api.test/users', 'Bearer access-token-admin']);
+      expect(apiCalls()[1]).toEqual(['http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/users', 'Bearer access-token-admin']);
       const picker = find<HTMLSelectElement>('#week dialog.book [name="userId"]');
       await vi.waitFor(() => expect(picker.options).toHaveLength(2));
 
@@ -924,7 +967,7 @@ describe('the navigation', () => {
       store.set(ADMIN);
       await weekDrawn();
 
-      fetchMock.mockResolvedValueOnce(json(200, { users: [summary('carol', '2026-11-01T10:00:00.000Z')] }));
+      fetchMock.mockResolvedValueOnce(json(200, { users: [linked('carol')] }));
       find('#week .slot').click();
       await vi.waitFor(() => expect(find<HTMLSelectElement>('#week dialog.book [name="userId"]').options).toHaveLength(1));
       find<HTMLTextAreaElement>('#week dialog.book [name="note"]').value = 'A private note';
@@ -959,7 +1002,7 @@ describe('the navigation', () => {
     const OWN = { ...winterWeek().appointments[0]!, appointmentId: ID };
     // Saturday 14 November: the week on screen is Monday 9 to Sunday 15, and the appointment of
     // Monday 16 that the fixture answers can still be changed.
-    const WEEK_OF_14 = 'http://api.test/calendar?from=2026-11-09&to=2026-11-15';
+    const WEEK_OF_14 = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-09&to=2026-11-15';
     const calls = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url.startsWith(CONFIG.apiUrl));
     const book = () => find<HTMLDialogElement>('#week dialog.book');
     const detail = () => find<HTMLDialogElement>('dialog.detail');
@@ -986,7 +1029,7 @@ describe('the navigation', () => {
 
       await vi.waitFor(() => expect(detail().open).toBe(false));
       const [url, init] = calls()[1]!;
-      expect([url, init.method]).toEqual([`http://api.test/calendar/appointments/${ID}`, 'PATCH']);
+      expect([url, init.method]).toEqual([`http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments/${ID}`, 'PATCH']);
       expect(JSON.parse(String(init.body))).toEqual({ note: 'Second lesson' });
       expect(apiCalls()).toHaveLength(3);
       expect(apiCalls()[2]).toEqual([WEEK_OF_14, 'Bearer access-token-alice']);
@@ -1033,7 +1076,7 @@ describe('the navigation', () => {
 
       await vi.waitFor(() => expect(book().open).toBe(false));
       const [url, init] = calls()[1]!;
-      expect([url, init.method]).toEqual([`http://api.test/calendar/appointments/${ID}/change`, 'POST']);
+      expect([url, init.method]).toEqual([`http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments/${ID}/change`, 'POST']);
       expect(JSON.parse(String(init.body))).toEqual({ start: '2026-11-16T07:00:00.000Z', note: 'First lesson' });
       // The move is over because the week screen heard the result, and the week is asked again.
       expect(banner().hidden).toBe(true);
@@ -1184,7 +1227,7 @@ describe('the navigation', () => {
       becomes('visible');
       expect(apiCalls()).toHaveLength(3);
       // The week on screen, not the week of today.
-      expect(apiCalls()[2]).toEqual(['http://api.test/calendar?from=2026-11-23&to=2026-11-29', 'Bearer access-token-alice']);
+      expect(apiCalls()[2]).toEqual(['http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-23&to=2026-11-29', 'Bearer access-token-alice']);
       becomes('hidden');
       becomes('visible');
       expect(apiCalls()).toHaveLength(4);
@@ -1240,7 +1283,7 @@ describe('the navigation', () => {
     const other = () => {
       const left = vi.fn();
       const show = vi.fn<Screen['show']>(() => new Subscription(left));
-      const screen: Screen = { hash: '#/other', label: () => 'Other', roles: ['admin'], element: '#week', show };
+      const screen: Screen = { path: '/other', label: () => 'Other', roles: ['admin'], element: '#week', show };
       return { screens: [...SCREENS, screen], show, left };
     };
     const current = () => links().map((a) => [a.textContent, a.getAttribute('aria-current')]);
@@ -1249,12 +1292,12 @@ describe('the navigation', () => {
       const { screens } = other();
       mounted(ADMIN, screens);
       expect(links().map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-        ['Week', '#/week'],
-        ['Settings', '#/settings'],
-        ['Users', '#/users'],
-        ['Availability', '#/availability'],
-        ['My details', '#/me'], ['Password', '#/password'],
-        ['Other', '#/other'],
+        ['Week', '#/calendars/01M6DMBE00CA1ENDAR00000001/week'],
+        ['Settings', '#/calendars/01M6DMBE00CA1ENDAR00000001/settings'],
+        ['Users', '#/calendars/01M6DMBE00CA1ENDAR00000001/users'],
+        ['Availability', '#/calendars/01M6DMBE00CA1ENDAR00000001/availability'],
+        ['My details', '#/calendars/01M6DMBE00CA1ENDAR00000001/me'], ['Password', '#/calendars/01M6DMBE00CA1ENDAR00000001/password'],
+        ['Other', '#/calendars/01M6DMBE00CA1ENDAR00000001/other'],
       ]);
       // "My appointments" is in the table too, and is not the Administrator's.
       shell?.unsubscribe();
@@ -1269,7 +1312,7 @@ describe('the navigation', () => {
       await weekDrawn();
       expect(current()).toEqual([['Week', 'page'], ['Settings', null], ['Users', null], ['Availability', null], ['My details', null], ['Password', null], ['Other', null]]);
 
-      window.location.hash = '#/other';
+      window.location.hash = '#/calendars/01M6DMBE00CA1ENDAR00000001/other';
       await vi.waitFor(() => expect(show).toHaveBeenCalledTimes(1));
       expect(show.mock.calls[0]![0]).toBe(find('#week'));
       expect(days()).toHaveLength(0); // the week view was left, and cleaned up after itself
@@ -1288,35 +1331,35 @@ describe('the navigation', () => {
 
     it('an address the role may not see shows the role\'s first screen, and the address is put right', () => {
       const { screens, show } = other();
-      window.history.replaceState(null, '', `${window.location.pathname}#/other`);
+      window.history.replaceState(null, '', `${window.location.pathname}#/calendars/01M6DMBE00CA1ENDAR00000001/other`);
       mounted(ALICE, screens);
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       expect(show).not.toHaveBeenCalled();
       expect(find('#week .week-label').textContent).toBe('16 Nov – 22 Nov 2026');
     });
 
     it('signing out leaves the address; the next person starts from their first screen if it is not theirs to see', () => {
       const { screens, show, left } = other();
-      window.history.replaceState(null, '', `${window.location.pathname}#/other`);
+      window.history.replaceState(null, '', `${window.location.pathname}#/calendars/01M6DMBE00CA1ENDAR00000001/other`);
       const { store, signOut } = mounted(ADMIN, screens);
       expect(show).toHaveBeenCalledTimes(1);
       expect(apiCalls()).toHaveLength(0); // the week was never shown, so never loaded
 
       signOut.click();
       expect(left).toHaveBeenCalledTimes(1);
-      expect(window.location.hash).toBe('#/other');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/other');
       expect(find('#week').hidden).toBe(true);
 
       store.set(ALICE);
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       expect(show).toHaveBeenCalledTimes(1);
       expect(apiCalls()).toHaveLength(1);
 
       // And the same address is theirs to see for the next Administrator.
       signOut.click();
-      window.history.replaceState(null, '', `${window.location.pathname}#/other`);
+      window.history.replaceState(null, '', `${window.location.pathname}#/calendars/01M6DMBE00CA1ENDAR00000001/other`);
       store.set(ADMIN);
-      expect(window.location.hash).toBe('#/other');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/other');
       expect(show).toHaveBeenCalledTimes(2);
     });
   });
@@ -1327,10 +1370,10 @@ describe('the navigation', () => {
   describe('"My appointments", the second screen', () => {
     const ID = '01M6DMQ0000000000000000001';
     const NEW_ID = '01M6DMQ0000000000000000002';
-    const SETTINGS_URL = 'http://api.test/calendar/settings';
-    const UPCOMING_URL = 'http://api.test/calendar/appointments?upcoming=true&status=booked';
-    const HISTORY_URL = 'http://api.test/calendar/appointments?from=2026-10-21&to=2026-11-19&status=all';
-    const LATER_WEEK_URL = 'http://api.test/calendar?from=2026-12-07&to=2026-12-13';
+    const SETTINGS_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/settings';
+    const UPCOMING_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments?upcoming=true&status=booked';
+    const HISTORY_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments?from=2026-10-21&to=2026-11-19&status=all';
+    const LATER_WEEK_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-12-07&to=2026-12-13';
     const BEARER = 'Bearer access-token-alice';
     const settings = (timeZone = 'Europe/Rome') =>
       json(200, { timeZone, cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null, updatedAt: null, updatedBy: null });
@@ -1358,7 +1401,7 @@ describe('the navigation', () => {
     const at = (hash: string) => window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
     // A User who arrives on the list's address, with the list answered.
     const onList = async (appointments: object[] = [LATER]) => {
-      at('#/appointments');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       fetchMock.mockResolvedValueOnce(settings());
       fetchMock.mockResolvedValueOnce(list(appointments));
       const made = mounted(ALICE);
@@ -1374,11 +1417,11 @@ describe('the navigation', () => {
     });
 
     it('a User on #/appointments: the address stays, its link is the one marked, the list is shown and the week is neither shown nor loaded', async () => {
-      at('#/appointments');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       fetchMock.mockResolvedValueOnce(settings());
       fetchMock.mockResolvedValueOnce(list());
       mounted(ALICE);
-      expect(window.location.hash).toBe('#/appointments');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       expect(current()).toEqual([['Week', null], ['My appointments', 'page'], ['My details', null], ['Password', null]]);
       expect([find('#week').hidden, find('#appointments').hidden]).toEqual([true, false]);
       // Mounted first, then started: the view was listening when the first read began.
@@ -1392,7 +1435,7 @@ describe('the navigation', () => {
     });
 
     it('the list asks the settings, then the list, each with the person\'s token, and nothing else', async () => {
-      at('#/appointments');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       fetchMock.mockResolvedValueOnce(settings());
       fetchMock.mockResolvedValueOnce(list());
       mounted(ALICE);
@@ -1408,7 +1451,7 @@ describe('the navigation', () => {
     });
 
     it('the times of the list are in the zone the settings name, not in the default one', async () => {
-      at('#/appointments');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       fetchMock.mockResolvedValueOnce(settings('Asia/Kolkata'));
       fetchMock.mockResolvedValueOnce(list());
       mounted(ALICE);
@@ -1419,7 +1462,7 @@ describe('the navigation', () => {
     });
 
     it('a failed read of the settings is said in the place of the list; choosing a mode tries again', async () => {
-      at('#/appointments');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
       mounted(ALICE);
       await vi.waitFor(() => expect(find('#appointments .failure').hidden).toBe(false));
@@ -1436,18 +1479,18 @@ describe('the navigation', () => {
     });
 
     it('#/appointments typed by the Administrator shows the week, and the address is put right', async () => {
-      at('#/appointments');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       fetchMock.mockResolvedValueOnce(json(200, adminWeek()));
       mounted(ADMIN);
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       expect(current()).toEqual([['Week', 'page'], ['Settings', null], ['Users', null], ['Availability', null], ['My details', null], ['Password', null]]);
       expect([find('#week').hidden, find('#appointments').hidden]).toEqual([false, true]);
       await weekDrawn();
       expect(apiCalls()).toEqual([[WEEK_URL, 'Bearer access-token-admin']]);
 
       // Typed again while the week is on show: put right again, and nothing is asked.
-      window.location.hash = '#/appointments';
-      await vi.waitFor(() => expect(window.location.hash).toBe('#/week'));
+      window.location.hash = '#/calendars/01M6DMBE00CA1ENDAR00000001/appointments';
+      await vi.waitFor(() => expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week'));
       expect(find('#appointments').hidden).toBe(true);
       expect(apiCalls()).toHaveLength(1);
     });
@@ -1474,7 +1517,7 @@ describe('the navigation', () => {
       fetchMock.mockResolvedValueOnce(list([]));
       to.value = '2026-09-30';
       submit(find<HTMLFormElement>('#appointments .period'));
-      expect(apiCalls()[3]).toEqual(['http://api.test/calendar/appointments?from=2026-09-01&to=2026-09-30&status=all', BEARER]);
+      expect(apiCalls()[3]).toEqual(['http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments?from=2026-09-01&to=2026-09-30&status=all', BEARER]);
       expect(find('#appointments .refusal').textContent).toBe('');
       await vi.waitFor(() => expect(find('#appointments .empty').textContent).toBe('There are no appointments in this period.'));
       expect(rows()).toHaveLength(0);
@@ -1491,7 +1534,7 @@ describe('the navigation', () => {
       find('dialog.detail .cancel').click();
       await vi.waitFor(() => expect(detail().open).toBe(false));
       const [url, init] = calls()[2]!;
-      expect([url, init.method, init.body]).toEqual([`http://api.test/calendar/appointments/${ID}/cancel`, 'POST', undefined]);
+      expect([url, init.method, init.body]).toEqual([`http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments/${ID}/cancel`, 'POST', undefined]);
       expect(apiCalls()).toHaveLength(4);
       expect(apiCalls()[3]).toEqual([UPCOMING_URL, BEARER]);
       await vi.waitFor(() => expect(find('#appointments .empty').textContent).toBe('You have no upcoming appointments.'));
@@ -1520,7 +1563,7 @@ describe('the navigation', () => {
       submit(find<HTMLFormElement>('dialog.detail .note-form'));
       await vi.waitFor(() => expect(detail().open).toBe(false));
       const [url, init] = calls()[2]!;
-      expect([url, init.method]).toEqual([`http://api.test/calendar/appointments/${ID}`, 'PATCH']);
+      expect([url, init.method]).toEqual([`http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments/${ID}`, 'PATCH']);
       expect(JSON.parse(String(init.body))).toEqual({ note: 'Second lesson' });
       await vi.waitFor(() => expect(rows()[0]!.querySelector('.note')!.textContent).toBe('Second lesson'));
       expect(apiCalls()).toHaveLength(4);
@@ -1538,7 +1581,7 @@ describe('the navigation', () => {
       expect(apiCalls()[3]).toEqual([HISTORY_URL, BEARER]);
       await listed(2);
       // The week is not on show: it is not loaded.
-      expect(apiCalls().some(([address]) => address!.includes('/calendar?'))).toBe(false);
+      expect(apiCalls().some(([address]) => address!.includes('/calendars/01M6DMBE00CA1ENDAR00000001/view?'))).toBe(false);
     });
 
     it('"Change" from the list: the address becomes the week\'s, the week shown is the appointment\'s, and the banner names it', async () => {
@@ -1548,7 +1591,7 @@ describe('the navigation', () => {
       find('dialog.detail .change').click();
       expect(detail().open).toBe(false);
 
-      await vi.waitFor(() => expect(window.location.hash).toBe('#/week'));
+      await vi.waitFor(() => expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week'));
       await weekDrawn();
       expect(current()).toEqual([['Week', 'page'], ['My appointments', null], ['My details', null], ['Password', null]]);
       // The week of Monday 7 December, not the week of today; and the list was left clean.
@@ -1567,7 +1610,7 @@ describe('the navigation', () => {
       rows()[0]!.click();
       fetchMock.mockResolvedValueOnce(json(200, laterWeek()));
       find('dialog.detail .change').click();
-      await vi.waitFor(() => expect(window.location.hash).toBe('#/week'));
+      await vi.waitFor(() => expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week'));
       await weekDrawn();
 
       find('#week .slot').click();
@@ -1581,12 +1624,12 @@ describe('the navigation', () => {
 
       await vi.waitFor(() => expect(find<HTMLDialogElement>('#week dialog.book').open).toBe(false));
       const [url, init] = calls()[3]!;
-      expect([url, init.method]).toEqual([`http://api.test/calendar/appointments/${ID}/change`, 'POST']);
+      expect([url, init.method]).toEqual([`http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments/${ID}/change`, 'POST']);
       expect(JSON.parse(String(init.body))).toEqual({ start: '2026-12-07T07:00:00.000Z', note: 'First lesson' });
       expect(banner().hidden).toBe(true);
       expect(apiCalls()[4]).toEqual([LATER_WEEK_URL, BEARER]);
       await vi.waitFor(() => expect(find('#week .appointment .time').textContent).toBe('08:00–09:00'));
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       expect(apiCalls()).toHaveLength(5);
     });
 
@@ -1595,7 +1638,7 @@ describe('the navigation', () => {
       rows()[0]!.click();
       fetchMock.mockResolvedValueOnce(json(200, laterWeek()));
       find('dialog.detail .change').click();
-      await vi.waitFor(() => expect(window.location.hash).toBe('#/week'));
+      await vi.waitFor(() => expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week'));
       await weekDrawn();
       expect(banner().hidden).toBe(false);
 
@@ -1603,7 +1646,7 @@ describe('the navigation', () => {
       fetchMock.mockResolvedValueOnce(list());
       links()[1]!.click();
       await listed();
-      expect(window.location.hash).toBe('#/appointments');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       expect(banner().hidden).toBe(true);
       expect(find('#week .moving-what').textContent).toBe('');
       expect(days()).toHaveLength(0);
@@ -1648,7 +1691,7 @@ describe('the navigation', () => {
       fetchMock.mockResolvedValueOnce(json(200, view('2026-11-23')));
       links()[0]!.click();
       await vi.waitFor(() => expect(find('#week').hidden).toBe(false));
-      expect(apiCalls().at(-1)).toEqual(['http://api.test/calendar?from=2026-11-23&to=2026-11-29', BEARER]);
+      expect(apiCalls().at(-1)).toEqual(['http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-23&to=2026-11-29', BEARER]);
       expect(find('#week .week-label').textContent).toBe('23 Nov – 29 Nov 2026');
       await weekDrawn();
       expect([find('#week').hidden, find('#appointments').hidden]).toEqual([false, true]);
@@ -1667,11 +1710,11 @@ describe('the navigation', () => {
       expect(find<HTMLInputElement>('#appointments [name="to"]').value).toBe('2026-11-19');
       expect(apiCalls().map(([address]) => address)).toEqual([
         WEEK_URL,
-        'http://api.test/calendar?from=2026-11-23&to=2026-11-29',
+        'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-23&to=2026-11-29',
         SETTINGS_URL,
         UPCOMING_URL,
         HISTORY_URL,
-        'http://api.test/calendar?from=2026-11-23&to=2026-11-29',
+        'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-23&to=2026-11-29',
         SETTINGS_URL,
         HISTORY_URL,
       ]);
@@ -1680,7 +1723,7 @@ describe('the navigation', () => {
     });
 
     it('signing out on the list with the detail open leaves nothing; the Administrator, then the same User again, see nothing of it', async () => {
-      at('#/appointments');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       const { store, signOut } = mounted();
       const before = html(); // the page at the login, before anyone signed in
       fetchMock.mockResolvedValueOnce(settings());
@@ -1704,19 +1747,19 @@ describe('the navigation', () => {
       for (const gone of ['alice', 'First lesson', 'A private note', 'Mon 7 Dec', 'Studio', 'Changed']) expect(html()).not.toContain(gone);
       expect(links()).toHaveLength(0);
       expect(html()).toBe(before);
-      expect(window.location.hash).toBe('#/appointments'); // signing out leaves the address
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments'); // signing out leaves the address
 
       // The Administrator: the address is not theirs, the week is shown, and no list is asked.
       const asked = apiCalls().length;
       store.set(ADMIN);
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       expect(rows()).toHaveLength(0);
       expect(apiCalls().slice(asked)).toEqual([[WEEK_URL, 'Bearer access-token-admin']]);
       for (const gone of ['alice', 'First lesson', 'A private note']) expect(html()).not.toContain(gone);
       signOut.click();
 
       // The same User again: new objects, so the list opens on "upcoming", after the settings.
-      at('#/appointments');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       fetchMock.mockResolvedValueOnce(settings());
       fetchMock.mockResolvedValueOnce(list());
       store.set(ALICE);
@@ -1733,7 +1776,7 @@ describe('the navigation', () => {
       rows()[0]!.click();
       find('dialog.detail .change').click();
       signOut.click(); // before the change of address is followed
-      await vi.waitFor(() => expect(window.location.hash).toBe('#/week'));
+      await vi.waitFor(() => expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week'));
 
       fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
       store.set(ALICE);
@@ -1747,7 +1790,7 @@ describe('the navigation', () => {
   // its address, for the Administrator only; the read, the save and the read that follows, with
   // the real service of the session behind the stubbed fetch; and nothing of it left behind.
   describe('the settings, the Administrator\'s second screen', () => {
-    const SETTINGS_URL = 'http://api.test/calendar/settings';
+    const SETTINGS_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/settings';
     const BEARER = 'Bearer access-token-admin';
     const stored = (over: object = {}) => ({
       timeZone: 'Europe/Rome',
@@ -1759,7 +1802,7 @@ describe('the navigation', () => {
       updatedBy: { id: 'id-carol', role: 'admin' },
       ...over,
     });
-    const MAIL_SETTINGS_URL = 'http://api.test/mail/settings';
+    const MAIL_SETTINGS_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/mail/settings';
     // The requests of the calendar's settings and the screens around them: the daily e-mail's
     // part reads its own settings beside them, said in its own tests.
     const ofMail = (url: string) => url === MAIL_SETTINGS_URL;
@@ -1772,7 +1815,7 @@ describe('the navigation', () => {
     const current = () => links().map((a) => [a.textContent, a.getAttribute('aria-current')]);
     // The Administrator on the settings' address, with the settings read.
     const onSettings = async (answer: object = stored()) => {
-      at('#/settings');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       fetchMock.mockResolvedValueOnce(json(200, answer));
       const made = mounted(ADMIN);
       await shown();
@@ -1780,10 +1823,10 @@ describe('the navigation', () => {
     };
 
     it('the Administrator on #/settings: the address stays, its link is the one marked, the two requests are the settings and the daily e-mail\'s with the person\'s token, and the form holds them', async () => {
-      at('#/settings');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       fetchMock.mockResolvedValueOnce(json(200, stored()));
       mounted(ADMIN);
-      expect(window.location.hash).toBe('#/settings');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       expect(current()).toEqual([['Week', null], ['Settings', 'page'], ['Users', null], ['Availability', null], ['My details', null], ['Password', null]]);
       expect([find('#week').hidden, find('#appointments').hidden, find('#settings').hidden]).toEqual([true, true, false]);
       // Mounted first, then started: the view was listening when the read began.
@@ -1802,21 +1845,21 @@ describe('the navigation', () => {
     });
 
     it('#/settings typed by a User shows the week, the address is put right, and the settings are not asked for', async () => {
-      at('#/settings');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
       mounted(ALICE);
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       expect(links().map((a) => a.textContent)).toEqual(['Week', 'My appointments', 'My details', 'Password']);
       expect([find('#week').hidden, find('#settings').hidden]).toEqual([false, true]);
       await weekDrawn();
-      window.location.hash = '#/settings';
-      await vi.waitFor(() => expect(window.location.hash).toBe('#/week'));
+      window.location.hash = '#/calendars/01M6DMBE00CA1ENDAR00000001/settings';
+      await vi.waitFor(() => expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week'));
       expect(find('#settings').hidden).toBe(true);
       expect(apiCalls()).toEqual([[WEEK_URL, 'Bearer access-token-alice']]);
     });
 
     it('a failed read is said in the place of the form; "Try again" reads again', async () => {
-      at('#/settings');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
       mounted(ADMIN);
       await vi.waitFor(() => expect(find('#settings .unread').hidden).toBe(false));
@@ -1937,9 +1980,9 @@ describe('the navigation', () => {
       expect(document.querySelectorAll('#settings [aria-invalid]')).toHaveLength(0);
       expect(settingsCalls().map(([address]) => address)).toEqual([
         WEEK_URL,
-        'http://api.test/calendar?from=2026-11-23&to=2026-11-29',
+        'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-23&to=2026-11-29',
         SETTINGS_URL,
-        'http://api.test/calendar?from=2026-11-23&to=2026-11-29',
+        'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-23&to=2026-11-29',
         SETTINGS_URL,
       ]);
       expect(days()).toHaveLength(0);
@@ -1947,7 +1990,7 @@ describe('the navigation', () => {
     });
 
     it('signing out on the settings with values typed and a refusal on show leaves nothing; a User then sees nothing of it, and "My appointments" still reads the settings, then the list', async () => {
-      at('#/settings');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       const { store, signOut } = mounted();
       const before = html(); // the page at the login, before anyone signed in
       fetchMock.mockResolvedValueOnce(json(200, stored({ maxFutureAppointmentsPerUser: 7 })));
@@ -1965,13 +2008,13 @@ describe('the navigation', () => {
       expect(fields.every((value) => value === '')).toBe(true);
       for (const gone of ['Last saved on', 'Europe/Rome', 'must be', 'from 0 to 720', 'aria-invalid']) expect(html()).not.toContain(gone);
       expect(html()).toBe(before);
-      expect(window.location.hash).toBe('#/settings'); // signing out leaves the address
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/settings'); // signing out leaves the address
 
       // A User: the address is not theirs. Their list reads the settings, then the list.
       const asked = settingsCalls().length;
       fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
       store.set(ALICE);
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       await weekDrawn();
       fetchMock.mockResolvedValueOnce(json(200, stored()));
       fetchMock.mockResolvedValueOnce(json(200, { appointments: [] }));
@@ -1980,7 +2023,7 @@ describe('the navigation', () => {
       expect(settingsCalls().slice(asked)).toEqual([
         [WEEK_URL, 'Bearer access-token-alice'],
         [SETTINGS_URL, 'Bearer access-token-alice'],
-        ['http://api.test/calendar/appointments?upcoming=true&status=booked', 'Bearer access-token-alice'],
+        ['http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/appointments?upcoming=true&status=booked', 'Bearer access-token-alice'],
       ]);
       expect([find('#settings').hidden, form().hidden]).toEqual([true, true]);
       expect(html()).not.toContain('Last saved on');
@@ -1998,9 +2041,9 @@ describe('the navigation', () => {
         return unanswered();
       });
 
-    it('the daily e-mail: its two fields filled from GET /mail/settings, the hour as 07:00 with the calendar\'s time zone; a save is a PUT of both, "Daily e-mail saved.", read again', async () => {
+    it('the daily e-mail: its two fields filled from GET /calendars/01M6DMBE00CA1ENDAR00000001/mail/settings, the hour as 07:00 with the calendar\'s time zone; a save is a PUT of both, "Daily e-mail saved.", read again', async () => {
       answerBoth(() => json(200, stored()), () => json(200, { dailyEnabled: true, dailyHour: 7 }));
-      at('#/settings');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       mounted(ADMIN);
       await vi.waitFor(() => expect(daily('form').hidden).toBe(false));
       await shown();
@@ -2025,7 +2068,7 @@ describe('the navigation', () => {
 
     it('the daily e-mail: an hour that is not a whole hour is refused under it, with no request sent', async () => {
       answerBoth(() => json(200, stored()), () => json(200, { dailyEnabled: true, dailyHour: 7 }));
-      at('#/settings');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       mounted(ADMIN);
       await vi.waitFor(() => expect(daily('form').hidden).toBe(false));
       daily<HTMLInputElement>('[name="dailyHour"]').value = '7:30';
@@ -2037,7 +2080,7 @@ describe('the navigation', () => {
 
     it('503 mail_unavailable: the daily e-mail says "E-mail is not available yet" in place of its fields, and the calendar\'s settings are there', async () => {
       answerBoth(() => json(200, stored()), () => json(503, { error: 'mail_unavailable', message: 'E-mail is not available yet' }));
-      at('#/settings');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       mounted(ADMIN);
       await shown();
       await vi.waitFor(() => expect(daily('.unavailable').hidden).toBe(false));
@@ -2047,7 +2090,7 @@ describe('the navigation', () => {
 
     it('a failed read of the calendar\'s settings hides nothing of the daily e-mail, said without a time zone', async () => {
       answerBoth(() => json(500, { error: 'internal_error', message: 'x' }), () => json(200, { dailyEnabled: false, dailyHour: 6 }));
-      at('#/settings');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       mounted(ADMIN);
       await vi.waitFor(() => expect(find('#settings .unread').hidden).toBe(false));
       await vi.waitFor(() => expect(daily('form').hidden).toBe(false));
@@ -2061,9 +2104,11 @@ describe('the navigation', () => {
   // the real UsersService of the session behind the stubbed fetch: the same one the week's book
   // dialog asks for its list.
   describe('the users, the Administrator\'s third screen', () => {
-    const USERS_URL = 'http://api.test/users';
+    const USERS_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/users';
+    const LIST = 'GET /calendars/01M6DMBE00CA1ENDAR00000001/users';
+    const NOT_AVAILABLE = 'This cannot be done from this page yet.';
     const BEARER = 'Bearer access-token-admin';
-    const usersOf = (...usernames: string[]) => json(200, { users: usernames.map((username) => summary(username)) });
+    const usersOf = (...usernames: string[]) => json(200, { users: usernames.map((username) => linked(username)) });
     const calls = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url.startsWith(CONFIG.apiUrl));
     const sent = () => calls().map(([url, init]) => `${init.method} ${url.slice(CONFIG.apiUrl.length)}`);
     const at = (hash: string) => window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
@@ -2080,7 +2125,7 @@ describe('the navigation', () => {
     const anywhere = (text: string) => html().includes(text) || fields().some((value) => value.includes(text)) || window.location.href.includes(text);
     // The Administrator on the users' address, with the list read.
     const onUsers = async (...usernames: string[]) => {
-      at('#/users');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
       fetchMock.mockResolvedValueOnce(usersOf(...usernames));
       const made = mounted(ADMIN);
       await listed(...usernames);
@@ -2092,14 +2137,14 @@ describe('the navigation', () => {
       const facts = summary(username.trim());
       for (const name of ['givenName', 'familyName', 'email', 'address'] as const) find<HTMLInputElement>(`#users form.create [name="${name}"]`).value = facts[name];
     }
-    // Types a name, presses "Create user" and "Confirm"; the server creates it and then lists `after`.
+    // Types a name, presses "Create user" and "Confirm": the service sends nothing and the dialog
+    // says so; the list is read again, and the server lists `after`.
     const create = async (username: string, after: string[]) => {
-      fetchMock.mockResolvedValueOnce(json(201, { username, status: 'invited' }));
       fetchMock.mockResolvedValueOnce(usersOf(...after));
       typeIn(username);
       submit(form());
       find('#users dialog.invite .submit').click();
-      await vi.waitFor(() => expect(inviteText('answer')).not.toBe(''));
+      expect(inviteText('error')).toBe(NOT_AVAILABLE);
       await listed(...after);
     };
     const becomesVisible = () => {
@@ -2112,10 +2157,10 @@ describe('the navigation', () => {
     });
 
     it('the Administrator on #/users: the address stays, its link is the one marked, the one request is the list with the person\'s token, and the rows are the users', async () => {
-      at('#/users');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
       fetchMock.mockResolvedValueOnce(usersOf('alice', 'bob'));
       mounted(ADMIN);
-      expect(window.location.hash).toBe('#/users');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
       expect(current()).toEqual([['Week', null], ['Settings', null], ['Users', 'page'], ['Availability', null], ['My details', null], ['Password', null]]);
       expect([find('#week').hidden, find('#appointments').hidden, find('#settings').hidden, find('#users').hidden]).toEqual([true, true, true, false]);
       // Mounted first, then started: the view was listening when the read began.
@@ -2123,28 +2168,28 @@ describe('the navigation', () => {
 
       await listed('alice', 'bob');
       expect(apiCalls()).toEqual([[USERS_URL, BEARER]]);
-      expect(sent()).toEqual(['GET /users']);
+      expect(sent()).toEqual([LIST]);
       expect(find('#users .loading').hidden).toBe(true);
       expect(find('#users .field .hint').textContent).toMatch(/^A username has 3 to 32 characters/);
       for (const token of TOKENS) expect(html()).not.toContain(token);
     });
 
     it('#/users typed by a User shows the week, the address is put right, and the users are not asked for', async () => {
-      at('#/users');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
       fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
       mounted(ALICE);
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       expect(links().map((a) => a.textContent)).toEqual(['Week', 'My appointments', 'My details', 'Password']);
       expect([find('#week').hidden, find('#users').hidden]).toEqual([false, true]);
       await weekDrawn();
-      window.location.hash = '#/users';
-      await vi.waitFor(() => expect(window.location.hash).toBe('#/week'));
+      window.location.hash = '#/calendars/01M6DMBE00CA1ENDAR00000001/users';
+      await vi.waitFor(() => expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week'));
       expect(find('#users').hidden).toBe(true);
       expect(apiCalls()).toEqual([[WEEK_URL, 'Bearer access-token-alice']]);
     });
 
     it('a failed read is said in the place of the list; "Try again" reads again', async () => {
-      at('#/users');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
       fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
       mounted(ADMIN);
       await vi.waitFor(() => expect(find('#users .unread').hidden).toBe(false));
@@ -2155,33 +2200,27 @@ describe('the navigation', () => {
       find('#users .retry').click();
       await listed('alice');
       expect(find('#users .unread').hidden).toBe(true);
-      expect(sent()).toEqual(['GET /users', 'GET /users']);
+      expect(sent()).toEqual([LIST, LIST]);
     });
 
-    it('a create: the last look at the address, "Confirm" sends the POST with the username, the dialog says where the invitation went, the field emptied, and the list read again', async () => {
+    it('a create: the last look at the address, "Confirm" sends nothing and the dialog says that this cannot be done, still open, what was typed kept, and the list read again', async () => {
       await onUsers('alice');
       typeIn(' carol ');
       submit(form());
       const carol = summary('carol');
       expect(invite().open).toBe(true);
       expect(inviteText('question')).toBe(`An invitation will be sent to ${carol.email}.`);
-      expect(sent()).toEqual(['GET /users']);
+      expect(sent()).toEqual([LIST]);
 
-      fetchMock.mockResolvedValueOnce(json(201, { username: 'carol', status: 'invited' }));
-      fetchMock.mockResolvedValueOnce(usersOf('alice', 'carol'));
+      fetchMock.mockResolvedValueOnce(usersOf('alice', 'bob'));
       find('#users dialog.invite .submit').click();
-      expect(find<HTMLButtonElement>('#users dialog.invite .submit').disabled).toBe(true);
-      await vi.waitFor(() => expect(inviteText('answer')).toBe(`An invitation was sent to ${carol.email}.`));
-      const [url, init] = calls()[1]!;
-      expect([url, init.method, (init.headers as Record<string, string>).Authorization]).toEqual([USERS_URL, 'POST', BEARER]);
-      expect(JSON.parse(String(init.body))).toEqual({ username: 'carol', givenName: carol.givenName, familyName: carol.familyName, email: carol.email, address: carol.address });
-      await listed('alice', 'carol');
-      expect(sent()).toEqual(['GET /users', 'POST /users', 'GET /users']);
-      expect([field().value, find<HTMLButtonElement>('#users form.create .submit').disabled]).toEqual(['', false]);
+      expect([inviteText('error'), inviteText('answer'), invite().open]).toEqual([NOT_AVAILABLE, '', true]);
+      await listed('alice', 'bob');
+      expect(sent()).toEqual([LIST, LIST]);
+      expect([field().value, field().hasAttribute('aria-invalid'), find<HTMLButtonElement>('#users form.create .submit').disabled]).toEqual([' carol ', false, false]);
 
-      find('#users dialog.invite .done').click();
+      find('#users dialog.invite .back').click();
       expect(invite().open).toBe(false);
-      expect(names()).toEqual(['alice', 'carol']);
     });
 
     it('"Back" at the last look sends nothing and keeps what was typed', async () => {
@@ -2190,7 +2229,7 @@ describe('the navigation', () => {
       submit(form());
       find('#users dialog.invite .back').click();
       expect(invite().open).toBe(false);
-      expect(sent()).toEqual(['GET /users']);
+      expect(sent()).toEqual([LIST]);
       expect(field().value).toBe('carol');
     });
 
@@ -2203,89 +2242,43 @@ describe('the navigation', () => {
         expect(field().getAttribute('aria-invalid'), text).toBe('true');
         expect(field().value, text).toBe(text);
       }
-      expect(sent()).toEqual(['GET /users']);
+      expect(sent()).toEqual([LIST]);
       expect(find<HTMLButtonElement>('#users form.create .submit').disabled).toBe(false);
       expect(invite().open).toBe(false);
     });
 
-    it.each([
-      ['user_exists', 409, 'A user with this username exists already. Choose another username.'],
-      ['mail_unavailable', 503, 'E-mail is not available yet.'],
-    ] as const)('a create the server refuses with %s: the sentence in the dialog, still open, the field not marked, what was typed kept, and the list read again', async (code, status, sentence) => {
-      await onUsers('alice');
-      fetchMock.mockResolvedValueOnce(json(status, { error: code, message: 'the server\'s own words' }));
-      fetchMock.mockResolvedValueOnce(usersOf('alice'));
-      typeIn('alice');
-      submit(form());
-      find('#users dialog.invite .submit').click();
-      await vi.waitFor(() => expect(inviteText('error')).toBe(sentence));
-      await vi.waitFor(() => expect(sent()).toEqual(['GET /users', 'POST /users', 'GET /users']));
-      expect([field().value, field().hasAttribute('aria-invalid'), invite().open]).toEqual(['alice', false, true]);
-      expect(html()).not.toContain('own words');
-
-      // Back, and the next try, with another name, goes.
-      find('#users dialog.invite .back').click();
-      await create('carol', ['alice', 'carol']);
-      expect(inviteText('error')).toBe('');
-    });
-
-    it('"Resend invitation" on an invited User: the last look, then the POST of the invitation; refused, its sentence', async () => {
-      at('#/users');
-      fetchMock.mockResolvedValueOnce(json(200, { users: [summary('alice'), { ...summary('newbie'), status: 'invited' }] }));
+    it('"Resend invitation" on a person whose invitation waits: the last look, then "Confirm" sends nothing and the dialog says that this cannot be done', async () => {
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
+      fetchMock.mockResolvedValueOnce(json(200, { users: [linked('alice'), linked('newbie', 'pending')] }));
       mounted(ADMIN);
-      await listed('alice', 'newbie');
+      await listed('alice', 'newbie@example.com');
       expect(find('#users .list li:nth-child(1) .ask-resend').hidden).toBe(true);
       expect(find('#users .list li:nth-child(2) .status').textContent).toBe('invited');
       find('#users .list li:nth-child(2) .ask-resend').click();
-      expect(inviteText('question')).toBe(`An invitation will be sent to ${summary('newbie').email}.`);
+      expect(inviteText('question')).toBe('An invitation will be sent to newbie@example.com.');
 
-      fetchMock.mockResolvedValueOnce(json(503, { error: 'mail_unavailable', message: 'E-mail is not available yet' }));
-      fetchMock.mockResolvedValueOnce(json(200, { users: [summary('alice'), { ...summary('newbie'), status: 'invited' }] }));
+      fetchMock.mockResolvedValueOnce(json(200, { users: [linked('alice'), linked('newbie', 'pending')] }));
       find('#users dialog.invite .submit').click();
-      await vi.waitFor(() => expect(inviteText('error')).toBe('E-mail is not available yet.'));
-      await vi.waitFor(() => expect(sent()).toEqual(['GET /users', 'POST /users/newbie/invitation', 'GET /users']));
-      expect((calls()[1]![1].headers as Record<string, string>).Authorization).toBe(BEARER);
+      expect(inviteText('error')).toBe(NOT_AVAILABLE);
+      await vi.waitFor(() => expect(sent()).toEqual([LIST, LIST]));
     });
 
-    it('a delete: the dialog names the user, "Keep" asks nothing, "Delete user" sends the DELETE, the dialog closes and the list is read again', async () => {
+    it('a delete: the dialog names the user, "Keep" asks nothing, "Delete user" sends nothing and the dialog says that this cannot be done, still open, and the list is read again', async () => {
       await onUsers('alice', 'bob');
       find('#users .list li:nth-child(2) .ask-delete').click();
       expect(remove().open).toBe(true);
       expect(find('#users dialog.delete .question').textContent).toBe('Delete bob? Their future appointments will be cancelled. This cannot be undone.');
       find('#users dialog.delete .keep').click();
       expect(remove().open).toBe(false);
-      expect(sent()).toEqual(['GET /users']);
+      expect(sent()).toEqual([LIST]);
 
       find('#users .list li:nth-child(2) .ask-delete').click();
-      fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
-      fetchMock.mockResolvedValueOnce(usersOf('alice'));
-      find('#users dialog.delete .submit').click();
-      expect(find<HTMLButtonElement>('#users dialog.delete .submit').disabled).toBe(true);
-      await vi.waitFor(() => expect(remove().open).toBe(false));
-      await listed('alice');
-      expect(sent()).toEqual(['GET /users', 'DELETE /users/bob', 'GET /users']);
-      expect((calls()[1]![1].headers as Record<string, string>).Authorization).toBe(BEARER);
-    });
-
-    it('a delete the server refuses: the sentence in the dialog, still open, the list read again all the same, and "Delete user" works again', async () => {
-      await onUsers('alice', 'bob');
-      find('#users .list li:nth-child(2) .ask-delete').click();
-      fetchMock.mockResolvedValueOnce(json(409, { error: 'concurrent_update', message: 'the lock was held' }));
       fetchMock.mockResolvedValueOnce(usersOf('alice', 'bob'));
       find('#users dialog.delete .submit').click();
-      await vi.waitFor(() => expect(find('#users dialog.delete .error').textContent).toBe('The calendar was being changed at the same moment. Please try again.'));
-      await vi.waitFor(() => expect(sent()).toEqual(['GET /users', 'DELETE /users/bob', 'GET /users']));
+      expect(find('#users dialog.delete .error').textContent).toBe(NOT_AVAILABLE);
+      await vi.waitFor(() => expect(sent()).toEqual([LIST, LIST]));
       await vi.waitFor(() => expect(find('#users .loading').hidden).toBe(true));
-      expect([remove().open, find<HTMLButtonElement>('#users dialog.delete .submit').disabled]).toEqual([true, false]);
-      expect(html()).not.toContain('lock was held');
-
-      // The user was gone already: the server says so, and the list that follows shows it.
-      fetchMock.mockResolvedValueOnce(json(404, { error: 'user_not_found' }));
-      fetchMock.mockResolvedValueOnce(usersOf('alice'));
-      find('#users dialog.delete .submit').click();
-      await vi.waitFor(() => expect(find('#users dialog.delete .error').textContent).toBe('This user no longer exists.'));
-      await listed('alice');
-      expect(remove().open).toBe(true);
+      expect([remove().open, find<HTMLButtonElement>('#users dialog.delete .submit').disabled, names()]).toEqual([true, false, ['alice', 'bob']]);
     });
 
     it('with the invitation\'s dialog open, the tab shown again reads the list again and leaves the dialog as it is', async () => {
@@ -2294,14 +2287,14 @@ describe('the navigation', () => {
       fetchMock.mockResolvedValueOnce(usersOf('alice', 'carol', 'dave'));
       becomesVisible();
       await listed('alice', 'carol', 'dave');
-      expect(sent()).toEqual(['GET /users', 'POST /users', 'GET /users', 'GET /users']);
-      expect([invite().open, inviteText('answer')]).toEqual([true, `An invitation was sent to ${summary('carol').email}.`]);
+      expect(sent()).toEqual([LIST, LIST, LIST]);
+      expect([invite().open, inviteText('error')]).toEqual([true, NOT_AVAILABLE]);
     });
 
-    it('users, week, users: nothing left over or doubled, the invitation\'s dialog not opened again, and the book dialog\'s list asked for at its opening, with the user just created', async () => {
+    it('users, week, users: nothing left over or doubled, the invitation\'s dialog not opened again, and the book dialog\'s list asked for at its opening', async () => {
       await onUsers('alice');
       await create('carol', ['alice', 'carol']);
-      find('#users dialog.invite .done').click();
+      find('#users dialog.invite .back').click();
 
       // The week: the users screen is left and emptied.
       fetchMock.mockResolvedValueOnce(json(200, adminWeek()));
@@ -2310,7 +2303,7 @@ describe('the navigation', () => {
       expect([find('#users').hidden, names(), field().value]).toEqual([true, [], '']);
       expect(anywhere('carol')).toBe(false);
 
-      // The book dialog asks for its list itself, as before, and holds the new user.
+      // The book dialog asks for its list itself.
       fetchMock.mockResolvedValueOnce(usersOf('alice', 'carol'));
       find('#week .slot').click();
       const picker = find<HTMLSelectElement>('#week dialog.book [name="userId"]');
@@ -2323,17 +2316,17 @@ describe('the navigation', () => {
       links()[2]!.click();
       await listed('alice', 'carol', 'dave');
       expect(invite().open).toBe(false);
-      expect(sent()).toEqual(['GET /users', 'POST /users', 'GET /users', 'GET /calendar?from=2026-11-16&to=2026-11-22', 'GET /users', 'GET /users']);
+      expect(sent()).toEqual([LIST, LIST, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-16&to=2026-11-22', LIST, LIST]);
       expect(document.querySelectorAll('#app .nav a')).toHaveLength(6);
       expect(days()).toHaveLength(0);
 
-      // A new create on this visit says its own address.
+      // A new create on this visit asks about its own address.
       await create('erin', ['alice', 'carol', 'dave', 'erin']);
-      expect(inviteText('answer')).toBe(`An invitation was sent to ${summary('erin').email}.`);
+      expect(inviteText('question')).toBe(`An invitation will be sent to ${summary('erin').email}.`);
     });
 
     it('signing out with the invitation\'s dialog open leaves its address nowhere in the document; the next person sees nothing of the first, and the same Administrator again is not shown it', async () => {
-      at('#/users');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
       const { store, signOut } = mounted();
       const before = html(); // the page at the login, before anyone signed in
       fetchMock.mockResolvedValueOnce(usersOf('alice', 'bob'));
@@ -2350,21 +2343,21 @@ describe('the navigation', () => {
       for (const gone of ['carol', 'bob', 'dave', 'alice', 'A username has', 'Delete bob', 'An invitation']) expect(anywhere(gone), gone).toBe(false);
       expect(fields().every((value) => value === '')).toBe(true);
       expect(html()).toBe(before);
-      expect(window.location.hash).toBe('#/users'); // signing out leaves the address
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/users'); // signing out leaves the address
 
       // A User: the address is not theirs, and nothing of the users is asked or shown.
       const asked = apiCalls().length;
       fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
       store.set(ALICE);
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       await weekDrawn();
       expect(apiCalls().slice(asked)).toEqual([[WEEK_URL, 'Bearer access-token-alice']]);
       expect([find('#users').hidden, names()]).toEqual([true, []]);
       for (const gone of ['carol', 'bob']) expect(anywhere(gone), gone).toBe(false);
 
-      // The same Administrator again: a session of its own, whose service never created anyone.
+      // The same Administrator again: a session of its own, whose service was never asked to create anyone.
       signOut.click();
-      at('#/users');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/users');
       fetchMock.mockResolvedValueOnce(usersOf('alice', 'bob', 'carol'));
       store.set(ADMIN);
       await listed('alice', 'bob', 'carol');
@@ -2390,7 +2383,7 @@ describe('the navigation', () => {
     const patternsOf = (list: object[] = PATTERNS) => json(200, { patterns: list });
     const calls = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url.startsWith(CONFIG.apiUrl));
     const sent = () => calls().map(([url, init]) => `${init.method} ${url.slice(CONFIG.apiUrl.length)}`);
-    const READS = ['GET /calendar/settings', 'GET /calendar/types', 'GET /calendar/patterns'];
+    const READS = ['GET /calendars/01M6DMBE00CA1ENDAR00000001/settings', 'GET /calendars/01M6DMBE00CA1ENDAR00000001/types', 'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns'];
     const bodyOf = (index: number) => JSON.parse(String(calls()[index]![1].body)) as unknown;
     const at = (hash: string) => window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
     const one = <T extends HTMLElement = HTMLElement>(selector: string) => find<T>(`#availability ${selector}`);
@@ -2421,7 +2414,7 @@ describe('the navigation', () => {
     const TUESDAY = 'Tuesday: 15:00 – 18:00 Piscina';
     // The Administrator on the availability's address, with its three reads answered.
     const onAvailability = async () => {
-      at('#/availability');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
       fetchMock.mockResolvedValueOnce(settings()).mockResolvedValueOnce(typesOf()).mockResolvedValueOnce(patternsOf());
       const made = mounted(ADMIN);
       await patternsListed(MONDAY, TUESDAY);
@@ -2439,10 +2432,10 @@ describe('the navigation', () => {
     });
 
     it('the Administrator on #/availability: the address stays, its link is the one marked, the three requests carry the person\'s token, and the two lists are drawn', async () => {
-      at('#/availability');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
       fetchMock.mockResolvedValueOnce(settings()).mockResolvedValueOnce(typesOf()).mockResolvedValueOnce(patternsOf());
       mounted(ADMIN);
-      expect(window.location.hash).toBe('#/availability');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
       expect(current()).toEqual([['Week', null], ['Settings', null], ['Users', null], ['Availability', 'page'], ['My details', null], ['Password', null]]);
       expect([find('#week').hidden, find('#appointments').hidden, find('#settings').hidden, find('#users').hidden, find('#availability').hidden]).toEqual([true, true, true, true, false]);
       // Mounted first, then started: the view was listening when the reads began.
@@ -2452,9 +2445,9 @@ describe('the navigation', () => {
       await patternsListed(MONDAY, TUESDAY);
       await quiet();
       expect(apiCalls()).toEqual([
-        ['http://api.test/calendar/settings', BEARER],
-        ['http://api.test/calendar/types', BEARER],
-        ['http://api.test/calendar/patterns', BEARER],
+        ['http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/settings', BEARER],
+        ['http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/types', BEARER],
+        ['http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/patterns', BEARER],
       ]);
       expect(sent()).toEqual(READS);
       // The form that creates a pattern starts on today in the calendar's zone, with the types to choose from and none chosen.
@@ -2466,29 +2459,29 @@ describe('the navigation', () => {
     it('"today" is the calendar\'s: in a zone where it is already tomorrow, the form starts on tomorrow', async () => {
       // 10:00 UTC on Thursday 19 November is 23:00 on that day in Auckland; 12:30 UTC is Friday there.
       vi.setSystemTime(new Date('2026-11-19T12:30:00.000Z'));
-      at('#/availability');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
       fetchMock.mockResolvedValueOnce(settings('Pacific/Auckland')).mockResolvedValueOnce(typesOf()).mockResolvedValueOnce(patternsOf());
       mounted(ADMIN);
       await vi.waitFor(() => expect(field('form.create-pattern', 'validFrom').value).toBe('2026-11-20'));
     });
 
     it('#/availability typed by a User shows the week, the address is put right, and none of its routes is asked for', async () => {
-      at('#/availability');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
       fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
       mounted(ALICE);
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       expect(links().map((a) => a.textContent)).toEqual(['Week', 'My appointments', 'My details', 'Password']);
       expect([find('#week').hidden, find('#availability').hidden]).toEqual([false, true]);
       await weekDrawn();
-      window.location.hash = '#/availability';
-      await vi.waitFor(() => expect(window.location.hash).toBe('#/week'));
+      window.location.hash = '#/calendars/01M6DMBE00CA1ENDAR00000001/availability';
+      await vi.waitFor(() => expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week'));
       expect(find('#availability').hidden).toBe(true);
       expect(apiCalls()).toEqual([[WEEK_URL, 'Bearer access-token-alice']]);
       expect(drawn()).toBe(0);
     });
 
     it('a failed read of one list is said in its place and leaves the other; its "Try again" reads it again, and only it', async () => {
-      at('#/availability');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
       fetchMock.mockResolvedValueOnce(settings()).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(patternsOf());
       mounted(ADMIN);
       await vi.waitFor(() => expect(one('.types .unread').hidden).toBe(false));
@@ -2501,7 +2494,7 @@ describe('the navigation', () => {
       await typesListed('Piscina', 'Studio');
       await patternsListed(MONDAY, TUESDAY);
       expect(one('.types .unread').hidden).toBe(true);
-      expect(sent()).toEqual([...READS, 'GET /calendar/types']);
+      expect(sent()).toEqual([...READS, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/types']);
     });
 
     it('a type is created: the POST with the name, spaces removed, the field emptied, and the types read again; it is in the list and among the types of both pattern forms', async () => {
@@ -2511,7 +2504,7 @@ describe('the navigation', () => {
       submit(one<HTMLFormElement>('form.create-type'));
       expect(one<HTMLButtonElement>('form.create-type .submit').disabled).toBe(true);
       await typesListed('Piscina', 'Sala', 'Studio');
-      expect(sent()).toEqual([...READS, 'POST /calendar/types', 'GET /calendar/types']);
+      expect(sent()).toEqual([...READS, 'POST /calendars/01M6DMBE00CA1ENDAR00000001/types', 'GET /calendars/01M6DMBE00CA1ENDAR00000001/types']);
       expect([bodyOf(3), (calls()[3]![1].headers as Record<string, string>).Authorization]).toEqual([{ name: 'Sala', capacity: 1 }, BEARER]);
       expect([field('form.create-type', 'name').value, one<HTMLButtonElement>('form.create-type .submit').disabled]).toEqual(['', false]);
       for (const formOf of ['form.create-pattern', 'dialog.change']) expect([...field(formOf, 'typeId').querySelectorAll('option')].map((option) => option.textContent), formOf).toEqual(['Piscina', 'Sala', 'Studio']);
@@ -2549,7 +2542,7 @@ describe('the navigation', () => {
       field('form.create-type', 'name').value = 'studio';
       submit(one<HTMLFormElement>('form.create-type'));
       await vi.waitFor(() => expect(one('form.create-type .failure').textContent).toBe('A type with this name exists already. Choose another name.'));
-      await vi.waitFor(() => expect(sent()).toEqual([...READS, 'POST /calendar/types', 'GET /calendar/types']));
+      await vi.waitFor(() => expect(sent()).toEqual([...READS, 'POST /calendars/01M6DMBE00CA1ENDAR00000001/types', 'GET /calendars/01M6DMBE00CA1ENDAR00000001/types']));
       expect([field('form.create-type', 'name').value, field('form.create-type', 'name').hasAttribute('aria-invalid'), html().includes('a type named')]).toEqual(['studio', false, false]);
     });
 
@@ -2574,7 +2567,7 @@ describe('the navigation', () => {
       await vi.waitFor(() => expect(dialog('rename').open).toBe(false));
       await typesListed('Piscina', 'Sala');
       await patternsListed('Monday: 09:00 – 13:00 Sala', TUESDAY);
-      expect(sent()).toEqual([...READS, `PUT /calendar/types/${STUDIO}`, 'GET /calendar/types', `PUT /calendar/types/${STUDIO}`, 'GET /calendar/types']);
+      expect(sent()).toEqual([...READS, `PUT /calendars/01M6DMBE00CA1ENDAR00000001/types/${STUDIO}`, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/types', `PUT /calendars/01M6DMBE00CA1ENDAR00000001/types/${STUDIO}`, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/types']);
       expect(bodyOf(5)).toEqual({ name: 'Sala', capacity: 1 });
     });
 
@@ -2589,7 +2582,7 @@ describe('the navigation', () => {
       fetchMock.mockResolvedValueOnce(json(409, { error: 'type_in_use', message: 'the type is referenced by 5 patterns' })).mockResolvedValueOnce(typesOf());
       one('dialog.delete .submit').click();
       await vi.waitFor(() => expect(one('dialog.delete .error').textContent).toMatch(/^This type is in use, so it cannot be deleted\./));
-      await vi.waitFor(() => expect(sent()).toEqual([...READS, `DELETE /calendar/types/${STUDIO}`, 'GET /calendar/types']));
+      await vi.waitFor(() => expect(sent()).toEqual([...READS, `DELETE /calendars/01M6DMBE00CA1ENDAR00000001/types/${STUDIO}`, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/types']));
       await quiet();
       expect([dialog('delete').open, one<HTMLButtonElement>('dialog.delete .submit').disabled, html().includes('referenced by')]).toEqual([true, false, false]);
 
@@ -2597,7 +2590,7 @@ describe('the navigation', () => {
       one('dialog.delete .submit').click();
       await vi.waitFor(() => expect(dialog('delete').open).toBe(false));
       await typesListed('Piscina');
-      expect(sent().slice(5)).toEqual([`DELETE /calendar/types/${STUDIO}`, 'GET /calendar/types']);
+      expect(sent().slice(5)).toEqual([`DELETE /calendars/01M6DMBE00CA1ENDAR00000001/types/${STUDIO}`, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/types']);
       expect((calls()[5]![1].headers as Record<string, string>).Authorization).toBe(BEARER);
       // The pattern that still names it shows the fixed word, with no read of the patterns.
       await patternsListed('Monday: 09:00 – 13:00 Unknown type', TUESDAY);
@@ -2611,7 +2604,7 @@ describe('the navigation', () => {
       submit(one<HTMLFormElement>('form.create-pattern'));
       expect(one<HTMLButtonElement>('form.create-pattern .submit').disabled).toBe(true);
       await patternsListed(MONDAY, TUESDAY, 'Wednesday: 20:00 – 24:00 Piscina');
-      expect(sent()).toEqual([...READS, 'POST /calendar/patterns', 'GET /calendar/patterns']);
+      expect(sent()).toEqual([...READS, 'POST /calendars/01M6DMBE00CA1ENDAR00000001/patterns', 'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns']);
       expect(bodyOf(3)).toEqual({ weekday: 3, start: '20:00', end: '24:00', typeId: POOL, validFrom: '2026-12-01', validUntil: '2026-12-31' });
       expect(['weekday', 'start', 'end', 'typeId', 'validFrom', 'validUntil'].map((name) => value('form.create-pattern', name))).toEqual(['1', '09:00', '10:00', '', '2026-11-19', '']);
       expect(one<HTMLButtonElement>('form.create-pattern .submit').disabled).toBe(false);
@@ -2630,7 +2623,7 @@ describe('the navigation', () => {
       set('form.create-pattern', chosen);
       submit(one<HTMLFormElement>('form.create-pattern'));
       await vi.waitFor(() => expect(one('form.create-pattern .failure').textContent).toBe('Another window of the same day covers part of these hours, whatever its type. Choose other hours.'));
-      await vi.waitFor(() => expect(sent()).toEqual([...READS, 'POST /calendar/patterns', 'GET /calendar/patterns']));
+      await vi.waitFor(() => expect(sent()).toEqual([...READS, 'POST /calendars/01M6DMBE00CA1ENDAR00000001/patterns', 'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns']));
       expect(Object.keys(chosen).map((name) => value('form.create-pattern', name))).toEqual(Object.values(chosen));
       expect([all('form.create-pattern [aria-invalid="true"]').length, html().includes('overlaps')]).toEqual([0, false]);
     });
@@ -2647,7 +2640,7 @@ describe('the navigation', () => {
       submit(one<HTMLFormElement>('dialog.change form'));
       await vi.waitFor(() => expect(dialog('change').open).toBe(false));
       await patternsListed(MONDAY, 'Tuesday: 15:00 – 19:00 Piscina');
-      expect(sent()).toEqual([...READS, `PUT /calendar/patterns/${P2}`, 'GET /calendar/patterns']);
+      expect(sent()).toEqual([...READS, `PUT /calendars/01M6DMBE00CA1ENDAR00000001/patterns/${P2}`, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns']);
       expect(bodyOf(3)).toEqual({ weekday: 2, start: '15:00', end: '19:00', typeId: POOL, validFrom: '2026-11-20', validUntil: '2027-01-19' });
       expect(one('.patterns .groups section:nth-child(2) .validity').textContent).toBe('from 20 November 2026 to 19 January 2027');
     });
@@ -2662,7 +2655,7 @@ describe('the navigation', () => {
       expect(one('dialog.change .conflicts').hidden).toBe(false);
       expect(one('dialog.change .conflicts-count').textContent).toBe('1 appointment is in the way:');
       expect(all('dialog.change .conflicts-list li').map((row) => [...row.children].map((part) => part.textContent))).toEqual([['Mon 23 Nov', '09:00–10:00']]);
-      await vi.waitFor(() => expect(sent()).toEqual([...READS, `PUT /calendar/patterns/${P1}`, 'GET /calendar/patterns']));
+      await vi.waitFor(() => expect(sent()).toEqual([...READS, `PUT /calendars/01M6DMBE00CA1ENDAR00000001/patterns/${P1}`, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns']));
       await quiet();
       expect([dialog('change').open, value('dialog.change', 'start'), anywhere('01M6APPT'), anywhere('would fall outside')]).toEqual([true, '10:00', false, false]);
       // Nothing of it in the form that creates.
@@ -2677,14 +2670,14 @@ describe('the navigation', () => {
       one('dialog.delete .submit').click();
       await vi.waitFor(() => expect(all('dialog.delete .conflicts-list li').map((row) => [...row.children].map((part) => part.textContent))).toEqual([['Mon 23 Nov', '09:00–10:00']]));
       expect([dialog('delete').open, one('dialog.delete .error').textContent.startsWith('This would leave booked appointments')]).toEqual([true, true]);
-      await vi.waitFor(() => expect(sent()).toEqual([...READS, `DELETE /calendar/patterns/${P1}`, 'GET /calendar/patterns']));
+      await vi.waitFor(() => expect(sent()).toEqual([...READS, `DELETE /calendars/01M6DMBE00CA1ENDAR00000001/patterns/${P1}`, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns']));
       await quiet();
 
       fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(patternsOf([PATTERNS[1]!]));
       one('dialog.delete .submit').click();
       await vi.waitFor(() => expect(dialog('delete').open).toBe(false));
       await patternsListed(TUESDAY);
-      expect(sent().slice(5)).toEqual([`DELETE /calendar/patterns/${P1}`, 'GET /calendar/patterns']);
+      expect(sent().slice(5)).toEqual([`DELETE /calendars/01M6DMBE00CA1ENDAR00000001/patterns/${P1}`, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns']);
       expect(anywhere('Mon 23 Nov')).toBe(false);
     });
 
@@ -2696,7 +2689,7 @@ describe('the navigation', () => {
       becomesVisible();
       await typesListed('Piscina', 'Studio', 'Zeta');
       await patternsListed(MONDAY);
-      expect(sent()).toEqual([...READS, 'GET /calendar/types', 'GET /calendar/patterns']);
+      expect(sent()).toEqual([...READS, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/types', 'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns']);
       expect([dialog('change').open, field('dialog.change', 'weekday').value, field('dialog.change', 'typeId').value, value('dialog.change', 'start')]).toEqual([true, '5', STUDIO, '15:00']);
     });
 
@@ -2718,14 +2711,14 @@ describe('the navigation', () => {
       links()[3]!.click();
       await patternsListed(MONDAY, TUESDAY);
       await typesListed('Piscina', 'Studio');
-      expect(sent()).toEqual([...READS, 'GET /calendar?from=2026-11-16&to=2026-11-22', ...READS]);
+      expect(sent()).toEqual([...READS, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-16&to=2026-11-22', ...READS]);
       expect([days().length, document.querySelectorAll('#app .nav a').length]).toEqual([0, 6]);
       expect([field('form.create-pattern', 'weekday').querySelectorAll('option').length, field('form.create-pattern', 'typeId').querySelectorAll('option').length]).toEqual([7, 2]);
       expect([field('form.create-type', 'name').value, field('form.create-pattern', 'weekday').value, field('form.create-pattern', 'typeId').value, dialog('rename').open]).toEqual(['', '1', '', false]);
     });
 
     it('signing out with a dialog open and a conflicts list on show leaves nothing: the page as before anyone signed in; a User then sees nothing of it and asks for none of its routes', async () => {
-      at('#/availability');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
       const { store, signOut } = mounted();
       const before = html(); // the page at the login, before anyone signed in
       fetchMock.mockResolvedValueOnce(settings()).mockResolvedValueOnce(typesOf()).mockResolvedValueOnce(patternsOf());
@@ -2746,12 +2739,12 @@ describe('the navigation', () => {
       for (const gone of ['Piscina', 'Studio', 'Sala segreta', 'Mon 23 Nov', 'admin', STUDIO, POOL, P1, '2026-11-20']) expect(anywhere(gone), gone).toBe(false);
       expect(fields().every((value) => value === '')).toBe(true);
       expect(html()).toBe(before);
-      expect(window.location.hash).toBe('#/availability'); // signing out leaves the address
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/availability'); // signing out leaves the address
 
       const asked = apiCalls().length;
       fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
       store.set(ALICE);
-      expect(window.location.hash).toBe('#/week');
+      expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
       await weekDrawn();
       expect(apiCalls().slice(asked)).toEqual([[WEEK_URL, 'Bearer access-token-alice']]);
       expect([find('#availability').hidden, drawn()]).toEqual([true, 0]);
@@ -2761,7 +2754,7 @@ describe('the navigation', () => {
     describe('a single date, the screen\'s third part', () => {
       const DATE = '2026-11-23'; // a Monday: the first of the two patterns gives it 09:00 to 13:00 of Studio
       const W1 = '01M6W1ND0W0000000000000001';
-      const DAY_URL = `/calendar?from=${DATE}&to=${DATE}`;
+      const DAY_URL = `/calendars/01M6DMBE00CA1ENDAR00000001/view?from=${DATE}&to=${DATE}`;
       const GET_DAY = `GET ${DAY_URL}`;
       // An hour of that Monday on Rome's clock, as an instant.
       const hour = (local: number) => `${DATE}T${String(local - 1).padStart(2, '0')}:00:00.000Z`;
@@ -2812,7 +2805,7 @@ describe('the navigation', () => {
         fetchMock.mockResolvedValueOnce(json(200, adminWeek()));
         links()[0]!.click();
         await weekDrawn();
-        expect(sent()).toEqual([...READS, GET_DAY, 'GET /calendar?from=2026-11-16&to=2026-11-22']);
+        expect(sent()).toEqual([...READS, GET_DAY, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-16&to=2026-11-22']);
       });
 
       it('a date before today is refused under the field with no request, and nothing is shown for it', async () => {
@@ -2823,7 +2816,7 @@ describe('the navigation', () => {
       });
 
       it('while the settings could not be read, "Show" is refused with that failure and no request; after "Try again" it goes', async () => {
-        at('#/availability');
+        at('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
         fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(typesOf()).mockResolvedValueOnce(patternsOf());
         mounted(ADMIN);
         await typesListed('Piscina', 'Studio');
@@ -2849,7 +2842,7 @@ describe('the navigation', () => {
         fetchMock.mockResolvedValueOnce(json(200, { date: DATE, windows: [], updatedAt: STAMPS.updatedAt })).mockResolvedValueOnce(dayOf(own, true));
         part('.save').click();
         await which(OWN);
-        expect(sent().slice(4)).toEqual([`PUT /calendar/overrides/${DATE}`, GET_DAY]);
+        expect(sent().slice(4)).toEqual([`PUT /calendars/01M6DMBE00CA1ENDAR00000001/overrides/${DATE}`, GET_DAY]);
         expect(bodyOf(4)).toEqual({ windows: [{ start: '09:00', end: '13:00', typeId: STUDIO }, { start: '14:00', end: '16:00', typeId: POOL }] });
         expect([part('.draft').hidden, lines('own-rows'), lines('given-rows'), part('.back').hidden]).toEqual([true, ['09:00 – 13:00 Studio', '14:00 – 16:00 Piscina'], ['09:00 – 13:00 Studio'], false]);
       });
@@ -2861,7 +2854,7 @@ describe('the navigation', () => {
         await vi.waitFor(() => expect(all('.one-date .draft .conflicts-list li')).toHaveLength(1));
         expect(part('.save-failure').textContent).toBe('This would leave booked appointments outside the hours open for booking. Cancel or move them in the week first.');
         expect([...all('.one-date .draft .conflicts-list li')[0]!.children].map((each) => each.textContent)).toEqual(['Mon 23 Nov', '09:00–10:00']);
-        await vi.waitFor(() => expect(sent().slice(4)).toEqual([`PUT /calendar/overrides/${DATE}`, GET_DAY]));
+        await vi.waitFor(() => expect(sent().slice(4)).toEqual([`PUT /calendars/01M6DMBE00CA1ENDAR00000001/overrides/${DATE}`, GET_DAY]));
         expect([part('.draft').hidden, lines('draft-rows').length]).toEqual([false, 2]);
         // The server's own words never reach the page.
         expect(anywhere('would fall outside')).toBe(false);
@@ -2882,7 +2875,7 @@ describe('the navigation', () => {
         fetchMock.mockResolvedValueOnce(json(200, { date: DATE, windows: [], updatedAt: STAMPS.updatedAt })).mockResolvedValueOnce(dayOf([], true));
         confirmIt();
         await which(CLOSED);
-        expect([dialog('delete').open, sent().slice(4), bodyOf(4)]).toEqual([false, [`PUT /calendar/overrides/${DATE}`, GET_DAY], { windows: [] }]);
+        expect([dialog('delete').open, sent().slice(4), bodyOf(4)]).toEqual([false, [`PUT /calendars/01M6DMBE00CA1ENDAR00000001/overrides/${DATE}`, GET_DAY], { windows: [] }]);
       });
 
       it('back to the weekly patterns: the dialog asks; confirmed, the DELETE, then the read; the day says the patterns apply', async () => {
@@ -2892,7 +2885,7 @@ describe('the navigation', () => {
         fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(dayOf());
         confirmIt();
         await which(APPLY);
-        expect([dialog('delete').open, sent().slice(4), part('.back').hidden]).toEqual([false, [`DELETE /calendar/overrides/${DATE}`, GET_DAY], true]);
+        expect([dialog('delete').open, sent().slice(4), part('.back').hidden]).toEqual([false, [`DELETE /calendars/01M6DMBE00CA1ENDAR00000001/overrides/${DATE}`, GET_DAY], true]);
       });
 
       it('an extra window created and deleted: the POST with the date on show, then the read; the DELETE by its id after the dialog, then the read', async () => {
@@ -2901,7 +2894,7 @@ describe('the navigation', () => {
         fetchMock.mockResolvedValueOnce(json(201, { windowId: W1, date: DATE, start: '18:00', end: '20:00', typeId: POOL, createdAt: STAMPS.createdAt })).mockResolvedValueOnce(dayOf([BY_PATTERN, EXTRA]));
         submit(part<HTMLFormElement>('form.add-window'));
         await vi.waitFor(() => expect(lines('extra-rows')).toEqual(['18:00 – 20:00 Piscina']));
-        expect([sent().slice(4), bodyOf(4)]).toEqual([['POST /calendar/windows', GET_DAY], { date: DATE, start: '18:00', end: '20:00', typeId: POOL }]);
+        expect([sent().slice(4), bodyOf(4)]).toEqual([['POST /calendars/01M6DMBE00CA1ENDAR00000001/windows', GET_DAY], { date: DATE, start: '18:00', end: '20:00', typeId: POOL }]);
         // The form is back on its starting values.
         expect([value('.one-date form.add-window', 'start'), field('.one-date form.add-window', 'typeId').value]).toEqual(['09:00', '']);
 
@@ -2910,7 +2903,7 @@ describe('the navigation', () => {
         fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 })).mockResolvedValueOnce(dayOf());
         confirmIt();
         await vi.waitFor(() => expect(lines('extra-rows')).toEqual([]));
-        expect([dialog('delete').open, sent().slice(6)]).toEqual([false, [`DELETE /calendar/windows/${W1}`, GET_DAY]]);
+        expect([dialog('delete').open, sent().slice(6)]).toEqual([false, [`DELETE /calendars/01M6DMBE00CA1ENDAR00000001/windows/${W1}`, GET_DAY]]);
       });
 
       it('a pattern deleted in the screen\'s second part while a date is on show: the patterns and the day are both read again, and the day\'s two descriptions follow', async () => {
@@ -2920,7 +2913,7 @@ describe('the navigation', () => {
         confirmIt();
         await patternsListed(TUESDAY);
         await vi.waitFor(() => expect(part('.given .none').textContent).toBe('The weekly patterns give no hours on this day.'));
-        expect(sent().slice(4)).toEqual([`DELETE /calendar/patterns/${P1}`, 'GET /calendar/patterns', GET_DAY]);
+        expect(sent().slice(4)).toEqual([`DELETE /calendars/01M6DMBE00CA1ENDAR00000001/patterns/${P1}`, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns', GET_DAY]);
         expect([lines('given-rows'), part('.which').textContent]).toEqual([[], APPLY]);
       });
 
@@ -2929,7 +2922,7 @@ describe('the navigation', () => {
         fetchMock.mockResolvedValueOnce(typesOf()).mockResolvedValueOnce(patternsOf()).mockResolvedValueOnce(dayOf([BY_PATTERN, EXTRA]));
         becomesVisible();
         await vi.waitFor(() => expect(lines('extra-rows')).toEqual(['18:00 – 20:00 Piscina']));
-        expect(sent().slice(4)).toEqual(['GET /calendar/types', 'GET /calendar/patterns', GET_DAY]);
+        expect(sent().slice(4)).toEqual(['GET /calendars/01M6DMBE00CA1ENDAR00000001/types', 'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns', GET_DAY]);
         expect(lines('draft-rows')).toEqual(['09:00 – 13:00 Studio', '14:00 – 16:00 Piscina']);
       });
 
@@ -2945,13 +2938,13 @@ describe('the navigation', () => {
         links()[3]!.click();
         await patternsListed(MONDAY, TUESDAY);
         await quiet();
-        expect(sent()).toEqual([...READS, GET_DAY, 'GET /calendar?from=2026-11-16&to=2026-11-22', ...READS]);
+        expect(sent()).toEqual([...READS, GET_DAY, 'GET /calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-16&to=2026-11-22', ...READS]);
         expect([part('.shown').hidden, part('.draft').hidden, lines('draft-rows'), field('.one-date form.choose', 'date').value]).toEqual([true, true, [], '2026-11-19']);
         expect([field('.one-date form.add-draft', 'start').querySelectorAll('option').length, field('.one-date form.add-window', 'typeId').querySelectorAll('option').length]).toEqual([24, 2]);
       });
 
       it('signing out with a draft open and a conflicts list on show leaves nothing: the page as before anyone signed in; a User then asks for none of the routes of a date', async () => {
-        at('#/availability');
+        at('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
         const { store, signOut } = mounted();
         const before = html(); // the page at the login, before anyone signed in
         fetchMock.mockResolvedValueOnce(settings()).mockResolvedValueOnce(typesOf()).mockResolvedValueOnce(patternsOf());
@@ -2981,7 +2974,7 @@ describe('the navigation', () => {
         store.set(ALICE);
         await weekDrawn();
         expect(apiCalls().slice(asked)).toEqual([[WEEK_URL, 'Bearer access-token-alice']]);
-        expect(sent().filter((request) => request.includes('/overrides') || request.includes('/windows'))).toEqual([`PUT /calendar/overrides/${DATE}`]);
+        expect(sent().filter((request) => request.includes('/overrides') || request.includes('/windows'))).toEqual([`PUT /calendars/01M6DMBE00CA1ENDAR00000001/overrides/${DATE}`]);
         expect([find('#availability').hidden, drawn()]).toEqual([true, 0]);
       });
     });
@@ -3009,11 +3002,11 @@ describe('the navigation', () => {
     // test says. What a test does not name stays unanswered.
     const api = (assistant: Record<string, () => object> = {}, calendarSettings: () => object = settings) => {
       const answers: Record<string, () => Response> = {
-        'GET /calendar/settings': () => json(200, calendarSettings()),
-        'GET /calendar/appointments': () => json(200, { appointments: [] }),
-        'GET /calendar/types': () => json(200, { types: [] }),
-        'GET /calendar/patterns': () => json(200, { patterns: [] }),
-        'GET /calendar?': () => json(200, winterWeek()),
+        'GET /calendars/01M6DMBE00CA1ENDAR00000001/settings': () => json(200, calendarSettings()),
+        'GET /calendars/01M6DMBE00CA1ENDAR00000001/appointments': () => json(200, { appointments: [] }),
+        'GET /calendars/01M6DMBE00CA1ENDAR00000001/types': () => json(200, { types: [] }),
+        'GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns': () => json(200, { patterns: [] }),
+        'GET /calendars/01M6DMBE00CA1ENDAR00000001/view?': () => json(200, winterWeek()),
         'GET /users': () => json(200, { users: [] }),
         ...Object.fromEntries(Object.entries(assistant).map(([request, body]) => [request, () => json(200, body())])),
       };
@@ -3093,7 +3086,7 @@ describe('the navigation', () => {
       };
       fetchMock.mockImplementation((url: string, init: RequestInit) => {
         if (url.endsWith('/assistant/conversation')) return Promise.resolve(json(200, conversations[(init.headers as Record<string, string>).Authorization!]));
-        return url.includes('/calendar?') ? Promise.resolve(json(200, winterWeek())) : unanswered();
+        return url.includes('/calendars/01M6DMBE00CA1ENDAR00000001/view?') ? Promise.resolve(json(200, winterWeek())) : unanswered();
       });
       const { store, signOut } = mounted(ALICE);
       field().focus();
@@ -3134,7 +3127,7 @@ describe('the navigation', () => {
       expect(toTheAssistant()).toEqual(['GET /assistant/conversation', 'POST /assistant/messages', 'POST /assistant/continue']);
       expect([field().value, one('.progress').textContent, one('.news').textContent]).toEqual(['', '', 'Tuesday is open.']);
       const sent = (fetchMock.mock.calls as [string, RequestInit][]).find(([url]) => url.endsWith('/assistant/messages'))!;
-      expect(JSON.parse(sent[1].body as string)).toEqual({ text: 'what is open?', language: 'en' });
+      expect(JSON.parse(sent[1].body as string)).toEqual({ text: 'what is open?', language: 'en', calendarId: CALENDAR });
     });
 
     it('a change confirmed with the week on show: the week is loaded again by itself, once, under the open panel', async () => {
@@ -3146,12 +3139,12 @@ describe('the navigation', () => {
       mounted(ALICE);
       await weekDrawn();
       await openPanel();
-      expect([count('GET /calendar?'), one('.confirm').textContent, one('.decline').textContent]).toEqual([1, 'Confirm', "Don't"]);
+      expect([count('GET /calendars/01M6DMBE00CA1ENDAR00000001/view?'), one('.confirm').textContent, one('.decline').textContent]).toEqual([1, 'Confirm', "Don't"]);
 
       one('.confirm').click();
       await vi.waitFor(() => expect(texts()).toEqual(['book it', 'Booked.']));
-      expect(count('GET /calendar?')).toBe(2);
-      expect(requests().at(-2)).toBe('GET /calendar?from=2026-11-16&to=2026-11-22');
+      expect(count('GET /calendars/01M6DMBE00CA1ENDAR00000001/view?')).toBe(2);
+      expect(requests().at(-2)).toBe('GET /calendars/01M6DMBE00CA1ENDAR00000001/view?from=2026-11-16&to=2026-11-22');
       expect([one('.proposal .actions').hidden, one('.proposed .outcome').textContent, panel().classList.contains('open')]).toEqual([true, 'Done', true]);
       expect(document.activeElement).toBe(field());
     });
@@ -3166,11 +3159,11 @@ describe('the navigation', () => {
       await openPanel();
       one('.decline').click();
       await vi.waitFor(() => expect(texts()).toEqual(['book it', 'Nothing was changed.']));
-      expect([count('GET /calendar?'), one('.proposal').hidden]).toEqual([1, true]);
+      expect([count('GET /calendars/01M6DMBE00CA1ENDAR00000001/view?'), one('.proposal').hidden]).toEqual([1, true]);
     });
 
     it('a change confirmed with "My appointments" on show: the list is loaded again, and the week when it is shown next', async () => {
-      at('#/appointments');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/appointments');
       api({
         'GET /assistant/conversation': () => reply({ status: 'awaiting_confirmation', proposal: proposal(null) }),
         [`POST /assistant/proposals/${PROPOSAL_ID}/confirm`]: () => reply({ proposal: proposal('done'), messages: [said(2, 'assistant', 'Booked.')] }),
@@ -3178,16 +3171,16 @@ describe('the navigation', () => {
       mounted(ALICE);
       await vi.waitFor(() => expect(find('#appointments .empty').hidden).toBe(false));
       await openPanel();
-      expect([count('GET /calendar/appointments'), count('GET /calendar?')]).toEqual([1, 0]);
+      expect([count('GET /calendars/01M6DMBE00CA1ENDAR00000001/appointments'), count('GET /calendars/01M6DMBE00CA1ENDAR00000001/view?')]).toEqual([1, 0]);
       one('.confirm').click();
-      await vi.waitFor(() => expect(count('GET /calendar/appointments')).toBe(2));
+      await vi.waitFor(() => expect(count('GET /calendars/01M6DMBE00CA1ENDAR00000001/appointments')).toBe(2));
       links()[0]!.click();
       await weekDrawn();
-      expect(count('GET /calendar?')).toBe(1);
+      expect(count('GET /calendars/01M6DMBE00CA1ENDAR00000001/view?')).toBe(1);
     });
 
     it('a change confirmed with the settings on show: they are read again and the form is filled with what the server holds', async () => {
-      at('#/settings');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       let horizon = 56;
       api(
         {
@@ -3206,27 +3199,27 @@ describe('the navigation', () => {
       find<HTMLInputElement>('#settings [name="cancellationNoticeHours"]').value = '99'; // typed, not saved
       one('.confirm').click();
       await vi.waitFor(() => expect(horizonField().value).toBe('90'));
-      expect(count('GET /calendar/settings')).toBe(2);
+      expect(count('GET /calendars/01M6DMBE00CA1ENDAR00000001/settings')).toBe(2);
       expect(find<HTMLInputElement>('#settings [name="cancellationNoticeHours"]').value).toBe('24');
       expect(find('#settings form.settings').hidden).toBe(false);
 
       // Leaving the settings ends what was started for them: nothing is read behind the week.
       links()[0]!.click();
       await weekDrawn();
-      expect(count('GET /calendar/settings')).toBe(2);
+      expect(count('GET /calendars/01M6DMBE00CA1ENDAR00000001/settings')).toBe(2);
     });
 
     it('a change confirmed with the availability on show: its lists are read again', async () => {
-      at('#/availability');
+      at('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
       api({
         'GET /assistant/conversation': () => reply({ status: 'awaiting_confirmation', proposal: proposal(null) }),
         [`POST /assistant/proposals/${PROPOSAL_ID}/confirm`]: () => reply({ proposal: proposal('done'), messages: [said(2, 'assistant', 'Created.')] }),
       });
       mounted(ADMIN);
-      await vi.waitFor(() => expect([count('GET /calendar/types'), count('GET /calendar/patterns')]).toEqual([1, 1]));
+      await vi.waitFor(() => expect([count('GET /calendars/01M6DMBE00CA1ENDAR00000001/types'), count('GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns')]).toEqual([1, 1]));
       await openPanel();
       one('.confirm').click();
-      await vi.waitFor(() => expect([count('GET /calendar/types'), count('GET /calendar/patterns')]).toEqual([2, 2]));
+      await vi.waitFor(() => expect([count('GET /calendars/01M6DMBE00CA1ENDAR00000001/types'), count('GET /calendars/01M6DMBE00CA1ENDAR00000001/patterns')]).toEqual([2, 2]));
     });
 
     it('ending the shell takes the panel with it', async () => {
@@ -3254,11 +3247,11 @@ describe('"My details", for both roles', () => {
 
   it('is the row just before the password, for both roles, at #/me', () => {
     const row = SCREENS.at(-2)!;
-    expect([row.hash, row.label(PAGE_TEXTS_EN.frame), row.roles, row.element]).toEqual(['#/me', 'My details', ['admin', 'user'], '#me']);
+    expect([row.path, row.label(PAGE_TEXTS_EN.frame), row.roles, row.element]).toEqual(['/me', 'My details', ['admin', 'user'], '#me']);
   });
 
   it('a User on #/me: one GET /me with the person\'s token, the details shown, no Edit, and the sentence that says whom to ask', async () => {
-    at('#/me');
+    at('#/calendars/01M6DMBE00CA1ENDAR00000001/me');
     fetchMock.mockResolvedValueOnce(json(200, personOf('alice', { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' })));
     mounted(ALICE);
     expect(links().at(-2)!.getAttribute('aria-current')).toBe('page');
@@ -3268,8 +3261,8 @@ describe('"My details", for both roles', () => {
     expect([one('.ask-edit').hidden, one('.user-only').hidden]).toEqual([true, false]);
   });
 
-  it('the Administrator without details yet: "Not set"; Edit, Save: the PUT that names the own account, the dialog closed, the details read again', async () => {
-    at('#/me');
+  it('the Administrator without details yet: "Not set"; Edit, Save: nothing is sent, the dialog says that this cannot be done, still open, and the details are read again', async () => {
+    at('#/calendars/01M6DMBE00CA1ENDAR00000001/me');
     fetchMock.mockResolvedValueOnce(json(200, personOf('ada')));
     mounted(ADMIN);
     await vi.waitFor(() => expect(one('.details').hidden).toBe(false));
@@ -3277,18 +3270,16 @@ describe('"My details", for both roles', () => {
     one('.ask-edit').click();
     expect(one<HTMLDialogElement>('dialog.edit').open).toBe(true);
     for (const [name, value] of Object.entries({ givenName: 'Ada', familyName: 'Lovelace', email: 'Ada@Example.com', address: 'Via dei Calcoli 1' })) one<HTMLInputElement>(`dialog.edit [name="${name}"]`).value = value;
-    fetchMock.mockResolvedValueOnce(json(200, { ...summary('ada'), userId: 'id-ada' }));
-    fetchMock.mockResolvedValueOnce(json(200, ADA));
+    fetchMock.mockResolvedValueOnce(json(200, personOf('ada')));
     submit(one<HTMLFormElement>('dialog.edit form'));
-    await vi.waitFor(() => expect(values()).toEqual(['ada@example.com', 'Administrator', 'Ada', 'Lovelace', 'Via dei Calcoli 1']));
-    expect(one<HTMLDialogElement>('dialog.edit').open).toBe(false);
-    expect(sent()).toEqual(['GET /me', 'PUT /users/id-ada', 'GET /me']);
-    const put = (fetchMock.mock.calls as [string, RequestInit][])[1]![1];
-    expect(JSON.parse(String(put.body))).toEqual({ givenName: 'Ada', familyName: 'Lovelace', email: 'ada@example.com', address: 'Via dei Calcoli 1' });
+    await vi.waitFor(() => expect(sent()).toEqual(['GET /me', 'GET /me']));
+    expect(one<HTMLDialogElement>('dialog.edit').open).toBe(true);
+    expect(one('dialog.edit').textContent).toContain('This cannot be done from this page yet.');
+    expect(values().slice(2)).toEqual(['Not set', 'Not set', 'Not set']);
   });
 
   it('signing out leaves no fact of the person in the page', async () => {
-    at('#/me');
+    at('#/calendars/01M6DMBE00CA1ENDAR00000001/me');
     fetchMock.mockResolvedValueOnce(json(200, ADA));
     const { store } = mounted(ADMIN);
     await vi.waitFor(() => expect(values()[2]).toBe('Ada'));
@@ -3326,8 +3317,8 @@ describe('the password, the last screen of both roles', () => {
       void firstValueFrom(store.session$).then((s) => atReset.push(s));
     });
     const config = skipGlobalSignOut === undefined ? CONFIG : { ...CONFIG, skipGlobalSignOut };
-    shell = mountShell(document.body, { config, language: english(), store, login, logout: new LogoutService(CONFIG, store, []), pageWide, accountLanguage: () => fakeAccount() });
-    window.location.hash = '#/password';
+    shell = mountShell(document.body, { config, language: english(), store, login, logout: new LogoutService(CONFIG, store, []), pageWide, accountLanguage: () => fakeAccount(), personReader: readerOn(store) });
+    window.location.hash = '#/calendars/01M6DMBE00CA1ENDAR00000001/password';
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     return { store, pageWide, atReset };
   }
@@ -3345,7 +3336,7 @@ describe('the password, the last screen of both roles', () => {
 
   it('is the last row of the table, for both roles, at #/password', () => {
     const row = SCREENS.at(-1)!;
-    expect([row.hash, row.label(PAGE_TEXTS_EN.frame), row.roles, row.element]).toEqual(['#/password', 'Password', ['admin', 'user'], '#password']);
+    expect([row.path, row.label(PAGE_TEXTS_EN.frame), row.roles, row.element]).toEqual(['/password', 'Password', ['admin', 'user'], '#password']);
   });
 
   it.each([
@@ -3353,7 +3344,7 @@ describe('the password, the last screen of both roles', () => {
     ['the Administrator', ADMIN],
   ])('%s on #/password: the address stays, its link is the last and the one marked, the form is shown and nothing is asked', (_name, who) => {
     shown(who);
-    expect(window.location.hash).toBe('#/password');
+    expect(window.location.hash).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/password');
     expect(links().at(-1)!.textContent).toBe('Password');
     expect(links().at(-1)!.getAttribute('aria-current')).toBe('page');
     expect(find('#password').hidden).toBe(false);
@@ -3449,7 +3440,7 @@ describe('the password, the last screen of both roles', () => {
     await vi.waitFor(() => expect(one('form.change-password .failure').textContent).not.toBe(''));
     find<HTMLButtonElement>('#app .sign-out').click();
     store.set(ADMIN);
-    window.location.hash = '#/password';
+    window.location.hash = '#/calendars/01M6DMBE00CA1ENDAR00000001/password';
     window.dispatchEvent(new HashChangeEvent('hashchange'));
     expect(one('form.change-password .failure').textContent).toBe('');
     answerCognito(ok, ok);
@@ -3547,7 +3538,7 @@ describe('the person\'s language', () => {
   });
 
   it('"My details": another language saved, the frame entered again in it at the same address; no new read, no second write', async () => {
-    at('#/me');
+    at('#/calendars/01M6DMBE00CA1ENDAR00000001/me');
     fetchMock.mockResolvedValueOnce(json(200, ME)).mockResolvedValueOnce(json(200, ME));
     const account = fakeAccount('en');
     const { store } = mounted(null, undefined, () => account);
@@ -3556,14 +3547,14 @@ describe('the person\'s language', () => {
     expect(list().value).toBe('en');
     list().value = 'it';
     list().dispatchEvent(new Event('change'));
-    expect([account.written, account.reads, window.location.hash, document.documentElement.lang]).toEqual([['it'], 1, '#/me', 'it']);
+    expect([account.written, account.reads, window.location.hash, document.documentElement.lang]).toEqual([['it'], 1, '#/calendars/01M6DMBE00CA1ENDAR00000001/me', 'it']);
     expect([find('#me').hidden, list().value, list().disabled, find('#app .sign-out').textContent]).toEqual([false, 'it', false, 'Esci']);
     await vi.waitFor(() => expect(find('#me .details dd.role').textContent).toBe('Utente'));
     expect(apiCalls().map(([url]) => url)).toEqual(['http://api.test/me', 'http://api.test/me']);
   });
 
   it('"My details": a save that fails says why under the list, which goes back to the language in use; the frame stays', async () => {
-    at('#/me');
+    at('#/calendars/01M6DMBE00CA1ENDAR00000001/me');
     fetchMock.mockResolvedValueOnce(json(200, ME));
     const account = fakeAccount('en', true);
     const { store } = mounted(null, undefined, () => account);
@@ -3605,5 +3596,186 @@ describe('the person\'s language', () => {
     await vi.waitFor(() => expect(accountMock).toHaveBeenCalledTimes(2));
     const [, init] = (accountMock.mock.calls as [string, RequestInit][])[1]!;
     expect([accountTarget(init), JSON.parse(String(init.body))]).toEqual(['AWSCognitoIdentityProviderService.UpdateUserAttributes', { AccessToken: access, UserAttributes: [{ Name: 'locale', Value: 'en' }] }]);
+  });
+});
+
+// The calendar on screen (docs/MULTI_CALENDAR_ARCHITECTURE.md section 13): the address names it,
+// GET /me says whether it is the person's and with which role.
+describe('the calendar on screen', () => {
+  useRealPage();
+
+  const at = (hash: string) => window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
+  const BRUNO = '01M6DMBE00CA1ENDAR00000002';
+  const OTHERS = '01M6DMBE00CA1ENDAR00000009';
+  const links = () => [...document.querySelectorAll<HTMLAnchorElement>('#app .nav a')];
+  const viewsAsked = () => apiCalls().map(([url]) => url!.replace(/\?.*$/, '').replace('http://api.test', ''));
+  // A User of "Studio Ada" who is the Administrator of "Studio Bruno": the lists as the API gives
+  // them, not in the order of the names.
+  const inTwo = (email: string): MeResult => ({
+    status: 'success',
+    me: personOf('alice', {
+      email,
+      calendars: [
+        { calendarId: BRUNO, name: 'Studio Bruno', role: 'admin' },
+        { calendarId: CALENDAR, name: 'Studio Ada', role: 'user' },
+      ],
+    }),
+  });
+  const inNone = (email: string): MeResult => ({ status: 'success', me: personOf('alice', { email, calendars: [], invitations: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user', invitedAt: '2026-11-20T10:00:00.000Z' }] }) });
+  const superuser = (email: string): MeResult => ({ status: 'success', me: personOf('root', { email, superuser: true, calendars: [] }) });
+  const unread = (): MeResult => ({ status: 'failure', reason: 'network', message: 'for a developer' });
+  const standIn = () => [find('#calendars').hidden, find('#calendars .failure').hidden, find('#calendars .failure').textContent, find('#calendars .empty').hidden, find('#calendars .empty').textContent];
+
+  it('nothing is shown while GET /me is not answered: one read, the login gone, the frame hidden and no request of a calendar', () => {
+    const { store, loginRoot, frame, reads } = mounted(null, undefined, undefined, 'silent');
+    store.set(ALICE);
+    expect([loginRoot.hidden, frame.hidden, reads()]).toEqual([true, true, 1]);
+    expect(apiCalls()).toEqual([]);
+  });
+
+  it('one calendar: the person lands in it, its name in the header, the role theirs in it, every link under the calendar', () => {
+    const { calendarName, role, reads } = mounted(ALICE);
+    expect([calendarName.textContent, role.textContent, window.location.hash, reads()]).toEqual(['Studio Ada', 'User', `#/calendars/${CALENDAR}/week`, 1]);
+    expect(links().map((a) => a.getAttribute('href'))).toEqual(['/week', '/appointments', '/me', '/password'].map((path) => `#/calendars/${CALENDAR}${path}`));
+    expect(find('#calendars').hidden).toBe(true);
+    expect(viewsAsked()).toEqual([`/calendars/${CALENDAR}/view`]);
+  });
+
+  it('a name with markup is shown as text', () => {
+    const { calendarName } = mounted(ALICE, undefined, undefined, (email) => ({
+      status: 'success',
+      me: personOf('alice', { email, calendars: [{ calendarId: CALENDAR, name: '<script>window.hacked = true</script>', role: 'user' }] }),
+    }));
+    expect([calendarName.textContent, calendarName.children.length]).toEqual(['<script>window.hacked = true</script>', 0]);
+  });
+
+  it('several calendars and an address that names none: the first by name, whatever the order of the answer', () => {
+    const { calendarName, role } = mounted(ALICE, undefined, undefined, inTwo);
+    expect([calendarName.textContent, role.textContent, window.location.hash]).toEqual(['Studio Ada', 'User', `#/calendars/${CALENDAR}/week`]);
+  });
+
+  it('the calendar of the address is shown, with the role the person has in it and the screens of that role', () => {
+    at(`#/calendars/${BRUNO}/settings`);
+    const { calendarName, role } = mounted(ALICE, undefined, undefined, inTwo);
+    expect([calendarName.textContent, role.textContent, window.location.hash, find('#settings').hidden]).toEqual(['Studio Bruno', 'Administrator', `#/calendars/${BRUNO}/settings`, false]);
+    expect(links().map((a) => a.textContent)).toEqual(['Week', 'Settings', 'Users', 'Availability', 'My details', 'Password']);
+    expect(viewsAsked()).toEqual([`/calendars/${BRUNO}/settings`, `/calendars/${BRUNO}/mail/settings`]);
+  });
+
+  it('the address changed to another calendar of the person: the first is left, the header, the links and the requests are the second one\'s', () => {
+    const { calendarName, role } = mounted(ALICE, undefined, undefined, inTwo);
+    find<HTMLInputElement>('#assistant [name="message"]').value = 'typed in the first calendar';
+    window.location.hash = `#/calendars/${BRUNO}/week`;
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect([calendarName.textContent, role.textContent, find('#week').hidden, find('#assistant').hidden]).toEqual(['Studio Bruno', 'Administrator', false, false]);
+    expect(links().map((a) => a.getAttribute('href'))).toContain(`#/calendars/${BRUNO}/users`);
+    expect(viewsAsked().filter((path) => path.endsWith('/view'))).toEqual([`/calendars/${CALENDAR}/view`, `/calendars/${BRUNO}/view`]);
+    expect(html()).not.toContain('typed in the first calendar');
+    expect(find<HTMLInputElement>('#assistant [name="message"]').value).toBe('');
+  });
+
+  it('a screen of the other role in the address of a calendar: the first screen of the person\'s role there', () => {
+    at(`#/calendars/${CALENDAR}/settings`);
+    mounted(ALICE, undefined, undefined, inTwo);
+    expect([window.location.hash, find('#week').hidden, find('#settings').hidden]).toEqual([`#/calendars/${CALENDAR}/week`, false, true]);
+  });
+
+  it.each([
+    ['another\'s calendar', `#/calendars/${OTHERS}/week`],
+    ['no calendar and a screen', '#/week'],
+    ['the address of no calendar', '#/calendars'],
+    ['a calendar and nothing after it', `#/calendars/${OTHERS}`],
+  ])('an address that names %s is put right in place, to the person\'s calendar, and nothing is asked of another', (_name, hash) => {
+    at(hash);
+    const before = window.history.length;
+    const { calendarName } = mounted(ALICE);
+    expect([calendarName.textContent, window.location.hash, window.history.length]).toEqual(['Studio Ada', `#/calendars/${CALENDAR}/week`, before]);
+    expect(apiCalls().every(([url]) => url!.includes(CALENDAR))).toBe(true);
+  });
+
+  it('a calendar of the person and nothing after it: the first screen of the role', () => {
+    at(`#/calendars/${BRUNO}`);
+    mounted(ALICE, undefined, undefined, inTwo);
+    expect(window.location.hash).toBe(`#/calendars/${BRUNO}/week`);
+  });
+
+  it('a person in no calendar, with an invitation waiting: the frame with their address and "Sign out", the sentence that they are in none, no link, no panel, no request', () => {
+    at(`#/calendars/${BRUNO}/week`);
+    const { frame, username, calendarName, role, signOut, store, loginRoot } = mounted(ALICE, undefined, undefined, (email) => (email.startsWith('admin') ? inCalendar(email) : inNone(email)));
+    expect([frame.hidden, username.textContent, calendarName.textContent, role.textContent, window.location.hash]).toEqual([false, 'alice@example.com', '', '', '#/calendars']);
+    expect(standIn()).toEqual([false, true, '', false, PAGE_TEXTS_EN.failures.reasons.no_role]);
+    expect([links(), find('#assistant').hidden, find('#week').hidden, apiCalls()]).toEqual([[], true, true, []]);
+    signOut.click();
+    expect([loginRoot.hidden, frame.hidden]).toEqual([false, true]);
+    expect(standIn()).toEqual([true, true, '', true, '']);
+    // The next person finds nothing of it.
+    store.set(ADMIN);
+    expect([find('#calendars').hidden, find('#week').hidden]).toEqual([true, false]);
+  });
+
+  it('GET /me fails: the frame says why in the person\'s words, never the service\'s, and shows no calendar', () => {
+    const { frame, calendarName } = mounted(ALICE, undefined, undefined, unread);
+    expect([frame.hidden, calendarName.textContent, window.location.hash]).toEqual([false, '', '#/calendars']);
+    expect(standIn()).toEqual([false, false, PAGE_TEXTS_EN.failures.reasons.network, true, '']);
+    expect([links(), find('#assistant').hidden, apiCalls()]).toEqual([[], true, []]);
+    expect(html()).not.toContain('for a developer');
+  });
+
+  it('a super-user with no calendar in the address: the frame, and nothing said of a calendar', () => {
+    const { frame } = mounted(ALICE, undefined, undefined, superuser);
+    expect([frame.hidden, window.location.hash]).toEqual([false, '#/calendars']);
+    expect(standIn()).toEqual([false, true, '', true, '']);
+    expect(apiCalls()).toEqual([]);
+  });
+
+  it('a super-user at the address of a calendar: the Administrator\'s screens of it, the name left empty', () => {
+    at(`#/calendars/${OTHERS}/availability`);
+    const { calendarName, role } = mounted(ALICE, undefined, undefined, superuser);
+    expect([calendarName.textContent, role.textContent, window.location.hash, find('#availability').hidden]).toEqual(['', 'Administrator', `#/calendars/${OTHERS}/availability`, false]);
+    expect(viewsAsked()).toEqual(['/settings', '/types', '/patterns'].map((path) => `/calendars/${OTHERS}${path}`));
+  });
+
+  it('a super-user at an address whose calendar is no identifier: no calendar is shown and nothing is asked', () => {
+    at('#/calendars/not-an-identifier/week');
+    mounted(ALICE, undefined, undefined, superuser);
+    expect([window.location.hash, find('#calendars').hidden, apiCalls()]).toEqual(['#/calendars', false, []]);
+  });
+
+  it('a super-user leaving a calendar for the address of none: the calendar is left, its header and links gone', () => {
+    at(`#/calendars/${OTHERS}/week`);
+    const { role } = mounted(ALICE, undefined, undefined, superuser);
+    expect(links()).toHaveLength(6);
+    window.location.hash = '#/calendars';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    expect([role.textContent, links(), find('#week').hidden, find('#assistant').hidden, find('#calendars').hidden]).toEqual(['', [], true, true, false]);
+  });
+
+  it('a change of language enters the frame again in the same calendar and on the same screen, with no second read of the person', () => {
+    at(`#/calendars/${BRUNO}/availability`);
+    const account = fakeAccount('en');
+    const { calendarName, role, reads } = mounted(ALICE, undefined, () => account, inTwo);
+    account.write('it'); // as "My details" saves it
+    expect([calendarName.textContent, role.textContent, window.location.hash, find('#availability').hidden, reads()]).toEqual(['Studio Bruno', 'Amministratore', `#/calendars/${BRUNO}/availability`, false, 1]);
+    expect(links().map((a) => [a.textContent, a.getAttribute('href')])[0]).toEqual(['Settimana', `#/calendars/${BRUNO}/week`]);
+    // The calendar's three reads, made once more for the frame entered again, and none of another calendar.
+    expect(viewsAsked()).toEqual([...Array<null>(2)].flatMap(() => ['/settings', '/types', '/patterns'].map((path) => `/calendars/${BRUNO}${path}`)));
+  });
+
+  it('a change of language where no calendar is shown says the same in the new language', () => {
+    const account = fakeAccount('en');
+    mounted(ALICE, undefined, () => account, inNone);
+    account.write('it');
+    expect(standIn()).toEqual([false, true, '', false, PAGE_TEXTS.it.failures.reasons.no_role]);
+  });
+
+  it('the real MeService unless a test brings its own: one GET /me with the person\'s token, then the calendar it names', async () => {
+    const store = new SessionStore();
+    store.set(ALICE);
+    arrivals.set('Bearer access-token-alice', personOf('alice', { calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user' }] }));
+    const login: LoginDeps = { loginState$: new BehaviorSubject<LoginState>({ status: 'idle' }), login: vi.fn<LoginDeps['login']>() };
+    shell = mountShell(document.body, { config: CONFIG, language: english(), store, login, logout: { logout: vi.fn<() => void>() }, accountLanguage: () => fakeAccount() });
+    expect(find('#app').hidden).toBe(true);
+    await vi.waitFor(() => expect(find('#app').hidden).toBe(false));
+    expect([find('#app .calendar-name').textContent, window.location.hash]).toEqual(['Studio Bruno', `#/calendars/${BRUNO}/week`]);
   });
 });

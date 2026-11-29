@@ -57,8 +57,10 @@ The two packages use the one local `calendar` table differently
 - **Front end** (`frontend/tests/integration/`): reaches the API only through the services
   (`docs/journeys/concepts.md`, "The front end's services in the journeys"). The table is never
   reset, so every count and every "free" date needs its reason: which filter, which date band,
-  which run's account. Its users are removed through `DELETE /users/{username}`
-  (`removeUsers()`), which cancels their appointments and writes the marker.
+  which run's account. Its people are made straight in the local stack (`createPerson()` of
+  `frontend/tests/integration/local.ts`) and removed through
+  `DELETE /calendars/{calendarId}/users/{userId}` (`removePerson()`), which cancels their
+  appointments and ends the account.
 
 `write.md` and `check.md` say, step by step, what each kind needs.
 

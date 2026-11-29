@@ -58,6 +58,8 @@
     <div id="app" hidden>
       <header class="bar">
         <strong class="title" data-text="frame.title"></strong>
+        <!-- The name of the calendar on screen, empty while none is -->
+        <span class="calendar-name"></span>
         <span class="who"><span class="username"></span> <span class="role"></span></span>
         <button type="button" class="sign-out" data-text="frame.signOut"></button>
       </header>
@@ -68,7 +70,17 @@
       </template>
 
       <main class="screen">
-        <!-- The week (src/views/week.view.ts), at the address #/week. An appointment opens the
+        <!-- The address of a screen of a calendar is #/calendars/, the calendar's identifier, then
+             the screen's own ending: /week for the week (src/views/shell.ts). -->
+        <!-- Where a signed-in person stands while no calendar is on screen (src/views/shell.ts), at
+             the address #/calendars: why the person's calendars could not be read, or that the
+             person is in none. -->
+        <section id="calendars" class="calendars-screen" hidden>
+          <p class="error failure" role="alert" hidden></p>
+          <p class="empty" hidden></p>
+        </section>
+
+        <!-- The week (src/views/week.view.ts), whose address ends in /week. An appointment opens the
              detail dialog, which is after the screens. -->
         <section id="week" class="week-screen" hidden>
           <div class="toolbar">
@@ -212,7 +224,7 @@
           </template>
         </section>
 
-        <!-- "My appointments" (src/views/appointments.view.ts), at the address #/appointments:
+        <!-- "My appointments" (src/views/appointments.view.ts), whose address ends in /appointments:
              a User's upcoming appointments, or all those of a period. The period's form is
              outside the list the script redraws. -->
         <section id="appointments" class="appointments-screen" hidden>
@@ -240,7 +252,7 @@
           </template>
         </section>
 
-        <!-- The settings (src/views/settings.view.ts), at the address #/settings: the four
+        <!-- The settings (src/views/settings.view.ts), whose address ends in /settings: the four
              values of the calendar in one fixed form. A field in fault is said under it. -->
         <section id="settings" class="settings-screen" hidden>
           <div class="toolbar">
@@ -313,7 +325,7 @@
           </section>
         </section>
 
-        <!-- The users (src/views/users.view.ts), at the address #/users: a form that creates
+        <!-- The users (src/views/users.view.ts), whose address ends in /users: a form that creates
              one, and the list, each row with its "Delete". The form is outside the list the
              script redraws. The field is a .field: its label, its hint, its refusal. -->
         <section id="users" class="users-screen" hidden>
@@ -430,7 +442,7 @@
           </dialog>
         </section>
 
-        <!-- The availability (src/views/availability.view.ts), at the address #/availability:
+        <!-- The availability (src/views/availability.view.ts), whose address ends in /availability:
              the availability types and the weekly patterns, each with a form that creates
              one and its list. The forms are outside the lists the script redraws; a row holds
              buttons only, which open a dialog. Each field is a .field: its label, its hint
@@ -785,7 +797,7 @@
           </dialog>
         </section>
 
-        <!-- The password (src/views/password.view.ts), at the address #/password: the person
+        <!-- The password (src/views/password.view.ts), whose address ends in /password: the person
              changes their own password. One fixed form, three fields, each a .field with its
              hint; what the new password still misses is a list under it. The browser's own
              check is off: the script says in words what is missing. After a change the person
@@ -819,7 +831,7 @@
             <li class="need"></li>
           </template>
         </section>
-        <!-- My details (src/views/me.view.ts), at the address #/me, for both roles: the
+        <!-- My details (src/views/me.view.ts), whose address ends in /me, for both roles: the
              person's own four facts. The Administrator has "Edit", which opens a dialog with
              the four fields; a User reads only. A fact the account does not hold yet reads
              "Not set". -->

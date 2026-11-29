@@ -1,16 +1,16 @@
 import { MailSettingsBody, type ApiErrorCode, type MailSettings } from '@shared-calendar/shared';
 import { BehaviorSubject, Observable, ReplaySubject, Subscription, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
-import { apiCall, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
+import { apiCall, calendarPath, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
 import type { MailSettingsResult, MailSettingsState, UpdateMailSettingsResult, UpdateMailSettingsState } from './mail-settings.types';
 import type { SessionStore } from './session.store';
 
-// The daily mail's settings (docs/FRONTEND_SERVICES.md section 25): GET /mail/settings and
-// PUT /mail/settings, the Administrator's (docs/EMAIL_ARCHITECTURE.md section 9.1), two pairs of
-// streams, independent of each other, as for the calendar's settings.
+// The daily mail's settings (docs/FRONTEND_SERVICES.md section 25): GET and PUT
+// /calendars/{calendarId}/mail/settings, the Administrator's (docs/EMAIL_ARCHITECTURE.md section
+// 9.1), two pairs of streams, independent of each other, as for the calendar's settings.
 
-const GET_CODES = ['forbidden', 'mail_unavailable', 'internal_error'] as const satisfies readonly ApiErrorCode[];
-const UPDATE_CODES = ['forbidden', 'invalid_json', 'invalid_request', 'mail_unavailable', 'internal_error'] as const satisfies readonly ApiErrorCode[];
+const GET_CODES = ['forbidden', 'calendar_not_found', 'mail_unavailable', 'internal_error'] as const satisfies readonly ApiErrorCode[];
+const UPDATE_CODES = ['forbidden', 'calendar_not_found', 'invalid_json', 'invalid_request', 'mail_unavailable', 'internal_error'] as const satisfies readonly ApiErrorCode[];
 
 export class MailSettingsService {
   // Pair 1: the read.
@@ -30,13 +30,14 @@ export class MailSettingsService {
   constructor(
     private readonly config: ApiConfig,
     private readonly store: SessionStore,
+    private readonly calendarId: string,
   ) {}
 
   getSettings(): void {
     this.pendingGet?.unsubscribe(); // cancels a pending read only, never a save
     this.settingsStateSubject.next({ status: 'pending' });
 
-    this.pendingGet = apiCall(this.config, this.store, { method: 'GET', path: '/mail/settings', codes: GET_CODES })
+    this.pendingGet = apiCall(this.config, this.store, { method: 'GET', path: calendarPath(this.calendarId, '/mail/settings'), codes: GET_CODES })
       .pipe(
         map((answer): MailSettingsResult => (answer.status === 'ok' ? toSettingsResult(answer) : answer)),
         tap((result) => this.settingsStateSubject.next(result)),
@@ -54,7 +55,7 @@ export class MailSettingsService {
     // switch and a whole hour, 0 to 23.
     const body = MailSettingsBody.safeParse(settings);
     const call: Observable<UpdateMailSettingsResult> = body.success
-      ? apiCall(this.config, this.store, { method: 'PUT', path: '/mail/settings', body: body.data, codes: UPDATE_CODES }).pipe(
+      ? apiCall(this.config, this.store, { method: 'PUT', path: calendarPath(this.calendarId, '/mail/settings'), body: body.data, codes: UPDATE_CODES }).pipe(
           map((answer): UpdateMailSettingsResult => (answer.status === 'ok' ? toSettingsResult(answer) : answer)),
         )
       : of(invalidRequest(body.error)); // no request sent

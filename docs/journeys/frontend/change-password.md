@@ -5,13 +5,13 @@
 | Test file | `frontend/tests/integration/change-password.test.ts` |
 | `describe` | `change password` |
 | Tests | 1. "a wrong current password is refused: nothing changes, the old password still signs in"<br>2. "a new password the rule refuses, or the current one again, sends nothing"<br>3. "the change succeeds, with the sign-out skipped as locally configured, and the store is empty"<br>4. "the old password no longer signs in"<br>5. "the new password signs in, and the change is the account's own" |
-| Runs against | the local stack: cognito-local on port 9229, and the API on port 3000 for creating and removing the account (`RUN_INTEGRATION=1`) |
+| Runs against | the local stack: cognito-local on port 9229, and the API on port 3000 for removing the account (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
 [the people of the local stack](../concepts.md#the-people-of-the-local-stack),
 [the front end's services in the journeys](../concepts.md#the-front-ends-services-in-the-journeys),
 [refused before sending, or by the API](../concepts.md#refused-before-sending-or-by-the-api),
-[the deleted-user marker](../concepts.md#the-deleted-user-marker).
+[removing a User, and leaving](../concepts.md#removing-a-user-and-leaving).
 
 ## What this block proves
 
@@ -25,10 +25,12 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **`fe-password`**: a plain User the block creates. It signs in, changes its password, and signs
-  in again. It is the only account whose password changes.
-- **The Administrator** (`admin`): creates and removes `fe-password` through `UsersService`, and
-  signs in once more at the end. Its password is never changed.
+- **`fe-password`**: a throw-away person the block makes, the account of the address
+  `fe-password@example.com`, in no calendar. They sign in, change their password, and sign in
+  again. Theirs is the only account whose password changes.
+- **The Administrator of the first calendar** (`admin@example.com`): signs in once at the end of
+  test 5, to show that their password is as it was. The helper `removePerson()` also asks the
+  API to remove `fe-password` as them.
 - **cognito-local**, the local stand-in for Cognito. It differs from Cognito in two ways that
   matter here (`docs/ARCHITECTURE.md` section 8): it answers a wrong current password with
   `InvalidPasswordException` (real Cognito: `NotAuthorizedException`; the service reads both as a
@@ -36,12 +38,14 @@ Ideas used here, explained once for all journeys:
 
 ## Before the block starts
 
-The block's `beforeAll` signs the Administrator in and removes `fe-password` if an earlier run
-left it (accepting `user_not_found`). Then it creates `fe-password` through `UsersService`. The
-creation answers no password, so the block sets a permanent one straight in cognito-local
-(`setPermanentPassword()`, [a new User's password](../concepts.md#the-people-of-the-local-stack)),
-keeps it (`firstPassword`), and signs `fe-password` in into a store of its own, `user`. Every test that changes the password uses that store: its session is the one the
-change ends.
+The block's `beforeAll` removes `fe-password` if an earlier run left it (`removePerson()` of
+`frontend/tests/integration/local.ts`; when there is no such account, the helper does nothing).
+Then `createPerson('fe-password', null)` makes the account straight in cognito-local, with the
+three details and a permanent password, and no link to a calendar
+([the front end's throw-away people](../concepts.md#the-people-of-the-local-stack)). The block
+keeps the password the helper returns (`firstPassword`) and signs `fe-password` in, by their
+address, into a store of its own, `user`. Every test that changes the password uses that store:
+its session is the one the change ends.
 
 Each call of the block makes a new `ChangePasswordService` with the local configuration,
 `changePasswordConfig()` of `frontend/tests/integration/local.ts`: cognito-local's address, and
@@ -49,12 +53,13 @@ Each call of the block makes a new `ChangePasswordService` with the local config
 
 ## Test 1: a wrong current password
 
-`fe-password` calls `changePassword()` with its password plus one letter as the current one, and
-a good new password. The request leaves; cognito-local refuses it. The test checks that:
+`fe-password` calls `changePassword()` with their password plus one letter as the current one,
+and a good new password. The request leaves; cognito-local refuses it. The test checks that:
 
 - the result is a failure with the reason `wrong_current_password`;
-- the store `user` still holds the session of `fe-password`: a refusal does not sign anybody out;
-- a sign-in with the first password still succeeds, as `fe-password`: nothing changed.
+- the store `user` still holds the session of `fe-password@example.com`: a refusal does not sign
+  anybody out;
+- a sign-in with the first password still succeeds, for that address: nothing changed.
 
 ## Test 2: refused before sending
 
@@ -69,7 +74,8 @@ password. The test checks that:
   problem `same_as_current`: Cognito would accept it, since the pool keeps no password history,
   so the service refuses it itself;
 - `fetch` was never called: both refusals are the service's, before any request;
-- after the spy is removed, the store `user` still holds the session.
+- after the spy is removed, the store `user` still holds the session of
+  `fe-password@example.com`.
 
 ## Test 3: the change succeeds
 
@@ -83,35 +89,40 @@ that:
 
 ## Test 4: the old password
 
-A sign-in of `fe-password` with the first password. The test checks that it fails with
-`invalid_credentials`: cognito-local holds the new password only.
+A sign-in with the address of `fe-password` and the first password. The test checks that it fails
+with `invalid_credentials`: cognito-local holds the new password only.
 
 ## Test 5: the new password
 
-A sign-in of `fe-password` with the new password. The test checks that it succeeds as
-`fe-password` with `role: 'user'`, and that its store holds the session. Then the Administrator
-signs in with the local password of `admin`, and the test checks that it succeeds with
-`role: 'admin'`: the change touched only the account whose token was sent, since
-`ChangePassword` names no user.
+A sign-in with the address of `fe-password` and the new password. The test checks that it
+succeeds for `fe-password@example.com`, and that its store holds a session with that address.
+Then the Administrator signs in with `admin@example.com` and the local password, and the test
+checks that it succeeds for that address: the change touched only the account whose token was
+sent, since `ChangePassword` names no account.
 
 ## What the block leaves
 
-The block's `afterAll` removes `fe-password` through `UsersService` (`DELETE /users/{username}`)
-and clears every store it opened. Nothing of the block stays in Cognito. In the `calendar` table
-the deletion leaves the deleted-user marker of `fe-password`, one per run; it booked nothing, so
-nothing is cancelled. The passwords of `admin` and `alice` are as `local:up` set them.
+The block's `afterAll` removes `fe-password` with `removePerson()` and clears every store it
+opened. The helper signs in as the first calendar's Administrator and calls
+`DELETE /calendars/{calendarId}/users/{userId}`; `fe-password` has no link to that calendar, so
+the route answers `404 user_not_found` and changes nothing
+([removing a User, and leaving](../concepts.md#removing-a-user-and-leaving)). The helper then
+deletes the account at cognito-local (`AdminDeleteUser`). Nothing of the block stays in Cognito,
+and the block writes nothing in the `calendar` table. The passwords of `admin@example.com` and
+`alice@example.com` are as `local:up` set them.
 
 ## If the block fails halfway
 
 A failed test does not stop the block, and the later tests depend on the earlier ones:
 
-- tests 1 and 2 need the store `user` of the `beforeAll`;
+- tests 1 to 3 need the store `user` of the `beforeAll`;
 - tests 4 and 5 need the change of test 3. Without it, test 4's sign-in with the first password
   succeeds and test 5's with the new one fails.
 
-A failure anywhere may leave `fe-password` at either password. The `afterAll` removes it all the
-same, and should the run be killed first, the next run's `beforeAll` removes it before creating
-it anew. So the block is repeated without a step by hand.
+A failure anywhere may leave `fe-password` at either password. The `afterAll` removes the account
+all the same, and should the run be killed first, the next run's `beforeAll` removes it before
+making it anew: `removePerson()` finds the account by its address and needs no password of it.
+So the block is repeated without a step by hand.
 
 ## Where in the code
 
@@ -119,7 +130,7 @@ it anew. So the block is repeated without a step by hand.
 |---|---|
 | The change | `ChangePasswordService.changePassword(current, next)` (`frontend/src/services/change-password.service.ts`) on `changePasswordResult$` → Cognito's `ChangePassword`, then `GlobalSignOut` unless skipped; no route of the API |
 | The rule | `passwordProblems()` and `Password` in `shared/src/password.ts` |
-| Signing in | `signIn()` of `frontend/tests/integration/local.ts` → `LoginService.login()` on `loginResult$` → Cognito's `InitiateAuth` |
-| The account | `UsersService.createUser()` on `createUserResult$` → `POST /users`; `deleteUser()` on `deleteUserResult$` → `DELETE /users/{username}` (helper `removeThrowaway()`) |
+| Signing in | `signIn()` of `frontend/tests/integration/local.ts` → `LoginService.login(email, password)` on `loginResult$` → Cognito's `InitiateAuth` |
+| The account | `createPerson()` and `removePerson()` of `frontend/tests/integration/local.ts` → Cognito's `AdminCreateUser` and `AdminDeleteUser` at cognito-local; `DELETE /calendars/{calendarId}/users/{userId}` (`backend/src/handlers/removeUser.ts`) |
 | The local configuration | `changePasswordConfig()` of `frontend/tests/integration/local.ts` |
-| Helpers and constants | `change()`, `signInAs()`; `setPermanentPassword()` of `frontend/tests/integration/local.ts`; `THROWAWAY` (`fe-password`), `NEW_PASSWORD` |
+| Helpers and constants | in the file: `change()`, `signInAs()`; in `frontend/tests/integration/local.ts`: `outcome()`, `current()`, `addressOf()`, `ADDRESSES`, `PASSWORDS`; in the file: `NAME` (`fe-password`), `THROWAWAY` (its address), `NEW_PASSWORD` |

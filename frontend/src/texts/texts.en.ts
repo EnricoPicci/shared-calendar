@@ -169,6 +169,9 @@ export const PAGE_TEXTS_EN: PageTexts = {
       forbidden: 'Your account is not allowed to do this.',
       invalid_request: 'The request was not accepted. Check what you entered and try again.',
       internal_error: 'Something went wrong on the server. Please try again in a moment.',
+      // Every route of a calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 8.1): the calendar is
+      // gone, or the person is not in it, and the answer is the same for both.
+      calendar_not_found: 'This calendar does not exist, or your account is not in it.',
       // Booking, cancelling, changing and the note (docs/FRONTEND_SERVICES.md section 19.1) and the
       // list of users (docs/FRONTEND_SERVICES.md section 13.1). After a refused booking or change
       // the week is loaded again (docs/FRONTEND_ARCHITECTURE.md section 5.1), which is what the
@@ -201,6 +204,9 @@ export const PAGE_TEXTS_EN: PageTexts = {
       no_email_address: 'There is no e-mail address in your details. Ask the Administrator to add one.',
       mail_limit_reached: 'You have asked for as many e-mails as a day allows. Please try again tomorrow.',
       mail_unavailable: 'E-mail is not available yet.',
+      // The four calls of the users' service that send nothing (docs/FRONTEND_SERVICES.md section
+      // 13): creating, deleting and editing a User, and sending an invitation again.
+      not_available: 'This cannot be done from this page yet.',
       // The availability types and the weekly patterns (docs/FRONTEND_SERVICES.md sections 16.1
       // and 17.1). A type is in use as docs/SHARED_CALENDAR_SPEC.md R-TYPE-03 says; two windows of
       // one date may not overlap whatever their types (docs/SHARED_CALENDAR_SPEC.md R-AV-01); and
@@ -233,7 +239,6 @@ export const PAGE_TEXTS_EN: PageTexts = {
       too_many_attempts: 'Too many attempts. Please wait a few minutes and try again.',
       password_reset_required: 'Your password must be reset before you can sign in. Please ask the Administrator.',
       challenge: 'This account needs a sign-in step that this page does not offer. Please ask the Administrator.',
-      no_role: 'Your account is in no calendar yet, so there is nothing to show. Please ask the Administrator of a calendar.',
       // The first sign-in with a temporary password (docs/FRONTEND_SERVICES.md section 4.9):
       // Cognito's 3 minutes for the new password are over, or Cognito did not take the new password.
       session_expired: 'This took too long. Please sign in again.',
@@ -242,6 +247,8 @@ export const PAGE_TEXTS_EN: PageTexts = {
       // have the sentences above: `too_many_attempts` is the login's, since a wrong current password
       // counts towards the same lockout at Cognito.
       wrong_current_password: 'The current password is not correct.',
+      // What the page says, in the frame, to a signed-in person who is in no calendar.
+      no_role: 'Your account is in no calendar yet, so there is nothing to show. Please ask the Administrator of a calendar.',
     },
     // A change is refused with the cancellation's reason when its appointment is too close to be
     // moved by a User (docs/SHARED_CALENDAR_SPEC.md section 8.4): nothing was being cancelled. And

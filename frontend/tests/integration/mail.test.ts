@@ -2,42 +2,35 @@ import { addDays, DEFAULT_TIME_ZONE, localDateOf, MAIL_LIMITS } from '@shared-ca
 import { MailService } from '../../src/services/mail.service';
 import type { SendCalendarResult } from '../../src/services/mail.types';
 import { SessionStore } from '../../src/services/session.store';
-import { UsersService } from '../../src/services/users.service';
-import { API, newUser, outcome, setPermanentPassword, signedIn, signIn } from './local';
+import { addressOf, API, CALENDAR, createPerson, outcome, removePerson, signIn } from './local';
 
 // The mail of a range of dates of docs/EMAIL_ARCHITECTURE.md section 6: MailService against the
 // back end's local stack (docs/FRONTEND_SERVICES.md section 24). Runs only with RUN_INTEGRATION=1,
 // and needs, besides the API, `npm run local:lambda -w backend`, which runs the mailer, and the
 // fake mail of the Docker stack on port 8025, which keeps what the mailer sends.
 //
-// It plays a throw-away User of its own, `fe-mail`, created as the Administrator and removed
-// before and after, so that each run starts with a new `sub`, and so with the five mails a day
-// allows (docs/EMAIL_ARCHITECTURE.md section 6.5). The Administrator asks for no mail: its count
-// of the day would outlive the run. The new account has no appointment, so its mail lists none,
-// whatever the calendar holds. Only the mails sent to `fe-mail`'s address are read and forgotten.
+// It plays a throw-away User of its own, `fe-mail`, made a User of the first seeded calendar
+// straight in the emulators and removed before and after, so that each run starts with a new
+// `sub`, and so with the five mails a day allows (docs/EMAIL_ARCHITECTURE.md section 6.5). The
+// Administrator asks for no mail: its count of the day would outlive the run. The new account has
+// no appointment, so its mail lists none, whatever the calendar holds. Only the mails sent to `fe-mail`'s address are read and forgotten.
 //
 // Secrets: the password stays in the helper and the store; no assertion prints it.
 
 const THROWAWAY = 'fe-mail';
-const ADDRESS = newUser(THROWAWAY).email;
+const ADDRESS = addressOf(THROWAWAY);
 const FAKE_MAIL = 'http://127.0.0.1:8025';
 
 type FakeMail = { to: string[]; subject: string; text: string; attachments: { fileName: string }[] };
 
-let admin: SessionStore;
 let user: SessionStore;
 const stores: SessionStore[] = [];
 // The week of today, as the week page proposes it.
 const today = localDateOf(new Date().toISOString(), DEFAULT_TIME_ZONE);
 const RANGE = { from: today, to: addDays(today, 6) };
 
-async function removeThrowaway(): Promise<void> {
-  const users = new UsersService(API, admin);
-  const result = await outcome(users.deleteUserResult$, () => users.deleteUser(THROWAWAY));
-  if (result.status === 'failure' && result.reason !== 'user_not_found') throw new Error(`could not remove ${THROWAWAY}: ${result.reason}`);
-}
 function send(range: { from: string; to: string }): Promise<SendCalendarResult> {
-  const service = new MailService(API, user);
+  const service = new MailService(API, user, CALENDAR.id);
   return outcome(service.sendCalendarResult$, () => service.sendCalendar(range));
 }
 // The fake mail's mails to the throw-away address, oldest first; and the same once there are
@@ -59,19 +52,15 @@ async function forgetMails(): Promise<void> {
 // Explained in simple words in docs/journeys/frontend/mail.md.
 describe('the mail of the calendar', () => {
   beforeAll(async () => {
-    admin = await signedIn('admin');
-    stores.push(admin);
-    await removeThrowaway();
-    const users = new UsersService(API, admin);
-    const created = await outcome(users.createUserResult$, () => users.createUser(newUser(THROWAWAY)));
-    if (created.status !== 'success') throw new Error(`could not create ${THROWAWAY}: ${JSON.stringify(created)}`);
-    const signed = await signIn(THROWAWAY, await setPermanentPassword(THROWAWAY));
+    await removePerson(THROWAWAY);
+    const signed = await signIn(ADDRESS, (await createPerson(THROWAWAY)).password);
+    if (signed.result.status !== 'success') throw new Error(`${THROWAWAY} could not sign in`);
     stores.push(signed.store);
     user = signed.store;
     await forgetMails();
   });
   afterAll(async () => {
-    await removeThrowaway();
+    await removePerson(THROWAWAY);
     await forgetMails();
     for (const store of stores) store.clear(); // stops the expiry timers
   });

@@ -187,6 +187,8 @@ stays at the root.
 │   │   │                        # the test of the journeys' check of which Claude is wired;
 │   │   │                        # scripts/bundle.test.ts, the bundle's constants
 │   │   └── integration/         # login, logout and the services' journeys against the local stack;
+│   │                            # local.ts, their helpers: the sign-in by address, the first
+│   │                            # calendar, the throw-away people made straight in the stack;
 │   │                            # assistant.test.ts against the fake Claude, with claude.ts,
 │   │                            # the check that refuses the real one; change-password.test.ts,
 │   │                            # the change of one's own password at cognito-local

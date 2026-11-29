@@ -89,7 +89,7 @@ describe('mountLogin', () => {
   it('success: no error, the button enabled; the screen is changed by the shell, not by the view', () => {
     const { state$, root, button, error } = mounted();
     state$.next({ status: 'pending', username: 'alice' });
-    state$.next({ status: 'success', email: 'alice@example.com', role: 'user', expiresAt: new Date(Date.now() + 900_000) });
+    state$.next({ status: 'success', email: 'alice@example.com', expiresAt: new Date(Date.now() + 900_000) });
     expect(button.disabled).toBe(false);
     expect(error.textContent).toBe('');
     expect(root.hidden).toBe(true); // as index.html has it: the view never shows or hides itself

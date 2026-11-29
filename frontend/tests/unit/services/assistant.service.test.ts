@@ -221,7 +221,7 @@ function harness(): Harness {
     h.sessions = [];
     h.service.outcome$.subscribe((o) => h.outcomes.push(o));
     h.store.session$.subscribe((s) => h.sessions.push(s));
-    h.admin = session({ email: 'admin@example.com', role: 'admin', accessToken: 'access-token-admin' });
+    h.admin = session({ email: 'admin@example.com', accessToken: 'access-token-admin' });
     h.store.set(h.admin);
   });
   afterEach(() => {
@@ -541,6 +541,24 @@ describe('AssistantService', () => {
       const [url, init] = call(h.fetchMock);
       expect(url).toBe(`${CONFIG.apiUrl}/assistant/proposals/${ID}/decline`);
       expect(init.body).toBeUndefined();
+    });
+
+    it('a service given the calendar on screen sends it with each message, beside the text and the language; the other calls carry nothing of it', async () => {
+      const CALENDAR = '01M6DMBE008N3QKX5R2D7W9VT4';
+      const service = new AssistantService(CONFIG, h.store, CALENDAR);
+      const outcomes: AssistantOutcome[] = [];
+      service.outcome$.subscribe((o) => outcomes.push(o));
+      h.fetchMock.mockResolvedValue(json(200, WORKING));
+      service.send(' Which slots are free? ');
+      await vi.waitFor(() => expect(outcomes).toHaveLength(1));
+      service.send('Buongiorno', 'it');
+      await vi.waitFor(() => expect(outcomes).toHaveLength(2));
+      service.continue();
+      await vi.waitFor(() => expect(outcomes).toHaveLength(3));
+      expect(JSON.parse(call(h.fetchMock, 0)[1].body as string)).toEqual({ text: 'Which slots are free?', calendarId: CALENDAR });
+      expect(JSON.parse(call(h.fetchMock, 1)[1].body as string)).toEqual({ text: 'Buongiorno', language: 'it', calendarId: CALENDAR });
+      expect(call(h.fetchMock, 2)).toEqual([`${CONFIG.apiUrl}/assistant/continue`, expect.objectContaining({ method: 'POST' })]);
+      expect(call(h.fetchMock, 2)[1].body).toBeUndefined();
     });
 
     it('a failure never carries the calendar\'s list of conflicts', async () => {

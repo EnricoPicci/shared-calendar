@@ -69,7 +69,7 @@ describe('RefreshService.refresh', () => {
     const result = await refreshOnce(refreshed(15));
     const current = sessions.at(-1) as Session;
     expect(result).toEqual({ status: 'success', email: 'alice@example.com', expiresAt: current.expiresAt });
-    expect([current.email, current.role]).toEqual([alice.email, alice.role]);
+    expect(current.email).toBe(alice.email);
     expect(current.accessToken).not.toBe(alice.accessToken);
     expect(current.idToken).toBe('id-token-2');
     expect(current.refreshToken).toBe(alice.refreshToken);

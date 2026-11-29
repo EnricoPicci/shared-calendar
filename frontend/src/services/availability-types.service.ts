@@ -1,7 +1,7 @@
 import { TypeBody, TypeIdParam, type ApiErrorCode, type AvailabilityType } from '@shared-calendar/shared';
 import { BehaviorSubject, Observable, ReplaySubject, Subscription, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
-import { apiCall, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
+import { apiCall, calendarPath, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
 import type {
   CreateTypeResult,
   CreateTypeState,
@@ -18,9 +18,10 @@ import type { SessionStore } from './session.store';
 // section 11.1, routes 3–6: load (both roles), create, rename and remove (admin only). One pair of
 // streams per method, each independent of the others.
 
-const LOAD_CODES = ['forbidden', 'internal_error'] as const satisfies readonly ApiErrorCode[];
+const LOAD_CODES = ['forbidden', 'calendar_not_found', 'internal_error'] as const satisfies readonly ApiErrorCode[];
 const CREATE_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_json',
   'invalid_request',
   'type_name_exists',
@@ -30,6 +31,7 @@ const CREATE_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const RENAME_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_json',
   'invalid_request',
   'type_not_found',
@@ -39,6 +41,7 @@ const RENAME_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const REMOVE_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_request',
   'type_not_found',
   'type_in_use',
@@ -78,13 +81,14 @@ export class AvailabilityTypesService {
   constructor(
     private readonly config: ApiConfig,
     private readonly store: SessionStore,
+    private readonly calendarId: string,
   ) {}
 
   load(): void {
     this.pendingLoad?.unsubscribe(); // cancels a pending load only, never another method's call
     this.typesStateSubject.next({ status: 'pending' });
 
-    this.pendingLoad = apiCall(this.config, this.store, { method: 'GET', path: '/calendar/types', codes: LOAD_CODES })
+    this.pendingLoad = apiCall(this.config, this.store, { method: 'GET', path: calendarPath(this.calendarId, '/types'), codes: LOAD_CODES })
       .pipe(
         map((answer): TypesResult => (answer.status === 'ok' ? toTypesResult(answer) : answer)),
         tap((result) => this.typesStateSubject.next(result)),
@@ -103,7 +107,7 @@ export class AvailabilityTypesService {
     // given) is what is sent (docs/FRONTEND_SERVICES.md section 16.4).
     const body = TypeBody.safeParse({ name, ...withCapacity(capacity) });
     const call: Observable<CreateTypeResult> = body.success
-      ? apiCall(this.config, this.store, { method: 'POST', path: '/calendar/types', body: body.data, codes: CREATE_CODES }).pipe(
+      ? apiCall(this.config, this.store, { method: 'POST', path: calendarPath(this.calendarId, '/types'), body: body.data, codes: CREATE_CODES }).pipe(
           map((answer): CreateTypeResult => (answer.status === 'ok' ? toTypeResult(answer, 201) : answer)),
         )
       : of(invalidRequest(body.error)); // no request sent
@@ -130,7 +134,7 @@ export class AvailabilityTypesService {
         ? of(invalidRequest(body.error)) // no request sent
         : apiCall(this.config, this.store, {
             method: 'PUT',
-            path: `/calendar/types/${encodeURIComponent(path.data.typeId)}`,
+            path: calendarPath(this.calendarId, `/types/${encodeURIComponent(path.data.typeId)}`),
             body: body.data,
             codes: RENAME_CODES,
           }).pipe(map((answer): RenameTypeResult => (answer.status === 'ok' ? toTypeResult(answer, 200) : answer)));
@@ -150,7 +154,7 @@ export class AvailabilityTypesService {
     const call: Observable<RemoveTypeResult> = path.success
       ? apiCall(this.config, this.store, {
           method: 'DELETE',
-          path: `/calendar/types/${encodeURIComponent(path.data.typeId)}`,
+          path: calendarPath(this.calendarId, `/types/${encodeURIComponent(path.data.typeId)}`),
           codes: REMOVE_CODES,
         }).pipe(
           map((answer): RemoveTypeResult =>

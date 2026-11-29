@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | v33 (2026-11-28, `docs/MULTILANGUAGE_PLAN.md` phase B item 7): the users row, the navigation's strip and the panel's heading kept within a phone's width and an Italian row on one line at a desktop width (its change log). v32 — **the page in every language of the calendar**, English and Italian, built and not deployed (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` steps l3 to l5 and l8 and its phase B item 3): every word in `frontend/src/texts/`, keys in `index.html`, the page's first language from this browser, the choice on the sign-in screen and in "My details", the account's language read at sign-in, the frame entered again on a change (sections 3 to 6, 12.4, decisions 217 to 222). v31 — the invitation on the users screen: a last look at the address before "Confirm", the answer that says where the invitation went, each User's state, "Resend invitation"; no password shown (2026-11-25, `docs/EMAIL_PLAN.md` step m8; sections 4, 5.1, 8 and 11). v30 — "Choose your password", the first sign-in with a temporary password, in the login's place (2026-11-25, `docs/EMAIL_PLAN.md` step m7; sections 4, 5.1 and 6). v29 — the settings' section "Daily e-mail", the Administrator's (2026-11-25, `docs/EMAIL_PLAN.md` step m5; sections 4, 5.1 and 6). v28 — the week's "E-mail…" dialog, for both roles (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4; sections 4, 5.1 and 6). v27 — the four facts of a person on the users screen, its Edit dialog, and the screen "My details" (2026-11-25, `docs/EMAIL_PLAN.md` steps m1 and m2; sections 4, 5.1 and 6). v26 — a short appointment that shares its width shows its start and its User (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w5, section 5.1, decision 203). v25 — **the end of a window chosen as an hour** (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w4, brief `prompts/slot-s09-step-w4-implementation.md`, from `docs/SHARED_CALENDAR_SPEC.md` decision D33): in the four forms of a window the end's minute is the start's and its hours follow the start, the start's hour 23 offers 00 only, and a window not whole hours is refused under "End" (sections 4, 5.1 and 11, decisions 201 and 202); the book dialog unchanged. v24 — **times on 5-minute steps on the screens** (2026-11-25, `docs/SLOT_STEP_PLAN.md` steps s4 and s5, brief `prompts/slot-s04-pair-s4-s5-implementation.md`): each time an hour and a minute, a start chosen setting the end one hour later, and a short appointment drawn 15 minutes tall (sections 4, 5.1 and 11, decisions 195 to 200); released with the time lists of a date's window widened on a phone (`docs/SLOT_STEP_PLAN.md` step s6, `docs/RUNBOOK.md` section 5.9). v23 — the assistant's panel says a refused change for the person's role (2026-11-24, `docs/CAPACITY_PLAN.md` step u6, section 6.1). v22 — **the capacity of a type on the screens** (2026-11-24, `docs/CAPACITY_PLAN.md` step u5, brief `prompts/e15-step-u5-implementation.md`): a slot's places, the Administrator's full slot and a slot under appointments as a tab beside them, the Administrator's overlapping appointments side by side or as one block with its list, "Book anyway" after `slot_taken`, the `user_busy` sentences that name the appointment in the way, a type's capacity in the form and in the dialog "Edit type" (sections 4, 5.1 and 11); walked against the local stack (`docs/FRONTEND_WALK.md` section 10). v21 — **the password screen built** (2026-11-23, `docs/CHANGE_PASSWORD_PLAN.md` step p3, brief `prompts/e05-step-p3-implementation.md`): a sixth screen, "Password", last for both roles (section 6), its logic in section 5.1, the login's "Password changed" and the reaction of the shell to a change (section 6), the bundle's fourth constant (section 12.1); walked against the local stack (`docs/FRONTEND_WALK.md` section 9). v20 — the view layer **implemented** (2026-11-20; the assistant's panel of section 6.1 on 2026-11-22, `docs/CONVERSATIONAL_PLAN.md` step c12, walked at step c13 on 2026-11-23); **the hosting and the deployment decided** (2026-11-21, section 13, brief `prompts/93-deploy-frontend.md`), **written** (`docs/FRONTEND_DEPLOY_PLAN.md` step 70, 2026-11-21, brief `prompts/94-step-70-implementation.md`: the template, the deploy command and its gate) **and deployed** (step 72, 2026-11-21, brief `prompts/96-step-72-implementation.md`): the stack `shared-calendar-web` exists and the page is in use at the address of its output `PageUrl`; section 13 says what is built and deployed, with how each thing was seen. `docs/FRONTEND_DEPLOY_PLAN.md` is done (its step 73, 2026-11-21, brief `prompts/97-step-73-implementation.md`), **with checks at the deployed page still owed**: a refresh with the revoked token refused by the real Cognito, a session renewed after its fifteen minutes, "Sign out" with the network off, a reload and the console, and the rest of the walk with the phone width (the open items of `docs/RUNBOOK.md` section 5.5); **logout is built** (step 71, 2026-11-21, brief `prompts/95-step-71-implementation.md`: `docs/FRONTEND_SERVICES.md` v8, section 20; here sections 6 and 13.7), proven against the local stack, and at the deployed page as far as the revocation answered 200. Every screen of `docs/FRONTEND_VIEW_PLAN.md` section 3 exists in `frontend/`, tested and walked in a browser against the local stack (`docs/FRONTEND_WALK.md`); the plan's steps 60 to 69 are done (briefs `prompts/83-step-60-implementation.md` to `prompts/92-step-69-implementation.md`). What is built: the build and dev-server commands and the tests' environment (section 12); the shell with its navigation (section 6); the logic layer (section 5.1); the login; the week calendar with booking, cancelling, the note and the change; a User's "My appointments"; and the Administrator's settings, users and availability (the types, the weekly patterns and a single date). The fallback of section 7 was not needed; what the code became, and the verdict on the fallback, are in sections 7.1 and 7.2; section 3, rule 12 was reworded after it. Windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33) are on the page, v25, with v26, and deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). |
+| Status | v34 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal13), built and not deployed: **the shell inside a calendar**. The address of a screen holds its calendar, `#/calendars/<calendarId>/<screen>`; the shell asks `GET /me` once when a person arrives and reads the calendars and the role in each from it; the services and logic objects are made per person and per calendar (section 6; decisions 223 to 226). The users screen and "My details" are as they were: their service still calls the routes under `/users`, which the API no longer has. v33 (2026-11-28, `docs/MULTILANGUAGE_PLAN.md` phase B item 7): the users row, the navigation's strip and the panel's heading kept within a phone's width and an Italian row on one line at a desktop width (its change log). v32 — **the page in every language of the calendar**, English and Italian, built and not deployed (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` steps l3 to l5 and l8 and its phase B item 3): every word in `frontend/src/texts/`, keys in `index.html`, the page's first language from this browser, the choice on the sign-in screen and in "My details", the account's language read at sign-in, the frame entered again on a change (sections 3 to 6, 12.4, decisions 217 to 222). v31 — the invitation on the users screen: a last look at the address before "Confirm", the answer that says where the invitation went, each User's state, "Resend invitation"; no password shown (2026-11-25, `docs/EMAIL_PLAN.md` step m8; sections 4, 5.1, 8 and 11). v30 — "Choose your password", the first sign-in with a temporary password, in the login's place (2026-11-25, `docs/EMAIL_PLAN.md` step m7; sections 4, 5.1 and 6). v29 — the settings' section "Daily e-mail", the Administrator's (2026-11-25, `docs/EMAIL_PLAN.md` step m5; sections 4, 5.1 and 6). v28 — the week's "E-mail…" dialog, for both roles (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4; sections 4, 5.1 and 6). v27 — the four facts of a person on the users screen, its Edit dialog, and the screen "My details" (2026-11-25, `docs/EMAIL_PLAN.md` steps m1 and m2; sections 4, 5.1 and 6). v26 — a short appointment that shares its width shows its start and its User (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w5, section 5.1, decision 203). v25 — **the end of a window chosen as an hour** (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w4, brief `prompts/slot-s09-step-w4-implementation.md`, from `docs/SHARED_CALENDAR_SPEC.md` decision D33): in the four forms of a window the end's minute is the start's and its hours follow the start, the start's hour 23 offers 00 only, and a window not whole hours is refused under "End" (sections 4, 5.1 and 11, decisions 201 and 202); the book dialog unchanged. v24 — **times on 5-minute steps on the screens** (2026-11-25, `docs/SLOT_STEP_PLAN.md` steps s4 and s5, brief `prompts/slot-s04-pair-s4-s5-implementation.md`): each time an hour and a minute, a start chosen setting the end one hour later, and a short appointment drawn 15 minutes tall (sections 4, 5.1 and 11, decisions 195 to 200); released with the time lists of a date's window widened on a phone (`docs/SLOT_STEP_PLAN.md` step s6, `docs/RUNBOOK.md` section 5.9). v23 — the assistant's panel says a refused change for the person's role (2026-11-24, `docs/CAPACITY_PLAN.md` step u6, section 6.1). v22 — **the capacity of a type on the screens** (2026-11-24, `docs/CAPACITY_PLAN.md` step u5, brief `prompts/e15-step-u5-implementation.md`): a slot's places, the Administrator's full slot and a slot under appointments as a tab beside them, the Administrator's overlapping appointments side by side or as one block with its list, "Book anyway" after `slot_taken`, the `user_busy` sentences that name the appointment in the way, a type's capacity in the form and in the dialog "Edit type" (sections 4, 5.1 and 11); walked against the local stack (`docs/FRONTEND_WALK.md` section 10). v21 — **the password screen built** (2026-11-23, `docs/CHANGE_PASSWORD_PLAN.md` step p3, brief `prompts/e05-step-p3-implementation.md`): a sixth screen, "Password", last for both roles (section 6), its logic in section 5.1, the login's "Password changed" and the reaction of the shell to a change (section 6), the bundle's fourth constant (section 12.1); walked against the local stack (`docs/FRONTEND_WALK.md` section 9). v20 — the view layer **implemented** (2026-11-20; the assistant's panel of section 6.1 on 2026-11-22, `docs/CONVERSATIONAL_PLAN.md` step c12, walked at step c13 on 2026-11-23); **the hosting and the deployment decided** (2026-11-21, section 13, brief `prompts/93-deploy-frontend.md`), **written** (`docs/FRONTEND_DEPLOY_PLAN.md` step 70, 2026-11-21, brief `prompts/94-step-70-implementation.md`: the template, the deploy command and its gate) **and deployed** (step 72, 2026-11-21, brief `prompts/96-step-72-implementation.md`): the stack `shared-calendar-web` exists and the page is in use at the address of its output `PageUrl`; section 13 says what is built and deployed, with how each thing was seen. `docs/FRONTEND_DEPLOY_PLAN.md` is done (its step 73, 2026-11-21, brief `prompts/97-step-73-implementation.md`), **with checks at the deployed page still owed**: a refresh with the revoked token refused by the real Cognito, a session renewed after its fifteen minutes, "Sign out" with the network off, a reload and the console, and the rest of the walk with the phone width (the open items of `docs/RUNBOOK.md` section 5.5); **logout is built** (step 71, 2026-11-21, brief `prompts/95-step-71-implementation.md`: `docs/FRONTEND_SERVICES.md` v8, section 20; here sections 6 and 13.7), proven against the local stack, and at the deployed page as far as the revocation answered 200. Every screen of `docs/FRONTEND_VIEW_PLAN.md` section 3 exists in `frontend/`, tested and walked in a browser against the local stack (`docs/FRONTEND_WALK.md`); the plan's steps 60 to 69 are done (briefs `prompts/83-step-60-implementation.md` to `prompts/92-step-69-implementation.md`). What is built: the build and dev-server commands and the tests' environment (section 12); the shell with its navigation (section 6); the logic layer (section 5.1); the login; the week calendar with booking, cancelling, the note and the change; a User's "My appointments"; and the Administrator's settings, users and availability (the types, the weekly patterns and a single date). The fallback of section 7 was not needed; what the code became, and the verdict on the fallback, are in sections 7.1 and 7.2; section 3, rule 12 was reworded after it. Windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33) are on the page, v25, with v26, and deployed (`docs/WINDOW_HOURS_PLAN.md` step w5, `docs/RUNBOOK.md` section 5.10). |
 | Scope | How the views of the front end are written: the technology, the layers and which may use which, the rules of a view, the logic between the services and the views, the shell, the tests, the folders; and, since v13, how the page is hosted and deployed (section 13) |
 | Not in scope | Keeping the session across a reload, the size of the bundle, a domain of our own: open points of section 10, none of which blocked the deployment. The design of the logout service: it is `docs/FRONTEND_SERVICES.md` section 20; section 13.7 here keeps the direction and what follows from it for the page |
-| Depends on | `docs/FRONTEND_SERVICES.md` v9 (the services the views use, the sign-out and the assistant among them), `docs/MULTILANGUAGE_ARCHITECTURE.md` (the languages: sections 5 and 6), `docs/SHARED_CALENDAR_SPEC.md` section 16.8 (what the views need), `docs/FOLDER_STRUCTURE.md` section 7, `docs/FRONTEND_VIEW_PLAN.md` (the order of work of the views), `docs/FRONTEND_DEPLOY_PLAN.md` (the order of work of the hosting) |
+| Depends on | `docs/FRONTEND_SERVICES.md` v9 (the services the views use, the sign-out and the assistant among them) and, for the shell of section 6, v19 (the services of a calendar, `MeService`), with `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.2 and 13, `docs/MULTILANGUAGE_ARCHITECTURE.md` (the languages: sections 5 and 6), `docs/SHARED_CALENDAR_SPEC.md` section 16.8 (what the views need), `docs/FOLDER_STRUCTURE.md` section 7, `docs/FRONTEND_VIEW_PLAN.md` (the order of work of the views), `docs/FRONTEND_DEPLOY_PLAN.md` (the order of work of the hosting) |
 | Why this choice | `docs/FRONTEND_VIEW_OPTIONS.md` v3: the options compared (plain HTML/CSS, `lit-html`, Lit, React, Angular, Svelte) and the reasons. Not repeated here |
 
 ### Change log
@@ -49,6 +49,7 @@
 | v31, note | 2026-11-25 | The branch `slot-5min` merged into `main`, where the e-mail work had been written at the same time. Its versions v24 to v26 and decisions 195 to 203 are released (tags `v2.4.0` and `v2.5.0`) and keep their numbers; the e-mail's versions, first numbered v24 to v28, are v27 to v31, and its decisions, first numbered 195 to 207, are 204 to 216; every reference to them was changed with them. Section 5.1 holds both sides' files, twenty-eight. The status row says both. No other text changed. |
 | v32 | 2026-11-27 | `docs/MULTILANGUAGE_PLAN.md` steps l3 to l5 and l8, and its phase B item 3 (the Product Owner's look), from `docs/MULTILANGUAGE_ARCHITECTURE.md` sections 5 and 6; built and tested against the local stack, not deployed. Section 12.4 rewritten: where the texts live (`frontend/src/texts/`, `PageTexts`, the budgets, the padded test language), the dates by `shared/`'s `dateFormats`, the keys in the page and `page-texts.ts`, the page's language and its three changes, the tests. Section 3, rule 2: no word in the page. Section 4: the login example with keys and the language; the choice of language on the sign-in screen; the users row's buttons in one group (`.row-buttons`), the list 52rem. Section 5: rule 8, the texts given to the logic; section 5.1: twenty-nine files (`language.ts`), the rows whose names changed, `failureText` with the language's `failures`, "My details'" list "Language". Section 6: `PageLanguage` made by `runShell` and the page filled first, the account's language read before the frame (`arrive`), the texts and the `LanguageService` in `sessionObjects`, a screen's label from the frame's texts, the sequence of a change of language. Section 6.1: the panel's words and languages. Sections 7.1, 8, 9, 10 (O8), 12.1 (`TEST_LANGUAGE`, `DEFAULT_LANGUAGE`), 12.2, 13.1 and 13.6. Section 11: decision 21 no longer holds; decisions 16, 148, 160, 164 and 215 amended; decisions 175 to 183, which stood inside the table of section 7.1, moved to their place; decisions 217 to 222, with `docs/MULTILANGUAGE_PLAN.md` decisions D1 and D2 as 217 and 218. |
 | v33 | 2026-11-28 | `docs/MULTILANGUAGE_PLAN.md` phase B item 7: three findings of the full regression's walk fixed (`docs/FRONTEND_WALK.md` v17). Section 4: the users row's group of buttons wraps among itself when even a line of its own is too narrow, the list 60rem, so that an invited User's row fits on one line at a desktop width. Section 6: the link of the screen on show is brought within the navigation's strip, which alone is scrolled. Section 6.1: on a narrow window the panel's heading wraps and its column keeps to the window. |
+| v34 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal13, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.2 and 13. Section 6, the shell: **the address scheme** `#/calendars/<calendarId>/<screen>`, and `#/calendars` while no calendar is on screen; **the arrival**: `GET /me` asked once beside the account's language, the frame hidden until both answered; the calendar chosen from the address and the person's calendars, the role being the person's in that calendar; the header with the address signed in with, the calendar's name and the role; services and logic objects per person and per calendar (`SessionObjects.calendar`), the `AssistantService` given the calendar on screen; a change of language entering the frame again at the same address with no second `GET /me`; what each kind of person sees at the sign-in; the place `#/calendars` as it stands, one sentence. The table of screens: `Screen.path`, the ending of the address, in place of `Screen.hash`. Section 3, rule 11 and decision 8: the shell hands on the address, not a username. Decisions 223 to 226. The users screen and "My details" (sections 4 and 5.1) are not touched: their rewrite is the plan's next step. |
 | v20, note | 2026-11-23 | The branch `deploy-frontend` merged into `main`, where the assistant's panel had been written at the same time. The panel's two versions, first numbered v13 and v14, are v19 and v20, after the hosting's v13 to v18; its decisions, first numbered 138 to 153, are 159 to 174, after the hosting's 138 to 158; every reference to them was changed with them. The status row says both. No other text changed. |
 
 **The decision in one paragraph.** The views are written in **plain HTML and CSS, with one
@@ -160,8 +161,9 @@ end up in a view.
     the open dialog is about (the slot being booked) is a local variable of the mount function.
     State that anything else needs, such as which week is shown, is in the logic layer.
 
-11. **A view never sees a token.** It receives the username and the role, for the header and for
-    which actions to offer, never the `Session` itself.
+11. **A view never sees a token.** The shell keeps the address the person signed in with, for the
+    header, and a view receives the person's role in the calendar on screen, for which actions to
+    offer; never the `Session` itself.
 
 12. **The platform before anything of our own.** Native `<dialog>` opened with `showModal()`,
     native form controls, HTML validation attributes (`required`) as a convenience; the check
@@ -2005,9 +2007,10 @@ The shell is the start-up code, one function called by the entry file of the bun
 `runShell(config)`, in `frontend/src/views/shell.ts`. It creates what lives as long as the page
 (point 1) and calls `mountShell(root, { config, language, store, login, choose, logout, pageWide })`,
 which does the rest and is what the shell's DOM test drives, with a store, a login and a sign-out
-service of its own, and a fake of the account's language (`accountLanguage`). `mountShell` gets the
-API's configuration and the whole store because it creates the API services of each session
-(point 4), which read the token from the store at each call.
+service of its own, and fakes of the account's language (`accountLanguage`) and of the read of who
+the person is (`personReader`, the `MeService`'s `getMe` and `meResult$`). `mountShell` gets the
+API's configuration and the whole store because it creates the API services of each stay in a
+calendar (point 4), which read the token from the store at each call.
 
 1. **It creates the `SessionStore`, the `LoginService`, the `RefreshService` and the
    `LogoutService` once**, with the
@@ -2027,11 +2030,15 @@ API's configuration and the whole store because it creates the API services of e
    its `state$` first of all and fills the page from it (`fillPage`), before the login or the
    frame is shown, and again at every change.
 2. **It subscribes to `store.session$`** (`docs/FRONTEND_SERVICES.md` section 9.5). `null` shows
-   and mounts the login view. A session hides it and shows the application, with the navigation
-   its `role` allows. The application's frame is one element of `index.html` (`#app`): a header
-   with the username, the role in words ("Administrator" or "User") and "Sign out", the
-   navigation, and the main area where the screens are. The shell fills the header when a person
-   enters and empties it when that person leaves. "Sign out" calls `logout()` of the
+   and mounts the login view. A session hides it and, once the person is known (`arrive`, below),
+   shows the application. **The session says who signed in and nothing of what they may do**
+   (`docs/FRONTEND_SERVICES.md` section 4.3): the calendars a person is in, and the role in each,
+   come from `GET /me`. The application's frame is one element of `index.html` (`#app`): a header
+   with the name of the calendar on screen, the address the person signed in with, the role in
+   that calendar in words ("Administrator" or "User") and "Sign out", the navigation the role
+   allows, and the main area where the screens are. The shell writes the address when a person
+   enters and the calendar's name, the role and the navigation when a calendar comes on screen,
+   and empties each when the person, or the calendar, leaves. "Sign out" calls `logout()` of the
    `LogoutService` and nothing else (section 13.7): the shell clears nothing itself, waits for
    nothing and shows nothing about Cognito's answer. The screen changes because the service
    clears the `SessionStore` during that call, and `session$` then notifies `null`. A session
@@ -2041,20 +2048,24 @@ API's configuration and the whole store because it creates the API services of e
    when it is "Password changed." (`password.changed` of the page texts, worded in the language
    in use whenever it is shown): the view says it until the next "Sign in" and wipes it when it
    is left; the shell gives it once. A session does not show the frame at once: the shell
-   first reads the account's language (`arrive`, below).
+   first reads the account's language and asks `GET /me` (`arrive`, below).
    Beside the login view the shell mounts "Choose your password" (`mountChoosePassword`) on the
    same `#login` and starts its logic object, the one `ChoosePasswordScreen` that `runShell`
    creates with the `LoginService` and hands to `mountShell` as `choose` (none unless given); both
    end when the login view does. Answered with a good password, the challenge signs the person in
    as any sign-in, and the session reaches the shell the same way.
-3. **A refreshed session is the same person.** The shell reacts only when the username or the
-   role changes (`distinctUntilChanged`), so a token refresh leaves the screen as it is. The session is
-   reduced to the username and the role before anything else sees it (section 3, rule 11).
-4. **New API services and logic objects for every session.** They are created when a session
-   starts and dropped when it ends, so that nothing of one person's data can be replayed to the
-   next (the services' result streams replay their last value). The `AssistantService` and the
+3. **A refreshed session is the same person.** The shell reacts only when the address signed in
+   with changes (`distinctUntilChanged`), so a token refresh leaves the screen as it is. The session is
+   reduced to that address (`Person = { email }`) before anything else sees it (section 3, rule 11).
+4. **New API services and logic objects for every person and every calendar.** They are created
+   when a calendar comes on screen and dropped when it leaves, or the person does, so that nothing
+   of one person's data, or of one calendar's, can be replayed to the next (the services' result
+   streams replay their last value). Each service of a calendar is built with the calendar's
+   identifier (`docs/FRONTEND_SERVICES.md` section 10.2), and `SessionObjects.calendar` is the
+   calendar on screen (`ChosenCalendar`: its identifier, its name, the person's role in it), for a
+   view that needs it, as the list's does for the way to the week. The `AssistantService` and the
    `AssistantScreen` of the panel are among them (section 6.1). One function of the shell,
-   `sessionObjects`, creates them when a person enters: the `CalendarService`, the
+   `sessionObjects`, creates them when a calendar comes on screen: the `CalendarService`, the
    `AppointmentsService`, the `UsersService` (for both roles; a User's view never calls it),
    the `CalendarSettingsService` (read by the list screen for the time zone, read and saved by
    the settings screen), the `WeekScreen`, the `AppointmentsScreen`, which is given the
@@ -2075,17 +2086,39 @@ API's configuration and the whole store because it creates the API services of e
 5. **Mounting.** To show a view the shell un-hides its element, calls its mount function, then
    starts its logic object and triggers its first loads. To leave it, the shell unsubscribes the
    one subscription that holds all of this and hides the element.
-6. **Navigation between the screens is the URL's hash** (`#/week`, `#/settings`), read as a
+6. **Navigation between the calendars and the screens is the URL's hash**, read as a
    stream (`fromEvent(window, 'hashchange')`, starting from the hash the page has). On each
-   change the shell leaves the current view and mounts the next. No router library. A hash the
-   role may not see, an unknown one or none shows the role's first screen.
+   change the shell leaves the current view and mounts the next, and leaves the calendar too when
+   the address names another. No router library. An ending the role may not see, an unknown one
+   or none shows the role's first screen.
+
+**The address scheme** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 13). The calendar is in the
+address, so that a page loaded again, or a link kept, stays on its calendar:
+
+| Address | What it shows |
+|---|---|
+| `#/calendars/<calendarId>/<screen>` | a screen of a calendar: `#/calendars/00000000000000000000000000/week`, `#/calendars/00000000000000000000000000/settings` |
+| `#/calendars/<calendarId>` | the role's first screen of that calendar; the address is put right to the one above |
+| `#/calendars` | the place of a person with no calendar on screen (below) |
+| anything else, or nothing | the person's first calendar by name, its first screen; the address is put right |
+
+`screenHash(calendarId, path)` writes an address and `placeIn(hash)` reads one; nothing else in
+the page knows the scheme.
+
+**The calendar chosen** (`chosenBy`, in `enter`). The calendar of the address when it is one of
+the person's calendars of `GET /me`, with the role the person has in it. For a super-user, any
+calendar whose identifier is well formed (the shared `CalendarId`), shown with the
+Administrator's screens and with no name in the header, since `GET /me` holds none for a calendar
+the person is not linked to. Otherwise the person's first calendar, in the order of the names in
+the language in use; and none when the person has none. An address that names another person's
+calendar therefore shows one's own, and the API would answer `calendar_not_found` in any case.
 
 **The table of screens.** The screens are one table in `shell.ts`, `SCREENS`, in the order of
 the navigation. An entry is:
 
 ```ts
 export type Screen = {
-  hash: string;             // '#/week'
+  path: string;             // '/week', the ending of the address after the calendar
   label: (frame: FrameTexts) => string; // the link's text, 'Week', in the language in use
   roles: readonly Role[];   // who may see it
   element: string;          // '#week', the screen's element inside main.screen
@@ -2094,11 +2127,13 @@ export type Screen = {
 };
 ```
 
-There are seven entries: `#/week`, "Week", both roles; `#/appointments`, "My
-appointments", the role `user` only; `#/settings`, "Settings", `#/users`, "Users", and
-`#/availability`, "Availability", the role `admin` only; `#/me`, "My details", both roles
-(`docs/EMAIL_PLAN.md` step m2); and last `#/password`, "Password",
-both roles (`docs/CHANGE_PASSWORD_PLAN.md` section 2, decisions D1 and D3). The dialogs have no address. A new screen is a new entry,
+There are seven entries: `/week`, "Week", both roles; `/appointments`, "My
+appointments", the role `user` only; `/settings`, "Settings", `/users`, "Users", and
+`/availability`, "Availability", the role `admin` only; `/me`, "My details", both roles
+(`docs/EMAIL_PLAN.md` step m2); and last `/password`, "Password",
+both roles (`docs/CHANGE_PASSWORD_PLAN.md` section 2, decisions D1 and D3). The role is the person's in the calendar on screen; a link of the navigation is
+`screenHash` of that calendar and the entry's `path`. The place `#/calendars` is no entry: it
+belongs to no calendar. The dialogs have no address. A new screen is a new entry,
 its element in `index.html`, and its services and logic object in `sessionObjects`; the code
 that reads the address, fills the navigation and switches between screens does not change: it
 was written for the first entry and not touched for the four that followed. `mountShell` takes the table as an optional dependency, which a
@@ -2116,22 +2151,51 @@ holds the five, and ends them in that order.
 services, as before (the week's also gets the `MailScreen` of its "E-mail…" dialog, which the
 shell makes per person with a `MeService` of its own, so that "My details" never hears that read
 as its own), and for the list's view a function, `showWeek`, which sets the address to
-the week's (`window.location.hash`). A view never knows an address: the list's view calls the
+the week's in the same calendar (`window.location.hash`, `screenHash` of `SessionObjects.calendar`). A view never knows an address: the list's view calls the
 function after "Change", the address changes, and the shell follows it like any other change
 of hash, leaving the list and mounting the week.
 
-- **The address is put right in place.** An empty, unknown or forbidden hash shows the role's
-  first screen, and the address becomes that screen's with `history.replaceState`: no step is
+- **The address is put right in place.** An empty, unknown or forbidden address shows the
+  calendar chosen and the role's first screen, or the place `#/calendars`, and the address becomes
+  that one with `history.replaceState`: no step is
   added to the browser's history, so the back button does not return to the wrong address.
 - **The navigation's links** are copies of a `<template>`, one per screen the role may see,
-  made when a person enters and removed when the person leaves. The link of the screen on show
+  made when a calendar comes on screen and removed when it leaves. The link of the screen on show
   carries `aria-current="page"`. On a phone the navigation is a strip that scrolls sideways in
   its own box: at each screen shown, the strip alone (never the page) is scrolled just enough to
   show that link whole, also when the frame is entered again after a change of language.
 - **A change of hash** leaves the screen on show (unsubscribe, hide) and mounts the next. An
-  address put right while its screen is on show changes nothing.
-- **Signing out leaves the address as it is.** The next person starts from it if it is theirs to
-  see, and from their role's first screen if it is not.
+  address put right while its screen is on show changes nothing. A change to another calendar
+  leaves the whole stay first (`leave`: the screen, the assistant's panel, the navigation, the
+  name and the role in the header) and opens the next with objects of its own.
+- **Signing out leaves the address as it is.** The next person starts from it if its calendar
+  and its screen are theirs to see, and from their own first calendar, or their role's first
+  screen, if not.
+
+**The place `#/calendars`, as it stands.** One element of `index.html`, `#calendars`, inside the
+main area, with no view and no logic object: the shell shows it while no calendar is on screen
+and writes one sentence in it, or none.
+
+| Who stands there | What it says |
+|---|---|
+| a person in no calendar, and no super-user | "Your account is in no calendar yet, so there is nothing to show. Please ask the Administrator of a calendar." (`failures.reasons.no_role` of the page texts) |
+| a person whose `GET /me` failed | the sentence of that failure (`failureText`), as an alert |
+| a super-user in no calendar | nothing: a super-user reaches a calendar by typing its address |
+
+The header then holds the address and "Sign out", no calendar's name, no role and no navigation,
+and the assistant's panel is hidden. The place is to become the screen "Calendars"
+(`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 13): the list of the person's calendars, the
+invitations to answer, and the super-user's calendars. Until then a person in several calendars
+changes calendar by the address alone.
+
+**What each kind of person sees at the sign-in**, with no address typed:
+
+| The person | The screen |
+|---|---|
+| a User or an Administrator of one calendar | that calendar's week, at `#/calendars/<calendarId>/week` |
+| a person in several calendars | the week of the first by name, with the role they have in it |
+| a person in no calendar (an invitation not yet accepted, a link removed) | the place `#/calendars`, with its sentence |
+| a super-user linked to no calendar | the place `#/calendars`, empty |
 
 The sequence when the page is loaded: the browser parses `index.html`, with every view hidden;
 the module script runs once the whole page is parsed (a module script is deferred), so every
@@ -2145,21 +2209,28 @@ order:
 1. The login view's handler calls `login.login(…)` and nothing else. `loginState$` says
    `pending` and the view disables the button.
 2. On a success the `LoginService` puts the session in the `SessionStore`; `session$` notifies
-   the shell, which reduces it to a person (the username and the role).
+   the shell, which reduces it to a person (the address signed in with).
 3. The shell **leaves the login view first**: it unsubscribes it, and the view's teardown
    resets the form, so the password typed is no longer in the page. Then it hides `#login`;
    `#app` stays hidden.
-4. `arrive(person)` reads the account's language (`LanguageService.read`, `GetUser` at
-   Cognito with the person's token), while `#login` and `#app` both stay hidden. A language of
+4. `arrive(person)` makes two reads at once, while `#login` and `#app` both stay hidden: the
+   account's language (`LanguageService.read`, `GetUser` at Cognito with the person's token) and
+   **who the person is** (`MeService.getMe`, `GET /me`: whether a super-user, the calendars and
+   the role in each). It waits for both answers (`combineLatest` of the first of each), whatever
+   they are. `GET /me` is asked once per arrival and never again while the person stays: a
+   calendar the person is added to meanwhile appears at the next sign-in or reload. A language of
    the calendar becomes the page's (`PageLanguage.choose`, so this browser remembers it too, and
    the page is filled again); none, or a word not in the list, makes the page write its own
    language to the account, once, without waiting for the answer (a failed write is made again
    at the next sign-in, and says nothing); a read that fails enters in the page's language and
-   writes nothing. Then `#app` is shown.
-5. `enter(person)` fills the header in the language in use, creates the session's services and
-   logic objects with its texts (`sessionObjects`: nothing is asked of the API yet), and fills
-   the navigation.
-6. The address is read. With no hash it becomes `#/week`, in place. The entry's `show` runs:
+   writes nothing. Then `#app` is shown. A `GET /me` that failed shows the frame all the same,
+   at the place `#/calendars` with the failure's sentence.
+5. `enter(person, account, me)` writes the address in the header, sorts the person's calendars
+   by name and follows the URL's hash. For the calendar chosen (above), `open` writes its name
+   and the role in the header, creates the stay's services and logic objects with the texts of
+   the language in use (`sessionObjects`: nothing is asked of the calendar's routes yet), fills
+   the navigation and mounts the assistant's panel.
+6. The address is read. With no hash it becomes `#/calendars/<calendarId>/week`, in place. The entry's `show` runs:
    it un-hides `#week`, **mounts the view**, which subscribes to `week$` and gets its starting
    state at once (the label of the week, no week, nothing loading), and **then** starts the
    `WeekScreen` (section 3, rule 8).
@@ -2207,9 +2278,11 @@ D1) takes the path of a second person signing in, for the same person:
    texts are filled again.
 3. `arrive` hears the new language and leaves the frame: every view is unsubscribed and wipes
    what it put in the page, and the panel with them (section 3, rule 9).
-4. `enter` runs again with the new texts: new services and logic objects, the header and the
-   navigation in the new words, and the screen of the address shown again, which reads its
-   data again. Nothing is read or written at Cognito a second time.
+4. `enter` runs again with the new texts and **the answer of `GET /me` kept from the arrival**:
+   new services and logic objects, the header and the navigation in the new words, and the
+   screen of the address shown again, in the same calendar, which reads its data again. Nothing
+   is read or written at Cognito a second time, and `GET /me` is not asked again. The calendars
+   are sorted again, by the new language's order.
 
 A failed write changes nothing of the frame: "My details" says why under its list and puts the
 list back on the language in use.
@@ -2493,7 +2566,9 @@ measured again in the tables above: a new folder, `src/texts/` (`texts.ts` 461 l
 `language-memory.ts` (35). `src/logic/texts.ts` is 90 lines, its sentences gone to the texts;
 `shell.ts` is 545 and `login.view.ts` 84. `frontend/index.html` is 968 lines, with 72 fields and
 74 places for a failure or a refusal (`page.test.ts` holds both counts); `frontend/style.css`
-is 397 lines. `npm run test:unit -w frontend`: 3293 tests, 100 % of the lines.
+is 397 lines. With the calendar in the address (`docs/MULTI_CALENDAR_PLAN.md` step cal13),
+`shell.ts` is 660 lines and `index.html` 978, with 72 fields and 75 places for a failure: the
+place `#calendars` brought one. `npm run test:unit -w frontend`: 3293 tests, 100 % of the lines.
 
 ### 7.2 The verdict on the fallback
 
@@ -2626,7 +2701,7 @@ first and the third held by `page.test.ts` from now on:
   slot and an appointment of the week (which day). The five "Try again" and the two arrows of
   the week have theirs in the page.
 - **Every dialog takes the focus and gives it back**: the table below.
-- **Every failure is announced.** The 74 elements that show a failure or a refusal (class
+- **Every failure is announced.** The 75 elements that show a failure or a refusal (class
   `error`) have `role="alert"`, and nothing else has; the six "Loading…" have `role="status"`,
   as have three other pieces of news: the appointment being moved, "Settings saved." and the
   message beside the User picker of the book dialog, which can also be a failure (section 11,
@@ -2971,7 +3046,7 @@ than what the trial showed: these deserve the first look in a review.
 | 5 | No `style=` attribute and no inline style; computed positions are set as properties (section 3, rule 6) | Found in the trial: a strict policy refuses the attribute and allows the property | Yes: the recommendation spoke of scripts and handlers only |
 | 6 | A view cleans up after itself when it is left (section 3, rule 9) | Found in the trial: the sections stay in the page; forgetting it shows one person's week to the next | Yes |
 | 7 | New API services and logic objects for every session (section 6, point 4) | The result streams replay their last value; dropping the objects is simpler and safer than resetting each one | Yes: done so in the trial, not in the recommendation |
-| 8 | A view receives the username and the role, never the `Session` (section 3, rule 11) | `docs/FRONTEND_SERVICES.md` section 2, rule 9: tokens live only in the `SessionStore` | Yes |
+| 8 | A view receives the role, and the shell's header the address signed in with, never the `Session` (section 3, rule 11) | `docs/FRONTEND_SERVICES.md` section 2, rule 9: tokens live only in the `SessionStore` | Yes |
 | 9 | Navigation is the URL's hash, read as a stream; no router library (section 6, point 6) | A few screens, one page; the back button and a reloadable address for free | Sketched in the recommendation, not tried: the trial had one screen per role |
 | 10 | Every view has a DOM test against the real `index.html`, with fake services (section 8) | It is the answer to the selectors the compiler cannot check | Assumed in the recommendation, to be completed by O6. The trial had no automated test |
 | 11 | Editing never happens inline in a redrawn list (section 3, rule 4) | A constraint on the screens, accepted for simplicity; lifting it for a view is a trigger for the fallback | |
@@ -3186,6 +3261,10 @@ than what the trial showed: these deserve the first look in a review.
 | 220 | The page's first language is this browser's memory, else the browser's own languages, else the bundle's `DEFAULT_LANGUAGE`; the choice on the sign-in screen is remembered by this browser; the account's language, read at sign-in, wins over both (sections 6 and 12.4) | `docs/MULTILANGUAGE_PLAN.md` finding F11 and its approved change P1: the id token never carries `locale`, so the shell reads it with `GetUser` and keeps the frame hidden until the answer, so that no screen is seen in the wrong language. An account holding none gets the page's, written once without waiting; a failed read enters in the page's language and writes nothing | Yes |
 | 221 | "My details" has the list "Language" for both roles, saved at once with no "Save"; while a save is under way the list is closed; a failure says why under it and puts the list back on the language in use (section 5.1) | `docs/MULTILANGUAGE_PLAN.md` finding F11. The language is the person's own, at Cognito, through the person's token: neither the users screen nor any route of the API writes it | |
 | 222 | The assistant's panel says the four sentences of `shared/` (the three codes of `docs/CONVERSATIONAL_ARCHITECTURE.md` section 6.1 and `conversation_full`) in the conversation's language, else the page's (`spoken()`); its other words are the page's, in the language in use; it sends the page's language with a message (section 6.1) | `docs/MULTILANGUAGE_ARCHITECTURE.md` section 9 and `docs/MULTILANGUAGE_PLAN.md` step l8: the server keeps Claude's language, else the page's, so a first message in no language of the calendar gets the page's; the panel's sentences then match the conversation | |
+| 223 | The address of a screen holds its calendar: `#/calendars/<calendarId>/<screen>`, and `#/calendars` while no calendar is on screen; `Screen.path` is the ending only (section 6) | `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 13: a page loaded again, a link kept and the back button stay on their calendar, with nothing remembered in the browser. The table of screens does not know the calendars | |
+| 224 | The shell asks `GET /me` once at each arrival, beside the account's language, and keeps the frame hidden until both answered; the answer is kept for the stay, a change of language included (section 6) | The session holds no role (`docs/FRONTEND_SERVICES.md` section 8, decision 74): nothing can be drawn before the calendars and the roles are known, and a frame drawn for the wrong role would flash. One read: the screen "Calendars" will read again when it is shown | |
+| 225 | The services and the logic objects are made per person and per calendar, and dropped when either leaves (section 6, point 4) | A service of a calendar is built with its identifier (`docs/FRONTEND_SERVICES.md` section 8, decision 75), and a stream that replays must never show one calendar's data in another | |
+| 226 | A super-user is shown the calendar of the address, any well-formed one, with the Administrator's screens and no name; with no address, the place `#/calendars` with no sentence (section 6) | `GET /me` lists only the calendars a person is linked to, and the API lets a super-user into every calendar as its Administrator (`docs/ARCHITECTURE.md` section 3). The list of every calendar is the screen "Calendars", not built yet | |
 
 ## 12. The tooling (open points O4, O6 and O8, decided)
 

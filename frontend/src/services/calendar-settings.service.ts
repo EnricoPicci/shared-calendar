@@ -1,15 +1,15 @@
 import { UpdateSettingsBody, type ApiErrorCode, type CalendarSettings } from '@shared-calendar/shared';
 import { BehaviorSubject, Observable, ReplaySubject, Subscription, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
-import { apiCall, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
+import { apiCall, calendarPath, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
 import type { SettingsResult, SettingsState, UpdateSettingsResult, UpdateSettingsState } from './calendar-settings.types';
 import type { SessionStore } from './session.store';
 
-// The calendar settings (docs/FRONTEND_SERVICES.md section 15): GET /calendar/settings (both roles)
-// and PUT /calendar/settings (admin only), two pairs of streams, independent of each other.
+// The calendar settings (docs/FRONTEND_SERVICES.md section 15): GET /calendars/{calendarId}/settings (both roles)
+// and PUT /calendars/{calendarId}/settings (admin only), two pairs of streams, independent of each other.
 
-const LOAD_CODES = ['forbidden', 'internal_error'] as const satisfies readonly ApiErrorCode[];
-const UPDATE_CODES = ['forbidden', 'invalid_json', 'invalid_request', 'concurrent_update', 'internal_error'] as const satisfies readonly ApiErrorCode[];
+const LOAD_CODES = ['forbidden', 'calendar_not_found', 'internal_error'] as const satisfies readonly ApiErrorCode[];
+const UPDATE_CODES = ['forbidden', 'calendar_not_found', 'invalid_json', 'invalid_request', 'concurrent_update', 'internal_error'] as const satisfies readonly ApiErrorCode[];
 
 export class CalendarSettingsService {
   // Pair 1: load.
@@ -29,13 +29,14 @@ export class CalendarSettingsService {
   constructor(
     private readonly config: ApiConfig,
     private readonly store: SessionStore,
+    private readonly calendarId: string,
   ) {}
 
   load(): void {
     this.pendingLoad?.unsubscribe(); // cancels a pending load only, never an update
     this.settingsStateSubject.next({ status: 'pending' });
 
-    this.pendingLoad = apiCall(this.config, this.store, { method: 'GET', path: '/calendar/settings', codes: LOAD_CODES })
+    this.pendingLoad = apiCall(this.config, this.store, { method: 'GET', path: calendarPath(this.calendarId, '/settings'), codes: LOAD_CODES })
       .pipe(
         map((answer): SettingsResult => (answer.status === 'ok' ? toSettingsResult(answer) : answer)),
         tap((result) => this.settingsStateSubject.next(result)),
@@ -53,7 +54,7 @@ export class CalendarSettingsService {
     // (docs/FRONTEND_SERVICES.md section 15.4).
     const body = UpdateSettingsBody.safeParse(settings);
     const call: Observable<UpdateSettingsResult> = body.success
-      ? apiCall(this.config, this.store, { method: 'PUT', path: '/calendar/settings', body: body.data, codes: UPDATE_CODES }).pipe(
+      ? apiCall(this.config, this.store, { method: 'PUT', path: calendarPath(this.calendarId, '/settings'), body: body.data, codes: UPDATE_CODES }).pipe(
           map((answer): UpdateSettingsResult => (answer.status === 'ok' ? toSettingsResult(answer) : answer)),
         )
       : of(invalidRequest(body.error)); // no request sent

@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | v18 — implemented (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` steps l4, l5 and l8), not yet deployed: `LanguageService` reads and writes the person's own language, the attribute `locale`, straight at Cognito (section 26); `LanguageMemory` keeps the page's language in this browser (section 26.8); `AssistantService.send(text, language?)` sends the page's language (section 21). v17 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m8): the invitation; `UsersService.createUser` answers the username and the state `invited`, no password, and `resendInvitation` sends the invitation again (section 13). v16 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m7): the first sign-in with a temporary password, the challenge `NEW_PASSWORD_REQUIRED` answered with a new password (section 4.9). v15 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m5): `MailSettingsService` reads and saves the daily mail's settings (section 25). v14 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): `MailService` asks for the mail of a range of dates (section 24). v13 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m1 and m2): the four facts of a person in `UsersService` (`createUser` with them, `updateUser`, section 13) and `MeService` (section 23). v12 — implemented (2026-11-24, brief `prompts/e14-step-u4-implementation.md`, `docs/CAPACITY_PLAN.md` step u4): the capacity of a type (`docs/SHARED_CALENDAR_SPEC.md` v17, decisions D24 to D31) in the services: `AvailabilityTypesService.create` and `rename` take an optional `capacity` (section 16, decision 70); `AppointmentsService.book` and `change` pass `overbook` through and answer `user_busy` (section 19). v11 — implemented (2026-11-23, brief `prompts/e05-step-p3-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p3): `ChangePasswordService` says its success before it clears the store (section 22.4, decision 69), so that the shell reacts while the person is still signed in. v10 — implemented (2026-11-22, brief `prompts/e03-step-p2-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p2): `ChangePasswordService` (section 22), a person's change of their own password straight at Cognito, with `cognito.ts` making one request for any target of Cognito (section 10.1). v9 — implemented (2026-11-22, brief `prompts/a13-step-c11-implementation.md`, `docs/CONVERSATIONAL_PLAN.md` step c11): `AssistantService` (section 21), one stream for its six calls (section 3.4); **with it the services layer covers every route of the API again**. v8 — implemented (2026-11-21, brief `prompts/95-step-71-implementation.md`, `docs/FRONTEND_DEPLOY_PLAN.md` step 71; the design reviewed before the code): `LogoutService` (section 20), `revokeToken` and `toRevokeOutcome` in `cognito.ts` (section 10.1), `reset()` on `LoginService` and `RefreshService`; proven against cognito-local, and at the deployed page as far as the revocation answered 200 (2026-11-21, `docs/FRONTEND_DEPLOY_PLAN.md` step 72; section 20.9 says what was seen and what was not). v7 — implemented (2026-11-15, brief `prompts/56-step-54-implementation.md`, plan step 54): `CalendarService` (section 18) and `AppointmentsService` (19); the services layer was then complete for every route the API had: the assistant's six routes came later. v6 — implemented (2026-11-15, brief `prompts/54-step-53-implementation.md`, plan step 53): `api.ts` for every calendar route (section 10.2), `CalendarSettingsService` (15), `AvailabilityTypesService` (16), `AvailabilityRulesService` (17), `UsersService.listUsers` (13). v5 — implemented (2026-11-05): `LoginService` (brief `prompts/31-implement-login-service.md`; design brief `prompts/30-design-first-service-class.md`), and, by brief `prompts/32-implement-session-and-api-services.md`, `SessionStore` (section 9), the shared building blocks `cognito.ts` and `api.ts` (section 10), `RefreshService` (11), `HelloService` (12), `UsersService` (13). Times on 5-minute steps (`docs/SHARED_CALENDAR_SPEC.md` decision D32) change no service: the shared schemas they check with accept a time on the step, `TIME_STEP_MINUTES` of `shared/src/calendar/defaults.ts`; deployed with the page (`docs/RUNBOOK.md` section 5.9). Windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33) changed no service: the shared schemas refuse a window not whole hours before sending, and the server decides whether a User's start is a slot's; the page's part, the end of a window chosen as an hour, is built (`docs/WINDOW_HOURS_PLAN.md` step w4, `docs/FRONTEND_ARCHITECTURE.md` decisions 201 and 202) and deployed (`docs/RUNBOOK.md` section 5.10). |
-| Date | 2026-11-05; v6 and v7 2026-11-15; v8 2026-11-21; v9 and v10 2026-11-22; v11 2026-11-23; v12 2026-11-24; v13, v14, v15, v16 and v17 2026-11-25; v18 2026-11-27 |
-| Scope | The rules of the front end's services layer, the pattern every service follows, `LoginService`, the `SessionStore` that keeps the signed-in session, the token refresh, the Hello World call and the user administration; since v6 the calendar settings, the availability types and the availability rules (patterns, overrides, one-off windows); since v7 the calendar view and the appointments; since v8 the sign-out; since v9 the conversation with the assistant; since v10 the change of one's own password; since v12 the capacity of a type; since v18 the person's language |
-| Depends on | `docs/ARCHITECTURE.md` v11 (sections 3, 3.1, 4, 6.2, 7.3, 8), since v6 v12 (sections 3 and 4: the calendar routes as implemented); `docs/SHARED_CALENDAR_SPEC.md` v15 section 16 (v13 when v6 was written), and for v7 sections 8, 11.1 (routes 15–20), 11.2, 11.5, 11.6; for v8 `docs/FRONTEND_ARCHITECTURE.md` section 13.7 and section 11, decision 152 (the direction for logout as v14 had it; its v15 follows this design), and `docs/ARCHITECTURE.md` section 7.3; `docs/FOLDER_STRUCTURE.md` sections 7 and 8, `shared/`; for v9 `docs/CONVERSATIONAL_ARCHITECTURE.md` v14 (sections 4.4, 5.1 to 5.5, 6, 6.1 and 13) and `docs/ARCHITECTURE.md` section 4, "The assistant's routes"; for v10 `docs/ARCHITECTURE.md` v14 (sections 5.1, 6.9, 7.3 and 8) and `docs/CHANGE_PASSWORD_PLAN.md`; for v18 `docs/MULTILANGUAGE_ARCHITECTURE.md` (sections 4 and 9) and `docs/MULTILANGUAGE_PLAN.md` (decision P1, findings F8 and F11) |
+| Status | v19 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal13), not yet deployed: **the services inside a calendar**. A person signs in by e-mail address and the session holds no role (sections 4 and 9); every service of a calendar is built with the calendar's identifier and calls the routes under `/calendars/{calendarId}` (`calendarPath`, section 10.2), where `calendar_not_found` is a reason of every method; `MeService` reads the person, their calendars with the role in each, and their invitations, and is the shell's source of the role (section 23); `AssistantService` sends the calendar on screen (section 21). `UsersService` is still on the routes under `/users`, which the API no longer has (section 13). v18 — implemented (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` steps l4, l5 and l8), not yet deployed: `LanguageService` reads and writes the person's own language, the attribute `locale`, straight at Cognito (section 26); `LanguageMemory` keeps the page's language in this browser (section 26.8); `AssistantService.send(text, language?)` sends the page's language (section 21). v17 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m8): the invitation; `UsersService.createUser` answers the username and the state `invited`, no password, and `resendInvitation` sends the invitation again (section 13). v16 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m7): the first sign-in with a temporary password, the challenge `NEW_PASSWORD_REQUIRED` answered with a new password (section 4.9). v15 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m5): `MailSettingsService` reads and saves the daily mail's settings (section 25). v14 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): `MailService` asks for the mail of a range of dates (section 24). v13 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m1 and m2): the four facts of a person in `UsersService` (`createUser` with them, `updateUser`, section 13) and `MeService` (section 23). v12 — implemented (2026-11-24, brief `prompts/e14-step-u4-implementation.md`, `docs/CAPACITY_PLAN.md` step u4): the capacity of a type (`docs/SHARED_CALENDAR_SPEC.md` v17, decisions D24 to D31) in the services: `AvailabilityTypesService.create` and `rename` take an optional `capacity` (section 16, decision 70); `AppointmentsService.book` and `change` pass `overbook` through and answer `user_busy` (section 19). v11 — implemented (2026-11-23, brief `prompts/e05-step-p3-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p3): `ChangePasswordService` says its success before it clears the store (section 22.4, decision 69), so that the shell reacts while the person is still signed in. v10 — implemented (2026-11-22, brief `prompts/e03-step-p2-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p2): `ChangePasswordService` (section 22), a person's change of their own password straight at Cognito, with `cognito.ts` making one request for any target of Cognito (section 10.1). v9 — implemented (2026-11-22, brief `prompts/a13-step-c11-implementation.md`, `docs/CONVERSATIONAL_PLAN.md` step c11): `AssistantService` (section 21), one stream for its six calls (section 3.4); **with it the services layer covers every route of the API again**. v8 — implemented (2026-11-21, brief `prompts/95-step-71-implementation.md`, `docs/FRONTEND_DEPLOY_PLAN.md` step 71; the design reviewed before the code): `LogoutService` (section 20), `revokeToken` and `toRevokeOutcome` in `cognito.ts` (section 10.1), `reset()` on `LoginService` and `RefreshService`; proven against cognito-local, and at the deployed page as far as the revocation answered 200 (2026-11-21, `docs/FRONTEND_DEPLOY_PLAN.md` step 72; section 20.9 says what was seen and what was not). v7 — implemented (2026-11-15, brief `prompts/56-step-54-implementation.md`, plan step 54): `CalendarService` (section 18) and `AppointmentsService` (19); the services layer was then complete for every route the API had: the assistant's six routes came later. v6 — implemented (2026-11-15, brief `prompts/54-step-53-implementation.md`, plan step 53): `api.ts` for every calendar route (section 10.2), `CalendarSettingsService` (15), `AvailabilityTypesService` (16), `AvailabilityRulesService` (17), `UsersService.listUsers` (13). v5 — implemented (2026-11-05): `LoginService` (brief `prompts/31-implement-login-service.md`; design brief `prompts/30-design-first-service-class.md`), and, by brief `prompts/32-implement-session-and-api-services.md`, `SessionStore` (section 9), the shared building blocks `cognito.ts` and `api.ts` (section 10), `RefreshService` (11), `HelloService` (12), `UsersService` (13). Times on 5-minute steps (`docs/SHARED_CALENDAR_SPEC.md` decision D32) change no service: the shared schemas they check with accept a time on the step, `TIME_STEP_MINUTES` of `shared/src/calendar/defaults.ts`; deployed with the page (`docs/RUNBOOK.md` section 5.9). Windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33) changed no service: the shared schemas refuse a window not whole hours before sending, and the server decides whether a User's start is a slot's; the page's part, the end of a window chosen as an hour, is built (`docs/WINDOW_HOURS_PLAN.md` step w4, `docs/FRONTEND_ARCHITECTURE.md` decisions 201 and 202) and deployed (`docs/RUNBOOK.md` section 5.10). |
+| Date | 2026-11-05; v6 and v7 2026-11-15; v8 2026-11-21; v9 and v10 2026-11-22; v11 2026-11-23; v12 2026-11-24; v13, v14, v15, v16 and v17 2026-11-25; v18 2026-11-27; v19 2026-11-29 |
+| Scope | The rules of the front end's services layer, the pattern every service follows, `LoginService`, the `SessionStore` that keeps the signed-in session, the token refresh, the Hello World call and the user administration; since v6 the calendar settings, the availability types and the availability rules (patterns, overrides, one-off windows); since v7 the calendar view and the appointments; since v8 the sign-out; since v9 the conversation with the assistant; since v10 the change of one's own password; since v12 the capacity of a type; since v18 the person's language; since v19 the calendar every calendar service works in, and the person and their calendars from `GET /me` |
+| Depends on | `docs/ARCHITECTURE.md` v11 (sections 3, 3.1, 4, 6.2, 7.3, 8), since v6 v12 (sections 3 and 4: the calendar routes as implemented); `docs/SHARED_CALENDAR_SPEC.md` v15 section 16 (v13 when v6 was written), and for v7 sections 8, 11.1 (routes 15–20), 11.2, 11.5, 11.6; for v8 `docs/FRONTEND_ARCHITECTURE.md` section 13.7 and section 11, decision 152 (the direction for logout as v14 had it; its v15 follows this design), and `docs/ARCHITECTURE.md` section 7.3; `docs/FOLDER_STRUCTURE.md` sections 7 and 8, `shared/`; for v9 `docs/CONVERSATIONAL_ARCHITECTURE.md` v14 (sections 4.4, 5.1 to 5.5, 6, 6.1 and 13) and `docs/ARCHITECTURE.md` section 4, "The assistant's routes"; for v10 `docs/ARCHITECTURE.md` v14 (sections 5.1, 6.9, 7.3 and 8) and `docs/CHANGE_PASSWORD_PLAN.md`; for v18 `docs/MULTILANGUAGE_ARCHITECTURE.md` (sections 4 and 9) and `docs/MULTILANGUAGE_PLAN.md` (decision P1, findings F8 and F11); for v19 `docs/ARCHITECTURE.md` sections 3 and 4 as they stand with several calendars, and `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9 and 13 |
 
 ### Change log
 
@@ -32,6 +32,7 @@
 | v16 | 2026-11-25 | `docs/EMAIL_PLAN.md` step m7 (brief `prompts/mail-m07-first-sign-in-implementation.md`), from `docs/EMAIL_ARCHITECTURE.md` sections 5.1 and 5.2. New section 4.9, **the first sign-in**: an account whose password is temporary gets the challenge `NEW_PASSWORD_REQUIRED` instead of tokens; `LoginService` gives the result and state `new_password_required` (the username only), keeps the challenge's session to itself, and `choosePassword(newPassword)` checks the new password with the shared rule, answers with `RespondToAuthChallenge` (state `answering`) and signs the person in as `login` does; a session Cognito no longer takes is the failure `session_expired`; any other refusal leaves the challenge open (`refusal` on the result). `reset()` is also the screen's Cancel. `cognito.ts` (section 10.1) gains `respondToNewPassword`, `toSignInOutcome` and `toChallengeOutcome`; any other challenge stays the failure `challenge`. Found: cognito-local 5.3.0 checks neither the challenge's session (a made-up session gets tokens) nor the pool's rule for the new password, so the expiry is proved by the unit tests only; Cognito's own answer to an expired session, `NotAuthorizedException`, is read from AWS's API reference and is to be seen in the cloud (`docs/EMAIL_PLAN.md` step m9). Unit tests in sections 6 and 10.4; the journey in section 14.11. |
 | v17 | 2026-11-25 | `docs/EMAIL_PLAN.md` step m8 (brief `prompts/mail-m08-invitation-implementation.md`), from `docs/EMAIL_ARCHITECTURE.md` sections 5.1, 5.3 and 9.1. **The invitation**: `POST /users` answers `201 { username, status: 'invited' }` and no password, since Cognito makes the temporary one and e-mails it; `createUser`'s success is that, and nothing else of the body is kept (section 13.5). Section 2, rule 6 loses its exception for a new user's password; section 13.7 says there is no password in the service. A fifth pair, **`resendInvitation(username)`** (`POST /users/{username}/invitation`, `202 { username, status: 'invited' }`; `user_not_found`, `not_invited`, `cannot_edit_admin`), the username checked before any request. Both calls answer `mail_unavailable` while e-mail is not switched on (`docs/EMAIL_ARCHITECTURE.md` section 13.2). `listUsers` and `updateUser` check each User's `status` too. Sections 13.1 to 13.9 brought in line with the code as it is, the parts of v13 included (`createUser(user)` with the four facts, `updateUser`). The journeys give a created account its password with `setPermanentPassword` of `local.ts`; a new journey, section 14.12, the invitation. |
 | v18 | 2026-11-27 | `docs/MULTILANGUAGE_PLAN.md` steps l4, l5 and l8 (brief `prompts/lang-l03-phase-a-implementation.md`), from `docs/MULTILANGUAGE_ARCHITECTURE.md` sections 4 and 9; built and tested on the local stack, not deployed. New section 26, **`LanguageService`**: `read()` (`GetUser`) on `readResult$`, `write(language)` (`UpdateUserAttributes`, the one attribute `locale`) on `writeResult$` and `writeState$`, straight at Cognito with the access token of the `SessionStore`, no route of the API; a value outside the list reads as `null` (decision 71). **The language is not in the session**: the id token never carries `locale` (`docs/MULTILANGUAGE_PLAN.md` finding F8), so the shell asks Cognito after each sign-in (decision P1 of that plan), and the `SessionStore` and `Session` are unchanged (decision 72). Section 26.8, **`LanguageMemory`**, the one entry of the browser's storage that keeps the page's language; rule 7 of section 2 names it. `cognito.ts` gains the targets `GetUser` and `UpdateUserAttributes` (section 10.1). **`AssistantService.send(text, language?)`**: the page's language goes in the body beside the text when given, checked by the shared `AssistantMessageBody`, whose `language` is optional (section 21, decision 73). The journey `frontend/tests/integration/language.test.ts` (section 26.7). |
+| v19 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal13, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9 and 13 and the API as `docs/ARCHITECTURE.md` section 4 describes it. **The sign-in by address**: `LoginService.login(email, password)`, the address read with the shared `EmailAddress`, a success `{ status, email, expiresAt }`; **the session without a role**: `Session` is the tokens and `email`, `cognito.ts` reads only `exp` from the access token (`toTokens`), the reason `no_role` is gone from the login and the refresh, and `person.role.ts` is removed (sections 4, 9, 10.1 and 11; decision 74, which withdraws decision 20). **The calendar in the path**: `calendarPath(calendarId, rest)` in `api.ts`, the calendar's identifier as the third constructor argument of the seven services of a calendar, `calendar_not_found` among the codes of each of their methods (section 10.2 and sections 15 to 19, 24 and 25; decision 75). **`MeService`** answers `PersonResponse`: the identifier, the address, the three details, `superuser`, the calendars with the role in each, the invitations (section 23). **`AssistantService(config, store, calendarId?)`** sends the calendar on screen with each message (section 21, decision 76). `HelloService`: the roles `superuser` and `person` (section 12). People are named by `userId` where they were by `username` (sections 10.2 and 19). `UsersService` takes the calendar and reads its list on the calendar's route; its other four calls send nothing: section 13 says what it is. The journeys: section 14.13, with the blocks that are skipped. Sections 15 to 19, 24 and 25 are edited in place where a path, a constructor or a list of codes changed; their other text stands. |
 
 ---
 
@@ -54,7 +55,8 @@ calendar settings (15), the availability types (16) and the availability rules (
 calendar view (18) and the appointments (19), which completed the services layer for the routes the
 API had then; since v8 the sign-out (20); since v9 the conversation with the assistant (21), whose
 six routes were added to the API afterwards; since v10 the change of one's own password (22), which
-calls Cognito and no route; since v18 the person's own language (26), also straight at Cognito.
+calls Cognito and no route; since v18 the person's own language (26), also straight at Cognito;
+since v19 every service of a calendar works inside the calendar it is built with (section 10.2).
 
 The services layer is implemented in `frontend/src/services/` (v2). It was created ahead of the
 front-end architecture document, as the one exception of `docs/FOLDER_STRUCTURE.md` section 7:
@@ -219,7 +221,7 @@ with `USER_PASSWORD_AUTH` needs no request signing and no secret (the app client
 | URL | `https://cognito-idp.eu-north-1.amazonaws.com/` | `http://localhost:9229/` |
 | Method | `POST` | same |
 | Headers | `Content-Type: application/x-amz-json-1.1`, `X-Amz-Target: AWSCognitoIdentityProviderService.InitiateAuth` | same |
-| Body | `{ "AuthFlow": "USER_PASSWORD_AUTH", "ClientId": "<client id>", "AuthParameters": { "USERNAME": "alice", "PASSWORD": "…" } }` | same |
+| Body | `{ "AuthFlow": "USER_PASSWORD_AUTH", "ClientId": "<client id>", "AuthParameters": { "USERNAME": "alice@example.com", "PASSWORD": "…" } }` | same |
 
 Success, HTTP 200:
 
@@ -236,7 +238,11 @@ the `x-amzn-ErrorType` header:
 
 Facts the design relies on:
 
-- The pool has `PreventUserExistenceErrors: ENABLED`, so an unknown username is answered
+- A person signs in with their **e-mail address**: the pool takes the address as the sign-in
+  name (`docs/ARCHITECTURE.md` section 5.1), so `USERNAME` carries it. `login(email, password)`
+  sends it as the shared rule `EmailAddress` reads it, without the spaces around it and in lower
+  case; a text that is no address is not sent, and fails as `invalid_credentials` (section 4.4).
+- The pool has `PreventUserExistenceErrors: ENABLED`, so an unknown address is answered
   exactly like a wrong password. The service does not distinguish them either.
 - An account whose password is temporary gets the challenge `NEW_PASSWORD_REQUIRED` instead of
   tokens (section 4.9). Any other challenge is handled defensively, as the failure `challenge`.
@@ -257,43 +263,57 @@ export type LoginConfig = {
 ### 4.3 Types
 
 ```ts
-import type { Role } from '@shared-calendar/shared';
-
-// What a signed-in user is, for the whole front end.
-export type Session = {
-  username: string;     // claim `username` of the access token: the <UserName> of the Hello message
-  role: Role;           // from claim `cognito:groups`, resolved with the shared "admin wins" rule
+// What Cognito gives at a sign-in and at a refresh.
+export type Tokens = {
   accessToken: string;  // sent as Authorization: Bearer on every API call
   idToken: string;
-  refreshToken: string; // for the later refresh service (REFRESH_TOKEN_AUTH, 7 days)
+  refreshToken: string; // for RefreshService (REFRESH_TOKEN_AUTH, 7 days)
   expiresAt: Date;      // claim `exp` of the access token (15 minutes)
 };
 
+// What a signed-in person is, for the whole front end: the tokens, and the address they signed
+// in with. A refresh changes the tokens only.
+export type Session = Tokens & {
+  email: string;        // the address typed at the sign-in, trimmed and in lower case
+};
+
 export type LoginFailureReason =
-  | 'invalid_credentials'      // NotAuthorizedException, UserNotFoundException (InvalidPasswordException locally)
+  | 'invalid_credentials'      // NotAuthorizedException, UserNotFoundException (InvalidPasswordException locally); a text that is no address
   | 'too_many_attempts'        // TooManyRequestsException, LimitExceededException
   | 'password_reset_required'  // PasswordResetRequiredException (cannot happen in v1; mapped anyway)
-  | 'challenge'                // 200 without AuthenticationResult (cannot happen in v1)
-  | 'no_role'                  // signed in, but in neither group: the API would answer 403 to everything
+  | 'challenge'                // 200 without AuthenticationResult, for any challenge but NEW_PASSWORD_REQUIRED
+  | 'session_expired'          // section 4.9
   | 'network'                  // fetch rejected: offline, DNS, CORS, refused
   | 'server'                   // HTTP 5xx, or a body that is not JSON
-  | 'unexpected';              // any other __type
+  | 'unexpected';              // any other __type; an access token whose claims cannot be read
 
-// v4: the success carries no token; the Session is in the SessionStore (rule 9, section 9.4).
+// The success carries no token; the Session is in the SessionStore (rule 9, section 9.4).
 export type LoginResult =
-  | { status: 'success'; username: string; role: Role; expiresAt: Date }
-  | { status: 'failure'; reason: LoginFailureReason; message: string }; // message: human text for the view, never the password
+  | { status: 'success'; email: string; expiresAt: Date }
+  | { status: 'failure'; reason: LoginFailureReason; message: string } // message: human text for the view, never the password
+  | { status: 'new_password_required'; username: string; refusal?: NewPasswordRefusal }; // section 4.9
 
 export type LoginState =
   | { status: 'idle' }
   | { status: 'pending'; username: string }
+  | { status: 'answering'; username: string } // section 4.9
   | LoginResult;
 ```
 
-`Session` is a front-end type, not a shared one: the back end never sees it. Since v4 only the
-`SessionStore` holds one; the login success repeats the three fields a view needs at once
-(`username`, `role`, `expiresAt`) and none of the tokens. `Role` and
-`resolveRole` come from `shared/`, so the front end classifies a token exactly as the API does.
+`Session` is a front-end type, not a shared one: the back end never sees it. Only the
+`SessionStore` holds one; the login success repeats the two fields a view needs at once (`email`,
+`expiresAt`) and none of the tokens. In `pending`, `answering` and `new_password_required` the
+field `username` is what the person typed to sign in, their e-mail address: Cognito's name for it.
+
+**The session holds no role (v19).** A person's role is theirs in one calendar: the same person
+may be the Administrator of one calendar and a User of another, and a super-user is one by the
+group `superuser` (`docs/ARCHITECTURE.md` section 3). Cognito's tokens say none of it that the
+page may rely on, and the sign-in asks for none of it: `LoginService` makes no call to the API.
+Who the person is and what they may do come from `GET /me`, which the shell asks for once the
+person is signed in (`MeService`, section 23; `docs/FRONTEND_ARCHITECTURE.md` section 5). So
+there is no failure `no_role` any more: an account in no calendar signs in, and `GET /me`
+answers it with no calendar. The module `person.role.ts`, which read a role from a session, is
+removed.
 
 ### 4.4 The class
 
@@ -347,6 +367,15 @@ Since v4 the request and the mapping of section 4.5 live in `cognito.ts`, shared
 and the success emitted on both streams carries no token (sections 9.4 and 10.1). Everything else
 is unchanged; the sketch above shows the v1 shape in one piece.
 
+**The address (v19).** `login(email, password)` reads what the person typed with the shared rule
+`EmailAddress` (`shared/src/api.ts`): the spaces around it go and it is put in lower case, and
+that is what `pending` carries, what Cognito is sent as `USERNAME`, and what the session keeps as
+`email`. A text the rule refuses is not sent: the attempt ends at once as
+`failure invalid_credentials` ("This is not an e-mail address"), the same reason as a wrong
+address or password, so the screen needs no sentence of its own for it. With Cognito's tokens the
+service writes `{ ...tokens, email }` to the store and gives
+`{ status: 'success', email, expiresAt }`.
+
 Reading the pipeline:
 
 1. `fromFetch` sends the request. It creates an `AbortController` and aborts the request when
@@ -363,16 +392,17 @@ Sequence for the cases of interest:
 | Event | `loginState$` | `loginResult$` |
 |---|---|---|
 | service created | `idle` | (nothing) |
-| `login('alice', pw)` | `pending alice` | |
+| `login('alice@example.com', pw)` | `pending alice@example.com` | |
 | Cognito answers 200 | `success` | `success` |
-| `login('alice', wrong)` | `pending alice` | |
+| `login('alice@example.com', wrong)` | `pending alice@example.com` | |
+| `login('alice', pw)`, no address | `pending alice`, then `failure invalid_credentials`, no request | `failure invalid_credentials` |
 | Cognito answers 400 NotAuthorized | `failure invalid_credentials` | `failure invalid_credentials` |
 | `login` again while pending | `pending` (the first attempt is aborted and never reports) | |
 | late subscriber | current state at once | last outcome at once |
 
 **`reset()` (v8).** The service lives as long as the page, and after a login its two
 streams hold the person: `loginState$` and `loginResult$` hold the last outcome, `{ status:
-'success', username, role, expiresAt }` (no token: rule 9), or the `pending` with the username
+'success', email, expiresAt }` (no token: rule 9), or the `pending` with the address
 typed. `reset()` puts the service back as it was when it was created. `LogoutService` calls it
 at a sign-out (section 20.4, decision 53); nothing else does.
 
@@ -441,7 +471,7 @@ function toLoginResult(status: number, text: string): LoginResult {
   if (status === 200) {
     const auth = (body as InitiateAuthResponse).AuthenticationResult;
     if (!auth?.AccessToken) return failure('challenge', 'Cognito asked for a challenge');
-    return toSession(auth);   // success, or failure('no_role')
+    return toTokens(auth);    // success, or failure('unexpected')
   }
   const type = String((body as CognitoError).__type ?? '').split('#').pop() ?? '';
   const reason = REASON_BY_TYPE[type] ?? (status >= 500 ? 'server' : 'unexpected');
@@ -449,16 +479,14 @@ function toLoginResult(status: number, text: string): LoginResult {
 }
 ```
 
-`toSession` decodes the access token's payload (the middle base64url part of the JWT, with
-`atob`, `TextDecoder` for UTF-8 and `JSON.parse`) and reads `username`, `cognito:groups` and `exp`.
-A token that cannot be decoded, or has no `username` or `exp`, and a 200 without `IdToken` or
-`RefreshToken`, give `failure('unexpected')`: inside `map`, never a thrown error, which
-`catchError` would misreport as `network`. A JSON body that is not an object (`null`) is read
-as `{}`. It does **not**
-verify the signature: the browser only displays these claims, and the API verifies the token
-on every call (architecture section 7). If `resolveRole(groups)` returns `null`, the outcome is
-`failure('no_role')`: the account is authenticated but can do nothing, and the view should say
-so rather than show an empty application.
+`toTokens` decodes the access token's payload (the middle base64url part of the JWT, with
+`atob`, `TextDecoder` for UTF-8 and `JSON.parse`) and reads `exp`, the one claim the page needs:
+who the person is and what they may do come from `GET /me` (section 4.3). A token that cannot be
+decoded, or has no `exp`, and a 200 without `IdToken` or `RefreshToken`, give
+`failure('unexpected')`: inside the pipeline, never a thrown error, which `catchError` would
+misreport as `network`. A JSON body that is not an object (`null`) is read as `{}`. It does
+**not** verify the signature: the browser only reads the expiry, and the API verifies the token
+on every call (architecture section 7).
 
 The message of a failure is for humans (Cognito's own text when there is one). It never contains
 the password, and the service never logs anything.
@@ -476,34 +504,34 @@ login.loginState$.subscribe((state) => {
   if (state.status === 'failure') errorBox.textContent = state.message;
 });
 login.loginResult$.pipe(filter((r) => r.status === 'success')).subscribe((r) => {
-  welcome.textContent = `Signed in as ${r.username}`; // no token here (rule 9)
+  welcome.textContent = `Signed in as ${r.email}`; // no token here (rule 9)
 });
 // Signed in or not, and the session itself: from the store only (section 9.5).
 store.session$.subscribe((session) => (session ? app.show(session) : app.showLogin()));
 
 // 2. then trigger
-form.onsubmit = () => login.login(usernameInput.value, passwordInput.value);
+form.onsubmit = () => login.login(emailInput.value, passwordInput.value);
 ```
 
 A view that only cares about outcomes uses `loginResult$`; a view that renders a form uses
 `loginState$`; both may be used together, as above.
 
-The service does not validate the username against the shared `Username` schema: Cognito is the
-authority for sign-in, and a round trip for an obviously malformed name costs nothing. The form
-may use the schema for an early hint if it wishes.
+The service reads the address with the shared `EmailAddress` rule (section 4.4), so that what
+Cognito is sent is what the API stores for an invited address; whether the address has an account
+is Cognito's to say, and the answer is the same as for a wrong password.
 
 ### 4.7 Security notes
 
 - The password lives in the method argument and the request body only (rule 6). It is not kept
   on the instance, not in `pending`, not in any state or result value.
 - Tokens go from Cognito's answer into the `SessionStore` and nowhere else (rule 9): the login
-  outcome on `loginResult$` and `loginState$` carries `username`, `role` and `expiresAt` only.
+  outcome on `loginResult$` and `loginState$` carries `email` and `expiresAt` only.
 - Tokens are in memory only. Persistence, if any, is a decision of the front-end architecture
   document, where it is open (`docs/FRONTEND_ARCHITECTURE.md` section 10, open point O3): the
   hosting was decided and deployed without it.
 - Nothing is logged by the service. If the front end later adds a logger, the `Session` and the
   request body are excluded by design, as the back end excludes tokens (CLAUDE.md hard rules).
-- The JWT is decoded without verification only to display claims; authorization always happens
+- The JWT is decoded without verification only to read its expiry; authorization always happens
   server-side.
 
 ### 4.8 The services that follow
@@ -559,15 +587,15 @@ export type LoginState = /* idle, pending, LoginResult as before */ | { status: 
 
 **The service.** `login` reads the answer with `toSignInOutcome` (section 10.1). On the challenge
 it keeps `{ username, session }` in a private field and gives `new_password_required` with the
-username: the session is a secret for its 3 minutes and is never in a state, a result or a log,
+username, which is the address typed: the session is a secret for its 3 minutes and is never in a state, a result or a log,
 like the tokens (rule 9) and the password (rule 6). Then:
 
 - `choosePassword(newPassword)`: without an open challenge it does nothing. Otherwise the state
   becomes `answering`; a password the shared rule (`passwordProblems`) refuses is never sent and
   gives `new_password_required` with the refusal `new_password_refused` and its problems; a good one
   goes to `RespondToAuthChallenge`, read by `toChallengeOutcome`:
-  - tokens: settled as a sign-in (`settle`): the session to the store, then `success`; or
-    `no_role`, `unexpected`; the challenge is closed;
+  - tokens: settled as a sign-in (`settle`): the session to the store, with the address the
+    challenge was opened for, then `success`; or `unexpected`; the challenge is closed;
   - `NotAuthorizedException` (or `ExpiredCodeException`): the failure `session_expired`, the
     challenge forgotten. The service keeps no clock: Cognito says when the 3 minutes are over;
   - `InvalidPasswordException` (`password_refused`), the throttling types, a 5xx, a body that is
@@ -633,10 +661,11 @@ The global `fetch` is replaced with `vi.stubGlobal('fetch', vi.fn())` and answer
 
 | Test | Stub answer | Expect |
 |---|---|---|
-| success | 200 with three tokens, access token's payload `{ username: 'alice', 'cognito:groups': ['user'], exp }` | `loginResult$` emits exactly `{ status: 'success', username: 'alice', role: 'user', expiresAt }` with `expiresAt` from `exp`; `loginState$` emitted `idle`, `pending`, `success` in this order; the store holds the session with the three tokens (v4) |
+| success | 200 with three tokens, access token's payload `{ exp }` | `loginResult$` emits exactly `{ status: 'success', email: 'alice@example.com', expiresAt }` with `expiresAt` from `exp`; `loginState$` emitted `idle`, `pending`, `success` in this order; the store holds the session with the three tokens (v4) |
 | request shape | any | fetch called once with the URL from config, `POST`, both headers, body with `USER_PASSWORD_AUTH`, the client id and the credentials |
-| admin wins | groups `['user', 'admin']` | `role: 'admin'` |
-| no group | groups absent | `failure no_role`; `loginState$` ends in `failure` |
+| the address as sent (v19) | `'  Alice@Example.COM '` typed | the request's `USERNAME`, the `pending` and the success carry `alice@example.com` |
+| no address (v19) | `'alice'` typed | no request; `failure invalid_credentials` |
+| a token without `exp` | 200, the access token's payload without `exp` | `failure unexpected` |
 | wrong password | 400 `NotAuthorizedException` | `failure invalid_credentials` with Cognito's message |
 | throttled | 400 `TooManyRequestsException` | `failure too_many_attempts` |
 | unknown error class | 400 `SomethingElseException` | `failure unexpected` |
@@ -647,7 +676,7 @@ The global `fetch` is replaced with `vi.stubGlobal('fetch', vi.fn())` and answer
 | cancel | first fetch pending, `login` called again | the first request's `signal.aborted` is `true`; only the second answer is emitted |
 | late subscriber | subscribe after a success | `loginResult$` replays the success; `loginState$` gives the current `success` |
 | no leak | success and failure answers | no state or result value contains the password string, nor any of the three tokens (v4, rule 9) |
-| reset after a success (v8) | 200, then `reset()` | `loginState$` gives `idle`; a late subscriber of `loginResult$` receives nothing; no value either stream now gives holds the username; the store is untouched |
+| reset after a success (v8) | 200, then `reset()` | `loginState$` gives `idle`; a late subscriber of `loginResult$` receives nothing; no value either stream now gives holds the address; the store is untouched |
 | reset while pending (v8) | first fetch pending, `reset()`, then the fetch answers 200 | the request's `signal.aborted` is `true`; no outcome on either stream; the store stays empty |
 | reset keeps the subscribers (v8) | subscribe, success, `reset()`, a second login | the subscriber of before receives both outcomes and nothing in between |
 | reset before any login (v8) | `reset()` | `idle`; nothing on `loginResult$`; no request |
@@ -661,7 +690,6 @@ The first sign-in (v16, section 4.9), in a block of its own:
 | the rule refuses it | the challenge | no request; `new_password_required` with `new_password_refused` and the problems; the next good one is sent |
 | the 3 minutes over | the challenge, then 400 `NotAuthorizedException` | `failure session_expired`; the challenge forgotten; the store empty |
 | refused, challenge open (`it.each`) | `InvalidPasswordException`, `LimitExceededException`, a 500, a rejected `fetch` | `new_password_required` with `password_refused`, `too_many_attempts`, `server`, `network`; the next answer is sent with the same session |
-| tokens of an account in no group | the challenge, then tokens without groups | `failure no_role`; the challenge closed; the store empty |
 | no challenge | — | `choosePassword` sends nothing and changes no state |
 | Cancel | the challenge, then `reset()` | `idle`, nothing replayed, the challenge forgotten |
 | a new sign-in | the challenge, then `login` | the challenge forgotten before the sign-in's answer |
@@ -669,7 +697,7 @@ The first sign-in (v16, section 4.9), in a block of its own:
 | no leak | the challenge, a refusal, tokens | no state or result holds the session, a password or a token |
 
 `jwt.test.ts`: decodes a known payload, handles base64url characters (`-`, `_`) and missing
-padding, and throws on a string that is not a JWT (which `toSession` maps to `failure
+padding, and throws on a string that is not a JWT (which `toTokens` maps to `failure
 unexpected`).
 
 ---
@@ -681,10 +709,10 @@ unexpected`).
 2. Against the local stack (`DYNAMODB_PORT=8002 npm run local:up -w backend` and
    `npm run local:api -w backend` running), `RUN_INTEGRATION=1 npm run test:unit -w frontend`
    runs `tests/integration/login.service.test.ts`, which calls `new LoginService({ cognitoUrl:
-   'http://localhost:9229/', clientId: <CLIENT_ID of env.local.json> }).login('alice',
-   'Alice-Local-Pass-1!')` and receives `success` with `role: 'user'`; `admin` /
-   `Admin-Local-Pass-1!` receives `role: 'admin'`; a wrong password receives
-   `invalid_credentials`, and so does an unknown user. `expiresAt` equals the access token's
+   'http://localhost:9229/', clientId: <CLIENT_ID of env.local.json> }).login('alice@example.com',
+   'Alice-Local-Pass-1!')` and receives `success` with the address and no role (v19);
+   `  Admin@Example.com ` / `Admin-Local-Pass-1!` receives the success for `admin@example.com`;
+   a wrong password receives `invalid_credentials`, and so does an unknown address. `expiresAt` equals the access token's
    `exp`; cognito-local issues 24-hour tokens, so the 15-minute validity of architecture
    section 3.1 is a cloud property, not checked locally.
 3. The access token of the success is accepted by `POST /hello` on `http://127.0.0.1:3000`
@@ -714,8 +742,8 @@ unexpected`).
 | 16 | The store's writes are guarded: `replace(previous, next)`, `clear(only)` | Section 9.2. A late answer must not revive a session after logout or clear a newer one. Beyond brief 32; the store's public surface grows by one method and one optional argument. |
 | 17 | 401, and 403 without `error`, mean "token rejected" and clear the store; a handler's 403 and API Gateway's 500 do not | Brief 32, correction 1; architecture section 4. Section 9.4. |
 | 18 | Every request answered with one per-route list of error codes, typed against `ApiErrorCode`; a code outside the list is `unexpected` | Brief 32, decision 6: failure reasons typed per service, from `shared/`, not a second list. The list is the route's row of architecture section 4, and `satisfies readonly ApiErrorCode[]` stops it from inventing a code (section 10.2). |
-| 19 | A refresh success carries `username` and `expiresAt`, no token | Rule 9: tokens live only in the store. The view takes the session from `session$` (section 11.3). |
-| 20 | A refreshed token in neither group clears the store (`no_role`) | Beyond brief 32. The API would answer 403 to every call; same reasoning as decision 5. Only an operator removing a user's groups by hand can cause it. |
+| 19 | A refresh success carries the person's `email` (`username` until v19) and `expiresAt`, no token | Rule 9: tokens live only in the store. The view takes the session from `session$` (section 11.3). |
+| 20 | *Withdrawn in v19 (decision 74): no token is read for a role, so there is no `no_role`.* Until then: a refreshed token in neither group cleared the store (`no_role`) | Beyond brief 32. The API would answer 403 to every call; same reasoning as decision 5. Only an operator removing a user's groups by hand can cause it. |
 | 21 | A refresh keeps the old refresh token, unless Cognito's answer carries a new one | Brief 32, decision 3, plus forward compatibility: with refresh-token rotation (off in this pool) Cognito would send a new one, and keeping the old would break the next refresh. |
 | 22 | Automatic refresh: `start()` arms one refresh 60 s before each session's `expiresAt`; no retry | Brief 32, decision 3. A failed refresh for `network` or `server` leaves the session, which expires on its own (section 11.4). A retry loop would add policy (how often, how long) that nothing asks for yet. |
 | 23 | Every call goes `idle` → `pending` → outcome, even when it is answered without a request (`not_signed_in`, an invalid username) | One state machine for the view, whatever the cause. The outcome follows `pending` synchronously. |
@@ -725,7 +753,7 @@ unexpected`).
 | 28 | The `SessionStore` is the only place that holds tokens (rule 9); no result, state or service field carries one | The user's decision on reviewing v4 part A. One holder means one place to clear: after logout or expiry no replayed stream still holds a token. It changes `LoginService`'s success (decision 4). |
 | 27 | The missing CORS configuration of the API is recorded as a known gap, not fixed | Brief 32, correction 2. It belongs to the front-end architecture (hosting); the tests run in Node, which does not apply CORS (section 10.3). Closed on 2026-11-21 without a change to the API: the page and the API share one origin (section 10.3). |
 | 29 | `ApiRequest` is a union: `GET` and `DELETE` take no `body` (`body?: never`), `POST`, `PUT` and `PATCH` may; `query?: Record<string, string>` encoded with `URLSearchParams`, keys in the order given, no `?` when absent or empty | Brief 54, point 1 (spec 16.1). The compiler refuses a body where fetch would refuse it (`GET`) or the API reads none (`DELETE`). `query` is added now for step 54's routes 15 and 16; `api.test.ts` proves it. |
-| 30 | `ApiFailure.conflicts` is set only with `availability_conflict` (a route code); the service keeps the entries whose `appointmentId`, `username`, `start`, `end` are strings, copied field by field; a missing or non-array list gives `[]`; the reason stays `availability_conflict` in every case | Brief 54, point 1. The view can always list what it got, and a malformed answer does not turn a known refusal into `unexpected`. Copying the four fields keeps anything else the server might add out of the view (section 17.7). |
+| 30 | `ApiFailure.conflicts` is set only with `availability_conflict` (a route code); the service keeps the entries whose `appointmentId`, `userId` (`username` until v19), `start`, `end` are strings, copied field by field; a missing or non-array list gives `[]`; the reason stays `availability_conflict` in every case | Brief 54, point 1. The view can always list what it got, and a malformed answer does not turn a known refusal into `unexpected`. Copying the four fields keeps anything else the server might add out of the view (section 17.7). |
 | 31 | `pending` carries **every argument of the call under the API contract's names** from `shared/` (`typeId`, `patternId`, `windowId`, `date`, `name`, `windows`); a whole-object argument is named after its object (`settings`, `pattern`, `window`); a load with no argument carries nothing. A load's streams are named after what it loads (`settingsResult$`, `typesResult$`, `patternsResult$`, `listUsersResult$`), every other method's after the method (`updateResult$`, `createResult$`, `renameResult$`, `removeResult$`, `createPatternResult$`, …), each with its `…State$` | Brief 54, point 2; step 54 copies it. Generalises `deleteUserState$`'s `username` (decision 24) so that a view can show what is pending without keeping its own copy. The names follow spec 16.2. |
 | 32 | The error codes of each route are architecture section 4's, which governs where it describes a route (architecture v12). Spec 11.1 v13 differed on two routes: route 9 (`PUT /calendar/patterns/{patternId}`) has no `limit_reached` (v13 wrote "as #8"; **spec v14 writes the list out without it**), route 10 (`DELETE /calendar/patterns/{patternId}`) no `availability_overlap` (spec footnote 1: never answered); if either arrived it would be `unexpected`. `forbidden`, `invalid_json` and `internal_error` are normal reasons. `type_not_found` is one reason for its 404 (path) and its 409 (body) | Brief 54, point 4; route 9 found while implementing, corrected in spec v14 on review. Route 10 stays as the spec's footnote explains it; section 16 of the spec is historical for these services once this document has them. One reason per meaning: the view's text is the same for both `type_not_found` statuses. |
 | 33 | Validation before sending: each method parses its input with the shared schema (path first, then body, the handler's order) and on failure answers `invalid_request` with no request sent; the `message` is the first zod issue with its field, `end: end must be after start` (path joined with `.`; without a path the message alone), built by `invalidRequest` in `api.ts`; on success the service sends **zod's parsed output** (the trimmed name), not the caller's input. Nothing that only the server knows is checked (`date_in_past`, overlaps, conflicts, limits, unknown types) | Brief 54, point 5 (spec 16.4). As `UsersService` with `Username`: the front end refuses exactly what the API refuses, by construction. Sending the parsed output means the request is the one the schema accepted. `invalidRequest` takes the error's shape, so `frontend/src` still imports no `zod` (no new allowed import). |
@@ -769,6 +797,9 @@ unexpected`).
 | 71 | **The person's language is read and written straight at Cognito**, by `LanguageService` with the person's access token from the store: `GetUser` and `UpdateUserAttributes` with the one attribute `locale`, no route of the API and no username, as `ChangePasswordService` does (decision 66). The app client may write `locale` and no other attribute. A read keeps only a language of the list: a missing value, any other word (`fr`) and a language with a region (`it-IT`) are `null`, through `readLanguage` of `shared/` | `docs/MULTILANGUAGE_PLAN.md` finding F11 and step l5. Cognito changes the attribute of the token's owner and nobody else, so "only one's own" holds by construction; Cognito stores any word, so every reader checks it (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 4.1) |
 | 72 | **The language is not part of the session.** `Session` and `SessionStore` are unchanged: the shell reads the language with `LanguageService.read()` after each sign-in, before the frame is shown, and keeps it as the page's language; a refresh of the tokens does not read it again | Decision P1 of the Product Owner in `docs/MULTILANGUAGE_PLAN.md`: the local Cognito never puts `locale` into the id token (finding F8), so the page asks Cognito, by the same path locally and in the cloud. The id token is not read for the language at all |
 | 73 | **`AssistantService.send` takes the page's language as an optional second argument**, sent in the body beside the text and checked by the shared `AssistantMessageBody`, whose `language` is optional and one of the list. The service still chooses nothing: the caller gives the language | `docs/MULTILANGUAGE_PLAN.md` step l8, `docs/MULTILANGUAGE_ARCHITECTURE.md` section 9: the server uses it for a first message written in none of the calendar's languages. Optional so that a call without it keeps the body `{ text }` |
+| 74 | **The session holds no role, and the sign-in asks for none** (v19). `Session` is Cognito's tokens and the address typed; `LoginService` makes no call to the API; the role of a person in a calendar, and whether they are a super-user, come from `GET /me` (`MeService`), which the shell asks for when a session arrives. So `no_role` is gone, and decision 20 with it | `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 13: a role is a person's in one calendar, so no single role can be read from a token. One source, the API, which decides every answer anyway; a sign-in that needed the API would fail for an outage that is not Cognito's |
+| 75 | **A service of a calendar is built with the calendar's identifier**, its third constructor argument, and builds every path with `calendarPath`; no method takes a calendar (v19) | The methods and their streams keep their shape, so the screens' logic did not change; an object cannot be asked for another calendar by mistake; a change of calendar is a new set of services, which also drops every replayed answer of the old one |
+| 76 | **`AssistantService` takes the calendar on screen as an optional third constructor argument** and sends it with each message; the other calls carry none (v19) | `docs/ARCHITECTURE.md` section 4, "The calendar on the person's screen": only a message names it. Optional, since the conversation is the person's over every calendar and is also reached from a screen that shows none |
 
 ---
 
@@ -802,7 +833,7 @@ After an expiry `loginState$` still shows the last attempt's `success`: the view
 or not" from `session$` only.
 
 **The person's language is not in the session** (v18, decision 72). A `Session` holds the tokens,
-the username, the role and the expiry, nothing else. The id token never carries the attribute
+the address the person signed in with and the expiry, nothing else (no role: section 4.3). The id token never carries the attribute
 `locale` (`docs/MULTILANGUAGE_PLAN.md` finding F8), so the shell asks Cognito for it after each
 sign-in with `LanguageService.read()` (section 26) and keeps the answer as the page's language,
 outside the store.
@@ -880,7 +911,7 @@ the moment the token stops working, instead of discovering it from a failed API 
 | `LoginService` | `set(session)` | A login succeeds |
 | the store itself | `clear()` | `expiresAt` is reached |
 | `RefreshService` (section 11) | `replace(old, new)` | A refresh succeeds, before `expiresAt` |
-| `RefreshService` (section 11) | `clear(old)` | Cognito rejects the refresh token (`NotAuthorizedException`: expired or revoked, e.g. the user was deleted), or the new token has no role |
+| `RefreshService` (section 11) | `clear(old)` | Cognito rejects the refresh token (`NotAuthorizedException`: expired or revoked, e.g. the account was ended) |
 | the API helper (section 10.2) | `clear(used)` | The API rejects the token: see the table below |
 | `LogoutService` (section 20, v8) | `clear()` | The user signs out: at the press, before Cognito is told |
 
@@ -894,7 +925,8 @@ only when the `Authorization` header is missing. A handler's 403 has the `ApiErr
 |---|---|---|
 | 403 with API Gateway's body, without an `error` field | Token rejected (expired, invalid, wrong client) | `clear(used)` |
 | 401 | Header missing: cannot happen when a session exists, so the session is not usable either | `clear(used)` |
-| 403 with an `error` field (`forbidden`, `cannot_delete_admin`) | Role or target refused; the token is fine | Unchanged |
+| 403 with an `error` field (`forbidden`) | Role or target refused; the token is fine | Unchanged |
+| 404 `calendar_not_found` (v19) | The person is nothing on the calendar of the path, or it does not exist; the token is fine | Unchanged |
 | 500 with API Gateway's body | Authorizer outage (architecture section 4): not the caller's fault | Unchanged |
 
 `used` is the session whose access token was sent (guarded write, section 9.2).
@@ -918,7 +950,8 @@ a token the API rejected, a refresh Cognito refused) clear the store and send no
 ### 9.5 Who reads
 
 - **The view** subscribes to `session$`: `null` → the login form; a session → the application,
-  with `username` and `role` for the header and for which actions to offer (admin or user).
+  with `email` for the header. Which actions to offer, the Administrator's or a User's, is not in
+  the session: the shell reads it from `GET /me` for the calendar on screen (section 23).
 - **The API services** (`HelloService`, `UsersService`) read the token when the call is
   made, not when the service is built, through the shared helper of section 10.2:
 
@@ -963,7 +996,7 @@ outlive the tab by up to the refresh token's 7 days.
 - The guarded writes (section 9.2) keep a late answer from reviving a session after logout, or
   from clearing a newer one.
 - **The store is the only holder of tokens** (rule 9, decision 28). The services' replayed
-  streams (`loginResult$`, `refreshResult$`, and the states) carry `username`, `role` and
+  streams (`loginResult$`, `refreshResult$`, and the states) carry the address and
   `expiresAt` at most, so clearing the store removes every token from the front end. Until v3 a
   login success carried the `Session`, which `loginResult$` kept replaying after a logout.
   Since v8 there is one exception, bounded in time: the copy of the refresh token inside the
@@ -1087,7 +1120,7 @@ readers with a mapping of its own.
 ```ts
 import { Observable } from 'rxjs';
 import { fromFetch } from 'rxjs/fetch';
-import type { Session } from './login.types';
+import type { Tokens } from './login.types';
 
 export type CognitoConfig = { cognitoUrl: string; clientId: string };
 
@@ -1097,13 +1130,12 @@ export type AuthFailureReason =
   | 'too_many_attempts'       // TooManyRequestsException, LimitExceededException
   | 'password_reset_required' // PasswordResetRequiredException
   | 'challenge'               // 200 without AuthenticationResult
-  | 'no_role'                 // the access token is in neither group
   | 'server'                  // 5xx, or a body that is not JSON
   | 'unexpected';             // any other __type; an access token whose claims cannot be read
-// Internal to the two Cognito services: the session in a success goes straight to the store,
-// and only a token-free outcome reaches a subject (rule 9).
+// Internal to the two Cognito services: the tokens of a success go into a session and straight
+// to the store, and only a token-free outcome reaches a subject (rule 9).
 export type AuthOutcome =
-  | { status: 'success'; session: Session }
+  | { status: 'success'; tokens: Tokens }
   | { status: 'failure'; reason: AuthFailureReason; message: string };
 
 // The request. Emits one { status, text } and completes; errors only when fetch rejects.
@@ -1133,12 +1165,12 @@ export function toAuthOutcome(status: number, text: string, refreshToken?: strin
 export function describe(err: unknown): string;
 ```
 
-`toSession` (section 4.5) moves here, private to the module, with the one change that it
-takes the refresh token to keep.
+`toTokens` (section 4.5; `toSession` until v19) is here, private to the module: it takes the
+refresh token to keep, and reads only `exp` from the access token.
 
 **`LoginService` after the refactoring.** The request and the mapping are unchanged. Two
 things change: the second constructor argument, and the success, which writes the session to the
-store and emits `{ username, role, expiresAt }` (rule 9). The unit and integration tests change
+store and emits `{ email, expiresAt }` (rule 9). The unit and integration tests change
 for those two only: the success tests read the tokens from the store, and "no leak" also checks
 that no outcome contains a token.
 
@@ -1149,12 +1181,13 @@ export class LoginService {
   // … the two subjects and `pending`, as in section 4.4 …
   constructor(private readonly config: LoginConfig, private readonly store: SessionStore) {}
 
-  login(username: string, password: string): void {
+  login(email: string, password: string): void {
+    const username = email; // the address as the shared rule reads it (section 4.4)
     this.pending?.unsubscribe(); // aborts the previous fetch; its answer is discarded
     this.stateSubject.next({ status: 'pending', username });
     this.pending = initiateAuth(this.config, 'USER_PASSWORD_AUTH', { USERNAME: username, PASSWORD: password })
       .pipe(
-        map(({ status, text }) => this.settle(toAuthOutcome(status, text))),
+        map(({ status, text }) => this.settle(username, toAuthOutcome(status, text))),
         catchError((err: unknown) => of(failure('network', describe(err)))),
         tap((result) => this.stateSubject.next(result)),
       )
@@ -1162,14 +1195,13 @@ export class LoginService {
   }
 
   // Writes the session to the store first (section 9.4), then returns the outcome for the
-  // streams, without any token (rule 9).
-  private settle(outcome: AuthOutcome): LoginResult {
+  // streams, without any token (rule 9). `email` is the address the tokens were given for.
+  private settle(email: string, outcome: AuthOutcome): LoginResult {
     if (outcome.status === 'success') {
-      const { username, role, expiresAt } = outcome.session;
-      this.store.set(outcome.session);
-      return { status: 'success', username, role, expiresAt };
+      this.store.set({ ...outcome.tokens, email });
+      return { status: 'success', email, expiresAt: outcome.tokens.expiresAt };
     }
-    // For a login, Cognito's "not authorized" is a wrong username or password.
+    // For a login, Cognito's "not authorized" is a wrong address or password.
     if (outcome.reason === 'not_authorized') return { ...outcome, reason: 'invalid_credentials' };
     return outcome as LoginResult; // every other AuthFailureReason is also a LoginFailureReason
   }
@@ -1228,7 +1260,7 @@ export type RevokeOutcome =
 export function toRevokeOutcome(status: number, text: string): RevokeOutcome;
 ```
 
-`toAuthOutcome` and `toSession` do not change. The two mappings stay apart: a login's
+`toAuthOutcome` and `toTokens` do not change. The two mappings stay apart: a login's
 `NotAuthorizedException` is a wrong password, and `RevokeToken` has error types that
 `InitiateAuth` never answers.
 
@@ -1272,7 +1304,7 @@ export type ApiOk = { status: 'ok'; httpStatus: number; body: unknown };
 
 // A union (v6, decision 29): the compiler refuses a body where fetch would (GET) or the API reads none (DELETE).
 type ApiRequestBase<C extends ApiErrorCode> = {
-  path: string;                    // '/hello', '/users', '/calendar/types/<encoded typeId>'
+  path: string;                    // '/hello', '/me', calendarPath(calendarId, '/types/<encoded typeId>')
   query?: Record<string, string>;  // URLSearchParams, keys in the order given; no '?' when absent or empty
   codes: readonly C[];             // the route's error codes (architecture section 4)
 };
@@ -1281,8 +1313,8 @@ export type ApiRequest<C extends ApiErrorCode> =
   | (ApiRequestBase<C> & { method: 'POST' | 'PUT' | 'PATCH'; body?: unknown }); // body sent as JSON
 ```
 
-`AppointmentConflict` is the shared type of spec 6.7 (`{ appointmentId, username, start, end }`,
-all strings). v5 had `method: 'POST' | 'DELETE'` and neither `query` nor `conflicts`; the services
+`AppointmentConflict` is the shared type of spec 6.7 (`{ appointmentId, userId, start, end }`,
+all strings; `userId` is the person's identifier, `docs/ARCHITECTURE.md` section 4). v5 had `method: 'POST' | 'DELETE'` and neither `query` nor `conflicts`; the services
 of v5 needed no edit for the change.
 
 **The function**
@@ -1356,6 +1388,28 @@ services keep only their subjects, their pipelines and their shape checks:
 | `invalidRequest(error)` | The failure of a check made before any request (decision 33): `invalid_request` with the first issue of a shared schema's error, `<field>: <message>`, the field path joined with `.` (`windows.1.end: end must be after start`); an issue without a path gives its message alone (`Unrecognized key: "timeZone"`). It takes the error's shape (`{ issues: { path, message }[] }`), not zod's type: `frontend/src` may not import `zod` (section 5). |
 | `unexpectedAnswer(answer)` | `unexpected`, `API answered <status> with an unexpected body`: a 2xx that fails a service's shape check (decision 34). `HelloService` and `UsersService`' create and delete keep their own identical lines (v5). |
 | `hasString(value, key)` | Whether a parsed body is an object with a string `key`: the shape checks of decision 34. |
+| `calendarPath(calendarId, rest)` (v19) | The path of a route of one calendar: `/calendars/<encoded calendarId>` followed by `rest`, which starts with a slash or is empty (`calendarPath(id, '/settings')`, `calendarPath(id, '/types/' + encodeURIComponent(typeId))`). Every service of a calendar builds each of its paths with it (decision 75). |
+
+**The calendar in the path (v19, decision 75).** Every route of a calendar is under
+`/calendars/{calendarId}` (`docs/ARCHITECTURE.md` section 4, "The calendar in the path"). A
+service of a calendar receives the identifier as its third constructor argument, after the
+configuration and the store, and keeps it for its life: `new AppointmentsService(config, store,
+calendarId)`. So a service object belongs to one calendar; the shell makes the services anew when
+the calendar on screen changes (`docs/FRONTEND_ARCHITECTURE.md` section 5). The eight services
+built so: `CalendarSettingsService`, `AvailabilityTypesService`, `AvailabilityRulesService`,
+`CalendarService`, `AppointmentsService`, `MailService`, `MailSettingsService`, and
+`AssistantService`, whose `calendarId` is optional and goes into a body, not a path (section 21).
+The services of the person and of the account take none: `LoginService`, `RefreshService`,
+`LogoutService`, `ChangePasswordService`, `LanguageService`, `HelloService`, `MeService`.
+`UsersService` takes none yet (section 13). The identifier is not checked before sending: the
+shell takes it from `GET /me`, and the API answers `400 invalid_request` to one that is no ULID.
+
+**`calendar_not_found` (v19).** Every route of a calendar answers `404 calendar_not_found` to a
+person who is nothing on it, and to a calendar that does not exist, the same answer for both. It
+is in the list of codes of every method of the seven services of a calendar, so it reaches the
+caller as the reason `calendar_not_found`, never as `unexpected`. The store is left alone: the
+token is fine. It can happen while a person is on a calendar's screen: the Administrator removed
+them, or the calendar was deleted, since the page read `GET /me`.
 
 **Security notes**
 
@@ -1363,7 +1417,7 @@ services keep only their subjects, their pipelines and their shape checks:
   `Authorization` header: never into the URL, the outcome or a message.
 - A path parameter is passed through `encodeURIComponent` by the caller (section 13), after the
   shared schema has accepted it (`Username`; since v6 `TypeIdParam`, `PatternIdParam`,
-  `WindowIdParam`, `DateParam`). Query values go through `URLSearchParams`, which encodes them.
+  `WindowIdParam`, `DateParam`); the calendar's identifier is encoded by `calendarPath`. Query values go through `URLSearchParams`, which encodes them.
 - Nothing is logged.
 
 ### 10.3 The API has no CORS configuration, and needs none
@@ -1423,7 +1477,7 @@ section 6, which stays unchanged):
 | `cognitoRequest` (v10) | one POST with `AWSCognitoIdentityProviderService.<target>` for each of the four targets and the body as JSON, no `keepalive` unless `init` gives it; no client id needed; what `init` adds is passed on, its own method, headers and body are not |
 | request, `RespondToAuthChallenge` (v16) | one POST with `AWSCognitoIdentityProviderService.RespondToAuthChallenge` and the body `{ ChallengeName: 'NEW_PASSWORD_REQUIRED', ClientId, Session, ChallengeResponses: { USERNAME, NEW_PASSWORD } }` exactly, no `keepalive` |
 | `toSignInOutcome` (v16) | the challenge with a session → `new_password_required` with it, nothing of the attributes; without a session, with an empty one or one that is not a text, and another challenge → `failure challenge`; a 200 that is not JSON → `server`; tokens and refusals as `toAuthOutcome` |
-| `toChallengeOutcome` (v16) | tokens → `success`; tokens without a group → `no_role`; `NotAuthorizedException`, `ExpiredCodeException` and a namespaced one → `expired` with Cognito's message; `InvalidPasswordException` → `password_refused`; the two throttling types → `too_many_attempts`; another type → `unexpected`; a 5xx without type or message → `server`, `Cognito answered <status>`; not JSON → `server` |
+| `toChallengeOutcome` (v16) | tokens → `success`; `NotAuthorizedException`, `ExpiredCodeException` and a namespaced one → `expired` with Cognito's message; `InvalidPasswordException` → `password_refused`; the two throttling types → `too_many_attempts`; another type → `unexpected`; a 5xx without type or message → `server`, `Cognito answered <status>`; not JSON → `server` |
 | `readCognitoBody`, `readCognitoError` (v10) | an object as it is, other JSON as `{}`, a text that is not JSON (`''` included) as `undefined`; the class behind a namespace prefix; a message that is not a string as absent |
 
 `api.test.ts` (every row subscribes to `apiCall(...)` first, with a real `SessionStore`):
@@ -1481,7 +1535,7 @@ architecture section 6.4) or not one at all: HTTP 400 `NotAuthorizedException`.
 **Checked against cognito-local (2026-11-05)**, with the local stack running: it implements
 `REFRESH_TOKEN_AUTH`. After alice's login, a refresh answered 200 with a new `AccessToken` and
 `IdToken` (different `jti` and `iat`, `exp` 24 hours ahead), without `RefreshToken`, like the
-cloud, and `POST /hello` accepted the new token (`201`, `Hello World, I am alice`). A garbage
+cloud, and `POST /hello` accepted the new token (`201`, then `Hello World, I am alice`). A garbage
 refresh token answered 400 `{ "__type": "NotAuthorizedException", "message": "User not
 authorized" }`, without the `x-amzn-ErrorType` header (the mapping reads `__type`). So
 `RefreshService` is tested locally like `LoginService`, with no stand-in. One difference stays:
@@ -1500,7 +1554,6 @@ export type RefreshConfig = CognitoConfig; // the same values as LoginConfig
 export type RefreshFailureReason =
   | 'not_signed_in'     // the store is empty: nothing to refresh, no request
   | 'session_rejected'  // NotAuthorizedException, UserNotFoundException: refresh token expired, revoked or unknown
-  | 'no_role'           // the new access token is in neither group (decision 20)
   | 'too_many_attempts' // TooManyRequestsException, LimitExceededException
   | 'network'           // fetch rejected
   | 'server'            // 5xx, or a body that is not JSON
@@ -1508,7 +1561,7 @@ export type RefreshFailureReason =
 
 // A success carries no token: the new session is in the store (decision 19).
 export type RefreshResult =
-  | { status: 'success'; username: string; expiresAt: Date }
+  | { status: 'success'; email: string; expiresAt: Date } // the address of the sign-in
   | { status: 'failure'; reason: RefreshFailureReason; message: string };
 
 export type RefreshState = { status: 'idle' } | { status: 'pending' } | RefreshResult;
@@ -1569,11 +1622,12 @@ export class RefreshService {
   // Writes the store first (guarded, section 9.2), then returns the outcome for the streams.
   private settle(started: Session, outcome: AuthOutcome): RefreshResult {
     if (outcome.status === 'success') {
-      this.store.replace(started, outcome.session);
-      return { status: 'success', username: outcome.session.username, expiresAt: outcome.session.expiresAt };
+      // The person stays the one of the sign-in: only the tokens are new.
+      this.store.replace(started, { ...started, ...outcome.tokens });
+      return { status: 'success', email: started.email, expiresAt: outcome.tokens.expiresAt };
     }
     const reason = REASON[outcome.reason];
-    if (reason === 'session_rejected' || reason === 'no_role') this.store.clear(started);
+    if (reason === 'session_rejected') this.store.clear(started);
     return failure(reason, outcome.message);
   }
 }
@@ -1604,7 +1658,7 @@ Reading it:
 | `reset()` (v8) | `idle`; a refresh in flight is aborted and never reports | (nothing; a late subscriber gets nothing) | unchanged |
 
 **`reset()` (v8).** Like the `LoginService`, this service lives as long as the page,
-and after a renewal its streams hold `{ status: 'success', username, expiresAt }`: the name of
+and after a renewal its streams hold `{ status: 'success', email, expiresAt }`: the address of
 the person who was signed in. `reset()` is the `LoginService`'s (section 4.4), line for line:
 it aborts a refresh in flight, overwrites the result stream's buffer with an `undefined` that
 is never passed on, and sets the state to `idle`. It leaves the schedule of `start()` alone:
@@ -1620,9 +1674,8 @@ never read. The guard stays, for a refresh that a new login overtakes.
 
 | `AuthOutcome` (section 10.1) | `RefreshResult` | Store |
 |---|---|---|
-| `success` | `success` with `username`, `expiresAt` | `replace(started, new)`; the refresh token is kept (decision 21) |
+| `success` | `success` with `email`, the session's own, and `expiresAt` | `replace(started, { ...started, ...tokens })`: the address stays, the tokens are new; the refresh token is kept (decision 21) |
 | `not_authorized` | `session_rejected` | `clear(started)` |
-| `no_role` | `no_role` | `clear(started)` |
 | `too_many_attempts` | `too_many_attempts` | unchanged |
 | `server` | `server` | unchanged |
 | `challenge`, `password_reset_required`, `unexpected` | `unexpected` | unchanged |
@@ -1665,12 +1718,11 @@ store's expiry. Every test subscribes first, then calls.
 
 | Test | Setup and stub answer | Expect |
 |---|---|---|
-| success | store holds `a`; 200 with new tokens, no `RefreshToken` | `refreshResult$` gives `success` with `username` and the new `expiresAt`; `session$` gives the new session with the new access token and `a`'s refresh token; states `idle`, `pending`, `success`; the store was written before the result was emitted |
+| success | store holds `a`; 200 with new tokens, no `RefreshToken` | `refreshResult$` gives `success` with the session's `email` and the new `expiresAt`; `session$` gives the new session with the new access token and `a`'s refresh token; states `idle`, `pending`, `success`; the store was written before the result was emitted |
 | request shape | store holds `a` | one POST with `REFRESH_TOKEN_AUTH`, the client id and `a.refreshToken` |
 | refresh token rotated | 200 with a `RefreshToken` | the session holds the new refresh token |
 | not signed in | empty store | `failure not_signed_in`; fetch never called |
 | rejected | 400 `NotAuthorizedException` | `failure session_rejected`; `session$` gives `null` |
-| no role | 200, new token without groups | `failure no_role`; `session$` gives `null` |
 | throttled | 400 `TooManyRequestsException` | `failure too_many_attempts`; the session stays |
 | server | 503, or HTML 502 | `failure server`; the session stays |
 | offline | fetch rejects | `failure network`; the session stays; a second `refresh()` gives a second result (the subject is alive) |
@@ -1686,7 +1738,7 @@ store's expiry. Every test subscribes first, then calls.
 | start twice | `start()`, `start()` | one fetch at 14 min |
 | constructor | service created, store holds a session, time advances past 14 min | no fetch: nothing starts by itself |
 | no leak | all outcomes | no state or result contains a token |
-| reset after a success (v8) | 200, then `reset()` | `refreshState$` gives `idle`; a late subscriber of `refreshResult$` receives nothing; no value either stream now gives holds the username; the store is untouched |
+| reset after a success (v8) | 200, then `reset()` | `refreshState$` gives `idle`; a late subscriber of `refreshResult$` receives nothing; no value either stream now gives holds the address; the store is untouched |
 | reset while pending (v8) | refresh pending, `reset()`, then the fetch answers 200 | the request's signal is aborted; no outcome; the store still holds the session it held |
 | reset keeps the schedule (v8) | `start()`, `reset()`, a session expiring in 15 min | one refresh fetch at 14 min |
 
@@ -1705,7 +1757,11 @@ accepts through `HelloService`, and the same refresh token. A store holding alic
 ### 12.1 The remote call
 
 `POST /hello` with no body (architecture section 4), through `apiCall` (section 10.2). Success:
-`201` with `HelloResponse` from `shared/`: `{ messageId, role, message, createdAt }`.
+`201` with `HelloResponse` from `shared/`: `{ messageId, role, message, createdAt }`, `role`
+`superuser` or `person` (v19): Hello World knows no calendar, so it knows no Administrator and no
+User. The message of a person is `Hello World, I am <given name>`, or `Hello World, I am a new
+person` while the account holds no name; a super-user's is `Hello World, the super-user is
+speaking`.
 
 ### 12.2 Configuration
 
@@ -1762,9 +1818,9 @@ export class HelloService {
 
 | Answer | `HelloResult` |
 |---|---|
-| `201` with `messageId`, `message`, `createdAt` strings and `role` `admin` or `user` | `success` with the body as `HelloResponse` |
+| `201` with `messageId`, `message`, `createdAt` strings and `role` `superuser` or `person` | `success` with the body as `HelloResponse` |
 | any other 2xx | `failure unexpected`, `API answered <status> with an unexpected body` |
-| 403 `forbidden` | `failure forbidden` (a token in neither group); the session stays |
+| 403 `forbidden` | `failure forbidden`; the session stays |
 | 500 `internal_error` | `failure internal_error` |
 | everything else | the transport rows of section 10.2 (`not_signed_in`, `session_rejected`, `network`, `server`, `unexpected`) |
 
@@ -1808,14 +1864,45 @@ The result carries the API's answer only. Nothing is logged.
 
 ### 12.9 Integration checks
 
-Alice's session → `201`, `Hello World, I am alice`, `role: 'user'`. Admin's session → `Hello
-World, the Administrator is speaking`, `role: 'admin'`. A store holding alice's session with
+Alice's session → `201`, `Hello World, I am Alice`, `role: 'person'`. The session of `admin`,
+the first calendar's Administrator → `Hello World, I am Ada`, `role: 'person'` too. A store holding alice's session with
 `accessToken: 'garbage'` and a future `expiresAt` → `failure session_rejected`, and `session$`
 gives `null`.
 
 ---
 
 ## 13. `UsersService`
+
+**As it stands (v19).** `UsersService` is the service of the Users of one calendar, half
+rewritten: it takes the calendar as the other services of a calendar do,
+`new UsersService(config, store, calendarId)`, and of its five calls one leaves the browser.
+
+- **`listUsers()`** reads `GET /calendars/{calendarId}/users` (`docs/ARCHITECTURE.md` section 4,
+  "The Users of a calendar"), with the codes `forbidden`, `calendar_not_found` and
+  `internal_error`. The answer is checked element by element (`userId`, `email`, `invitedAt`,
+  a `status` among `pending`, `accepted` and `declined`, and for `accepted` the three details),
+  then each `CalendarUser` is turned into what the week's book dialog and the users screen read,
+  a `UserSummary`: `userId` as it is; `username` the first and the last name, or the address for
+  a person who holds no name, which is everybody who has not accepted; `status` `active` for
+  `accepted` and `invited` for `pending`; `createdAt` the `invitedAt`; the details empty for a
+  person who has not accepted. A person who declined is left out: the page has no word for that
+  state yet. The book dialog offers the `active` ones only (`userChoice` of
+  `frontend/src/logic/booking.ts`), since a booking for a person who has not accepted is refused.
+- **`createUser`, `deleteUser`, `updateUser` and `resendInvitation` send nothing.** The routes
+  under `/users` they called are gone, and a request to a route that does not exist can end the
+  session (the local API answers it `403` without an `error` field, section 9.4). Each says
+  `pending`, then at once the failure `not_available`, a reason of this service alone
+  (`users.types.ts`), whose sentence is "This cannot be done from this page yet."
+  (`failures.reasons.not_available` of `frontend/src/texts/`). The buttons of the users screen
+  and the Administrator's "Edit" of "My details" are still in the page, and a press shows that
+  sentence in its dialog.
+
+The service is finished together with the Users' screen: inviting by address, the invitation
+sent again, the removal, the three states. **Sections 13.1 to 13.9 below describe the five calls
+as they were on the routes under `/users`**, and of them only the shape of the pairs of streams
+still holds; the unit tests of today are the per-method suite for `listUsers` and one test for
+each of the four calls that send nothing (`users.service.test.ts`). Of its journeys, the block
+`users` of `calendar.test.ts` runs, on the list; the others are skipped (section 14.13).
 
 ### 13.1 The remote calls
 
@@ -2031,8 +2118,8 @@ resendButton.onclick = () => users.resendInvitation(row.username); // a row whos
 deleteButton.onclick = () => users.deleteUser(selectedUsername);
 ```
 
-The view offers these actions only when `session.role === 'admin'`; the API is the authority and
-answers `forbidden` otherwise.
+The view offers these actions only to the Administrator, by the person's role on the calendar
+(section 23); the API is the authority and answers `forbidden` otherwise.
 
 ### 13.7 Security notes
 
@@ -2109,10 +2196,10 @@ The invitation and the resend (v17): section 14.12.
 frontend/src/services/
 ├── session.store.ts      # SessionStore (section 9)
 ├── cognito.ts            # CognitoConfig, initiateAuth, toAuthOutcome, describe (10.1)
-├── api.ts                # ApiConfig, apiCall, TransportFailureReason, ApiFailure (10.2)
+├── api.ts                # ApiConfig, apiCall, calendarPath, TransportFailureReason, ApiFailure (10.2)
 ├── jwt.ts                # decodeClaims (unchanged)
 ├── login.service.ts      # LoginService, LoginConfig (refactored onto cognito.ts)
-├── login.types.ts        # Session, LoginFailureReason, LoginResult, LoginState (unchanged)
+├── login.types.ts        # Tokens, Session, LoginFailureReason, LoginResult, LoginState
 ├── refresh.service.ts    # RefreshService, RefreshConfig (11)
 ├── refresh.types.ts      # RefreshFailureReason, RefreshResult, RefreshState
 ├── hello.service.ts      # HelloService (12)
@@ -2157,7 +2244,9 @@ frontend/tests/
 └── integration/
     ├── local.ts           # the local stack's URLs and client id (reads backend/env.local.json);
     │                      # since v6 also `outcome()`, used by calendar.test.ts;
-    │                      # since v10 `changePasswordConfig()`, the sign-out skipped
+    │                      # since v10 `changePasswordConfig()`, the sign-out skipped;
+    │                      # since v19 the calendar, the sign-in by address and the
+    │                      # throw-away people (section 14.13)
     ├── login.service.test.ts  # the same journeys; tokens read from the store (section 9.9);
     │                          # v16: the first sign-in (14.11); v17: the invitation (14.12)
     ├── journeys.test.ts   # sections 11.9, 12.9, 13.9, in order
@@ -2200,11 +2289,17 @@ user: `fe-journey` (distinct from the back end's `carol` and the smoke test's `s
 removed in `beforeAll` and `afterAll` through `UsersService` as admin, accepting
 `user_not_found`, so that a crashed run leaves nothing behind for the next one (decision 26).
 
+**Journeys 4 to 11 are skipped (v19).** They are the journeys of `UsersService`, which still
+calls the routes under `/users` (section 13): they stand in a `describe.skip` block of the file,
+`the Users, created and deleted by the Administrator`, with the removal of `fe-journey` before and
+after, and wait for the Users' screen. Journeys 1 to 3 and 12 to 14 run, on the sign-in by
+address (section 14.13).
+
 | # | Journey | Expect |
 |---|---|---|
-| 1 | alice signs in into store A | `session$` gives her session (`username: 'alice'`, `role: 'user'`) |
-| 2 | `HelloService` on store A | `201`, `Hello World, I am alice` |
-| 3 | admin signs in into store B; `HelloService` on B | `Hello World, the Administrator is speaking` |
+| 1 | alice signs in into store A | `session$` gives her session (`email: 'alice@example.com'`) |
+| 2 | `HelloService` on store A | `201`, `role: 'person'`, `Hello World, I am Alice` |
+| 3 | admin signs in into store B; `HelloService` on B | `role: 'person'`, `Hello World, I am Ada`: a calendar's Administrator is a person like any other for Hello World |
 | 4 | `UsersService` on B: create `fe-journey`; the journey gives it a password with `setPermanentPassword` (v17) | `success` with `{ username: 'fe-journey', status: 'invited' }` and no password |
 | 5 | `fe-journey` signs in into store C with the password the journey gave it; hello | `success`; `Hello World, I am fe-journey` |
 | 6 | create `fe-journey` again | `user_exists` |
@@ -2250,9 +2345,9 @@ it at their start and leave their data at their end, and with the smoke test (sp
 So this file, unlike the back end's, **never resets the table**, and never deletes or changes what
 it did not create (decision 35):
 
-- **Its throw-away Users** are `fe-calendar` and, since v7, `fe-calendar-b`, created and removed
-  through `UsersService` as admin, before (accepting `user_not_found`) and after, as `fe-journey` in
-  section 14.2. `fe-calendar` signs in and books as a real User; `fe-calendar-b` never signs in: the
+- **Its throw-away Users** are `fe-calendar` and, since v7, `fe-calendar-b`, Users of the first
+  seeded calendar, made with `createPerson` and removed with `removePerson` of `local.ts`, before
+  and after (v19, section 14.13; through `UsersService` until then). `fe-calendar` signs in and books as a real User; `fe-calendar-b` never signs in: the
   Administrator books for it, so that `fe-calendar` has another User's appointment to see as `busy`
   (decision 43). The journeys book only for these two.
 - **Its types** are named `fe-calendar …`. Its patterns, overrides and one-off windows use only
@@ -2260,10 +2355,11 @@ it did not create (decision 35):
 - **Its dates** lie in a band of 31 days from today + 330 (today in the calendar's zone, from the
   settings), far from the smoke test's 50–80 days and from the back-end journeys' dates. Each block
   takes a date of the band that has **no window and no override** in the Administrator's view
-  (`GET /calendar` through `CalendarService`), so nothing it does not
+  (the calendar's view through `CalendarService`), so nothing it does not
   own can overlap there. A pattern has `validFrom` = `validUntil` = that date and its weekday.
-- **Clean-up**, in `beforeAll` and `afterAll`, in this order: first the two Users (v7: deleting a
-  User cancels its future appointments, architecture section 4, `DELETE /users/{username}`; a booked
+- **Clean-up**, in `beforeAll` and `afterAll`, in this order: first the two Users (v7: removing a
+  User cancels its future appointments, architecture section 4,
+  `DELETE /calendars/{calendarId}/users/{userId}`; a booked
   appointment would block deleting its pattern with `availability_conflict` and its type by
   R-TYPE-03); then the one-off windows of its types on the band, the band's overrides whose windows
   are all of its types (it never sets an empty override, which it could not tell apart from someone
@@ -2278,9 +2374,8 @@ it did not create (decision 35):
   the values read back. Each block's test makes its own type and a pattern 08:00–12:00 local on a
   free date, books, and cancels and removes everything at its end.
 - **What stays behind** (v7): appointments cannot be deleted through the API. The cancelled
-  appointments (`cancelled`, `changed`, and `user_deleted` after a failed run), their events and the
-  deleted-user markers of `fe-calendar` and `fe-calendar-b` stay in the local table as history, as
-  the smoke test's do. Nothing booked, no type, pattern, override or window of the journeys stays.
+  appointments (`cancelled`, `changed`, and `user_removed` after a failed run) and their events
+  stay in the local table as history, as the smoke test's do. Nothing booked, no type, pattern, override or window of the journeys stays.
 - **Settings**: read first, written with other values, read back as a User, then written back with
   the values read; `afterAll` writes them back too when a failure came between. `updatedAt` and
   `updatedBy` stay changed, which is acceptable locally. The values read are kept in
@@ -2313,13 +2408,13 @@ it did not create (decision 35):
 | one-off windows | create, create an overlapping one, remove the type, delete, delete again | `success`; `availability_overlap`; `type_in_use`; `success` with the `windowId`; `window_not_found` |
 | | create on yesterday | `date_in_past` |
 | | create with `end` before `start` | `invalid_request`, `end: end must be after start`; no request sent |
-| users | admin lists; `fe-calendar` lists | the list has `fe-calendar` and `alice`, not `admin`; `forbidden` |
+| users | admin lists; `fe-calendar` lists | the list has the addresses of `fe-calendar` and `alice`, not `admin`'s, and `fe-calendar` is `active`, named by its first and last name, with the identifier a booking sends; `forbidden` |
 | calendar view (v7) | admin books 08:00 for `fe-calendar` and 10:00 for `fe-calendar-b` (with a note); admin loads the week; `fe-calendar` loads it; admin cancels `fe-calendar-b`'s; `fe-calendar` reloads | admin: 7 days, the window with `source` `pattern` and its `patternId`, `hasOverride: false`, `busy: []`, both appointments with their usernames and `cancellableUntil: null`. User: the window without `source`/`sourceId`, no `hasOverride`, slots 09:00 and 11:00, `busy` one bare `{ start, end }` at 10:00, only its own appointment (with `cancellableUntil`), and nowhere `fe-calendar-b`, its appointment id or its note. After the reload: `busy: []`, slots 09:00, 10:00, 11:00 |
 | | load 32 days; `reload()` on a new service | `invalid_request`, `to: the range spans more than 31 days`; `invalid_request`, `nothing loaded yet`; no request sent |
 | appointments (v7) | `fe-calendar` books 08:00; admin books 08:00 for `fe-calendar-b`; admin books 10:00–10:30 for `fe-calendar`; `fe-calendar` sets the note `  Bring shoes  `, changes to 09:00, changes the old one again; `upcoming` as the User and as admin with `username=fe-calendar`; the date with `status=all`; `fe-calendar` cancels, cancels again; admin cancels the other | `success` (`createdBy` the User, `cancellableUntil` set); `slot_taken`; `success` (custom end, `createdBy` admin); `success`, note trimmed; `success`, `cancelled` with `cancelReason: changed` and `replacedBy`, `booked` with `replaces` and the note kept; `appointment_not_active`; both lists the two booked ones (the User's with `cancellableUntil`, the admin's with `null`); old cancelled, two booked; `success` `cancelled` by the User; `appointment_not_active`; `upcoming` empty on that date |
 | | on a type of capacity 1 (v12): `fe-calendar` books 08:00, books 08:00 again, books 09:00 with `overbook: true`, lists the date; admin books 08:00 for `fe-calendar-b`, then the same with `overbook: true`; both cancelled, the pattern and the type removed | `success`; `user_busy` (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-12); `forbidden` (R-BOOK-13); only the first appointment booked on the date; `slot_taken`; `success`, `fe-calendar-b`'s 08:00–09:00 `booked` |
 | | `fe-calendar` books at 08:15 | `invalid_request` from the API: one request sent (decision 42) |
-| | `fe-calendar` lists with `username=fe-calendar-b`; cancels an unknown ULID; sets a 501-character note | `forbidden`; `appointment_not_found`; `invalid_request`, `note: at most 500 characters`, no request sent |
+| | `fe-calendar` lists with `userId` that of `fe-calendar-b`; cancels an unknown ULID; sets a 501-character note | `forbidden`; `appointment_not_found`; `invalid_request`, `note: at most 500 characters`, no request sent |
 | availability conflict (v7) | `fe-calendar` books 08:00; admin sets an override with only 10:00–12:00; admin deletes the pattern; then `fe-calendar` cancels and the pattern and type are removed | `availability_conflict` with `conflicts: [{ appointmentId, username: 'fe-calendar', start, end }]`, twice; the date still has no override; the removals succeed (a cancelled appointment blocks nothing) |
 
 `availability_conflict` end to end (v7): the block "availability conflict" above, with the booked
@@ -2422,6 +2517,10 @@ local API with **the fake Claude** of the Docker stack answering for Anthropic
   | `fake: what is open on the day of the journey?` | `get_calendar` for the 25th day from today, then a text that is the tool's result word for word | a window on that day |
   | `fake: book me the slot of the booking journey` | `book_appointment` on the 26th day at 05:00, then the same kind of text | a free slot at 05:00 on that day |
   | `fake: book me the slot of the declining journey` | `book_appointment` on the 27th day at 05:00 | a free slot at 05:00 on that day |
+  | `fake: say the line of the application` (v19) | no tool: a text that is the line of the application the fake was given, word for word | nothing: the reading block sends it at its end, once from a service built with the calendar and once from one built with none |
+
+  Each tool request of the fake names the first seeded calendar by its identifier (v19), which
+  is the calendar the blocks prepare.
 
   "Today" is the date in the calendar's zone, which the fake reads from the line the server
   writes; the journeys work it out from the settings' `timeZone` with `localDateOf`. None of the
@@ -2430,8 +2529,8 @@ local API with **the fake Claude** of the Docker stack answering for Anthropic
   and the back end's journeys of the same sentences rely on the same). The journeys change no
   setting.
 - **Their accounts** are `fe-assistant-read`, `fe-assistant-book` and `fe-assistant-decline`,
-  one per block, created through `UsersService` as admin and removed before (accepting
-  `user_not_found`) and after. A new account has a new `sub`: no conversation, and all of the
+  one per block, Users of the first seeded calendar made with `createPerson` and removed with
+  `removePerson` of `local.ts`, before and after (v19, section 14.13). A new account has a new `sub`: no conversation, and all of the
   day's messages (10 on the local stack), of which a block sends one or two. The daily limit is
   never met, and nothing reads or writes the `assistant` table but the routes.
 - **Their types** are `fe-assistant reading`, `fe-assistant booking` and `fe-assistant
@@ -2443,14 +2542,20 @@ local API with **the fake Claude** of the Docker stack answering for Anthropic
   sentence fixes the day and the hour, so the block cannot move. The repair is a run of the back
   end's journeys, or a fresh stack.
 - **The `calendar` table is never emptied**, and nothing the file did not create is changed or
-  deleted. Clean-up, in each block's `beforeAll` and `afterAll`: first the User (deleting a User
+  deleted. Clean-up, in each block's `beforeAll` and `afterAll`: first the User (removing a User
   cancels its future appointments, which would keep the window from being deleted), then the
   extra windows of the block's type from today to 28 days ahead (so that what a run of an earlier
   day left is found), then the type. A run that failed half-way is repeated without a manual step.
-- **What stays behind**: the appointment of the booking block, cancelled `user_deleted`, with its
-  events, and the three deleted-user markers of each run, in `calendar`; the conversations and the
+- **What stays behind**: the appointment of the booking block, cancelled `user_removed`, with its
+  events, in `calendar`; the conversations and the
   day's count of accounts that no longer exist, in `assistant`, which nobody reads (DynamoDB
   Local may never act on their time to live). No type, no window, nothing booked.
+- **The calendar on screen** (v19): every `AssistantService` of the file is built with the first
+  seeded calendar, as the shell builds it with the calendar on screen. A proposal's sentence
+  names the calendar of its change (`assistantTexts('en').inCalendar('Studio Ada', …)`), and the
+  last test of the reading block proves that the identifier reaches Claude: the line of the
+  application says `The calendar on the person's screen is "Studio Ada"` with its identifier and
+  `where the person is a User`, and says nothing of a screen for a service built without one.
 - **The journey repeats `continue`** (decision 60): the helper `untilTheExchangeEnds` calls it
   while the reply says `working`, at most `ASSISTANT_LIMITS.modelRequestsPerMessage` times.
 
@@ -2492,14 +2597,13 @@ local API with **the fake Claude** of the Docker stack answering for Anthropic
 `ChangePasswordService` straight at cognito-local, as the page will, with the local configuration
 of `local.ts`, `changePasswordConfig()`: the sign-out everywhere skipped (decision 67).
 
-- **Its account** is `fe-password`, created through `UsersService` as the Administrator in
-  `beforeAll` (after removing it, accepting `user_not_found`), given its first password with
-  `setPermanentPassword` of `local.ts` (the creation answers none, v17), and removed in `afterAll`, so that a
-  run that failed half-way, with the account left at another password, is repeated without a step
-  by hand. `admin` only creates and removes it; neither `admin` nor `alice` changes a password.
-- **What stays behind**: nothing in Cognito; in the `calendar` table the deleted-user marker of
-  `fe-password` of each run, as for every account deleted (`docs/ARCHITECTURE.md` section 4,
-  `DELETE /users/{username}`). The calendar table is never read or emptied.
+- **Its account** is `fe-password`, an account in no calendar made with `createPerson(name, null)`
+  of `local.ts` in `beforeAll` (after `removePerson`), with a permanent password, and removed in
+  `afterAll` (v19, section 14.13), so that a run that failed half-way, with the account left at
+  another password, is repeated without a step by hand. Neither `admin` nor `alice` changes a
+  password.
+- **What stays behind**: nothing in Cognito, nothing in the `calendar` table, which is never
+  written or emptied.
 
 | # | Journey | Expect |
 |---|---|---|
@@ -2507,7 +2611,7 @@ of `local.ts`, `changePasswordConfig()`: the sign-out everywhere skipped (decisi
 | 2 | a new password the rule refuses, then the current one again (a `fetch` spy counts requests) | `new_password_refused` with `too_short`, `no_uppercase`, `no_digit`, `no_symbol`; then with `same_as_current`; no request sent; the session still in the store |
 | 3 | `changePassword` with the current password and a good new one | `{ status: 'success' }`; `session$` gives `null` |
 | 4 | a sign-in with the old password | `invalid_credentials` |
-| 5 | a sign-in with the new password; `admin` signs in with its local password | `success` as `fe-password`, `role: 'user'`, the session in the store; `admin` `success`, its password unchanged |
+| 5 | a sign-in with the new password; `admin` signs in with its local password | `success` with the address of `fe-password`, the session in the store; `admin` `success`, its password unchanged |
 
 ### 14.10 Acceptance check (v10, `docs/CHANGE_PASSWORD_PLAN.md` step p2)
 
@@ -2540,20 +2644,19 @@ of `local.ts`, `changePasswordConfig()`: the sign-out everywhere skipped (decisi
 It runs one `LoginService` straight at cognito-local through the four tests, since the service
 holds the open challenge.
 
-- **Its account** is `fe-first`, created through `UsersService` as the Administrator in `beforeAll`
-  (after removing it, accepting `user_not_found`), then given a temporary password by the helper
+- **Its account** is `fe-first`, an account in no calendar made with `createPerson(name, null)` of
+  `local.ts` in `beforeAll` (after `removePerson`; v19, section 14.13), then given a temporary password by the helper
   `setTemporaryPassword` of `local.ts` (`AdminSetUserPassword` with `Permanent: false`, an unsigned
   request, which cognito-local takes), and removed in `afterAll`.
-- **What stays behind**: nothing in Cognito; in the `calendar` table the deleted-user marker of
-  `fe-first` of each run, as for every account deleted.
+- **What stays behind**: nothing.
 - **What it cannot show**: cognito-local checks neither the session nor the pool's rule, so the 3
   minutes over are in the unit tests only (section 4.9).
 
 | # | Journey | Expect |
 |---|---|---|
-| 1 | `login` with the temporary password | `{ status: 'new_password_required', username: 'fe-first' }`, the state the same object; the store empty |
+| 1 | `login` with the temporary password | `{ status: 'new_password_required', username: 'fe-first@example.com' }`, the state the same object; the store empty |
 | 2 | `choosePassword('weak')` (a `fetch` spy counts requests) | `new_password_required` with `new_password_refused` and `too_short`, `no_uppercase`, `no_digit`, `no_symbol`; no request; the store empty |
-| 3 | `choosePassword` with a good password; `GET /me` with the store's access token | `success` as `fe-first`, `role: 'user'`; the session in the store; `200` with the username, the role and the e-mail of the account |
+| 3 | `choosePassword` with a good password; `GET /me` with the store's access token | `success` with the address and no role; the session in the store; `200` with the address, `superuser` `false`, no calendar and no invitation |
 | 4 | a sign-in with the temporary password, then with the new one | `invalid_credentials`; then `success` |
 
 ### 14.12 The invitation journey (v17)
@@ -2561,6 +2664,10 @@ holds the open challenge.
 `frontend/tests/integration/login.service.test.ts` (`docs/EMAIL_PLAN.md` step m8), its block
 `the invitation`, with its page `docs/journeys/frontend/invitation.md`. One `UsersService` as the
 Administrator runs the four tests (`docs/EMAIL_ARCHITECTURE.md` sections 5.1 and 5.3).
+
+**Skipped (v19).** The block is a `describe.skip`: it is a journey of `UsersService`, which still
+calls the routes under `/users` (section 13), and waits for the Users' screen. What follows
+describes it as it is written.
 
 - **Its account** is `fe-invited`, removed in `beforeAll` (accepting `user_not_found`) and in
   `afterAll`. cognito-local prints the invitation's temporary password in its log instead of
@@ -2580,6 +2687,56 @@ Administrator runs the four tests (`docs/EMAIL_ARCHITECTURE.md` sections 5.1 and
 | 3 | `listUsers` | its state is `active` |
 | 4 | `resendInvitation` for `fe-invited`, for `admin`, for `fe-nobody` | `not_invited`; `cannot_edit_admin`; `user_not_found` |
 
+### 14.13 The journeys in several calendars (v19)
+
+What every file of `frontend/tests/integration/` shares since the API has several calendars, kept
+in `local.ts`:
+
+- **The sign-in is by address.** `signIn(email, password)` runs a real `LoginService`;
+  `signedIn('admin')` and `signedIn('alice')` sign the two seeded people in by the addresses of
+  `ADDRESSES` (`admin@example.com`, `alice@example.com`) with the passwords of `PASSWORDS`.
+- **The calendar** is `CALENDAR`, the first of the two the local stack seeds (identifier
+  `00000000000000000000000000`, "Studio Ada"), whose Administrator is `admin` and where `alice`
+  is a User. Every service of a calendar is built with `CALENDAR.id`. The second seeded calendar
+  is left alone.
+- **A throw-away person** is made by `createPerson(name, calendarId?)`, straight in the
+  emulators, with plain requests: at cognito-local, which takes the administrator's calls
+  unsigned, an account for `<name>@example.com` (`addressOf`) with the address verified, the three
+  details and the permanent password `THROWAWAY_PASSWORD`; in DynamoDB Local, the person's
+  accepted link as a User of the calendar, written twice as `backend/src/lib/calendarDb.ts`
+  stores it. `createPerson(name, null)` makes an account in no calendar, enough for a journey
+  that only signs in. The answer is `{ id, email, password }`, the `id` being the account's `sub`,
+  by which a booking names the person.
+- **Why not an invitation.** The API makes a User by an invitation, and a calendar sends at most
+  20 in one day (`docs/ARCHITECTURE.md` section 4, "Inviting a User"): the nine throw-away people
+  of one run of every file would leave room for two runs a day, shared with the back end's
+  journeys.
+- **`DYNAMODB_PORT`.** The link is written on the port that variable names, 8000 unless set, as
+  for the back end's journeys: the page's journeys take the same value as `local:up`.
+- **Removal** is `removePerson(name)`: as the first calendar's Administrator it calls
+  `DELETE /calendars/{calendarId}/users/{userId}`, which cancels the person's appointments to
+  come (`cancelReason` `user_removed`), deletes the link and ends the account left with no link
+  (`docs/ARCHITECTURE.md` section 4, "Removing a User, leaving a calendar"). An account in no
+  calendar is answered `user_not_found` and is then deleted at cognito-local. A person who is not
+  there is not an error, so every file calls it before and after.
+- **What is skipped**: two blocks of `UsersService` (`the invitation` in
+  `login.service.test.ts`, journeys 4 to 11 of `journeys.test.ts`)
+  and the whole of `profiles.test.ts`, whose `describe` needs `UsersService` for its account. They
+  wait for the Users' screen and the profiles' (section 13).
+
+| File | Runs | Skipped |
+|---|---|---|
+| `login.service.test.ts` | 9 | 4 (`the invitation`) |
+| `logout.service.test.ts` | 7 | |
+| `journeys.test.ts` | 6 | 8 (journeys 4 to 11) |
+| `change-password.test.ts` | 5 | |
+| `language.test.ts` | 8 | |
+| `mail-settings.test.ts` | 3 | |
+| `mail.test.ts` | 3 | |
+| `calendar.test.ts` | 29 | |
+| `assistant.test.ts` | 20 | |
+| `profiles.test.ts` | | 8 (the whole file) |
+
 ---
 
 ## 15. `CalendarSettingsService` (v6)
@@ -2588,8 +2745,12 @@ Administrator runs the four tests (`docs/EMAIL_ARCHITECTURE.md` sections 5.1 and
 
 | Call | Request | Success | Errors (architecture section 4) |
 |---|---|---|---|
-| `load()` | `GET /calendar/settings`, no body; **both roles** | `200` `CalendarSettings` | 403 `forbidden` (neither group), 500 `internal_error` |
-| `update(settings)` | `PUT /calendar/settings`, body `UpdateSettingsBody` (all four values); **admin only** | `200` `CalendarSettings` | 400 `invalid_json` / `invalid_request`, 403 `forbidden`, 409 `concurrent_update`, 500 `internal_error` |
+| `load()` | `GET /calendars/{calendarId}/settings`, no body; **both roles** | `200` `CalendarSettings` | 404 `calendar_not_found`, 500 `internal_error` |
+| `update(settings)` | `PUT /calendars/{calendarId}/settings`, body `UpdateSettingsBody` (all four values); **admin only** | `200` `CalendarSettings` | 400 `invalid_json` / `invalid_request`, 404 `calendar_not_found`, 403 `forbidden`, 409 `concurrent_update`, 500 `internal_error` |
+
+Every method of this service, and of the services of sections 16 to 19, 24 and 25, can also be
+answered `404 calendar_not_found` (v19, section 10.2); the tables of those sections do not repeat
+it. "Both roles" and "admin" are the person's role on the calendar the service was built with.
 
 `CalendarSettings` and `UpdateSettingsBody` are the shared types (spec 9, 11.4, 11.5). Both roles
 use the one service (decision 36): a User needs the settings to explain the rules (notice,
@@ -2597,17 +2758,18 @@ horizon), and calling `update` as a User is answered `forbidden` by the API, as 
 
 ### 15.2 Configuration
 
-`ApiConfig = { apiUrl }`, plus the `SessionStore` as the second argument, as for `HelloService`.
+`ApiConfig = { apiUrl }`, the `SessionStore` as the second argument, as for `HelloService`, and the
+calendar's identifier as the third (v19, section 10.2): the service works on that calendar alone.
 
 ### 15.3 Types (`calendar-settings.types.ts`)
 
 ```ts
-type LoadCode = Extract<ApiErrorCode, 'forbidden' | 'internal_error'>;
+type LoadCode = Extract<ApiErrorCode, 'forbidden' | 'calendar_not_found' | 'internal_error'>;
 export type SettingsFailureReason = LoadCode | TransportFailureReason;
 export type SettingsResult = { status: 'success'; settings: CalendarSettings } | ApiFailure<LoadCode>;
 export type SettingsState = { status: 'idle' } | { status: 'pending' } | SettingsResult;
 
-type UpdateCode = Extract<ApiErrorCode, 'forbidden' | 'invalid_json' | 'invalid_request' | 'concurrent_update' | 'internal_error'>;
+type UpdateCode = Extract<ApiErrorCode, 'forbidden' | 'calendar_not_found' | 'invalid_json' | 'invalid_request' | 'concurrent_update' | 'internal_error'>;
 export type UpdateSettingsFailureReason = UpdateCode | TransportFailureReason;
 export type UpdateSettingsResult = { status: 'success'; settings: CalendarSettings } | ApiFailure<UpdateCode>;
 export type UpdateSettingsState = { status: 'idle' } | { status: 'pending'; settings: UpdateSettingsBody } | UpdateSettingsResult;
@@ -2642,7 +2804,7 @@ other fields are trusted to the contract.
 ### 15.6 Use from the view layer
 
 ```ts
-const settings = new CalendarSettingsService({ apiUrl }, store);
+const settings = new CalendarSettingsService({ apiUrl }, store, calendarId);
 settings.settingsState$.subscribe((s) => { if (s.status === 'success') form.fill(s.settings); });
 settings.updateState$.subscribe((s) => {
   saveButton.disabled = s.status === 'pending';
@@ -2661,7 +2823,7 @@ No secret: settings are not personal data. The token rules are those of section 
 
 ### 15.8 Unit tests (`calendar-settings.service.test.ts`)
 
-The per-method suite of section 14.1 for both methods. `load`: `GET /calendar/settings`, no body;
+The per-method suite of section 14.1 for both methods. `load`: `GET /calendars/{calendarId}/settings`, no body;
 codes `forbidden`, `internal_error`; `concurrent_update` and `invalid_request` → `unexpected`;
 wrong answers (no `timeZone`, a 201, an empty 200). `update`: `PUT` with the JSON body; its five
 codes; `type_not_found` → `unexpected`; wrong answers (`timeZone` a number, a 204); invalid inputs
@@ -2679,10 +2841,10 @@ Section 14.4, block "settings".
 
 | Call | Request | Success | Errors (architecture section 4) |
 |---|---|---|---|
-| `load()` | `GET /calendar/types`; **both roles** | `200` `{ types: AvailabilityType[] }`, by name | 403 `forbidden`, 500 `internal_error` |
-| `create(name, capacity?)` | `POST /calendar/types`, `{ name, capacity? }`; admin | `201` `AvailabilityType` | 400 `invalid_json` / `invalid_request`, 403 `forbidden`, 409 `type_name_exists`, `limit_reached`, `concurrent_update`, 500 |
-| `rename(typeId, name, capacity?)` | `PUT /calendar/types/{typeId}`, `{ name, capacity? }`; admin | `200` `AvailabilityType` | 400 `invalid_json` / `invalid_request`, 403 `forbidden`, 404 `type_not_found`, 409 `type_name_exists`, `concurrent_update`, 500 |
-| `remove(typeId)` | `DELETE /calendar/types/{typeId}`, no body; admin | `204` | 400 `invalid_request`, 403 `forbidden`, 404 `type_not_found`, 409 `type_in_use`, `concurrent_update`, 500 |
+| `load()` | `GET /calendars/{calendarId}/types`; **both roles** | `200` `{ types: AvailabilityType[] }`, by name | 403 `forbidden`, 500 `internal_error` |
+| `create(name, capacity?)` | `POST /calendars/{calendarId}/types`, `{ name, capacity? }`; admin | `201` `AvailabilityType` | 400 `invalid_json` / `invalid_request`, 403 `forbidden`, 409 `type_name_exists`, `limit_reached`, `concurrent_update`, 500 |
+| `rename(typeId, name, capacity?)` | `PUT /calendars/{calendarId}/types/{typeId}`, `{ name, capacity? }`; admin | `200` `AvailabilityType` | 400 `invalid_json` / `invalid_request`, 403 `forbidden`, 404 `type_not_found`, 409 `type_name_exists`, `concurrent_update`, 500 |
+| `remove(typeId)` | `DELETE /calendars/{calendarId}/types/{typeId}`, no body; admin | `204` | 400 `invalid_request`, 403 `forbidden`, 404 `type_not_found`, 409 `type_in_use`, `concurrent_update`, 500 |
 
 A User reads the types through this service too (route 3 is both roles'; decision 36): the view
 needs their names for the calendar's legend. The three writes are the Administrator's; a User gets
@@ -2732,7 +2894,7 @@ server knows the stored types. The answer's `capacity` is passed through as the 
 ### 16.6 Use from the view layer
 
 ```ts
-const types = new AvailabilityTypesService({ apiUrl }, store);
+const types = new AvailabilityTypesService({ apiUrl }, store, calendarId);
 types.typesState$.subscribe((s) => { if (s.status === 'success') typeList.render(s.types); });
 types.removeResult$.subscribe((r) => {
   if (r.status === 'success') types.load(); // no service refreshes another, nor itself (spec 16.3)
@@ -2772,14 +2934,14 @@ All admin only (a User gets `forbidden`). Codes from architecture section 4 (dec
 
 | Call | Request | Success | Errors besides 403 `forbidden`, 500 `internal_error` |
 |---|---|---|---|
-| `loadPatterns()` | `GET /calendar/patterns` | `200` `{ patterns: WeeklyPattern[] }` | — |
-| `createPattern(pattern)` | `POST /calendar/patterns`, `PatternBody` | `201` `WeeklyPattern` | 400 `invalid_json` / `invalid_request` · 409 `type_not_found`, `limit_reached`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
-| `updatePattern(patternId, pattern)` | `PUT /calendar/patterns/{patternId}`, `PatternBody` | `200` `WeeklyPattern` | 400 `invalid_json` / `invalid_request` · 404 `pattern_not_found` · 409 `type_not_found`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
-| `deletePattern(patternId)` | `DELETE /calendar/patterns/{patternId}` | `204` | 400 `invalid_request` · 404 `pattern_not_found` · 409 `availability_conflict`, `concurrent_update` |
-| `setOverride(date, windows)` | `PUT /calendar/overrides/{date}`, `{ windows }` | `200` `DateOverride` | 400 `invalid_json` / `invalid_request` · 409 `date_in_past`, `type_not_found`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
-| `deleteOverride(date)` | `DELETE /calendar/overrides/{date}` | `204` | 400 `invalid_request` · 404 `override_not_found` · 409 `date_in_past`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
-| `createWindow(window)` | `POST /calendar/windows`, `OneOffWindowBody` | `201` `OneOffWindow` | 400 `invalid_json` / `invalid_request` · 409 `date_in_past`, `type_not_found`, `limit_reached`, `availability_overlap`, `concurrent_update` |
-| `deleteWindow(windowId)` | `DELETE /calendar/windows/{windowId}` | `204` | 400 `invalid_request` · 404 `window_not_found` · 409 `date_in_past`, `availability_conflict`, `concurrent_update` |
+| `loadPatterns()` | `GET /calendars/{calendarId}/patterns` | `200` `{ patterns: WeeklyPattern[] }` | — |
+| `createPattern(pattern)` | `POST /calendars/{calendarId}/patterns`, `PatternBody` | `201` `WeeklyPattern` | 400 `invalid_json` / `invalid_request` · 409 `type_not_found`, `limit_reached`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
+| `updatePattern(patternId, pattern)` | `PUT /calendars/{calendarId}/patterns/{patternId}`, `PatternBody` | `200` `WeeklyPattern` | 400 `invalid_json` / `invalid_request` · 404 `pattern_not_found` · 409 `type_not_found`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
+| `deletePattern(patternId)` | `DELETE /calendars/{calendarId}/patterns/{patternId}` | `204` | 400 `invalid_request` · 404 `pattern_not_found` · 409 `availability_conflict`, `concurrent_update` |
+| `setOverride(date, windows)` | `PUT /calendars/{calendarId}/overrides/{date}`, `{ windows }` | `200` `DateOverride` | 400 `invalid_json` / `invalid_request` · 409 `date_in_past`, `type_not_found`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
+| `deleteOverride(date)` | `DELETE /calendars/{calendarId}/overrides/{date}` | `204` | 400 `invalid_request` · 404 `override_not_found` · 409 `date_in_past`, `availability_overlap`, `availability_conflict`, `concurrent_update` |
+| `createWindow(window)` | `POST /calendars/{calendarId}/windows`, `OneOffWindowBody` | `201` `OneOffWindow` | 400 `invalid_json` / `invalid_request` · 409 `date_in_past`, `type_not_found`, `limit_reached`, `availability_overlap`, `concurrent_update` |
+| `deleteWindow(windowId)` | `DELETE /calendars/{calendarId}/windows/{windowId}` | `204` | 400 `invalid_request` · 404 `window_not_found` · 409 `date_in_past`, `availability_conflict`, `concurrent_update` |
 
 Architecture section 4 governs. `updatePattern` has no `limit_reached` (an update never adds a
 pattern; spec v14 says so, v13 wrote "as #8") and `deletePattern` no `availability_overlap` (spec
@@ -2855,7 +3017,7 @@ pattern "from next month on", the view calls `updatePattern` (setting `validUnti
 
 ### 17.7 Security notes
 
-`conflicts` carries usernames and appointment times, personal data: never logged (rule 6), and
+`conflicts` carries people's identifiers and appointment times, personal data: never logged (rule 6), and
 only the Administrator receives it (spec 6.7). `toConflicts` copies the four contract fields of
 each entry and nothing else, so an unexpected field of the server's answer does not reach the view.
 
@@ -2883,7 +3045,7 @@ end waits for step 54.
 
 | Call | Request | Success | Errors (architecture section 4) |
 |---|---|---|---|
-| `load(from, to)` | `GET /calendar?from=…&to=…`, no body; **both roles** | `200` `CalendarView` | 400 `invalid_request`, 403 `forbidden` (neither group), 500 `internal_error` |
+| `load(from, to)` | `GET /calendars/{calendarId}/view?from=…&to=…`, no body; **both roles** | `200` `CalendarView` | 400 `invalid_request`, 404 `calendar_not_found`, 500 `internal_error` |
 | `reload()` | the same request with the last `load`'s `from` and `to` | the same | the same; before any `load`, `invalid_request` without a request |
 
 `from` and `to` are local dates, inclusive, at most 31 days (spec 11.2). The view is built by the
@@ -2899,7 +3061,7 @@ As section 15.2.
 ### 18.3 Types (`calendar.types.ts`)
 
 ```ts
-type CalendarCode = Extract<ApiErrorCode, 'forbidden' | 'invalid_request' | 'internal_error'>;
+type CalendarCode = Extract<ApiErrorCode, 'forbidden' | 'calendar_not_found' | 'invalid_request' | 'internal_error'>;
 export type CalendarFailureReason = CalendarCode | TransportFailureReason;
 export type CalendarResult = { status: 'success'; calendar: CalendarView } | ApiFailure<CalendarCode>;
 export type CalendarState =
@@ -2939,7 +3101,7 @@ it refresh itself after a write: the view calls `reload()` (spec 16.3).
 ### 18.6 Use from the view layer
 
 ```ts
-const calendar = new CalendarService({ apiUrl }, store);
+const calendar = new CalendarService({ apiUrl }, store, calendarId);
 calendar.calendarState$.subscribe((s) => {
   spinner.hidden = s.status !== 'pending';
   if (s.status === 'success') week.render(s.calendar); // times in s.calendar.timeZone (spec 16.8)
@@ -2955,13 +3117,13 @@ that failed with `network` or `server`, the view reloads too: the server may hav
 ### 18.7 Security notes
 
 A User's view carries the User's own notes and appointment ids, and other Users' appointments only
-as anonymous `busy` intervals (spec 17); the Administrator's carries everyone's usernames and notes,
+as anonymous `busy` intervals (spec 17); the Administrator's carries everyone's names and notes,
 personal data: never logged (rule 6, spec 16.5). The token rules are those of section 10.2.
 
 ### 18.8 Unit tests (`calendar.service.test.ts`)
 
 The per-method suite of section 14.1 for `load` and for `reload`, without `other` (decision 45):
-`load` with `GET /calendar?from=…&to=…`, its three codes, `invalid_json` and `concurrent_update`
+`load` with `GET /calendars/{calendarId}/view?from=…&to=…`, its three codes, `invalid_json` and `concurrent_update`
 → `unexpected`, wrong answers (a 201, `timeZone`, `from` or `to` missing or not a string, `days` or
 `appointments` missing or not an array, an empty 200), invalid ranges (from after to, 32 days,
 `2027-02-29`, `to` missing); `reload` on a service primed with that range. Then: `reload()` before
@@ -2986,11 +3148,11 @@ architecture section 4, which agrees with spec 11.1 on these routes (decision 44
 
 | Call | Request | Success | Errors besides 403 `forbidden`, 500 `internal_error` |
 |---|---|---|---|
-| `list(query)` | `GET /calendar/appointments?…`, `AppointmentsQuery` | `200` `{ appointments: Appointment[] }` by start | 400 `invalid_request` · 403 `forbidden` also for a User naming another `username` |
-| `book(booking)` | `POST /calendar/appointments`, `BookBody` | `201` `Appointment` | 400 `invalid_json` / `invalid_request` · 403 `forbidden` also for a User's `overbook: true` · 404 `user_not_found` · 409 `target_not_user`, `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` |
-| `cancel(appointmentId)` | `POST /calendar/appointments/{appointmentId}/cancel`, no body | `200` `Appointment` (cancelled) | 400 `invalid_request` · 403 `cancellation_notice_too_short` · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
-| `change(appointmentId, change)` | `POST /calendar/appointments/{appointmentId}/change`, `ChangeBody` | `201` `{ cancelled, booked }` | 400 `invalid_json` / `invalid_request` · 403 `cancellation_notice_too_short` · 404 `appointment_not_found`, `user_not_found` · 409 `appointment_not_active`, the seven booking codes of `book`, `concurrent_update` · 403 `forbidden` also for a User's `overbook: true` |
-| `updateNote(appointmentId, note)` | `PATCH /calendar/appointments/{appointmentId}`, `{ note }` | `200` `Appointment` | 400 `invalid_json` / `invalid_request` · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
+| `list(query)` | `GET /calendars/{calendarId}/appointments?…`, `AppointmentsQuery` | `200` `{ appointments: Appointment[] }` by start | 400 `invalid_request` · 403 `forbidden` also for a User naming another person's `userId` |
+| `book(booking)` | `POST /calendars/{calendarId}/appointments`, `BookBody` | `201` `Appointment` | 400 `invalid_json` / `invalid_request` · 403 `forbidden` also for a User's `overbook: true` · 404 `user_not_found` · 409 `target_not_user`, `booking_in_past`, `booking_notice_too_short`, `booking_beyond_horizon`, `outside_availability`, `user_busy`, `slot_taken`, `appointment_limit_reached`, `concurrent_update` |
+| `cancel(appointmentId)` | `POST /calendars/{calendarId}/appointments/{appointmentId}/cancel`, no body | `200` `Appointment` (cancelled) | 400 `invalid_request` · 403 `cancellation_notice_too_short` · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
+| `change(appointmentId, change)` | `POST /calendars/{calendarId}/appointments/{appointmentId}/change`, `ChangeBody` | `201` `{ cancelled, booked }` | 400 `invalid_json` / `invalid_request` · 403 `cancellation_notice_too_short` · 404 `appointment_not_found`, `user_not_found` · 409 `appointment_not_active`, the seven booking codes of `book`, `concurrent_update` · 403 `forbidden` also for a User's `overbook: true` |
+| `updateNote(appointmentId, note)` | `PATCH /calendars/{calendarId}/appointments/{appointmentId}`, `{ note }` | `200` `Appointment` | 400 `invalid_json` / `invalid_request` · 404 `appointment_not_found` · 409 `appointment_not_active`, `concurrent_update` |
 
 `user_not_found` is one reason for both of its 404s: an unknown target of the Administrator's
 booking, and a User deleted meanwhile (R-BOOK-10, on `book` and `change`). `user_busy` is the
@@ -3031,7 +3193,7 @@ before sending (decision 42), path first, then body:
 The messages name the field: `upcoming: expected either from and to, or upcoming=true`, `to: the
 range spans more than 92 days`, `end: end must be after start`, `note: at most 500 characters`,
 `appointmentId: expected a ULID`. What depends on the role (a User's start, which must be a slot's start, and fixed `end`,
-the Administrator's required `username`, a User's `overbook: true`) is sent and answered by the
+the Administrator's required `userId`, a User's `overbook: true`) is sent and answered by the
 API (`invalid_request`, `forbidden`, a route code); what only the server knows (notice, horizon, availability, taken slots, limits,
 ownership, a start in the past) likewise.
 
@@ -3052,7 +3214,7 @@ ownership, a start in the past) likewise.
 The book dialog, the appointment detail and "my appointments" of spec 16.8:
 
 ```ts
-const appts = new AppointmentsService({ apiUrl }, store);
+const appts = new AppointmentsService({ apiUrl }, store, calendarId);
 appts.appointmentsState$.subscribe((s) => { if (s.status === 'success') myList.render(s.appointments); });
 appts.list({ upcoming: 'true' }); // a User's next appointments; status=booked by default
 appts.cancelState$.subscribe((s) => {
@@ -3068,8 +3230,8 @@ Administrator, who has no notice), and the note while the appointment is booked 
 
 ### 19.7 Security notes
 
-Notes and usernames are personal data (spec 16.5): never logged, never put in a URL but the
-Administrator's `username` filter of `list`, which is a query parameter the contract defines. The
+Notes, names and identifiers of people are personal data (spec 16.5): never logged, never put in a URL but the
+Administrator's `userId` filter of `list`, which is a query parameter the contract defines. The
 token rules are those of section 10.2.
 
 ### 19.8 Unit tests (`appointments.service.test.ts`)
@@ -3080,12 +3242,12 @@ and `appointment_not_found` for `list`; the cancel and conflict codes for `book`
 `user_not_found`, `slot_taken`, `user_busy` for `cancel`; `target_not_user` for `change`;
 `cancellation_notice_too_short`, `slot_taken`, `user_busy` for `updateNote`; `user_busy` for
 `list` too). `user_busy` is a route code of `book` and `change`. Invalid inputs: neither or both
-selections, `from` alone, 93 days, an unknown status, a bad username; an instant with seconds, end
+selections, `from` alone, 93 days, an unknown status, a bad `userId`; an instant with seconds, end
 before start, a 501-character note, a tab in the note, an unknown field; ids that are not ULIDs (for
-`change` with a bad body too: the path's message), a `username` in a change, `start` or `note`
+`change` with a bad body too: the path's message), a `userId` in a change, `start` or `note`
 missing, an `overbook` that is not a boolean (in `book` and in `change`). Plus what is sent: `status=booked` added while `pending` keeps the query as given, an empty
 list as a success, a blank note sent as `null`, a change without `note` sending none, and four
-bookings sent rather than refused (a User's 08:15, no `username`, a custom `end`, a start in the
+bookings sent rather than refused (a User's 08:15, no `userId`, a custom `end`, a start in the
 past), and a cancel with no body; `overbook` `true`, `false` and absent each sent as given by
 `book` and by `change`, `pending` keeping the argument as given; a User's `overbook: true`
 answered `403 forbidden` as the reason `forbidden`.
@@ -3405,8 +3567,8 @@ signOutButton.onclick = () => logout.logout(); // and nothing else
 | Where | Before `logout()` | After |
 |---|---|---|
 | `SessionStore` | the session with its three tokens | `null` |
-| `LoginService` | `success` with `username`, `role`, `expiresAt`, in both streams (confirmed in the code: `login.types.ts`; never a token) | `idle`; nothing replayed |
-| `RefreshService` | after a renewal, `success` with `username`, `expiresAt`; its timer armed | `idle`; nothing replayed; the timer disarmed by the `null` |
+| `LoginService` | `success` with `email`, `expiresAt`, in both streams (confirmed in the code: `login.types.ts`; never a token) | `idle`; nothing replayed |
+| `RefreshService` | after a renewal, `success` with `email`, `expiresAt`; its timer armed | `idle`; nothing replayed; the timer disarmed by the `null` |
 | the services of the person's session (calendar, appointments, users, settings, availability) | that person's data in their replayed streams | dropped with the person's objects by the view layer (`docs/FRONTEND_ARCHITECTURE.md` section 6, point 4): no `reset()` needed |
 | `LogoutService` | the outcome of the sign-out before, if any | `pending`, then this sign-out's outcome: no name, no token; kept until the next sign-out |
 | the one copy of the refresh token | in the store | in the request in flight; gone in 10 seconds at most |
@@ -3441,7 +3603,6 @@ rotation is ever switched on, the refresh itself must change before the sign-out
 | **Expiry** (the store's timer, section 9.3). Only when the renewal one minute earlier did not succeed: the network was down, or the computer asleep | The refresh token, until seven days after the sign-in | The person did not ask to leave. The page holds the token no more (memory only: section 9.6), exactly as after closing the tab, which no code sees and which leaves the same token for the same seven days. A revocation here would also be asked of a network that has just failed the renewal |
 | **The API rejected the access token** (401, or 403 without `error`: section 9.4) | The refresh token, as above | The same. And the cause is not known to be the person's: a clock, a deployment, a fault of the authorizer's. Telling Cognito to end a session on a guess would turn a fault of ours into a sign-out everywhere it can |
 | **Cognito refused the renewal** (`session_rejected`) | Nothing usable: Cognito has just said that this refresh token is dead (expired, revoked, the user deleted) | There is nothing to revoke |
-| **The renewed token has no role** (`no_role`, decision 20) | The refresh token, as above | An operator took the account out of its groups: every call it could make answers 403 |
 
 For the first two the accepted limit is the one of every tab closed without "Sign out": the
 refresh token lives its seven days at Cognito and nothing in the browser holds it. "Sign out"
@@ -3611,7 +3772,7 @@ on these routes.
 |---|---|---|---|
 | `load()` | `GET /assistant/conversation`, no body | `200` `AssistantReply` with every message, or an empty one when there is no conversation | none |
 | `end()` | `DELETE /assistant/conversation`, no body | `204`; also with no conversation to end | none |
-| `send(text, language?)` | `POST /assistant/messages`, `AssistantMessageBody` `{ text, language? }` | `200` `AssistantReply` with the messages the request added | 400 `invalid_json` / `invalid_request` · 409 `assistant_busy`, `conversation_full` · 429 `assistant_limit_reached` · 503 `assistant_unavailable`, `assistant_budget_reached` |
+| `send(text, language?)` | `POST /assistant/messages`, `AssistantMessageBody` `{ text, language?, calendarId? }`, the `calendarId` being the service's own (v19) | `200` `AssistantReply` with the messages the request added | 400 `invalid_json` / `invalid_request` · 409 `assistant_busy`, `conversation_full` · 429 `assistant_limit_reached` · 503 `assistant_unavailable`, `assistant_budget_reached` |
 | `continue()` | `POST /assistant/continue`, no body | the same | 409 `nothing_to_continue`, `assistant_busy` · 503 `assistant_unavailable`, `assistant_budget_reached` |
 | `confirm(proposalId)` | `POST /assistant/proposals/{proposalId}/confirm`, no body | the same, with the proposal and the outcome of each change | 400 `invalid_request` · 404 `proposal_not_found` · 409 `assistant_busy` · 503 `assistant_unavailable`, `assistant_budget_reached` |
 | `decline(proposalId)` | `POST /assistant/proposals/{proposalId}/decline`, no body | the same, with the fixed notice and `proposal` `null` | 400 `invalid_request` · 404 `proposal_not_found` |
@@ -3631,7 +3792,16 @@ Three points bear on the service's shape:
 
 ### 21.2 Configuration
 
-As section 15.2.
+`ApiConfig = { apiUrl }` and the `SessionStore`, as for `HelloService`, and, optionally, **the
+calendar on the person's screen** as the third argument (v19, decision 76):
+`new AssistantService(config, store, calendarId?)`. The six routes name no calendar: a
+conversation is its person's, over all their calendars (`docs/ARCHITECTURE.md` section 4, "The
+assistant's routes"). The identifier is sent with each message, in the body of `send`, beside the
+text and the language, so that the server can tell Claude which calendar the person is looking
+at; a service built without one sends none, which is what the shell does on a screen that shows
+no calendar. The other five calls carry nothing of it. An identifier that is not one of the
+person's calendars is not an error: the server drops it. One that is no ULID fails the shared
+`AssistantMessageBody` before any request, as a text too long does.
 
 ### 21.3 Types (`assistant.types.ts`)
 
@@ -3671,7 +3841,7 @@ export class AssistantService {
   private readonly outcomeSubject = new ReplaySubject<AssistantOutcome>(1);
   readonly outcome$: Observable<AssistantOutcome> = this.outcomeSubject.asObservable();
 
-  constructor(config: ApiConfig, store: SessionStore) {}
+  constructor(config: ApiConfig, store: SessionStore, calendarId?: string) {}
 
   load(): void;
   end(): void;
@@ -3732,7 +3902,7 @@ The view never sees the service: the logic object of the screen does
 short:
 
 ```ts
-const assistant = new AssistantService({ apiUrl }, store);
+const assistant = new AssistantService({ apiUrl }, store, calendarId); // the calendar on screen, or none
 assistant.outcome$.subscribe((o) => {
   if (o.call === 'end') return o.status === 'success' ? conversation.clear() : conversation.explain(o);
   if (o.status === 'failure') return conversation.explain(o); // the sentence for o.call and o.reason
@@ -3762,7 +3932,7 @@ form.onSend = (text) => assistant.send(text, page.language); // the page's langu
 
 ### 21.7 Security notes
 
-A conversation is personal data: the person's texts, the assistant's, the notes and usernames an
+A conversation is personal data: the person's texts, the assistant's, the notes and names an
 answer may quote. Nothing of it is logged, put in a URL or kept by the service beyond the last
 outcome, which goes with the service when the session's objects are dropped. The only thing in a
 path is the proposal's id, a ULID checked first. A message's text is plain text: the service does
@@ -3991,36 +4161,53 @@ section 23.7.
 
 | Call | Request | Success | Errors (architecture section 4) |
 |---|---|---|---|
-| `getMe()` | `GET /me`, no body | `200` `MeResponse` `{ username, role, givenName, familyName, email, address }`, a fact the account does not hold yet `null` | 403 `forbidden`, 404 `user_not_found`, 500 `internal_error` |
+| `getMe()` | `GET /me`, no body | `200` `PersonResponse` `{ id, email, givenName, familyName, address, superuser, calendars, invitations }`, a detail the account does not hold yet `null` | 403 `forbidden`, 404 `user_not_found` (the account is gone while its token lives), 500 `internal_error` |
 
-Both roles call it: it reads the signed-in person's own facts, for the screen "My details"
-(`docs/FRONTEND_ARCHITECTURE.md` section 5.1). A change of them goes through
-`UsersService.updateUser` (section 13), the Administrator's only.
+Every person calls it, a super-user and an account in no calendar too. Since v19 it is **the
+shell's source of who the person is and what they may do** (decision 74;
+`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.2):
+
+- `id`, the person's identifier, by which the API names them, and `email`;
+- the three details, `givenName`, `familyName` and `address`, each `null` until typed, for the
+  screen "My details" (`docs/FRONTEND_ARCHITECTURE.md` section 5.1);
+- `superuser`, whether the account is in the group `superuser`;
+- `calendars`, the calendars the person is in, each `{ calendarId, name, role }` with `role`
+  `admin` or `user`: **the role is per calendar**, and the shell reads the role of the calendar on
+  screen from this list;
+- `invitations`, the invitations waiting for an answer, each `{ calendarId, name, role,
+  invitedAt }`.
+
+The sign-in asks for none of it (section 4.3): the shell calls `getMe()` once when a session
+arrives, and keeps the frame hidden until it answers (`docs/FRONTEND_ARCHITECTURE.md` section 5).
+The service only reads: the routes that change the details (`PUT /me`) and answer an invitation
+have no method in the services yet.
 
 ### 23.2 Configuration
 
-`ApiConfig = { apiUrl }` and the `SessionStore`, as for `HelloService`. The shell makes one per
-person (section 20.6).
+`ApiConfig = { apiUrl }` and the `SessionStore`, as for `HelloService`; no calendar. The shell
+makes one per person (section 20.6).
 
 ### 23.3 Types (`me.types.ts`)
 
 ```ts
 type MeCode = Extract<ApiErrorCode, 'forbidden' | 'user_not_found' | 'internal_error'>;
 export type MeFailureReason = MeCode | TransportFailureReason;
-export type MeResult = { status: 'success'; me: MeResponse } | ApiFailure<MeCode>;
+export type MeResult = { status: 'success'; me: PersonResponse } | ApiFailure<MeCode>;
 export type MeState = { status: 'idle' } | { status: 'pending' } | MeResult;
 ```
 
 ### 23.4 The class
 
 One pair, `meResult$` / `meState$`, in the shape of `HelloService.hello()`: no argument, so its
-`pending` carries nothing; a read asked again cancels the one under way.
+`pending` carries nothing; a read asked again cancels the one under way. The module also exports
+`ME_CODES` and `toPerson(answer)`, the check of section 23.5, for a caller that reads the same
+answer from another route.
 
 ### 23.5 Mapping the answer
 
 | Answer | `getMe` |
 |---|---|
-| `200` with a string `username`, `role` `admin` or `user`, and each of the four facts a string or `null` | `success`, `me` with those six fields only |
+| `200` with string `id` and `email`, each of the three details a string or `null`, a boolean `superuser`, and two arrays whose every element has string `calendarId` and `name` and a `role` `admin` or `user`, an invitation also a string `invitedAt` | `success`, `me` with those eight fields only, each calendar and invitation with its own fields only |
 | any other 2xx | `unexpected` |
 | an `error` code of the route | that code |
 | everything else | the transport rows of section 10.2 |
@@ -4032,12 +4219,13 @@ never logged, never in a URL. No token passes beyond the `SessionStore`.
 
 ### 23.7 Tests
 
-Unit (`me.service.test.ts`): the per-method suite of section 14.1 (success with facts and with
-`null`s, request shape, the three route codes, wrong answers: a missing fact, a fact neither a
-string nor `null`, a role neither of the two, a 201; `session_rejected`, `not_signed_in`, network
-then success, cancel, late subscriber, no leak), and that a field the answer adds is not kept.
+Unit (`me.service.test.ts`): the per-method suite of section 14.1 (success, request shape, the
+three route codes, the wrong answers of section 23.5, a 201; `session_rejected`, `not_signed_in`,
+network then success, cancel, late subscriber, no leak), a super-user without details and with
+no calendar, and that a field the answer adds is not kept.
 
-Integration (`profiles.test.ts`, one `describe`, against the local stack; page
+Integration: the journey of the first sign-in reads `GET /me` for an account in no calendar
+(section 14.11). `profiles.test.ts` is skipped (v19, section 14.13); as it is written (one `describe`, against the local stack; page
 `docs/journeys/frontend/profiles.md`): the throw-away User `fe-profile` created with its facts
 appears with them in `listUsers`, the account active; it reads them with `getMe`, and the
 Administrator reads their own, the seed's; the Administrator changes those of `fe-profile`, the
@@ -4051,9 +4239,10 @@ kept; a fact the rule refuses sends nothing.
 
 | Call | Request | Success | Errors (`docs/ARCHITECTURE.md` section 4) |
 |---|---|---|---|
-| `sendCalendar(range)` | `POST /mail/calendar`, body `MailCalendarBody` `{ from, to }` | `202` `{ status: "queued" }` | 403 `forbidden`, 503 `mail_unavailable`, 400 `invalid_json` / `invalid_request`, 404 `user_not_found`, 409 `no_email_address`, 429 `mail_limit_reached`, 500 `internal_error` |
+| `sendCalendar(range)` | `POST /calendars/{calendarId}/mail`, body `MailCalendarBody` `{ from, to }` | `202` `{ status: "queued" }` | 404 `calendar_not_found`, 403 `forbidden`, 503 `mail_unavailable`, 400 `invalid_json` / `invalid_request`, 404 `user_not_found`, 409 `no_email_address`, 429 `mail_limit_reached`, 500 `internal_error` |
 
-Both roles call it. The body holds the two dates only: what the mail holds is the role's (the
+Both roles call it. The body holds the two dates only: what the mail holds is the role's, in the
+calendar the service was built with (v19) (the
 whole calendar for the Administrator, their own appointments for a User), and it goes to the
 person's own address, which no request carries (`docs/EMAIL_ARCHITECTURE.md` section 9.1). The
 success says the mail was asked for; the mail itself comes a moment later, and the page never
@@ -4063,13 +4252,14 @@ route answers no address (the Product Owner's choice, 2026-11-25).
 
 ### 24.2 Configuration
 
-`ApiConfig = { apiUrl }` and the `SessionStore`, as for `HelloService`. The shell makes one per
-person, with a `MeService` of its own for the mail dialog (section 20.6).
+`ApiConfig = { apiUrl }` and the `SessionStore`, as for `HelloService`, and the calendar's
+identifier as the third argument (v19, section 10.2). The shell makes one per person and calendar,
+with a `MeService` of its own for the mail dialog (section 20.6).
 
 ### 24.3 Types (`mail.types.ts`)
 
 ```ts
-type SendCalendarCode = Extract<ApiErrorCode, 'forbidden' | 'invalid_request' | 'invalid_json' | 'user_not_found'
+type SendCalendarCode = Extract<ApiErrorCode, 'forbidden' | 'calendar_not_found' | 'invalid_request' | 'invalid_json' | 'user_not_found'
   | 'no_email_address' | 'mail_limit_reached' | 'mail_unavailable' | 'internal_error'>;
 export type SendCalendarFailureReason = SendCalendarCode | TransportFailureReason;
 export type SendCalendarResult = { status: 'success' } | ApiFailure<SendCalendarCode>;
@@ -4119,8 +4309,8 @@ came.
 
 | Call | Request | Success | Errors (`docs/ARCHITECTURE.md` section 4) |
 |---|---|---|---|
-| `getSettings()` | `GET /mail/settings` | `200` `MailSettings` `{ dailyEnabled, dailyHour }` | 403 `forbidden`, 503 `mail_unavailable`, 500 `internal_error` |
-| `updateSettings(settings)` | `PUT /mail/settings`, body `MailSettingsBody` `{ dailyEnabled, dailyHour }` | `200` `MailSettings`, as saved | 403 `forbidden`, 503 `mail_unavailable`, 400 `invalid_json` / `invalid_request`, 500 `internal_error` |
+| `getSettings()` | `GET /calendars/{calendarId}/mail/settings` | `200` `MailSettings` `{ dailyEnabled, dailyHour }` | 403 `forbidden`, 503 `mail_unavailable`, 500 `internal_error` |
+| `updateSettings(settings)` | `PUT /calendars/{calendarId}/mail/settings`, body `MailSettingsBody` `{ dailyEnabled, dailyHour }` | `200` `MailSettings`, as saved | 403 `forbidden`, 503 `mail_unavailable`, 400 `invalid_json` / `invalid_request`, 500 `internal_error` |
 
 The Administrator's alone. The settings are one for the whole calendar: whether the daily mail
 goes, and its hour, a whole hour 0 to 23 in the calendar's time zone
@@ -4130,15 +4320,16 @@ on at 7. `503 mail_unavailable` is the stack's stage, not a failure of the call:
 
 ### 25.2 Configuration
 
-`ApiConfig = { apiUrl }` and the `SessionStore`. A service of its own, beside
+`ApiConfig = { apiUrl }`, the `SessionStore` and the calendar's identifier as the third argument
+(v19, section 10.2): the daily mail's settings are each calendar's own. A service of its own, beside
 `CalendarSettingsService` (section 15), which the settings screen also uses (the Product Owner's
 choice, 2026-11-25). The shell makes one per person, for the screen's part "Daily e-mail".
 
 ### 25.3 Types (`mail-settings.types.ts`)
 
 ```ts
-type GetCode = Extract<ApiErrorCode, 'forbidden' | 'mail_unavailable' | 'internal_error'>;
-type UpdateCode = Extract<ApiErrorCode, 'forbidden' | 'invalid_json' | 'invalid_request' | 'mail_unavailable' | 'internal_error'>;
+type GetCode = Extract<ApiErrorCode, 'forbidden' | 'calendar_not_found' | 'mail_unavailable' | 'internal_error'>;
+type UpdateCode = Extract<ApiErrorCode, 'forbidden' | 'calendar_not_found' | 'invalid_json' | 'invalid_request' | 'mail_unavailable' | 'internal_error'>;
 export type MailSettingsResult = { status: 'success'; settings: MailSettings } | ApiFailure<GetCode>;
 export type MailSettingsState = { status: 'idle' } | { status: 'pending' } | MailSettingsResult;
 export type UpdateMailSettingsResult = { status: 'success'; settings: MailSettings } | ApiFailure<UpdateCode>;
@@ -4302,12 +4493,12 @@ access token and `locale` alone, states `idle`, `pending` with the language, `su
 on both streams; the network failing, nobody signed in; a second write abandoning the first.
 
 Integration (`language.test.ts`, one `describe`, against the local stack; page
-`docs/journeys/frontend/language.md`): the throw-away User `fe-language`, created and removed
-before and after; a new account holds no language; it writes Italian with its own token and reads
+`docs/journeys/frontend/language.md`): the throw-away person `fe-language`, an account in no
+calendar, made and removed before and after (section 14.13); a new account holds no language; it writes Italian with its own token and reads
 it back; a change to English replaces it; `alice`'s language is not touched; a word not of the
 list, written at Cognito by hand, reads as `null`; the id token of a new sign-in has no `locale`
-while `GetUser` answers it; the Administrator's `PUT /users/{username}` and `POST /users` refuse
-a `language` with `invalid_request`; nobody signed in sends nothing.
+while `GetUser` answers it; the person's own `PUT /me` and the Administrator's
+`POST /calendars/{calendarId}/users` refuse a `language` with `invalid_request`; nobody signed in sends nothing.
 
 ### 26.8 `LanguageMemory`: the page's language in this browser
 

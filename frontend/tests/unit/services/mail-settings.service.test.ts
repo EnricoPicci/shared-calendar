@@ -9,7 +9,7 @@ const SETTINGS = { dailyEnabled: true, dailyHour: 7 };
 const INPUT = { dailyEnabled: false, dailyHour: 18 };
 
 type S = MailSettingsService;
-const make = (store: ConstructorParameters<typeof MailSettingsService>[1]) => new MailSettingsService(CONFIG, store);
+const make = (store: ConstructorParameters<typeof MailSettingsService>[1]) => new MailSettingsService(CONFIG, store, 'calendar-1');
 
 const getSettings: MethodSpec<S> = {
   name: 'getSettings',
@@ -17,7 +17,7 @@ const getSettings: MethodSpec<S> = {
   state$: (s) => s.settingsState$,
   call: (s) => s.getSettings(),
   pending: { status: 'pending' },
-  request: { method: 'GET', path: '/mail/settings' },
+  request: { method: 'GET', path: '/calendars/calendar-1/mail/settings' },
   ok: () => json(200, { ...SETTINGS, extra: 'ignored' }),
   success: { status: 'success', settings: SETTINGS },
   wrong: [
@@ -26,7 +26,7 @@ const getSettings: MethodSpec<S> = {
     ['201 with the settings', () => json(201, SETTINGS)],
     ['200 empty', () => new Response(null, { status: 200 })],
   ],
-  codes: ['forbidden', 'mail_unavailable', 'internal_error'],
+  codes: ['forbidden', 'calendar_not_found', 'mail_unavailable', 'internal_error'],
   notCodes: ['invalid_request', 'mail_limit_reached'],
 };
 
@@ -36,14 +36,14 @@ const updateSettings: MethodSpec<S> = {
   state$: (s) => s.updateState$,
   call: (s) => s.updateSettings(INPUT),
   pending: { status: 'pending', settings: INPUT },
-  request: { method: 'PUT', path: '/mail/settings', body: INPUT },
+  request: { method: 'PUT', path: '/calendars/calendar-1/mail/settings', body: INPUT },
   ok: () => json(200, INPUT),
   success: { status: 'success', settings: INPUT },
   wrong: [
     ['200 without the switch', () => json(200, { dailyHour: 18 })],
     ['204', () => new Response(null, { status: 204 })],
   ],
-  codes: ['forbidden', 'invalid_json', 'invalid_request', 'mail_unavailable', 'internal_error'],
+  codes: ['forbidden', 'calendar_not_found', 'invalid_json', 'invalid_request', 'mail_unavailable', 'internal_error'],
   notCodes: ['concurrent_update', 'no_email_address'],
   invalid: [
     ['an hour of 24', (s) => s.updateSettings({ dailyEnabled: true, dailyHour: 24 }), 'dailyHour: Too big: expected number to be <=23'],

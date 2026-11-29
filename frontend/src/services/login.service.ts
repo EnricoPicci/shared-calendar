@@ -1,8 +1,6 @@
 import { EmailAddress, passwordProblems } from '@shared-calendar/shared';
 import { BehaviorSubject, Observable, ReplaySubject, Subscription, of } from 'rxjs';
-import { catchError, filter, map, switchMap, tap } from 'rxjs/operators';
-import { roleOf } from './person.role';
-import { apiRequest, type ApiConfig, type ApiFailure, type ApiOk } from './api';
+import { catchError, filter, switchMap, tap } from 'rxjs/operators';
 import {
   describe,
   initiateAuth,
@@ -14,8 +12,7 @@ import {
   type CognitoConfig,
   type SignInOutcome,
 } from './cognito';
-import type { LoginFailureReason, LoginResult, LoginState, NewPasswordRefusal, Tokens } from './login.types';
-import { ME_CODES, toPerson } from './me.service';
+import type { LoginFailureReason, LoginResult, LoginState, NewPasswordRefusal } from './login.types';
 import type { SessionStore } from './session.store';
 
 // Signs in (docs/FRONTEND_SERVICES.md sections 4 and 10.1) by a direct call to Cognito's
@@ -23,11 +20,11 @@ import type { SessionStore } from './session.store';
 // no login endpoint in the API. An account whose password is temporary gets the challenge
 // NEW_PASSWORD_REQUIRED instead of tokens; the service then waits for a new password, answers the
 // challenge, and signs the person in as a sign-in does (docs/FRONTEND_SERVICES.md section 4.9).
-// The person signs in with their e-mail address. Cognito's tokens say nothing of what the person
-// may do, so with them the service asks the API's GET /me before anybody is signed in: the answer
-// gives the address and the role of the session (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
+// The person signs in with their e-mail address, which is the session's. Cognito's tokens say
+// nothing of what the person may do: the shell asks the API's GET /me for that once the person is
+// signed in (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
 
-export type LoginConfig = CognitoConfig & ApiConfig;
+export type LoginConfig = CognitoConfig;
 
 export class LoginService {
   // Pure reactive stream: outcomes only, replayed to late subscribers. The buffer of one cannot
@@ -121,7 +118,7 @@ export class LoginService {
   // The sign-in's answer: the challenge of a temporary password is kept, with its session, and
   // only the address typed goes on; anything else is settled as usual.
   private signedIn(username: string, outcome: SignInOutcome): Observable<LoginResult> {
-    if (outcome.status !== 'new_password_required') return this.settle(outcome);
+    if (outcome.status !== 'new_password_required') return of(this.settle(username, outcome));
     this.challenge = { username, session: outcome.session };
     return of({ status: 'new_password_required', username });
   }
@@ -132,37 +129,21 @@ export class LoginService {
     if (outcome.status === 'refused') return of(stillRequired(username, { reason: outcome.reason, message: outcome.message }));
     this.challenge = undefined;
     if (outcome.status === 'expired') return of(failure('session_expired', outcome.message));
-    return this.settle(outcome);
+    return of(this.settle(username, outcome));
   }
 
-  // With Cognito's tokens, asks GET /me who the person is, then settles on its answer.
-  private settle(outcome: AuthOutcome): Observable<LoginResult> {
+  // With Cognito's tokens the person is signed in: the session is written to the store first
+  // (docs/FRONTEND_SERVICES.md section 9.4), then the outcome is returned for the streams, without
+  // any token (docs/FRONTEND_SERVICES.md section 2, rule 9). `email` is the address the tokens
+  // were given for.
+  private settle(email: string, outcome: AuthOutcome): LoginResult {
     if (outcome.status === 'success') {
-      const { tokens } = outcome;
-      return apiRequest(this.config, tokens.accessToken, { method: 'GET', path: '/me', codes: ME_CODES }).pipe(map((answer) => this.entered(tokens, answer)));
+      this.store.set({ ...outcome.tokens, email });
+      return { status: 'success', email, expiresAt: outcome.tokens.expiresAt };
     }
     // For a login, Cognito's "not authorized" is a wrong address or password.
-    if (outcome.reason === 'not_authorized') return of(failure('invalid_credentials', outcome.message));
-    return of(failure(outcome.reason, outcome.message)); // every other reason is also a LoginFailureReason
-  }
-
-  // The answer of GET /me to the tokens of a sign-in. A person with a role is signed in: the
-  // session is written to the store first (docs/FRONTEND_SERVICES.md section 9.4), then the outcome
-  // is returned for the streams, without any token (docs/FRONTEND_SERVICES.md section 2, rule 9).
-  // A person who is no super-user and in no calendar has nothing to see: `no_role`. An API that
-  // cannot be reached or fails is `network` or `server`; any other answer is `unexpected`. Nobody
-  // is signed in then, and the tokens are dropped.
-  private entered(tokens: Tokens, answer: ApiOk | ApiFailure<(typeof ME_CODES)[number]>): LoginResult {
-    if (answer.status === 'failure') {
-      if (answer.reason === 'network') return failure('network', answer.message);
-      return failure(answer.reason === 'server' || answer.reason === 'internal_error' ? 'server' : 'unexpected', answer.message);
-    }
-    const person = toPerson(answer);
-    if (person === null) return failure('unexpected', `API answered ${answer.httpStatus} with an unexpected body`);
-    const role = roleOf(person);
-    if (role === null) return failure('no_role', 'This account is in no calendar: it has nothing to show');
-    this.store.set({ ...tokens, email: person.email, role });
-    return { status: 'success', email: person.email, role, expiresAt: tokens.expiresAt };
+    if (outcome.reason === 'not_authorized') return failure('invalid_credentials', outcome.message);
+    return failure(outcome.reason, outcome.message); // every other reason is also a LoginFailureReason
   }
 }
 

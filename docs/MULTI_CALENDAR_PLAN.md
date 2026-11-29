@@ -1,6 +1,6 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
+**Version:** v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
 four fixes built (the note under step cal12); the design at v7; decision D9 corrected; part D
 starts. v14 (2026-11-29): step cal12 done, the assistant over every calendar: Stop 3.
 v13 (2026-11-29): step cal11 done, a calendar's life. v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
@@ -1104,7 +1104,52 @@ What is left open by the fixes, known and small:
 - **Documents:** `docs/FRONTEND_SERVICES.md`; `docs/FRONTEND_ARCHITECTURE.md` (the shell);
   `frontend/CLAUDE.md`; `.claude/rules/frontend-views.md`.
 
-**As done (step cal13).**
+**As done (step cal13).** Done on 2026-11-29. **The services** of the calendar and of the
+mail take the calendar's identifier and call `/calendars/{calendarId}/…`; the assistant's
+sends the calendar on screen. **The sign-in** is by e-mail address, trimmed and in lower
+case; **the session holds no role**. **The shell** keeps the calendar in the address,
+`#/calendars/<calendarId>/<screen>`, asks `GET /me` once at each arrival and takes from it
+the role in the calendar chosen and the calendar's name, shown in the header. A person of
+one calendar lands in it; a person of several in the first by name, and reaches another by
+its address until step cal14; a person with none, and a super-user, see the place
+`#/calendars` with one sentence, which cal14 and cal15 make a screen. `seed:local` fills
+both local calendars and can be run again. **Check:** typecheck and lint green; unit tests
+724 (shared), 3048 (back end), 3295 (front end), 100 % lines. **The page's journeys run
+again**, each file alone: `login.service` 9, `logout.service` 7, `journeys` 6,
+`change-password` 5, `language` 8, `mail-settings` 3, `mail` 3, `calendar` 29,
+`assistant` 20; skipped until step cal14, each with its comment: the invitation's block of
+`login.service` (4), the Users created and deleted of `journeys` (8), `profiles` whole.
+Eleven pages under `docs/journeys/frontend/` refreshed. **The look**, in a browser, as a
+User of both calendars and as an Administrator, in English and Italian: every screen fine,
+no error in the console; the calendar kept in the address through a change of language and
+a reload; the time busy in the other calendar shaded and not offered.
+
+What differs from the plan, or is left open:
+
+- **The Users' list was moved in this step**, to the least: the look found that an
+  Administrator who booked for a User, or opened the Users screen, was signed out without a
+  word, the list asking a route that is gone. The list reads the calendar's Users; the
+  screen's other buttons (create, send again, edit, delete, and the edit of "My details")
+  send nothing and say "This cannot be done from this page yet." until step cal14.
+- **A missing route signs a person out:** the page reads the API's 403 for a path with no
+  route as a rejected session (`frontend/src/services/api.ts`). It was built so on
+  purpose; with a page that may be behind its API it is a trap. **To decide at Stop 4**:
+  clear the session only on a 401, or after a refresh has failed too.
+- **The page's journeys need `DYNAMODB_PORT`**: they write their throw-away people straight
+  in the local emulators, since a calendar sends 20 invitations a day. The root
+  `CLAUDE.md`'s command says so.
+- **The address's shape** is this step's choice; the design's section 13 does not fix it.
+- **A super-user's header has no calendar's name** until step cal15 (`GET /me` gives a
+  super-user no calendar).
+- `GET /me` is asked once per arrival: a calendar the person is added to meanwhile shows at
+  the next arrival.
+- The project skill `explain-journey` was brought to the journeys as they are (its three
+  files named a helper and the marker that are gone).
+- **Seen, for step cal16:** the sentence "is set when the calendar is installed" of the
+  time zone, in both languages, with several calendars; `docs/SHARED_CALENDAR_SPEC.md`
+  sections 16.2 and 18.4 still show usernames; the first test of the page's calendar-view
+  journey checks less than its name says.
+
 
 ### Step cal14 — The person's screens
 
@@ -1302,6 +1347,8 @@ Each line: the text's key, the English, the Italian written, the doubt.
 | `MailTexts.daily`, subject | Calendar "{name}": next 7 days and backup, {date} | Calendario «{name}»: prossimi 7 giorni e copia di sicurezza, {date} | The name between « »; a long name pushes the date out of sight in a mail program |
 | `MailTexts.calendar`, subject | Calendar "{name}", {from} to {to} | Calendario «{name}», dal {from} al {to} | The same |
 | `AssistantTexts.reading.calendars` | Looking at your calendars… | Sto guardando i suoi calendari… | None |
+| `failures.reasons.calendar_not_found` (the page) | This calendar does not exist, or your account is not in it. | Questo calendario non esiste, oppure il suo account non ne fa parte. | "non ne fa parte" said of an account |
+| `failures.reasons.not_available` (the page) | This cannot be done from this page yet. | Da questa pagina non è ancora possibile farlo. | Shown only until step cal14 replaces the buttons |
 
 ---
 

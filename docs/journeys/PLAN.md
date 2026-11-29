@@ -107,9 +107,8 @@ stays as the record, and a later change goes to the skill.
 - **Look for what a failure skips.** Settings put back at the end of a test, or only in the last
   test, are skipped when an earlier check fails; a `finally` is not. "If the block fails halfway"
   says which.
-- **How Users are removed matters.** A helper that deletes a User straight in cognito-local writes
-  no deleted-user marker and cancels nothing; a route that removes a User does more. Say which one the block
-  uses.
+- **How Users are removed matters.** A helper that deletes a User straight in cognito-local cancels
+  nothing; a route that removes a User does more. Say which one the block uses.
 - **Neutral wording for the test Users.** The tests' comments may say "his" for `dave`; the pages
   use the names or "they", "themself".
 - **Read the tests as consumers of one table.** The back end's journeys empty the `calendar` table

@@ -162,6 +162,7 @@ describe('texts', () => {
       'forbidden',
       'invalid_request',
       'internal_error',
+      'calendar_not_found',
       'invalid_credentials',
       'too_many_attempts',
       'password_reset_required',

@@ -15,9 +15,8 @@ import { AvailabilityTypesService } from '../../src/services/availability-types.
 import { CalendarService } from '../../src/services/calendar.service';
 import { CalendarSettingsService } from '../../src/services/calendar-settings.service';
 import { SessionStore } from '../../src/services/session.store';
-import { UsersService } from '../../src/services/users.service';
 import { refuseRealClaude } from './claude';
-import { API, newUser, outcome, setPermanentPassword, signedIn, signIn } from './local';
+import { addressOf, API, CALENDAR, createPerson, outcome, removePerson, signedIn, signIn } from './local';
 
 // The assistant's journeys of docs/FRONTEND_SERVICES.md section 14.7: AssistantService against the
 // back end's local stack, with the fake Claude of that stack answering for Anthropic
@@ -27,25 +26,28 @@ import { API, newUser, outcome, setPermanentPassword, signedIn, signIn } from '.
 // The fake answers a sentence by its exact text, from
 // backend/tests/integration/fake-claude/answers.json. The three sentences sent here are sentences
 // of the back end's journeys, and each fixes what this file must prepare: the fake asks for the
-// calendar of the 25th day from today, and to book 05:00 on the 26th and on the 27th. The fake
-// never looks at who is asking.
+// calendar of the 25th day from today, and to book 05:00 on the 26th and on the 27th, each in the
+// first seeded calendar, which the fake names by its identifier. The fake never looks at who is
+// asking. A fourth sentence makes the fake say back the line the application gave it, which names
+// the calendar on the person's screen.
 //
-// Each block plays a throw-away User of its own, created through UsersService. A new account has
-// all of today's messages, so the daily limit is never met and nothing here touches the
-// `assistant` table but through the routes.
+// Each block plays a throw-away User of its own, made a User of the first seeded calendar straight
+// in the emulators. A new account has all of today's messages, so the daily limit is never met and
+// nothing here touches the `assistant` table but through the routes. Every AssistantService is
+// built with that calendar, as the page builds it with the calendar on screen.
 //
 // The local calendar is shared, so this file:
 // - never resets the `calendar` table and never deletes or changes what it did not create;
 // - opens, as the Administrator, one extra window 05:00 to 07:00 on its block's day, under a type
 //   of its block's own name (`fe-assistant …`). Those early hours are the ones the back end's
 //   assistant journeys open on the same days and remove at their end;
-// - removes what a block made before the block starts and after it ends: first the User (deleting
+// - removes what a block made before the block starts and after it ends: first the User (removing
 //   a User cancels its future appointments, which would otherwise keep the window from being
 //   deleted), then the extra windows of the block's type from today to 28 days ahead, then the
 //   type. A run that failed half-way is repeated without a step by hand.
 // What stays in the tables is history: the appointment the booking block made, cancelled when its
-// User was deleted, with its events; the deleted-user markers; and, in the `assistant` table, the
-// conversations and the day's count of accounts that no longer exist.
+// User was removed, with its events; and, in the `assistant` table, the conversations and the
+// day's count of accounts that no longer exist.
 //
 // Secrets: tokens and passwords stay in the stores and in variables; no assertion prints one.
 
@@ -97,25 +99,19 @@ async function untilTheExchangeEnds(service: AssistantService, first: AssistantR
   return { last, added, continues };
 }
 
-async function removeUser(username: string): Promise<void> {
-  const s = new UsersService(API, admin);
-  const result = await outcome(s.deleteUserResult$, () => s.deleteUser(username));
-  if (result.status === 'failure' && result.reason !== 'user_not_found') throw new Error(`could not remove ${username}: ${result.reason}`);
-}
-
 function loadCalendar(store: SessionStore, from: string, to: string) {
-  const s = new CalendarService(API, store);
+  const s = new CalendarService(API, store, CALENDAR.id);
   return outcome(s.calendarResult$, () => s.load(from, to));
 }
 
 // Removes the extra windows of the type of that name, from today to DAYS_AHEAD days ahead, then
 // the type. Nothing to do when the type does not exist.
 async function removeFromCalendar(typeName: string): Promise<void> {
-  const types = new AvailabilityTypesService(API, admin);
+  const types = new AvailabilityTypesService(API, admin, CALENDAR.id);
   const mine = ok(await outcome(types.typesResult$, () => types.load()), 'load types').types.filter((t) => t.name === typeName);
   if (mine.length === 0) return;
   const ids = new Set(mine.map((t) => t.typeId));
-  const rules = new AvailabilityRulesService(API, admin);
+  const rules = new AvailabilityRulesService(API, admin, CALENDAR.id);
   const view = ok(await loadCalendar(admin, today, addDays(today, DAYS_AHEAD)), 'load the days of the journeys').calendar;
   for (const window of view.days.flatMap((d) => d.windows).filter((w) => w.source === 'one_off' && ids.has(w.typeId))) {
     ok(await outcome(rules.deleteWindowResult$, () => rules.deleteWindow(window.sourceId as string)), `delete window ${window.sourceId}`);
@@ -124,27 +120,25 @@ async function removeFromCalendar(typeName: string): Promise<void> {
 }
 
 // Prepares a block: its day, `days` after today; its type and its window 05:00 to 07:00 on that
-// day; its User, created anew and signed in. What an earlier run left is removed first.
+// day; its User, made anew and signed in. What an earlier run left is removed first.
 async function open(username: string, typeName: string, days: number): Promise<{ day: string; typeId: string; user: SessionStore }> {
-  await removeUser(username);
+  await removePerson(username);
   await removeFromCalendar(typeName);
   const day = addDays(today, days);
-  const types = new AvailabilityTypesService(API, admin);
+  const types = new AvailabilityTypesService(API, admin, CALENDAR.id);
   const typeId = ok(await outcome(types.createResult$, () => types.create(typeName)), `create type ${typeName}`).type.typeId;
-  const rules = new AvailabilityRulesService(API, admin);
+  const rules = new AvailabilityRulesService(API, admin, CALENDAR.id);
   // Refused with availability_overlap when hours somebody else opened lie there: the sentences of
   // the fake fix the day and the hour, so the block cannot move elsewhere.
   ok(await outcome(rules.createWindowResult$, () => rules.createWindow({ date: day, start: '05:00', end: '07:00', typeId })), `open 05:00 to 07:00 on ${day}`);
-  const users = new UsersService(API, admin);
-  ok(await outcome(users.createUserResult$, () => users.createUser(newUser(username))), `create ${username}`);
-  const signed = await signIn(username, await setPermanentPassword(username));
+  const signed = await signIn(addressOf(username), (await createPerson(username)).password);
   ok(signed.result, `${username} signs in`);
   stores.push(signed.store);
   return { day, typeId, user: signed.store };
 }
 
 async function close(username: string, typeName: string): Promise<void> {
-  await removeUser(username);
+  await removePerson(username);
   await removeFromCalendar(typeName);
 }
 
@@ -155,12 +149,13 @@ async function dayOf(store: SessionStore, day: string): Promise<CalendarView> {
 
 // The person's own booked appointments that have not ended.
 async function upcoming(store: SessionStore) {
-  const s = new AppointmentsService(API, store);
+  const s = new AppointmentsService(API, store, CALENDAR.id);
   return ok(await outcome(s.appointmentsResult$, () => s.list({ upcoming: 'true' })), 'list the appointments').appointments;
 }
 
 // A proposal of one booking as the service passes it on: the question and the two labels are the
-// fixed texts of the conversation's language, the summary is the server's own sentence.
+// fixed texts of the conversation's language, the summary is the server's own sentence, which
+// names the calendar the booking is in.
 const bookingProposal = (day: string, type: string, outcomeOfIt: 'done' | null = null) => ({
   proposalId: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/),
   question: 'Make this change?',
@@ -168,7 +163,10 @@ const bookingProposal = (day: string, type: string, outcomeOfIt: 'done' | null =
   declineLabel: "Don't",
   actions: [
     {
-      summary: assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type, note: null, secondTime: false, person: null }),
+      summary: assistantTexts('en').inCalendar(
+        CALENDAR.name,
+        assistantTexts('en').changes.bookAppointment({ date: day, start: '05:00', end: '06:00', type, note: null, secondTime: false, person: null }),
+      ),
       outcome: outcomeOfIt,
       error: null,
     },
@@ -191,7 +189,7 @@ beforeAll(async () => {
   refuseRealClaude(); // before any request
   admin = await signedIn('admin');
   stores.push(admin);
-  const settings = new CalendarSettingsService(API, admin);
+  const settings = new CalendarSettingsService(API, admin, CALENDAR.id);
   zone = ok(await outcome(settings.settingsResult$, () => settings.load()), 'load settings').settings.timeZone;
   // The fake works its dates out from today's date in the calendar's zone, as the server states it.
   today = localDateOf(new Date().toISOString(), zone);
@@ -206,6 +204,8 @@ describe('a reading driven by continue', () => {
   const USER = 'fe-assistant-read';
   const TYPE = `${PREFIX}reading`;
   const ASK = 'fake: what is open on the day of the journey?';
+  // The fake answers this sentence with the line of the application it was given, word for word.
+  const LINE = 'fake: say the line of the application';
   let day: string;
   let typeId: string;
   let user: SessionStore;
@@ -214,7 +214,7 @@ describe('a reading driven by continue', () => {
 
   beforeAll(async () => {
     ({ day, typeId, user } = await open(USER, TYPE, 25));
-    assistant = new AssistantService(API, user);
+    assistant = new AssistantService(API, user, CALENDAR.id);
   }, 180_000);
 
   afterAll(() => close(USER, TYPE), 180_000);
@@ -295,6 +295,17 @@ describe('a reading driven by continue', () => {
       remainingToday: atFirst - 1,
     });
   });
+
+  it("the calendar on screen reaches Claude: a service built with it has the application's line name it, one built with none does not", async () => {
+    const said = async (service: AssistantService) => {
+      const answer = await reply(service, 'send', (s) => s.send(LINE));
+      expect(answer.messages.map((m) => m.from)).toEqual(['person', 'assistant']);
+      expect(await ask(service, 'end', (s) => s.end())).toEqual({ call: 'end', status: 'success' });
+      return answer.messages[1]?.text;
+    };
+    expect(await said(assistant)).toContain(`The calendar on the person's screen is "${CALENDAR.name}" ("calendarId": "${CALENDAR.id}"), where the person is a User.`);
+    expect(await said(new AssistantService(API, user))).not.toContain("on the person's screen");
+  });
 });
 
 // Explained in simple words in docs/journeys/frontend/assistant-booking.md.
@@ -310,7 +321,7 @@ describe('a booking confirmed', () => {
 
   beforeAll(async () => {
     ({ day, typeId, user } = await open(USER, TYPE, 26));
-    assistant = new AssistantService(API, user);
+    assistant = new AssistantService(API, user, CALENDAR.id);
   }, 180_000);
 
   afterAll(() => close(USER, TYPE), 180_000);
@@ -395,7 +406,7 @@ describe('a proposal declined', () => {
 
   beforeAll(async () => {
     ({ day, user } = await open(USER, TYPE, 27));
-    assistant = new AssistantService(API, user);
+    assistant = new AssistantService(API, user, CALENDAR.id);
   }, 180_000);
 
   afterAll(() => close(USER, TYPE), 180_000);

@@ -44,7 +44,7 @@ const REPLACED: Appointment = { ...CANCELLED, cancelReason: 'changed', replacedB
 const NOT_A_ULID: [string, string, string] = ['an id with an I', '01JCIIIIIIIIIIIIIIIIIIIIII', 'appointmentId: expected a ULID'];
 
 type S = AppointmentsService;
-const make = (store: SessionStore) => new AppointmentsService(CONFIG, store);
+const make = (store: SessionStore) => new AppointmentsService(CONFIG, store, 'calendar-1');
 
 const QUERY = { from: '2027-10-11', to: '2027-10-17', userId: ALICE, status: 'all' } as const;
 const list: MethodSpec<S> = {
@@ -53,7 +53,7 @@ const list: MethodSpec<S> = {
   state$: (s) => s.appointmentsState$,
   call: (s) => s.list(QUERY),
   pending: { status: 'pending', query: QUERY },
-  request: { method: 'GET', path: `/calendar/appointments?from=2027-10-11&to=2027-10-17&userId=${ALICE}&status=all` },
+  request: { method: 'GET', path: `/calendars/calendar-1/appointments?from=2027-10-11&to=2027-10-17&userId=${ALICE}&status=all` },
   ok: () => json(200, { appointments: [APPOINTMENT, CANCELLED] }),
   success: { status: 'success', appointments: [APPOINTMENT, CANCELLED] },
   wrong: [
@@ -62,7 +62,7 @@ const list: MethodSpec<S> = {
     ['an element null', () => json(200, { appointments: [null] })],
     ['201 instead of 200', () => json(201, { appointments: [] })],
   ],
-  codes: ['forbidden', 'invalid_request', 'internal_error'],
+  codes: ['forbidden', 'calendar_not_found', 'invalid_request', 'internal_error'],
   notCodes: ['invalid_json', 'appointment_not_found', 'user_busy'],
   invalid: [
     ['neither selection', (s) => s.list({}), 'upcoming: expected either from and to, or upcoming=true'],
@@ -81,7 +81,7 @@ const book: MethodSpec<S> = {
   state$: (s) => s.bookState$,
   call: (s) => s.book(BOOKING),
   pending: { status: 'pending', booking: BOOKING },
-  request: { method: 'POST', path: '/calendar/appointments', body: { start: START, userId: ALICE, note: 'First lesson' } },
+  request: { method: 'POST', path: '/calendars/calendar-1/appointments', body: { start: START, userId: ALICE, note: 'First lesson' } },
   ok: () => json(201, APPOINTMENT),
   success: { status: 'success', appointment: APPOINTMENT },
   wrong: [
@@ -90,6 +90,7 @@ const book: MethodSpec<S> = {
   ],
   codes: [
     'forbidden',
+    'calendar_not_found',
     'invalid_json',
     'invalid_request',
     'user_not_found',
@@ -121,7 +122,7 @@ const cancel: MethodSpec<S> = {
   state$: (s) => s.cancelState$,
   call: (s) => s.cancel(ID),
   pending: { status: 'pending', appointmentId: ID },
-  request: { method: 'POST', path: `/calendar/appointments/${ID}/cancel` },
+  request: { method: 'POST', path: `/calendars/calendar-1/appointments/${ID}/cancel` },
   ok: () => json(200, CANCELLED),
   success: { status: 'success', appointment: CANCELLED },
   wrong: [
@@ -130,6 +131,7 @@ const cancel: MethodSpec<S> = {
   ],
   codes: [
     'forbidden',
+    'calendar_not_found',
     'invalid_request',
     'appointment_not_found',
     'appointment_not_active',
@@ -149,7 +151,7 @@ const change: MethodSpec<S> = {
   state$: (s) => s.changeState$,
   call: (s) => s.change(ID, CHANGE),
   pending: { status: 'pending', appointmentId: ID, change: CHANGE },
-  request: { method: 'POST', path: `/calendar/appointments/${ID}/change`, body: CHANGE },
+  request: { method: 'POST', path: `/calendars/calendar-1/appointments/${ID}/change`, body: CHANGE },
   ok: () => json(201, { cancelled: REPLACED, booked: BOOKED }),
   success: { status: 'success', cancelled: REPLACED, booked: BOOKED },
   wrong: [
@@ -160,6 +162,7 @@ const change: MethodSpec<S> = {
   ],
   codes: [
     'forbidden',
+    'calendar_not_found',
     'invalid_json',
     'invalid_request',
     'appointment_not_found',
@@ -192,14 +195,14 @@ const note: MethodSpec<S> = {
   state$: (s) => s.updateNoteState$,
   call: (s) => s.updateNote(ID, '  Bring shoes \n'),
   pending: { status: 'pending', appointmentId: ID, note: '  Bring shoes \n' },
-  request: { method: 'PATCH', path: `/calendar/appointments/${ID}`, body: { note: 'Bring shoes' } },
+  request: { method: 'PATCH', path: `/calendars/calendar-1/appointments/${ID}`, body: { note: 'Bring shoes' } },
   ok: () => json(200, { ...APPOINTMENT, note: 'Bring shoes' }),
   success: { status: 'success', appointment: { ...APPOINTMENT, note: 'Bring shoes' } },
   wrong: [
     ['201 instead of 200', () => json(201, APPOINTMENT)],
     ['200 empty', () => new Response(null, { status: 200 })],
   ],
-  codes: ['forbidden', 'invalid_json', 'invalid_request', 'appointment_not_found', 'appointment_not_active', 'concurrent_update', 'internal_error'],
+  codes: ['forbidden', 'calendar_not_found', 'invalid_json', 'invalid_request', 'appointment_not_found', 'appointment_not_active', 'concurrent_update', 'internal_error'],
   // A note has no notice (docs/SHARED_CALENDAR_SPEC.md R-NOTE-01).
   notCodes: ['cancellation_notice_too_short', 'slot_taken', 'user_busy'],
   invalid: [
@@ -244,7 +247,7 @@ describe('AppointmentsService', () => {
       const states: unknown[] = [];
       service.appointmentsState$.subscribe((s) => states.push(s));
       const [url] = await sent(service.appointmentsResult$, () => service.list({ upcoming: 'true' }), json(200, { appointments: [] }));
-      expect(url).toBe(`${CONFIG.apiUrl}/calendar/appointments?upcoming=true&status=booked`);
+      expect(url).toBe(`${CONFIG.apiUrl}/calendars/calendar-1/appointments?upcoming=true&status=booked`);
       expect(states[1]).toEqual({ status: 'pending', query: { upcoming: 'true' } });
     });
 
@@ -272,7 +275,7 @@ describe('AppointmentsService', () => {
       ['a start in the past', { start: '2020-01-01T08:00:00.000Z' }],
     ])('book: %s is sent, not refused', async (_name, booking) => {
       const [url, init] = await sent(service.bookResult$, () => service.book(booking), json(201, APPOINTMENT));
-      expect(url).toBe(`${CONFIG.apiUrl}/calendar/appointments`);
+      expect(url).toBe(`${CONFIG.apiUrl}/calendars/calendar-1/appointments`);
       expect(JSON.parse(init.body as string)).toEqual(booking);
     });
 
@@ -315,7 +318,7 @@ describe('AppointmentsService', () => {
 
     it('the id goes into the path encoded (a valid ULID is unchanged)', async () => {
       const [url, init] = await sent(service.cancelResult$, () => service.cancel(ID), json(200, CANCELLED));
-      expect(url).toBe(`${CONFIG.apiUrl}/calendar/appointments/${ID}/cancel`);
+      expect(url).toBe(`${CONFIG.apiUrl}/calendars/calendar-1/appointments/${ID}/cancel`);
       expect(init.body).toBeUndefined();
     });
   });

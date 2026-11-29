@@ -113,18 +113,26 @@ What it cannot show is for the browser check.
 
 - It uses the real `SessionStore` (memory only) and resets the emulated page's hash before each
   test.
+- The shell is handed a fake of the read of who the person is (`personReader`), which answers
+  at once: a person in one calendar, whose role is `admin` when the address signed in with
+  starts with `admin`, unless a test brings its own answer or leaves it silent. An address of
+  a screen is `#/calendars/<calendarId>/<screen>` with the test's calendar.
+- `page.test.ts` holds the order of the elements of `main.screen`: `#calendars`, the place of
+  a person with no calendar on screen, comes first.
 - It stubs the global `fetch` for the whole file (unanswered unless a test answers it):
   entering the frame creates the real `CalendarService`, which loads the week, and the real
   `AppointmentsService`, `UsersService`, `CalendarSettingsService`, `AvailabilityTypesService`
   and `AvailabilityRulesService`, which a test reaches through the two dialogs and the screens.
   The requests to answer, in this order:
-  - `#/appointments`: the settings first, the list second;
+  - the list (`…/appointments`): the settings first, the list second;
   - the settings: one `GET`; after a `PUT` another `GET`;
-  - the users: one `GET /users`; after a `POST` or a `DELETE` another;
-  - `#/availability`: three requests, the settings, the types, the patterns, and no fourth
-    until a date is shown; after a write to a type another `GET /calendar/types`, after a write
-    to a pattern another `GET /calendar/patterns`;
-  - a date shown is one `GET /calendar?from=<date>&to=<date>`, asked again after every write to
+  - the users: one `GET /calendars/{calendarId}/users`; another after every "Confirm", "Save" or
+    "Delete user" of the screen, none of which sends a request of its own;
+  - the availability (`…/availability`): three requests, the settings, the types, the patterns,
+    and no fourth until a date is shown; after a write to a type another
+    `GET /calendars/{calendarId}/types`, after a write to a pattern another
+    `GET /calendars/{calendarId}/patterns`;
+  - a date shown is one `GET /calendars/{calendarId}/view?from=<date>&to=<date>`, asked again after every write to
     that date, and after a write to a pattern or a type, then following that write's own read;
   - the tab shown again asks the types, the patterns, then the date.
 - An appointment id that reaches a real service must be a ULID (the fixtures' `appt-…` ids are

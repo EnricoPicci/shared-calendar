@@ -3,7 +3,7 @@ import type { Session } from '../../src/services/login.types';
 import { LogoutService } from '../../src/services/logout.service';
 import { RefreshService } from '../../src/services/refresh.service';
 import { SessionStore } from '../../src/services/session.store';
-import { API, cognito, current, outcome, signedIn } from './local';
+import { ADDRESSES, API, cognito, current, outcome, signedIn } from './local';
 
 // docs/FRONTEND_SERVICES.md section 20.9: the sign-out against the back end's local stack
 // (cognito-local on 9229, the API on 3000), in order. Runs only with RUN_INTEGRATION=1. Real
@@ -49,7 +49,7 @@ describe('logout', () => {
     const [a, b] = [await current(first), await current(second)];
     expect(a?.refreshToken).not.toBe(b?.refreshToken);
 
-    expect(await refresh(first)).toMatchObject({ status: 'success', username: 'alice' });
+    expect(await refresh(first)).toMatchObject({ status: 'success', email: ADDRESSES.alice });
     copy = (await current(first)) as Session;
   });
 
@@ -73,11 +73,11 @@ describe('logout', () => {
   it('4. the access token of the session alice left still passes the API: the limit that stays', async () => {
     const service = new HelloService(API, storeWith(copy));
     const result = await outcome(service.helloResult$, () => service.hello());
-    expect(result).toMatchObject({ status: 'success', hello: { message: 'Hello World, I am alice' } });
+    expect(result).toMatchObject({ status: 'success', hello: { message: 'Hello World, I am Alice' } });
   });
 
   it('5. the second sign-in of alice is not affected: it is renewed', async () => {
-    expect(await refresh(second)).toMatchObject({ status: 'success', username: 'alice' });
+    expect(await refresh(second)).toMatchObject({ status: 'success', email: ADDRESSES.alice });
   });
 
   it('6. a sign-out with nobody signed in: not_signed_in, no request sent', async () => {
@@ -92,6 +92,6 @@ describe('logout', () => {
 
   it('7. alice signs in again: a sign-out does not lock the account', async () => {
     const again = track(await signedIn('alice'));
-    expect(await current(again)).toMatchObject({ username: 'alice', role: 'user' });
+    expect(await current(again)).toMatchObject({ email: ADDRESSES.alice });
   });
 });

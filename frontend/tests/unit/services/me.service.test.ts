@@ -43,7 +43,7 @@ describe('MeService.getMe, the details not typed yet', () => {
     const ROOT = personOf('admin', { superuser: true, calendars: [] });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(json(200, ROOT)));
     const store = new SessionStore();
-    store.set(session({ email: 'admin@example.com', role: 'admin', accessToken: 'access-token-admin' }));
+    store.set(session({ email: 'admin@example.com', accessToken: 'access-token-admin' }));
     const service = new MeService(CONFIG, store);
     const results: unknown[] = [];
     service.meResult$.subscribe((r) => results.push(r));

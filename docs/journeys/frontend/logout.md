@@ -9,6 +9,7 @@
 
 Ideas used here, explained once for all journeys:
 [the people of the local stack](../concepts.md#the-people-of-the-local-stack),
+[the details of a person](../concepts.md#the-details-of-a-person),
 [the front end's services in the journeys](../concepts.md#the-front-ends-services-in-the-journeys).
 
 ## What this block proves
@@ -26,16 +27,17 @@ in "Background: the three tokens of a session".
 
 ## Who takes part
 
-- **`alice`**: a plain User of the local stack. They sign in three times in this block. Nobody
-  else takes part, and nothing of the calendar is touched.
+- **Alice** (`alice@example.com`): a seeded person of the local stack, a User of both its
+  calendars. They sign in three times in this block, by their address. Nobody else takes part,
+  and nothing of a calendar is touched: no call of the block names one.
 - **Cognito** (cognito-local): gives the tokens at a sign-in, renews a session, and revokes a
   refresh token when asked.
 - **The API**: asked once, in test 4, with an access token.
 
 ## Before the block starts
 
-Nothing is prepared: the file has no `beforeAll`. `alice` exists because `local:up` made the
-account.
+Nothing is prepared: the file has no `beforeAll`. Alice's account exists because `local:up`
+seeded it, with the first name the API answers in test 4.
 
 ## The story
 
@@ -43,14 +45,15 @@ In the tests each sign-in has a store of its own. The names below are the test f
 
 | Store | Holds |
 |---|---|
-| `first` | `alice`'s first sign-in: the one that signs out |
-| `second` | `alice`'s second sign-in, as if on another computer |
+| `first` | Alice's first sign-in: the one that signs out |
+| `second` | Alice's second sign-in, as if on another computer |
 | `copy` | not a store: the session of `first` as it was just before the sign-out, kept by the test. It stands for a copy somebody took |
 
 ### Test 1: alice signs in twice
 
-1. `alice` signs in into the store `first`, then again into the store `second`, each time with
-   the helper `signedIn()`, which uses a real `LoginService`.
+1. Alice signs in into the store `first`, then again into the store `second`, each time with
+   the helper `signedIn('alice')`, which signs in by the address `alice@example.com` with a real
+   `LoginService`.
 2. `RefreshService.refresh()` is called on `first`. It sends the refresh token to Cognito and
    gets a new access token (`docs/FRONTEND_SERVICES.md` section 11).
 3. The test keeps the session `first` now holds, as `copy`.
@@ -58,8 +61,8 @@ In the tests each sign-in has a store of its own. The names below are the test f
 The test checks that:
 
 - the two sessions have different refresh tokens: each sign-in gets its own;
-- the renewal's result is a `success` for `alice`. So the refresh token works before the
-  sign-out: when it stops working in test 3, the sign-out is the reason.
+- the renewal's result is a `success` with the address `alice@example.com`. So the refresh
+  token works before the sign-out: when it stops working in test 3, the sign-out is the reason.
 
 ### Test 2: alice signs out of the first
 
@@ -110,7 +113,9 @@ This is the point of the sign-out: the copy is worth nothing for making new sess
 Another new store is set to the same `copy`, and `HelloService.hello()` calls `POST /hello` with
 its access token.
 
-The test checks that the result is a `success` with the message `Hello World, I am alice`.
+The test checks that the result is a `success` with the message `Hello World, I am Alice`: the
+route greets a person by the first name their account holds
+([the details of a person](../concepts.md#the-details-of-a-person)).
 
 So the old **access** token still works. The API's authorizer checks that a token is signed by
 Cognito and has not run out; it does not ask Cognito whether the token was revoked
@@ -121,7 +126,7 @@ itself. This is a known limit, accepted and written down (`docs/FRONTEND_SERVICE
 ### Test 5: the second sign-in is not affected
 
 `RefreshService.refresh()` on the store `second`. The test checks that the result is a
-`success` for `alice`.
+`success` with the address `alice@example.com`.
 
 Revoking one refresh token ends that one sign-in. The same person signed in elsewhere stays
 signed in there.
@@ -138,8 +143,9 @@ The test checks that:
 
 ### Test 7: alice signs in again
 
-`alice` signs in once more with `signedIn()`, which fails the test if the sign-in does not
-succeed. The test checks that the new store holds a session of `alice` with the role `user`.
+Alice signs in once more with `signedIn()`, which fails the test if the sign-in does not
+succeed. The test checks that the new store holds a session with the address
+`alice@example.com`.
 
 A sign-out ends sessions, not the account.
 
@@ -163,7 +169,7 @@ in test 4.
 - If test 2 fails, tests 3 to 5 still run, but test 3 then fails as well: the refresh token
   was not revoked.
 - The `afterAll` runs in every case and signs out whatever is still signed in.
-- A run that is killed leaves `alice`'s refresh tokens alive in cognito-local until they run
+- A run that is killed leaves Alice's refresh tokens alive in cognito-local until they run
   out. Nothing needs cleaning: the next run signs in anew and does not look at them.
 
 ## Where in the code
@@ -174,13 +180,15 @@ in test 4.
 | The renewal | `RefreshService` (`frontend/src/services/refresh.service.ts`): `refresh()`, the stream `refreshResult$`; Cognito's operation `InitiateAuth` with the flow `REFRESH_TOKEN_AUTH` |
 | The call to the API | `HelloService` (`frontend/src/services/hello.service.ts`): `hello()`, the stream `helloResult$`; route `POST /hello` |
 | The session | `SessionStore` (`frontend/src/services/session.store.ts`): `set()`, `session$` |
-| Helpers of `frontend/tests/integration/local.ts` | `signedIn()`, `current()`, `outcome()`, `cognito()`, `API` |
+| Helpers of `frontend/tests/integration/local.ts` | `signedIn()`, `current()`, `outcome()`, `cognito()`, `API`, `ADDRESSES` |
 | Helpers of the test file | `track()`, `storeWith()`, `refresh()`, `logout()` |
 
 ## Background: the three tokens of a session
 
 A sign-in gives three tokens, which the front end keeps in a `SessionStore` and nowhere else
-(`docs/FRONTEND_SERVICES.md` section 9).
+(`docs/FRONTEND_SERVICES.md` section 9). Beside them the session holds the e-mail address the
+person signed in with, and nothing about what the person may do (`Session` in
+`frontend/src/services/login.types.ts`).
 
 | Token | What it is for | How long it lasts |
 |---|---|---|

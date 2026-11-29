@@ -13,7 +13,7 @@ import {
 } from '@shared-calendar/shared';
 import { BehaviorSubject, Observable, ReplaySubject, Subscription, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
-import { apiCall, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
+import { apiCall, calendarPath, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
 import type {
   CreatePatternResult,
   CreatePatternState,
@@ -41,9 +41,10 @@ import type { SessionStore } from './session.store';
 
 // Each route's error codes as docs/ARCHITECTURE.md section 4 lists them; where the calendar spec
 // differs, the architecture wins (docs/FRONTEND_SERVICES.md section 8, decision 32).
-const LOAD_PATTERNS_CODES = ['forbidden', 'internal_error'] as const satisfies readonly ApiErrorCode[];
+const LOAD_PATTERNS_CODES = ['forbidden', 'calendar_not_found', 'internal_error'] as const satisfies readonly ApiErrorCode[];
 const CREATE_PATTERN_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_json',
   'invalid_request',
   'type_not_found',
@@ -55,6 +56,7 @@ const CREATE_PATTERN_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const UPDATE_PATTERN_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_json',
   'invalid_request',
   'pattern_not_found',
@@ -66,6 +68,7 @@ const UPDATE_PATTERN_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const DELETE_PATTERN_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_request',
   'pattern_not_found',
   'availability_conflict',
@@ -74,6 +77,7 @@ const DELETE_PATTERN_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const SET_OVERRIDE_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_json',
   'invalid_request',
   'date_in_past',
@@ -85,6 +89,7 @@ const SET_OVERRIDE_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const DELETE_OVERRIDE_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_request',
   'override_not_found',
   'date_in_past',
@@ -95,6 +100,7 @@ const DELETE_OVERRIDE_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const CREATE_WINDOW_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_json',
   'invalid_request',
   'date_in_past',
@@ -106,6 +112,7 @@ const CREATE_WINDOW_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const DELETE_WINDOW_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_request',
   'window_not_found',
   'date_in_past',
@@ -174,6 +181,7 @@ export class AvailabilityRulesService {
   constructor(
     private readonly config: ApiConfig,
     private readonly store: SessionStore,
+    private readonly calendarId: string,
   ) {}
 
   loadPatterns(): void {
@@ -181,7 +189,7 @@ export class AvailabilityRulesService {
     this.pendingLoadPatterns?.unsubscribe();
     this.patternsStateSubject.next({ status: 'pending' });
 
-    this.pendingLoadPatterns = apiCall(this.config, this.store, { method: 'GET', path: '/calendar/patterns', codes: LOAD_PATTERNS_CODES })
+    this.pendingLoadPatterns = apiCall(this.config, this.store, { method: 'GET', path: calendarPath(this.calendarId, '/patterns'), codes: LOAD_PATTERNS_CODES })
       .pipe(
         map((answer): PatternsResult => (answer.status === 'ok' ? toPatternsResult(answer) : answer)),
         tap((result) => this.patternsStateSubject.next(result)),
@@ -199,7 +207,7 @@ export class AvailabilityRulesService {
     // (docs/FRONTEND_SERVICES.md section 8, decision 33).
     const body = PatternBody.safeParse(pattern);
     const call: Observable<CreatePatternResult> = body.success
-      ? apiCall(this.config, this.store, { method: 'POST', path: '/calendar/patterns', body: body.data, codes: CREATE_PATTERN_CODES }).pipe(
+      ? apiCall(this.config, this.store, { method: 'POST', path: calendarPath(this.calendarId, '/patterns'), body: body.data, codes: CREATE_PATTERN_CODES }).pipe(
           map((answer): CreatePatternResult => (answer.status === 'ok' ? toPatternResult(answer, 201) : answer)),
         )
       : of(invalidRequest(body.error)); // no request sent
@@ -224,7 +232,7 @@ export class AvailabilityRulesService {
         ? of(invalidRequest(body.error)) // no request sent
         : apiCall(this.config, this.store, {
             method: 'PUT',
-            path: `/calendar/patterns/${encodeURIComponent(path.data.patternId)}`,
+            path: calendarPath(this.calendarId, `/patterns/${encodeURIComponent(path.data.patternId)}`),
             body: body.data,
             codes: UPDATE_PATTERN_CODES,
           }).pipe(map((answer): UpdatePatternResult => (answer.status === 'ok' ? toPatternResult(answer, 200) : answer)));
@@ -244,7 +252,7 @@ export class AvailabilityRulesService {
     const call: Observable<DeletePatternResult> = path.success
       ? apiCall(this.config, this.store, {
           method: 'DELETE',
-          path: `/calendar/patterns/${encodeURIComponent(path.data.patternId)}`,
+          path: calendarPath(this.calendarId, `/patterns/${encodeURIComponent(path.data.patternId)}`),
           codes: DELETE_PATTERN_CODES,
         }).pipe(map((answer): DeletePatternResult => (answer.status === 'ok' ? toDeleted(answer, { patternId }) : answer)))
       : of(invalidRequest(path.error)); // no request sent
@@ -268,7 +276,7 @@ export class AvailabilityRulesService {
         ? of(invalidRequest(body.error)) // no request sent
         : apiCall(this.config, this.store, {
             method: 'PUT',
-            path: `/calendar/overrides/${encodeURIComponent(path.data.date)}`,
+            path: calendarPath(this.calendarId, `/overrides/${encodeURIComponent(path.data.date)}`),
             body: body.data,
             codes: SET_OVERRIDE_CODES,
           }).pipe(map((answer): SetOverrideResult => (answer.status === 'ok' ? toOverrideResult(answer) : answer)));
@@ -288,7 +296,7 @@ export class AvailabilityRulesService {
     const call: Observable<DeleteOverrideResult> = path.success
       ? apiCall(this.config, this.store, {
           method: 'DELETE',
-          path: `/calendar/overrides/${encodeURIComponent(path.data.date)}`,
+          path: calendarPath(this.calendarId, `/overrides/${encodeURIComponent(path.data.date)}`),
           codes: DELETE_OVERRIDE_CODES,
         }).pipe(map((answer): DeleteOverrideResult => (answer.status === 'ok' ? toDeleted(answer, { date }) : answer)))
       : of(invalidRequest(path.error)); // no request sent
@@ -306,7 +314,7 @@ export class AvailabilityRulesService {
 
     const body = OneOffWindowBody.safeParse(window);
     const call: Observable<CreateWindowResult> = body.success
-      ? apiCall(this.config, this.store, { method: 'POST', path: '/calendar/windows', body: body.data, codes: CREATE_WINDOW_CODES }).pipe(
+      ? apiCall(this.config, this.store, { method: 'POST', path: calendarPath(this.calendarId, '/windows'), body: body.data, codes: CREATE_WINDOW_CODES }).pipe(
           map((answer): CreateWindowResult => (answer.status === 'ok' ? toWindowResult(answer) : answer)),
         )
       : of(invalidRequest(body.error)); // no request sent
@@ -326,7 +334,7 @@ export class AvailabilityRulesService {
     const call: Observable<DeleteWindowResult> = path.success
       ? apiCall(this.config, this.store, {
           method: 'DELETE',
-          path: `/calendar/windows/${encodeURIComponent(path.data.windowId)}`,
+          path: calendarPath(this.calendarId, `/windows/${encodeURIComponent(path.data.windowId)}`),
           codes: DELETE_WINDOW_CODES,
         }).pipe(map((answer): DeleteWindowResult => (answer.status === 'ok' ? toDeleted(answer, { windowId }) : answer)))
       : of(invalidRequest(path.error)); // no request sent

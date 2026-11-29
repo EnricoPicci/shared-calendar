@@ -418,26 +418,28 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   details, and a link with the role and the state the journey asks for, or none);
   `removePersonIfPresent` takes the links and the account away, first and last. The calendar
   journeys write the two seeded calendars and their links again after emptying the table.
-- `RUN_INTEGRATION=1 npm run test:integration -w frontend`: runs `frontend/tests/integration`
+- `DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w frontend`: runs `frontend/tests/integration`
   (`login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
-  `change-password.test.ts`, `profiles.test.ts`, `mail.test.ts` and `assistant.test.ts`: the services against cognito-local on 9229
+  `change-password.test.ts`, `language.test.ts`, `mail.test.ts`, `mail-settings.test.ts` and `assistant.test.ts`: the services against cognito-local on 9229
   and the API on 3000, `docs/FRONTEND_SERVICES.md` section 14; the sign-out's is its section
   20.9: `alice` only, no table touched, every session it opens signed out at its end; the mail's needs
-  `local:lambda` too, and its throw-away user `fe-mail` asks for all of its five mails of the
-  day, removed first and last). Needs `local:up` + `local:api` running and, in a Codespace, the iptables rule of section 3.3.
-  Without `RUN_INTEGRATION=1` it runs nothing and exits 0, like the back end's. Creates and
-  removes the throw-away users `fe-journey`, `fe-calendar` and `fe-calendar-b` (removed first
-  too, so it can be rerun after a failed run). `change-password.test.ts` changes the password of
-  its own throw-away user `fe-password` only, removed first and last, never of `admin` or
-  `alice`; it leaves that user's deleted-user marker in `calendar`, and nothing else. The block
-  `first sign-in with a temporary password` of `login.service.test.ts` plays its own throw-away
-  user `fe-first`, removed first and last, given a temporary password by `setTemporaryPassword`
-  of `local.ts`; it leaves that user's deleted-user marker, and nothing else. The block
-  `the invitation` of the same file plays `fe-invited`, removed first and last: created through
-  `UsersService` (`invited`), given a temporary password by `setTemporaryPassword`, its "Choose
-  your password" answered (`active`), and the resend's refusals (`409`, `403` for `admin`, `404`);
-  the resend's success is not reachable locally. `calendar.test.ts` **never resets the local
-  `calendar` table**:
+  `local:lambda` too, and its throw-away person `fe-mail` asks for all of its five mails of the
+  day). Needs `local:up` + `local:api` running and, in a Codespace, the iptables rule of section 3.3.
+  Without `RUN_INTEGRATION=1` it runs nothing and exits 0, like the back end's.
+  **The same `DYNAMODB_PORT` as `local:up`** (8000 when it is not given): the journeys write
+  their throw-away people straight in the local stack, the account in cognito-local and the
+  link to the first calendar, "Studio Ada", in DynamoDB Local (`createPerson` of `local.ts`),
+  since a calendar sends 20 invitations a day at most. They remove them through the API
+  (`removePerson`: the Administrator's `DELETE /calendars/{calendarId}/users/{userId}`, which
+  cancels the person's future appointments and ends an account left in no calendar), first
+  too, so a run can follow a failed one. The people: `fe-journey`, `fe-calendar`,
+  `fe-calendar-b`, `fe-password`, `fe-mail`, the assistant's three, and two in no calendar,
+  `fe-first` (the first sign-in, given a temporary password by `setTemporaryPassword`) and
+  `fe-language`. `change-password.test.ts` changes the password of `fe-password` only, never
+  of `admin` or `alice`. **Skipped**, until the users screen's service calls the routes of a
+  calendar (`docs/FRONTEND_SERVICES.md` section 14.13): the whole `profiles.test.ts`, the block
+  `the invitation` of `login.service.test.ts` and the block of the Users in `journeys.test.ts`.
+  `calendar.test.ts` **never resets the local `calendar` table**:
   - it works on top of what the back-end journeys and the smoke test leave, creates only types
     named `fe-calendar …` and items of those types on free dates from today + 330 days, and
     books only for `fe-calendar` and `fe-calendar-b`;
@@ -450,8 +452,8 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     keeps the values read in `frontend/tests/integration/fe-calendar-settings.local.json`
     (git-ignored), which the next run writes back first if a run was killed in between
     (`docs/FRONTEND_SERVICES.md` section 14.4);
-  - appointments cannot be deleted through the API: the cancelled ones, their events and the
-    two users' deleted-user markers stay in the local table as history, like the smoke test's.
+  - appointments cannot be deleted through the API: the cancelled ones and their events stay
+    in the local table as history, like the smoke test's.
 
   `assistant.test.ts` runs `AssistantService` **against the fake Claude** and refuses to start
   when `env.local.json` wires the real one, with the same repair as the back end's journeys
@@ -463,7 +465,7 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     25th, the 26th and the 27th day from today, and settings that let a User book 27 days ahead
     (the default horizon is 56 days). It changes no setting and nothing of the fake;
   - its throw-away users are `fe-assistant-read`, `fe-assistant-book` and
-    `fe-assistant-decline`, one per block, created through the API and removed first and last.
+    `fe-assistant-decline`, one per block, made by `createPerson` and removed first and last.
     A new account has all of the day's messages, so the daily limit is never met;
   - **it never resets the `calendar` table**: each block creates a type named `fe-assistant …`
     and one extra window 05:00–07:00 of it on its day, and removes the user, the window and the
@@ -471,7 +473,7 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     run interrupted before its clean-up), the block fails with `availability_overlap`: run the
     back end's journeys, or start the stack afresh;
   - what stays: in `calendar`, the appointment of the booking block, cancelled when its user
-    was deleted, with its events, and the three deleted-user markers; in `assistant`, the
+    was removed, with its events; in `assistant`, the
     conversations and the day's count of accounts that no longer exist, which nobody reads.
 - Integration files run one at a time, in both packages (`fileParallelism: false` on the
   `integration` projects): they share one `sam local`, one DynamoDB Local and one cognito-local.
@@ -517,22 +519,29 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     running: nothing answers on the port otherwise.
 - Stopping a background `dev` by name: `pkill -f 'node scripts/dev[.]mjs'`, in a command that
   holds no other text matching it (a shell whose command line matches is killed too).
-- `npm run seed:local -w frontend` (`frontend/scripts/seed-local.mjs`): gives the local calendar
-  a week to look at, through the local API (needs `local:up` + `local:api`).
-  - As `admin`: the types "Studio" and "Piscina" and 8 weekly patterns, valid for 60 days from
-    today (today in the calendar's zone, read from the settings), so the dates the front end's
-    integration journeys use (from today + 330 days) stay free.
-  - As `alice`, for herself: up to 5 appointments on free slots of the week of today and of the
-    next one, some with a note; she books only what her own `GET /calendar` offers, so the
-    current settings decide, and no setting is changed.
-  - It only adds; it does nothing at all when the type "Studio" exists already; it refuses any
-    address but `localhost` and `127.0.0.1` (`SEED_API_URL`, `SEED_COGNITO_URL` for other local
-    ports); it prints what it created, never a token or a password. Appointments cannot be
-    deleted through the API.
-  - **After the back end's calendar journeys the seed does nothing**: they empty the table and
-    then leave their own data in it, a type named "Studio" among them. The seed's calendar comes
-    back with a new stack (`local:down`, `local:up`, `local:api`: the table is in memory) and
-    then `seed:local`; so the root `verify` and a walk through the pages
+- `npm run seed:local -w frontend` (`frontend/scripts/seed-local.mjs`): gives the two local
+  calendars a week to look at, through the local API (needs `local:up` + `local:api`). Each
+  seeded Administrator's calendar is the one `GET /me` names for them.
+  - In "Studio Ada", as `admin@example.com`: the types "Studio" and "Piscina" and 8 weekly
+    patterns, valid for 60 days from today (today in the calendar's zone, read from the
+    settings), so the dates the front end's integration journeys use (from today + 330 days)
+    stay free. Then, as `alice@example.com`, for herself: up to 5 appointments on free slots of
+    the week of today and of the next one, some with a note.
+  - In "Studio Bruno", as `bruno@example.com`: the type "Sala" with 5 weekly patterns, the
+    mornings of Monday to Friday, and one appointment of `alice`, a User of both calendars, in
+    the next week at a time she is free in the first: in "Studio Ada" that time then shows as
+    one she is busy elsewhere.
+  - `alice` books only what her own view of the calendar offers, so the current settings
+    decide, and no setting is changed.
+  - **It only adds, and it can be run again**: a type that exists by its name is kept, a
+    pattern that would overlap one that is there is left out, and `alice` gets appointments in
+    a calendar only while she has none to come in it. It refuses any address but `localhost`
+    and `127.0.0.1` (`SEED_API_URL`, `SEED_COGNITO_URL` for other local ports); it prints what
+    it created, never a token or a password. Appointments cannot be deleted through the API.
+  - **After the back end's calendar journeys the seed adds to what they left**: they empty the
+    table and then leave their own data in it, and the seed keeps a type of its names and
+    leaves out a pattern that would overlap. The seed's calendars as it alone makes them come back with a new stack (`local:down`, `local:up`, `local:api`: the
+    table is in memory) and then `seed:local`; so the root `verify` and a walk through the pages
     (`docs/FRONTEND_WALK.md`) need a restart between them.
   - Its date arithmetic imports `shared/src/calendar/time.ts` in node (Node ≥ 22.18, type
     stripping), like the smoke test's.

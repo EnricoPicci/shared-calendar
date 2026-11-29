@@ -9,7 +9,7 @@ import {
 } from '@shared-calendar/shared';
 import { BehaviorSubject, Observable, ReplaySubject, Subscription, of } from 'rxjs';
 import { map, tap } from 'rxjs/operators';
-import { apiCall, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
+import { apiCall, calendarPath, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk } from './api';
 import type {
   AppointmentsQueryInput,
   AppointmentsResult,
@@ -33,7 +33,7 @@ import type { SessionStore } from './session.store';
 // decision 42).
 
 // Each route's error codes as docs/ARCHITECTURE.md section 4 lists them.
-const LIST_CODES = ['forbidden', 'invalid_request', 'internal_error'] as const satisfies readonly ApiErrorCode[];
+const LIST_CODES = ['forbidden', 'calendar_not_found', 'invalid_request', 'internal_error'] as const satisfies readonly ApiErrorCode[];
 const BOOKING_RULE_CODES = [
   'booking_in_past',
   'booking_notice_too_short',
@@ -45,6 +45,7 @@ const BOOKING_RULE_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const BOOK_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_json',
   'invalid_request',
   'user_not_found',
@@ -55,6 +56,7 @@ const BOOK_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const CANCEL_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_request',
   'appointment_not_found',
   'appointment_not_active',
@@ -64,6 +66,7 @@ const CANCEL_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const CHANGE_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_json',
   'invalid_request',
   'appointment_not_found',
@@ -76,6 +79,7 @@ const CHANGE_CODES = [
 ] as const satisfies readonly ApiErrorCode[];
 const UPDATE_NOTE_CODES = [
   'forbidden',
+  'calendar_not_found',
   'invalid_json',
   'invalid_request',
   'appointment_not_found',
@@ -84,7 +88,7 @@ const UPDATE_NOTE_CODES = [
   'internal_error',
 ] as const satisfies readonly ApiErrorCode[];
 
-const appointmentPath = (appointmentId: string) => `/calendar/appointments/${encodeURIComponent(appointmentId)}`;
+const appointmentPath = (calendarId: string, appointmentId: string) => calendarPath(calendarId, `/appointments/${encodeURIComponent(appointmentId)}`);
 
 export class AppointmentsService {
   // Pair 1: list.
@@ -125,6 +129,7 @@ export class AppointmentsService {
   constructor(
     private readonly config: ApiConfig,
     private readonly store: SessionStore,
+    private readonly calendarId: string,
   ) {}
 
   list(query: AppointmentsQueryInput): void {
@@ -137,7 +142,7 @@ export class AppointmentsService {
     const call: Observable<AppointmentsResult> = parsed.success
       ? apiCall(this.config, this.store, {
           method: 'GET',
-          path: '/calendar/appointments',
+          path: calendarPath(this.calendarId, '/appointments'),
           query: definedOnly(parsed.data),
           codes: LIST_CODES,
         }).pipe(map((answer): AppointmentsResult => (answer.status === 'ok' ? toAppointmentsResult(answer) : answer)))
@@ -158,7 +163,7 @@ export class AppointmentsService {
 
     const body = BookBody.safeParse(booking);
     const call: Observable<BookResult> = body.success
-      ? apiCall(this.config, this.store, { method: 'POST', path: '/calendar/appointments', body: body.data, codes: BOOK_CODES }).pipe(
+      ? apiCall(this.config, this.store, { method: 'POST', path: calendarPath(this.calendarId, '/appointments'), body: body.data, codes: BOOK_CODES }).pipe(
           map((answer): BookResult => (answer.status === 'ok' ? toAppointmentResult(answer, 201) : answer)),
         )
       : of(invalidRequest(body.error)); // no request sent
@@ -178,7 +183,7 @@ export class AppointmentsService {
     const call: Observable<CancelResult> = path.success
       ? apiCall(this.config, this.store, {
           method: 'POST',
-          path: `${appointmentPath(path.data.appointmentId)}/cancel`,
+          path: `${appointmentPath(this.calendarId, path.data.appointmentId)}/cancel`,
           codes: CANCEL_CODES,
         }).pipe(map((answer): CancelResult => (answer.status === 'ok' ? toAppointmentResult(answer, 200) : answer)))
       : of(invalidRequest(path.error)); // no request sent
@@ -203,7 +208,7 @@ export class AppointmentsService {
         ? of(invalidRequest(body.error)) // no request sent
         : apiCall(this.config, this.store, {
             method: 'POST',
-            path: `${appointmentPath(path.data.appointmentId)}/change`,
+            path: `${appointmentPath(this.calendarId, path.data.appointmentId)}/change`,
             body: body.data,
             codes: CHANGE_CODES,
           }).pipe(map((answer): ChangeResult => (answer.status === 'ok' ? toChangeResult(answer) : answer)));
@@ -227,7 +232,7 @@ export class AppointmentsService {
         ? of(invalidRequest(body.error)) // no request sent
         : apiCall(this.config, this.store, {
             method: 'PATCH',
-            path: appointmentPath(path.data.appointmentId),
+            path: appointmentPath(this.calendarId, path.data.appointmentId),
             body: body.data,
             codes: UPDATE_NOTE_CODES,
           }).pipe(map((answer): UpdateNoteResult => (answer.status === 'ok' ? toAppointmentResult(answer, 200) : answer)));

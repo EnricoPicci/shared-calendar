@@ -5,9 +5,11 @@
 | Test file | `frontend/tests/integration/calendar.test.ts` |
 | `describe` | `appointments` |
 | Tests | 1. "book, slot taken, book for fe-calendar, note, change, upcoming, cancel"<br>2. "fe-calendar over its own appointment: user_busy; its overbook: forbidden; the Administrator's overbook: booked"<br>3. "fe-calendar starts off a slot: 08:17, off the step, invalid_request; 08:15, on the step but no slot, outside_availability (the service sends both)"<br>4. "fe-calendar lists fe-calendar-b's appointments: forbidden"<br>5. "cancel an unknown appointment: appointment_not_found"<br>6. "a note of 501 characters: invalid_request with the field, no request sent" |
-| Runs against | the local stack: the API on port 3000, cognito-local on port 9229 (`RUN_INTEGRATION=1`) |
+| Runs against | the local stack: the API on port 3000, cognito-local on port 9229, and DynamoDB Local on `DYNAMODB_PORT`, where the links of the two throw-away Users are written (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
+[the people of the local stack](../concepts.md#the-people-of-the-local-stack),
+[a person is named by their identifier](../concepts.md#a-person-is-named-by-their-identifier),
 [the front end's services in the journeys](../concepts.md#the-front-ends-services-in-the-journeys),
 [refused before sending, or by the API](../concepts.md#refused-before-sending-or-by-the-api),
 [one local calendar, shared](../concepts.md#one-local-calendar-shared),
@@ -18,13 +20,18 @@ Ideas used here, explained once for all journeys:
 [a change cancels one appointment and books another](../concepts.md#a-change-cancels-one-appointment-and-books-another),
 [booked appointments keep their window](../concepts.md#booked-appointments-keep-their-window),
 [the event log](../concepts.md#the-event-log),
-[the deleted-user marker](../concepts.md#the-deleted-user-marker).
+[removing a User, and leaving](../concepts.md#removing-a-user-and-leaving).
 
 ## What this block proves
 
-- `AppointmentsService` reaches all five appointment routes: a User books, edits the note,
-  changes, lists and cancels; the Administrator books, lists and cancels
-  (`docs/SHARED_CALENDAR_SPEC.md` section 11.1, routes 16 to 20, and sections 8.2 to 8.6).
+- `AppointmentsService`, built for one calendar, reaches all five appointment routes of that
+  calendar: a User books, edits the note, changes, lists and cancels; the Administrator books,
+  lists and cancels (`docs/SHARED_CALENDAR_SPEC.md` section 11.1, routes 16 to 20, and sections
+  8.2 to 8.6).
+- A person is named by their identifier: the Administrator books for a User and filters the list
+  by `userId`, the Administrator's answers carry it in `user`, a User's own answers carry no
+  `user`, and who booked or cancelled is `{ id, role }` (`docs/SHARED_CALENDAR_SPEC.md` sections
+  8.1 and 11.2, R-BOOK-01).
 - A change cancels the old appointment and books a new one that keeps the note
   (`docs/SHARED_CALENDAR_SPEC.md` R-CHG-02 and R-CHG-03); a cancelled appointment can be neither
   changed nor cancelled again (`docs/SHARED_CALENDAR_SPEC.md` R-CAN-02).
@@ -41,32 +48,45 @@ Ideas used here, explained once for all journeys:
 
 ## Who takes part
 
-- **`fe-calendar`**: a plain User created by the test file. It books for itself, writes a note,
-  changes, lists and cancels. In test 1 its bookings, note, changes and cancels go through one
-  `AppointmentsService`; its lists go through the helper `list()`.
-- **The Administrator** (`admin`): tries to book a taken slot, books for `fe-calendar` with a
-  custom end, lists `fe-calendar`'s appointments and cancels one; in test 2 it books a full slot
-  for `fe-calendar-b` over the capacity, then cancels that booking. It also prepares and removes the
-  day of tests 1, 2 and 3 (`bookableDate()`, `release()`).
-- **`fe-calendar-b`**: a second plain User created by the test file. It never signs in. Here it is
-  only a name: the User of the booking the Administrator is refused in test 1, the User of the
-  booking the Administrator forces in test 2, and the User whose appointments `fe-calendar` may
-  not list in test 4.
+- **`fe-calendar`**: a throw-away User of the first seeded calendar, "Studio Ada" (`CALENDAR` in
+  `frontend/tests/integration/local.ts`), made by the test file and signed in as
+  `fe-calendar@example.com`. They book for themself, write a note, change, list and cancel. In
+  test 1 their bookings, note, changes and cancels go through one `AppointmentsService`; their
+  lists go through the helper `list()`.
+- **The Administrator**: the seeded `admin@example.com`, the Administrator of that calendar. They
+  try to book a taken slot, book for `fe-calendar` with a custom end, list `fe-calendar`'s
+  appointments and cancel one; in test 2 they book a full slot for `fe-calendar-b` over the
+  capacity, then cancel that booking. They also prepare and remove the day of tests 1, 2 and 3
+  (`bookableDate()`, `release()`).
+- **`fe-calendar-b`**: a second throw-away User of the calendar, made by the test file. They never
+  sign in. Here they are only an identifier: the User of the booking the Administrator is refused
+  in test 1, the User of the booking the Administrator forces in test 2, and the User whose
+  appointments `fe-calendar` may not list in test 4.
+
+Every service of the block is built with the calendar's identifier, `CALENDAR.id`, so every
+request goes to a route under `/calendars/{calendarId}` of the first calendar. A person is named
+by the identifier of their account, which the file's helper `idOf(name)` reads from cognito-local
+by the address `<name>@example.com`. This page writes "the identifier of `fe-calendar`" for
+`await idOf(USER)`.
 
 ## Before the block starts
 
-- **The file's `beforeAll`** writes back settings an earlier killed run may have left changed,
-  removes both Users and the `fe-calendar …` types and their windows, then creates both Users again
-  and signs `fe-calendar` in. Each run has new accounts, with new Cognito `sub`s.
+- **The file's `beforeAll`** signs the Administrator in (`signedIn('admin')`, by e-mail address),
+  writes back settings an earlier killed run may have left changed, and removes both Users
+  (`removePerson()` of `frontend/tests/integration/local.ts`, through the API), then the
+  `fe-calendar …` types and their windows. Then it makes both Users again with `createPerson()` of
+  the same file: an account in cognito-local and an accepted link as a User of the first calendar,
+  written straight in DynamoDB Local, with no invitation. Last it signs `fe-calendar` in. Each run
+  has new accounts, so new identifiers.
 - **The block "calendar view"** has run just before (vitest runs the blocks of a file in order). It
   leaves nothing booked, but its two cancelled appointments stay on its date, one of them
-  `fe-calendar`'s, under the same account as here.
+  `fe-calendar`'s, under the same identifier as here.
 - **The block's `beforeAll`** (the helper `bookingSettings()`) sets the settings so that a User
   can book about a year ahead: a horizon of 365 days, no minimum notice, no limit, and the
   cancellation notice as read. Its `afterAll` writes back the values it read. Why each value, and
   how a killed run is repaired, is told on the page of the "calendar view" block
   ([`calendar-view.md`](calendar-view.md#before-the-block-starts)). Here the values matter, since
-  `fe-calendar` books and changes for itself: the date lies 330 to 360 days ahead, within the
+  `fe-calendar` books and changes for themself: the date lies 330 to 360 days ahead, within the
   horizon, and a cancellation notice of at most 720 hours (30 days) cannot block a cancel or a
   change that far ahead.
 
@@ -117,40 +137,46 @@ The test creates one `AppointmentsService` for `fe-calendar`, called `a`, and us
 Administrator's, and every call of the Administrator go through the helpers `book()`, `cancel()`
 and `list()`, each with a new service.
 
-### 2. `fe-calendar` books 08:00 for itself
+### 2. `fe-calendar` books 08:00 for themself
 
-`a.book({ start: at('08:00') })`, result on `bookResult$`. A User sends only `start`: its booking is
-always one hour, and it books for itself, so it names no `username`. The test checks that:
+`a.book({ start: at('08:00') })`, result on `bookResult$`. A User sends only `start`: their booking
+is always one hour, and they book for themself, on the `sub` of their token, so the body names no
+`userId`. The test checks that:
 
-- the appointment has `username` `fe-calendar`, `start` 08:00, `end` 09:00, `date` `D`, the new
-  type's `typeId`, `status` `booked` and `note` `null`;
-- `createdBy` is `{ username: 'fe-calendar', role: 'user' }`;
-- `cancellableUntil` is a string: `fe-calendar` is a User, so the answer says until when it may
+- the appointment has `start` 08:00, `end` 09:00, `date` `D`, the new type's `typeId`, `status`
+  `booked` and `note` `null`;
+- it has no `user`: a User's own answer names nobody;
+- `createdBy` is `{ id, role: 'user' }`, `id` the identifier of `fe-calendar`;
+- `cancellableUntil` is a string: `fe-calendar` is a User, so the answer says until when they may
   still cancel or change it.
 
 The test keeps it as `booked`.
 
 ### 3. The Administrator tries 08:00 for `fe-calendar-b`
 
-`book(admin, { start: at('08:00'), username: 'fe-calendar-b' })`. The test checks the failure
-`slot_taken`. The type has the default capacity of 1, and `fe-calendar` holds that one place
+`book(admin, { start: at('08:00'), userId })`, with the identifier of `fe-calendar-b`. The
+Administrator must name the User a booking is for (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-01).
+The test checks the failure `slot_taken`. The type has the default capacity of 1, and `fe-calendar` holds that one place
 ([places in a slot](../concepts.md#places-in-a-slot)). The Administrator is exempt from the
 notice, the horizon and the limit, but not from the places (`docs/SHARED_CALENDAR_SPEC.md`
-R-BOOK-07) unless it asks to go over them, which it does not do here. Nothing is written.
+R-BOOK-07) unless they ask to go over them, which they do not do here. Nothing is written.
 
 ### 4. The Administrator books 10:00–10:30 for `fe-calendar`
 
-`book(admin, { start: at('10:00'), end: at('10:30'), username: 'fe-calendar' })`. A User could not
-send this `end`: only the Administrator may book custom times inside a window
-(`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-08), on 5-minute local steps
+`book(admin, { start: at('10:00'), end: at('10:30'), userId })`, with the identifier of
+`fe-calendar`. A User could not send this `end`: only the Administrator may book custom times
+inside a window (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-08), on 5-minute local steps
 (`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-02). The test checks that the appointment has:
 
-- `username` `fe-calendar` and `end` 10:30;
-- `createdBy` `{ username: 'admin', role: 'admin' }`;
+- `user` with the `userId` of `fe-calendar`, and `end` 10:30;
+- `createdBy` `{ id, role: 'admin' }`, `id` any string (the Administrator's identifier);
 - `cancellableUntil` `null`: the answer goes to the Administrator, who has no notice to respect.
 
-The test keeps it as `forUser`. It belongs to `fe-calendar`: the server looked up its `sub` by the
-username, so it is in `fe-calendar`'s own lists from now on.
+The test keeps it as `forUser`. Before booking, the server looks for the link of the person named:
+they must be an accepted User of the calendar, or the answer is `404 user_not_found`. The
+appointment is stored under that identifier, the `sub` of `fe-calendar`'s token, so it is in
+`fe-calendar`'s own lists from then on. In the Administrator's answer `user` also holds the
+person's first and last name, read in Cognito; the test looks at the identifier only.
 
 ### 5. `fe-calendar` writes a note
 
@@ -197,14 +223,14 @@ leaves `status` out, the service's schema fills in the default `booked`, and tha
 sends.
 
 1. **`fe-calendar`'s upcoming appointments**, `{ upcoming: 'true' }`: the appointments that have
-   not ended. For a User the server always lists its own, by the `sub` of its token. The test
+   not ended. For a User the server always lists their own, by the `sub` of their token. The test
    checks that:
    - those on `D` are, in this order, `changed.booked` (09:00) and `forUser` (10:00): by start;
-   - every one listed belongs to `fe-calendar`, is `booked`, and carries a `cancellableUntil`, also
+   - every one listed has no `user`, is `booked`, and carries a `cancellableUntil`, also
      `forUser`, which the Administrator booked. The deadline depends on who asks, not on who
      booked.
-2. **The Administrator's list for `fe-calendar`**, `{ upcoming: 'true', username: 'fe-calendar' }`.
-   The test checks that:
+2. **The Administrator's list for `fe-calendar`**, `{ upcoming: 'true', userId }` with the
+   identifier of `fe-calendar`. The test checks that:
    - those on `D` are the same two, in the same order;
    - every one listed has `cancellableUntil` `null`: the answer goes to the Administrator.
 3. **Every status on `D`**, as `fe-calendar`: `{ from: D, to: D, status: 'all' }`. The test checks
@@ -217,16 +243,17 @@ sends.
 can tell apart:
 
 - The User's lists hold only appointments of this run's `fe-calendar` account: the server matches
-  them on the `sub`, and the account is new. So "every one listed belongs to `fe-calendar`" holds
+  them on the `sub`, and the account is new. So what the test checks of "every one listed" holds
   for the whole list, whatever other dates it covers. Before this test the account had one
   appointment, that of the "calendar view" block, and it is cancelled.
 - An upcoming list holds only appointments that have not ended, booked by default. On `D` no one
   else can hold one: `D` had no window, and a booked appointment always lies in a window of its
   type ([booked appointments keep their window](../concepts.md#booked-appointments-keep-their-window)).
   So the upcoming lists on `D` hold exactly the two of this test.
-- The Administrator's `username` filter matches the name stored on each appointment, and so also
-  finds the appointments of `fe-calendar` accounts of earlier runs. Those were cancelled when the
-  earlier account was deleted, so a list of booked ones on `D` does not show them.
+- The Administrator's `userId` filter matches the identifier stored on each appointment
+  (`docs/SHARED_CALENDAR_SPEC.md` section 11.1, the notes on route 16): the appointments of this
+  run's account, and never those of the `fe-calendar` account of an earlier run, which had another
+  identifier.
 - A list of every status may show the cancelled appointment of the "calendar view" block on the
   same date, as the test's comment says: "an earlier block may have left a cancelled one there".
   So the third list is filtered on the three ids of this test.
@@ -235,11 +262,11 @@ can tell apart:
 
 1. `a.cancel(changed.booked.appointmentId)`, result on `cancelResult$`. The test checks that the
    appointment is `cancelled`, with `cancelReason` `cancelled` and `cancelledBy`
-   `{ username: 'fe-calendar', role: 'user' }`. The User is far from its deadline, so the notice
-   does not refuse it.
+   `{ id, role: 'user' }`, `id` the identifier of `fe-calendar`. The User is far from the
+   deadline, so the notice does not refuse the cancel.
 2. The same cancel again. The test checks the failure `appointment_not_active`.
 3. The Administrator cancels `forUser` (the helper `cancel()`, which must succeed).
-4. `fe-calendar` lists its upcoming appointments again. The test checks that none lies on `D`.
+4. `fe-calendar` lists their upcoming appointments again. The test checks that none lies on `D`.
 5. The helper `release()` deletes the pattern, then the type. Both work now: no booked appointment
    is left in the window.
 
@@ -286,7 +313,8 @@ test keeps it as `mine`.
 
 The same call once more. The test checks the failure `user_busy`: `fe-calendar` already holds an
 appointment that overlaps the time asked, and one person is never in two places
-(`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-12). The server checks this before it counts the places,
+(`docs/SHARED_CALENDAR_SPEC.md` R-BOOK-12; the server looks at the person's booked times in
+every calendar, and `fe-calendar` has this one alone). The server checks this before it counts the places,
 so the answer is not `slot_taken`, although the slot is full too. Nothing is written.
 
 ### 4. `fe-calendar` asks to go over the capacity
@@ -299,14 +327,14 @@ test checks the failure `forbidden`.
 Then `fe-calendar` lists `{ from: E, to: E }` (status `booked` by default). The test checks that
 the list holds `mine` only: the refused booking wrote nothing. The count can be trusted: the
 server lists only this run's `fe-calendar` account, and of its appointments on `E` only `mine` is
-booked, since test 1 cancelled all of its own.
+booked: test 1 cancelled all of its own, and the "calendar view" block cancelled the one it booked.
 
 ### 5. The Administrator books the full slot, then forces it
 
-`book(admin, { start: at('08:00'), username: 'fe-calendar-b' })`. The test checks the failure
-`slot_taken`: the one place of 08:00 is `fe-calendar`'s. The Administrator then sends the same
-booking with `overbook: true`. The test checks that it succeeds, as an appointment of
-`fe-calendar-b`, 08:00–09:00, `booked`. 08:00 now holds two people in a type of capacity 1; the
+`book(admin, { start: at('08:00'), userId })`, with the identifier of `fe-calendar-b`. The test
+checks the failure `slot_taken`: the one place of 08:00 is `fe-calendar`'s. The Administrator
+then sends the same booking with `overbook: true`. The test checks that it succeeds, as an
+appointment whose `user` has the `userId` of `fe-calendar-b`, 08:00–09:00, `booked`. 08:00 now holds two people in a type of capacity 1; the
 calendar allows it because the Administrator said so.
 
 ### 6. Tidy up
@@ -340,16 +368,18 @@ role rule in the front end could drift from the server's, and only the server kn
 
 ## Test 4: listing someone else's appointments
 
-`fe-calendar` lists `{ upcoming: 'true', username: 'fe-calendar-b' }`. The test checks the failure
-`forbidden`. A User may pass `username` only with its own name (`docs/SHARED_CALENDAR_SPEC.md`
-section 11.2). The server decides from the token and the query alone, before it reads anything.
+`fe-calendar` lists `{ upcoming: 'true', userId }` with the identifier of `fe-calendar-b`. The
+identifier is a well-formed one, so the service sends the request. The test checks the failure
+`forbidden`. A User may pass `userId` only with their own identifier
+(`docs/SHARED_CALENDAR_SPEC.md` section 11.2). The server decides once the caller is let into the
+calendar as a User, from the token and the query alone, before it reads any appointment.
 
 ## Test 5: cancelling an unknown appointment
 
 `fe-calendar` cancels `UNKNOWN_ID`, a well-formed ULID whose time part lies in 2024, so no server
 generates it now. The id passes the service's schema, so the request is sent. The test checks the
-failure `appointment_not_found`. A User gets the same answer for someone else's appointment, so it
-learns nothing from an id (`docs/SHARED_CALENDAR_SPEC.md` R-PERM-01).
+failure `appointment_not_found`. A User gets the same answer for someone else's appointment, so they
+learn nothing from an id (`docs/SHARED_CALENDAR_SPEC.md` R-PERM-01).
 
 ## Test 6: a note of 501 characters
 
@@ -363,8 +393,8 @@ request leaves (the helper `noRequest()`). So the unknown id never reaches the s
 Nothing booked, no type and no pattern: tests 1 and 2 cancel everything, test 3 books nothing, and
 `release()` removes the pattern and the type of each of the three. The block's `afterAll` writes the settings back to the values it read and
 removes `fe-calendar-settings.local.json`. On `D` this block's three cancelled appointments stay
-as history, all of them `fe-calendar`'s (next to whatever the "calendar view" block and earlier
-runs left there):
+as history, all of them `fe-calendar`'s, stored under the identifier of this run's account (next
+to whatever the "calendar view" block and earlier runs left there):
 
 | Time | Booked by | `cancelReason` | Cancelled by |
 |---|---|---|---|
@@ -384,6 +414,9 @@ With them stay their events, as the server writes them: for test 1 two `appointm
 two `appointment.booked` and two `appointment.cancelled`
 ([the event log](../concepts.md#the-event-log)). The refused requests wrote nothing.
 
+The two Users stay until the file's `afterAll` removes them. From then on no account has their
+identifiers, and the Administrator is answered these appointments with `user: null`.
+
 The next block, "availability conflict", needs no more than that: it makes its own type and
 pattern on a free date (often `D` again), and `fe-calendar` books 08:00 there, which only an active
 appointment could block.
@@ -398,22 +431,25 @@ appointment could block.
   has a window. A booked appointment of `fe-calendar` left by test 1 does not reach test 2's
   checks either: they look only at `E`.
 - **The settings are written back** by the block's `afterAll` whatever happened.
-- **The file's `afterAll`** (and the next run's `beforeAll`) removes the two Users through
-  `DELETE /users/{username}`, which cancels their booked appointments with `cancelReason`
-  `user_deleted` and leaves a deleted-user marker for each
-  ([the deleted-user marker](../concepts.md#the-deleted-user-marker)). Then the helper `cleanUp()`
-  deletes the patterns of the `fe-calendar …` types and the types.
+- **The file's `afterAll`** (and the next run's `beforeAll`) removes the two Users with
+  `removePerson()`: signed in as the Administrator, the helper calls
+  `DELETE /calendars/{calendarId}/users/{userId}`, which cancels the person's appointments that
+  have not ended with `cancelReason` `user_removed` and `cancelledBy` the Administrator, deletes
+  their link and, the link being their only one, ends their account
+  ([removing a User, and leaving](../concepts.md#removing-a-user-and-leaving)). Then the helper
+  `cleanUp()` deletes the patterns of the `fe-calendar …` types and the types, which the booked
+  appointments would have blocked.
 
 So a failed run leaves nothing booked behind and can simply be run again. What stays is history:
-the cancelled appointments, their events and the markers.
+the cancelled appointments and their events.
 
 ## Where in the code
 
 | What | Where |
 |---|---|
 | The service | `AppointmentsService` (`frontend/src/services/appointments.service.ts`), types in `appointments.types.ts` |
-| Methods, streams, routes | `book` → `bookResult$`, `POST /calendar/appointments` (route 17); `updateNote` → `updateNoteResult$`, `PATCH /calendar/appointments/{appointmentId}` (route 18); `cancel` → `cancelResult$`, `POST …/cancel` (route 19); `change` → `changeResult$`, `POST …/change` (route 20); `list` → `appointmentsResult$`, `GET /calendar/appointments` (route 16). `docs/SHARED_CALENDAR_SPEC.md` section 16.2 names two of them `noteResult$` and `listResult$`; the names in the code are those of `docs/FRONTEND_SERVICES.md` section 8, decision 40 |
-| Checks before sending | the shared schemas `BookBody` (with `overbook`, a boolean), `ChangeBody`, `AppointmentIdParam`, `NoteBody`, `AppointmentsQuery` (`shared/src/calendar/schemas.ts`); the message built by `invalidRequest()` in `frontend/src/services/api.ts` |
+| Methods, streams, routes | The service is built with `(API, store, CALENDAR.id)`, and `calendarPath()` in `frontend/src/services/api.ts` builds each path. `book` → `bookResult$`, `POST /calendars/{calendarId}/appointments` (route 17); `updateNote` → `updateNoteResult$`, `PATCH /calendars/{calendarId}/appointments/{appointmentId}` (route 18); `cancel` → `cancelResult$`, `POST …/cancel` (route 19); `change` → `changeResult$`, `POST …/change` (route 20); `list` → `appointmentsResult$`, `GET /calendars/{calendarId}/appointments` (route 16). The route numbers are those of `docs/SHARED_CALENDAR_SPEC.md` section 11.1. `docs/SHARED_CALENDAR_SPEC.md` section 16.2 names two of them `noteResult$` and `listResult$`; the names in the code are those of `docs/FRONTEND_SERVICES.md` section 8, decision 40 |
+| Checks before sending | the shared schemas `BookBody` (with `overbook`, a boolean, and `userId`, a person's identifier), `ChangeBody`, `AppointmentIdParam`, `NoteBody`, `AppointmentsQuery` (`shared/src/calendar/schemas.ts`); the message built by `invalidRequest()` in `frontend/src/services/api.ts` |
 | An answer becoming a result | `apiCall()` in `frontend/src/services/api.ts`: the `error` code becomes the `reason`, if the route lists it |
-| Test helpers | in the test file: `bookingSettings()`, `bookableDate()`, `release()`, `book()`, `cancel()`, `list()`, `appointments()`, `ok()`, `noRequest()`; in `frontend/tests/integration/local.ts`: `outcome()` |
-| Constants | `USER` (`fe-calendar`), `USER_B` (`fe-calendar-b`), `BAND_OFFSET` (330 days), `UNKNOWN_ID` |
+| Test helpers | in the test file: `bookingSettings()`, `bookableDate()`, `release()`, `book()`, `cancel()`, `list()`, `appointments()`, `ok()`, `noRequest()`, `idOf()`, `removeUsers()`; in `frontend/tests/integration/local.ts`: `outcome()`, `signedIn()`, `signIn()`, `createPerson()`, `removePerson()`, `addressOf()`, `idOf()` |
+| Constants | in the test file: `USER` (`fe-calendar`), `USER_B` (`fe-calendar-b`), `BAND_OFFSET` (330 days), `UNKNOWN_ID`; in `local.ts`: `API`, `CALENDAR` (the first seeded calendar, "Studio Ada") |

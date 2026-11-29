@@ -91,13 +91,13 @@ Go through the page section by section. For each item, a doubt is a point (see "
     that comment says nothing about it, compare with what the next block's tests and `beforeAll`
     actually need from the state. Check
     each row: status, owner, who booked, who cancelled, the events. History (cancelled
-    appointments, events, markers) is named.
+    appointments, events) is named.
 21. **"If the block fails halfway"**: for a failure in each test, what the rest of that test
     skips (settings put back at the end of a test, or in the last test, are skipped; an
     `afterAll` or a `finally` is not); which later tests still run and whether they depend on the
     failed one; how people are removed (`removePersonIfPresent()` in
     `backend/tests/integration/setup.ts` deletes the account and its links and cancels nothing;
-    the front end's `removeUsers()` goes through a route); what the next run's `beforeAll` cleans up.
+    the front end's `removePerson()` goes through a route); what the next run's `beforeAll` cleans up.
 22. **"Where in the code"**: every service, route, helper and constant named exists, in the file
     named.
 

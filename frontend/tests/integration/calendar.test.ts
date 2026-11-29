@@ -18,23 +18,23 @@ import { CalendarService } from '../../src/services/calendar.service';
 import { CalendarSettingsService } from '../../src/services/calendar-settings.service';
 import { SessionStore } from '../../src/services/session.store';
 import { UsersService } from '../../src/services/users.service';
-import { API, newUser, outcome, setPermanentPassword, signedIn, signIn } from './local';
+import { addressOf, API, CALENDAR, createPerson, idOf as accountOf, outcome, removePerson, signedIn, signIn } from './local';
 
 // The calendar journeys of docs/FRONTEND_SERVICES.md section 14.4: every calendar service and
-// listUsers, against the back end's local stack. Runs only with RUN_INTEGRATION=1, never at the
-// same time as the back end's journeys. The local calendar is shared with them and with the smoke
-// test, so this file:
+// listUsers, against the back end's local stack, in the first seeded calendar. Runs only with
+// RUN_INTEGRATION=1, never at the same time as the back end's journeys. The local calendar is
+// shared with them and with the smoke test, so this file:
 // - never resets the table and never deletes or changes what it did not create;
 // - creates only types named `fe-calendar …` and items on dates about a year ahead (from today
 //   + 330 days, a band of 31 days), each on a date that has no window and no override yet;
-// - books only for its throw-away Users `fe-calendar` and `fe-calendar-b`. Appointments cannot be
-//   deleted through the API: the cancelled ones, their events and the deleted-user markers of the
-//   two Users stay in the table as history;
+// - books only for its throw-away Users `fe-calendar` and `fe-calendar-b`, made Users of the
+//   calendar straight in the emulators. Appointments cannot be deleted through the API: the
+//   cancelled ones and their events stay in the table as history;
 // - writes the settings back to the values it read (updatedAt/updatedBy stay changed). Those
 //   values are kept in SAVED_SETTINGS (git-ignored) from before the first write until they are
 //   written back, so a run killed in between (no afterAll) is repaired by the next run. The
 //   appointment blocks set them for their run too, to book about a year ahead;
-// - removes what an earlier failed run left, before and after: first the two Users (deleting a
+// - removes what an earlier failed run left, before and after: first the two Users (removing a
 //   User cancels its future appointments, which would otherwise block deleting their pattern and
 //   type), then the one-off windows, overrides and patterns of its types, then the types.
 
@@ -60,10 +60,10 @@ const stores: SessionStore[] = [];
 // ── Calls through the services, one fresh service per call ───────────────────────────────────
 
 function types(store: SessionStore) {
-  return new AvailabilityTypesService(API, store);
+  return new AvailabilityTypesService(API, store, CALENDAR.id);
 }
 function rules(store: SessionStore) {
-  return new AvailabilityRulesService(API, store);
+  return new AvailabilityRulesService(API, store, CALENDAR.id);
 }
 function loadTypes(store: SessionStore) {
   const s = types(store);
@@ -78,15 +78,15 @@ function removeType(store: SessionStore, typeId: string) {
   return outcome(s.removeResult$, () => s.remove(typeId));
 }
 function loadSettings(store: SessionStore) {
-  const s = new CalendarSettingsService(API, store);
+  const s = new CalendarSettingsService(API, store, CALENDAR.id);
   return outcome(s.settingsResult$, () => s.load());
 }
 function updateSettings(store: SessionStore, settings: UpdateSettingsBody) {
-  const s = new CalendarSettingsService(API, store);
+  const s = new CalendarSettingsService(API, store, CALENDAR.id);
   return outcome(s.updateResult$, () => s.update(settings));
 }
 function users(store: SessionStore) {
-  return new UsersService(API, store);
+  return new UsersService(API, store, CALENDAR.id);
 }
 
 // Fails the test with the reason when a call did not succeed; returns the success.
@@ -112,11 +112,11 @@ function editable(s: CalendarSettings): UpdateSettingsBody {
 }
 
 function loadCalendar(store: SessionStore, from: string, to: string) {
-  const s = new CalendarService(API, store);
+  const s = new CalendarService(API, store, CALENDAR.id);
   return outcome(s.calendarResult$, () => s.load(from, to));
 }
 function appointments(store: SessionStore) {
-  return new AppointmentsService(API, store);
+  return new AppointmentsService(API, store, CALENDAR.id);
 }
 
 // The Administrator's view of the band.
@@ -183,14 +183,10 @@ async function cleanUp(): Promise<void> {
   for (const t of mine) ok(await removeType(admin, t.typeId), `remove type ${t.name}`);
 }
 
-// Deleting a User cancels its future appointments first (docs/ARCHITECTURE.md section 4,
-// DELETE /users/{username}), so this comes before cleanUp().
+// Removing a User cancels its future appointments first (docs/ARCHITECTURE.md section 4,
+// DELETE /calendars/{calendarId}/users/{userId}), so this comes before cleanUp().
 async function removeUsers(): Promise<void> {
-  const s = users(admin);
-  for (const username of [USER, USER_B]) {
-    const result = await outcome(s.deleteUserResult$, () => s.deleteUser(username));
-    if (result.status === 'failure' && result.reason !== 'user_not_found') throw new Error(`could not remove ${username}: ${result.reason}`);
-  }
+  for (const name of [USER, USER_B]) await removePerson(name);
 }
 
 // Runs `fn` with a fetch spy and checks that no request left.
@@ -214,10 +210,8 @@ beforeAll(async () => {
   today = localDateOf(new Date().toISOString(), zone);
   await removeUsers();
   await cleanUp();
-  const s = users(admin);
-  ok(await outcome(s.createUserResult$, () => s.createUser(newUser(USER_B))), `create ${USER_B}`);
-  ok(await outcome(s.createUserResult$, () => s.createUser(newUser(USER))), `create ${USER}`);
-  const signed = await signIn(USER, await setPermanentPassword(USER));
+  await createPerson(USER_B);
+  const signed = await signIn(addressOf(USER), (await createPerson(USER)).password);
   ok(signed.result, `${USER} signs in`);
   user = signed.store;
   stores.push(user);
@@ -482,14 +476,12 @@ function cancel(store: SessionStore, appointmentId: string) {
   const s = appointments(store);
   return outcome(s.cancelResult$, () => s.cancel(appointmentId));
 }
-// The identifier of a User, as GET /users answers it to the Administrator: a booking, the
-// list's filter and every answer name a person by it (docs/MULTI_CALENDAR_ARCHITECTURE.md
-// section 9.5).
-async function idOf(username: string): Promise<string> {
-  const s = users(admin);
-  const found = ok(await outcome(s.listUsersResult$, () => s.listUsers()), 'list the users').users.find((u) => u.username === username);
-  if (!found) throw new Error(`no User ${username} in the list`);
-  return found.userId;
+// The identifier of a throw-away User, the `sub` of its account: a booking, the list's filter and
+// every answer name a person by it (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.5).
+async function idOf(name: string): Promise<string> {
+  const found = await accountOf(addressOf(name));
+  if (!found) throw new Error(`no account of ${name}`);
+  return found;
 }
 function list(store: SessionStore, query: Parameters<AppointmentsService['list']>[0]) {
   const s = appointments(store);
@@ -523,7 +515,7 @@ describe('calendar view', () => {
     ]);
 
     // The User's view keeps the same service for reload (docs/SHARED_CALENDAR_SPEC.md section 16.3).
-    const calendar = new CalendarService(API, user);
+    const calendar = new CalendarService(API, user, CALENDAR.id);
     const userView = ok(await outcome(calendar.calendarResult$, () => calendar.load(date, to)), 'user view').calendar;
     const day = first(userView.days);
     expect(day.windows).toEqual([window]); // no source, no sourceId
@@ -556,7 +548,7 @@ describe('calendar view', () => {
   });
 
   it('reload before any load: invalid_request, no request sent', async () => {
-    const calendar = new CalendarService(API, user);
+    const calendar = new CalendarService(API, user, CALENDAR.id);
     expect(await noRequest(() => outcome(calendar.calendarResult$, () => calendar.reload()))).toMatchObject({
       reason: 'invalid_request',
       message: 'nothing loaded yet',
@@ -712,14 +704,15 @@ describe('availability conflict', () => {
   });
 });
 
-// ── Users (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 21) ──────────────────────────────
+// ── Users (docs/ARCHITECTURE.md section 4, "The Users of a calendar") ────────────────────────
 
 describe('users', () => {
-  it(`admin lists the plain Users: ${USER} and alice, never admin`, async () => {
+  it(`admin lists the Users of the calendar: ${USER} and alice, never admin; ${USER} with the identifier a booking names it by`, async () => {
     const s = users(admin);
-    const listed = ok(await outcome(s.listUsersResult$, () => s.listUsers()), 'list').users.map((u) => u.username);
-    expect(listed).toEqual(expect.arrayContaining([USER, 'alice']));
-    expect(listed).not.toContain('admin');
+    const listed = ok(await outcome(s.listUsersResult$, () => s.listUsers()), 'list').users;
+    expect(listed.map((u) => u.email)).toEqual(expect.arrayContaining([addressOf(USER), 'alice@example.com']));
+    expect(listed.map((u) => u.email)).not.toContain('admin@example.com');
+    expect(listed.find((u) => u.email === addressOf(USER))).toMatchObject({ userId: await idOf(USER), username: `Throw Away ${USER}`, status: 'active' });
   });
 
   it(`${USER} lists the Users: forbidden`, async () => {

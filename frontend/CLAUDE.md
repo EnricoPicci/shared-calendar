@@ -34,11 +34,13 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   `mail`, `mail-settings`, `language` (the person's `locale`, straight at Cognito); and
   `language-memory.ts`, the one entry of the browser's storage.
   One result/state pair per method, except `assistant`: one stream, `outcome$`, for its six
-  calls. Input checked with the shared schemas before sending. Tokens live only in the
+  calls. Of `users` only the list leaves the browser: its other four calls answer
+  `not_available` (`docs/FRONTEND_SERVICES.md` section 13). Input checked with the shared schemas before sending. Tokens live only in the
   `SessionStore`: no result, state or service field holds one.
 - `index.html`: all the markup, everything `hidden`: the login `#login`; the frame `#app` with
-  the header, the navigation and `main.screen`, which holds one element per screen (`#week`,
-  `#appointments`, `#settings`, `#users`, `#availability`, `#me`, `#password`), each with its dialogs and its
+  the header, the navigation and `main.screen`, which holds `#calendars`, the place of a person
+  with no calendar on screen, and one element per screen (`#week`,
+  `#appointments`, `#settings`, `#users`, `#availability`, `#password`, `#me`), each with its dialogs and its
   `<template>`s; and, in no screen, `dialog#detail` and the assistant's panel `#assistant`. One module script `app.js`, one style
   sheet, nothing inline. No range, pattern, length or choice of a list is written in the page:
   the script sets them.
@@ -47,9 +49,10 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   `COGNITO_URL`, `CLIENT_ID`, `DEFAULT_LANGUAGE`, and `SKIP_GLOBAL_SIGN_OUT` and
   `TEST_LANGUAGE` (both true only in the dev server's bundle).
 - `src/views/`: `shell.ts` (`runShell`, `mountShell`, the table `SCREENS`, `sessionObjects`:
-  new services and logic objects per person, a second `CalendarService` for a single date,
-  never the week's; the assistant's panel, mounted once per session and in no row of
-  `SCREENS`); one `<name>.view.ts` per view, `mount<Name>(root, deps): Subscription`: `login`,
+  new services and logic objects per person and per calendar, a second `CalendarService` for a
+  single date, never the week's; the assistant's panel, mounted once per calendar on screen and
+  in no row of `SCREENS`; the address `#/calendars/<calendarId>/<screen>`, the person's
+  calendars and the role in each from `GET /me`); one `<name>.view.ts` per view, `mount<Name>(root, deps): Subscription`: `login`,
   `week`, `appointments`, `settings`, `users`, `availability` and `date` (two views of one
   screen), `assistant`, `me`, `password`, `choose-password` (beside the login, on `#login`); `detail.view.ts`, the dialog two views mount; `availability.parts.ts`, the
   helpers the availability's two views share, with `mountConfirm`; `profile.parts.ts`, the four
@@ -74,7 +77,7 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   `page.test.ts`, `shell.test.ts`) mirror `src/`; `tests/unit/scripts/bundle.test.ts` (project
   `unit`) holds the bundle's constants; `tests/integration/` (`local.ts`,
   `login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
-  `change-password.test.ts`, `profiles.test.ts`, `mail.test.ts` (with `local:lambda`), `mail-settings.test.ts`; `assistant.test.ts`, against the fake Claude only: `claude.ts`,
+  `change-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `mail.test.ts` (with `local:lambda`), `mail-settings.test.ts`; `assistant.test.ts`, against the fake Claude only: `claude.ts`,
   tested in `tests/unit/integration/`) runs the services against the local stack.
 - Generated, git-ignored: `coverage/`, `dist/`.
 
@@ -118,7 +121,9 @@ when those files are touched (`.claude/rules/frontend-views.md`).
 - A comment of a test that names a fixture by a letter and a number, as the labelled items of
   the documents are named, is refused by lint: say it in words.
 - The integration tests never reset the local `calendar` table and clean up after themselves;
-  what they create, change and leave behind: `docs/COMMANDS.md` section 4.
+  they need the `DYNAMODB_PORT` of `local:up`, since `local.ts` writes their throw-away people
+  straight in the local stack. What they create, change and leave behind, and which blocks are
+  skipped: `docs/COMMANDS.md` section 4.
 - When a journey changes, its page under `docs/journeys/` changes in the same commit; the
   `describe` carries the pointer comment
   `// Explained in simple words in docs/journeys/<package>/<page>.md.` (format and list of

@@ -125,6 +125,13 @@ describe('booking', () => {
       expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [] })).toEqual({ users: [], message: 'There is no User to book for.', ready: false });
     });
 
+    it('a person whose invitation waits is no choice; a list of such people alone says that there is no User to book for', () => {
+      const active = { userId: ALICE, username: 'alice', createdAt: '2026-11-01T10:00:00.000Z', status: 'active' as const, givenName: 'G', familyName: 'F', email: 'alice@example.com', address: 'A' };
+      const invited = { userId: BOB, username: 'bob@example.com', createdAt: '2026-11-02T10:00:00.000Z', status: 'invited' as const, givenName: '', familyName: '', email: 'bob@example.com', address: '' };
+      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [invited, active] })).toEqual({ users: [{ value: ALICE, label: 'alice' }], message: '', ready: true });
+      expect(userChoice(PAGE_TEXTS_EN, { status: 'success', users: [invited] })).toEqual({ users: [], message: 'There is no User to book for.', ready: false });
+    });
+
     it('a failed list is said in plain words, never with the service\'s message', () => {
       expect(userChoice(PAGE_TEXTS_EN, { status: 'failure', reason: 'network', message: 'TypeError: Failed to fetch' })).toEqual({
         users: [],

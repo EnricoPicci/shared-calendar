@@ -1,6 +1,6 @@
 import type { ApiErrorCode } from '@shared-calendar/shared';
 import { firstValueFrom } from 'rxjs';
-import { apiCall, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk, type ApiRequest } from '../../../src/services/api';
+import { apiCall, calendarPath, hasString, invalidRequest, unexpectedAnswer, type ApiConfig, type ApiFailure, type ApiOk, type ApiRequest } from '../../../src/services/api';
 import type { Session } from '../../../src/services/login.types';
 import { SessionStore } from '../../../src/services/session.store';
 import { call, json, session } from './fixtures';
@@ -275,6 +275,11 @@ describe('invalidRequest, hasString, unexpectedAnswer', () => {
     [undefined, false],
   ])('hasString(%j, "id"): %s', (value, expected) => {
     expect(hasString(value, 'id')).toBe(expected);
+  });
+
+  it('calendarPath: the route under its calendar, the identifier encoded', () => {
+    expect(calendarPath('01M6DMBE008N3QKX5R2D7W9VT4', '/view')).toBe('/calendars/01M6DMBE008N3QKX5R2D7W9VT4/view');
+    expect(calendarPath('a/b c', '/types/x')).toBe('/calendars/a%2Fb%20c/types/x');
   });
 
   it('unexpectedAnswer names the status', () => {

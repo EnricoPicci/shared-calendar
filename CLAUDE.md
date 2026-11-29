@@ -145,7 +145,7 @@ npm run local:down -w backend                       # stops the emulators; the t
 DYNAMODB_PORT=8002 npm run verify                   # back end's gate with its journeys, then front end's
 
 DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w backend
-RUN_INTEGRATION=1 npm run test:integration -w frontend
+DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w frontend
 
 npm run dev -w frontend                             # the page on http://localhost:5173, foreground
 npm run seed:local -w frontend                      # a week to look at, in the local calendar

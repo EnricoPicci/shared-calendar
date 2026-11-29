@@ -98,7 +98,7 @@ export class RefreshService {
   // (docs/FRONTEND_SERVICES.md section 2, rule 9).
   private settle(started: Session, outcome: AuthOutcome): RefreshResult {
     if (outcome.status === 'success') {
-      // The person and their role stay those of the sign-in: only the tokens are new.
+      // The person stays the one of the sign-in: only the tokens are new.
       this.store.replace(started, { ...started, ...outcome.tokens });
       return { status: 'success', email: started.email, expiresAt: outcome.tokens.expiresAt };
     }

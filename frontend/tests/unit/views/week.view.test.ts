@@ -1491,7 +1491,7 @@ describe('mountWeek', () => {
     const force = () => find<HTMLButtonElement>('#week dialog.book .force');
     const shown = (element: Element) => [...element.querySelectorAll<HTMLElement>('span')].filter((part) => !part.hidden).map((part) => part.textContent).join('');
     const FULL = 'This time is full: there is no place left.';
-    const ALICE_AND_BOB: ListUsersState = { status: 'success', users: [{ userId: 'id-alice', username: 'alice' }, { userId: 'id-bob', username: 'bob' }] as never };
+    const ALICE_AND_BOB: ListUsersState = { status: 'success', users: [{ userId: 'id-alice', username: 'alice', status: 'active' }, { userId: 'id-bob', username: 'bob', status: 'active' }] as never };
     // What the Administrator sends for the full slot, 09:00–10:00 in Rome, for alice.
     const SLOT_BODY = { start: '2026-11-16T08:00:00.000Z', end: '2026-11-16T09:00:00.000Z', userId: 'id-alice', note: 'Extra' };
     const taken = { status: 'failure' as const, reason: 'slot_taken' as const, message: 'x' };

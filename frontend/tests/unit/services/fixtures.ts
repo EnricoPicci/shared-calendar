@@ -31,7 +31,6 @@ export function cognitoError(type: string, message: string): Response {
 export function session(over: Partial<Session> = {}, minutes = 15): Session {
   return {
     email: 'alice@example.com',
-    role: 'user',
     accessToken: 'access-token-alice',
     idToken: 'id-token-alice',
     refreshToken: 'refresh-token-alice',

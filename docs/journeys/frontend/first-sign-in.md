@@ -4,31 +4,35 @@
 |---|---|
 | Test file | `frontend/tests/integration/login.service.test.ts` |
 | `describe` | `first sign-in with a temporary password` |
-| Tests | 1. "the temporary password gives the state "a new password is needed", the username only, and no token"<br>2. "a too-weak new password is refused before any request, and the challenge stays open"<br>3. "a good new password signs the person in: the store holds the session, and GET /me answers the User"<br>4. "the temporary password then no longer signs in, and the new one does" |
-| Runs against | the local stack: cognito-local on port 9229, and the API on port 3000 for creating and removing the account and for `GET /me` (`RUN_INTEGRATION=1`) |
+| Tests | 1. "the temporary password gives the state "a new password is needed", the address only, and no token"<br>2. "a too-weak new password is refused before any request, and the challenge stays open"<br>3. "a good new password signs the person in: the store holds the session, and GET /me answers the person, in no calendar"<br>4. "the temporary password then no longer signs in, and the new one does" |
+| Runs against | the local stack: cognito-local on port 9229, and the API on port 3000 for `GET /me` and for removing the account (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
 [the people of the local stack](../concepts.md#the-people-of-the-local-stack),
-[the four facts of a person](../concepts.md#the-four-facts-of-a-person),
+[the details of a person](../concepts.md#the-details-of-a-person),
 [the front end's services in the journeys](../concepts.md#the-front-ends-services-in-the-journeys),
 [refused before sending, or by the API](../concepts.md#refused-before-sending-or-by-the-api),
-[the deleted-user marker](../concepts.md#the-deleted-user-marker).
+[removing a User, and leaving](../concepts.md#removing-a-user-and-leaving).
 
 ## What this block proves
 
 - An account whose password is temporary gets no token at its sign-in: Cognito answers with the
   challenge `NEW_PASSWORD_REQUIRED`, and `LoginService` says "a new password is needed" with the
-  username only (`docs/FRONTEND_SERVICES.md` section 4.9, `docs/EMAIL_ARCHITECTURE.md` section 5.1).
+  address the person typed and nothing else (`docs/FRONTEND_SERVICES.md` section 4.9,
+  `docs/EMAIL_ARCHITECTURE.md` section 5.1).
 - A new password that breaks the pool's rule never reaches Cognito, and the challenge stays open
   for another try (`docs/EMAIL_ARCHITECTURE.md` section 5.2).
 - A good new password answers the challenge with `RespondToAuthChallenge` and signs the person in
-  as any sign-in does; afterwards only the new password signs in.
+  as any sign-in does: the session holds the tokens and the address, and no role. Afterwards only
+  the new password signs in.
+- A person who is in no calendar is still a person for the API: `GET /me` answers them, with no
+  calendar and no invitation (`docs/ARCHITECTURE.md` section 4).
 
 ## Who takes part
 
-- **`fe-first`**: a plain User the block creates and then gives a temporary password. It signs in
-  with it, chooses a password of its own, and signs in again.
-- **The Administrator** (`admin`): creates and removes `fe-first` through `UsersService`.
+- **`fe-first`**: a throw-away person the block makes, the account of the address
+  `fe-first@example.com`, in no calendar, then given a temporary password. They sign in with it,
+  choose a password of their own, and sign in again.
 - **One `LoginService`**, made once for the whole block with cognito-local's configuration
   (`cognito()` of `frontend/tests/integration/local.ts`) and a store of its own. The same service
   runs tests 1 to 3, because it holds the open challenge: the session Cognito gives with the
@@ -37,29 +41,36 @@ Ideas used here, explained once for all journeys:
   but checks neither the challenge's session nor the pool's rule for the new password
   (`docs/EMAIL_ARCHITECTURE.md` section 14.1). So the end of Cognito's 3 minutes for the challenge
   cannot happen here: it is proved by the unit tests only.
+- **The Administrator of the first calendar** (`admin@example.com`) takes part only inside the
+  helper `removePerson()`, which asks the API to remove the person as them.
 
 ## Before the block starts
 
-The tests of the file before the block sign `alice` and `admin` in; they change nothing this block
-uses.
+The tests of the file before the block sign `alice@example.com` and `admin@example.com` in and
+call `POST /hello` once; they change nothing this block uses.
 
-The block's `beforeAll` signs the Administrator in and removes `fe-first` if an earlier run left
-it (accepting `user_not_found`). Then it creates `fe-first` through `UsersService.createUser()`,
-with the four facts `newUser()` makes from the username (the e-mail `fe-first@example.com`). The
-API answers the username and the state `invited`, and no password: cognito-local made the
-invitation's temporary password and printed it in its log, which the block does not read
-([a new User's password](../concepts.md#the-people-of-the-local-stack)). The helper
-`setTemporaryPassword()` of `frontend/tests/integration/local.ts` then gives the account a
-temporary password the block knows, `Fe-First-Temp-1!`, with Cognito's `AdminSetUserPassword` and
-`Permanent: false`. cognito-local takes that administrator's call unsigned. The account is still
-one that must choose its own password at its next sign-in, as after an invitation.
+The block's `beforeAll` does three things, with the helpers of
+`frontend/tests/integration/local.ts`:
+
+1. `removePerson('fe-first')` removes the account if an earlier run left it; when there is none,
+   the helper does nothing.
+2. `createPerson('fe-first', null)` makes the account straight in cognito-local: the address
+   `fe-first@example.com`, the three details and a permanent password. The `null` means no link
+   is written: the person is in no calendar
+   ([the front end's throw-away people](../concepts.md#the-people-of-the-local-stack)).
+3. `setTemporaryPassword()` gives the account a temporary password the block knows,
+   `Fe-First-Temp-1!`, with Cognito's `AdminSetUserPassword` and `Permanent: false`.
+   cognito-local takes that administrator's call unsigned. The account is then one that must
+   choose its own password at its next sign-in, as after an invitation.
 
 ## Test 1: the challenge
 
-The block's service signs in as `fe-first` with the temporary password. The test checks that:
+The block's service signs in with the address `fe-first@example.com` and the temporary password.
+The test checks that:
 
-- the result is exactly `{ status: 'new_password_required', username: 'fe-first' }`: the username
-  and nothing else, no token and no session;
+- the result is exactly `{ status: 'new_password_required', username: 'fe-first@example.com' }`:
+  the address typed and nothing else, no token and no session. The field is called `username`
+  because that is Cognito's name for what a person signs in with;
 - the service's state is that same object;
 - the store holds no session: nobody is signed in yet.
 
@@ -68,7 +79,7 @@ The block's service signs in as `fe-first` with the temporary password. The test
 The test puts a spy on `fetch`, then calls `choosePassword('weak')` on the same service. The test
 checks that:
 
-- the result is `new_password_required` again, for `fe-first`, with the refusal
+- the result is `new_password_required` again, for the same address, with the refusal
   `new_password_refused` and the problems `too_short`, `no_uppercase`, `no_digit`, `no_symbol`:
   the names of what the shared rule (`shared/src/password.ts`) finds missing. `weak` has lower-case
   letters and no blank, so those two problems are not listed;
@@ -80,31 +91,37 @@ The challenge is still open: the next test answers it with the same session.
 ## Test 3: a good new password
 
 The same service calls `choosePassword('Fe-First-Chosen-2?')`. It sends `RespondToAuthChallenge`
-with the username, the new password and the session it kept; cognito-local answers with the
+with the address, the new password and the session it kept; cognito-local answers with the
 three tokens, and the service puts the session in the store, as a sign-in does. The test checks
 that:
 
-- the result is a `success` as `fe-first` with `role: 'user'`;
-- the store holds a session as `fe-first`, role `user`;
-- `GET /me`, called with that session's access token, answers `200` with the username
-  `fe-first`, the role `user` and the e-mail `fe-first@example.com`: the API's authorizer takes
-  the token, and it is the account's own.
+- the result is exactly a `success` with `email: 'fe-first@example.com'` and a date `expiresAt`:
+  no token and no role;
+- the store holds a session with that address;
+- `GET /me`, called with that session's access token, answers `200` with the address
+  `fe-first@example.com`, `superuser: false`, and two empty lists, `calendars` and `invitations`:
+  the API's authorizer takes the token, the account is the person's own, and the person is in no
+  calendar ([the details of a person](../concepts.md#the-details-of-a-person)).
 
 ## Test 4: the old and the new password
 
-Two sign-ins of `fe-first`, each with a service and a store of its own (`signIn()` of
-`frontend/tests/integration/local.ts`). The test checks that:
+Two sign-ins with the address of `fe-first`, each with a service and a store of its own
+(`signIn()` of `frontend/tests/integration/local.ts`). The test checks that:
 
 - with the temporary password the sign-in fails with `invalid_credentials`: cognito-local holds
   the new password only;
-- with the new password it succeeds as `fe-first`, `role: 'user'`, with no challenge.
+- with the new password it succeeds, for that address, with no challenge.
 
 ## What the block leaves
 
-The block's `afterAll` removes `fe-first` through `UsersService` (`DELETE /users/{username}`) and
-clears every store it opened. Nothing of the block stays in Cognito. In the `calendar` table the
-deletion leaves the deleted-user marker of `fe-first`, one per run; it booked nothing, so nothing
-is cancelled. The passwords of `admin` and `alice` are untouched.
+The block's `afterAll` removes `fe-first` with `removePerson()` and clears every store it opened.
+The helper signs in as the first calendar's Administrator and calls
+`DELETE /calendars/{calendarId}/users/{userId}`; `fe-first` has no link to that calendar, so the
+route answers `404 user_not_found` and changes nothing
+([removing a User, and leaving](../concepts.md#removing-a-user-and-leaving)). The helper then
+deletes the account at cognito-local (`AdminDeleteUser`). Nothing of the block stays in Cognito,
+and the block writes nothing in the `calendar` table. The passwords of `admin@example.com` and
+`alice@example.com` are untouched.
 
 ## If the block fails halfway
 
@@ -116,18 +133,19 @@ A failed test does not stop the block, and the later tests depend on the earlier
 - test 3 needs that challenge still open; test 4 needs the change of test 3, without which the
   temporary password still gets the challenge and the new one is refused.
 
-A failure anywhere may leave `fe-first` with its temporary password or with the new one. The
-`afterAll` removes it all the same, and should the run be killed first, the next run's
-`beforeAll` removes it before creating it anew. So the block is repeated without a step by hand.
+A failure anywhere may leave `fe-first` with their temporary password or with the new one. The
+`afterAll` removes the account all the same, and should the run be killed first, the next run's
+`beforeAll` removes it before making it anew. So the block is repeated without a step by hand.
 
 ## Where in the code
 
 | What | Where |
 |---|---|
-| The sign-in | `LoginService.login(username, password)` (`frontend/src/services/login.service.ts`) on `loginResult$` and `loginState$` → Cognito's `InitiateAuth`; the answer read by `toSignInOutcome()` of `frontend/src/services/cognito.ts` |
+| The sign-in | `LoginService.login(email, password)` (`frontend/src/services/login.service.ts`) on `loginResult$` and `loginState$` → Cognito's `InitiateAuth`; the answer read by `toSignInOutcome()` of `frontend/src/services/cognito.ts` |
 | The new password | `LoginService.choosePassword(newPassword)` on `loginResult$` → Cognito's `RespondToAuthChallenge` (`respondToNewPassword()`, read by `toChallengeOutcome()`); no route of the API |
+| The result and the session | `LoginResult` and `Session` in `frontend/src/services/login.types.ts` |
 | The rule | `passwordProblems()` in `shared/src/password.ts` |
 | The temporary password | `setTemporaryPassword()` of `frontend/tests/integration/local.ts` → Cognito's `AdminSetUserPassword`, `Permanent: false` |
-| The account | `UsersService.createUser()` on `createUserResult$` → `POST /users`; `deleteUser()` on `deleteUserResult$` → `DELETE /users/{username}` (helper `removeFirst()`) |
-| `GET /me` | a plain `fetch` with the access token of the store |
-| Helpers and constants | `next()`, `outcome()`, `signIn()`, `signedIn()`, `newUser()`; `FIRST` (`fe-first`), `TEMPORARY`, `CHOSEN` |
+| The account | `createPerson()` and `removePerson()` of `frontend/tests/integration/local.ts` → Cognito's `AdminCreateUser` and `AdminDeleteUser` at cognito-local; `DELETE /calendars/{calendarId}/users/{userId}` (`backend/src/handlers/removeUser.ts`) |
+| `GET /me` | a plain `fetch` with the access token of the store; `backend/src/handlers/getMe.ts`, the answer `PersonResponse` of `shared/src/person.ts` |
+| Helpers and constants | in the block: `next()`; in `frontend/tests/integration/local.ts`: `outcome()`, `signIn()`, `current()`, `addressOf()`, `cognito()`, `API`; in the file: `FIRST` (the address of `fe-first`), `TEMPORARY`, `CHOSEN` |

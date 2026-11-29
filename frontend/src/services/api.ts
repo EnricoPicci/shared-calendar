@@ -39,7 +39,7 @@ export type ApiOk = { status: 'ok'; httpStatus: number; body: unknown };
 
 // A union, so that the compiler refuses a body where fetch would (GET) or the API reads none (DELETE).
 type ApiRequestBase<C extends ApiErrorCode> = {
-  path: string; // '/hello', '/users', '/calendar/types/<encoded typeId>'
+  path: string; // '/hello', '/me', '/calendars/<calendarId>/types/<encoded typeId>'
   // Encoded with URLSearchParams, keys in the order given; no '?' when absent or empty.
   query?: Record<string, string>;
   codes: readonly C[]; // the route's error codes, as listed in docs/ARCHITECTURE.md section 4
@@ -72,6 +72,13 @@ export function invalidRequest(error: SchemaError): ApiFailure<'invalid_request'
   const [issue = { path: [], message: 'invalid input' }] = error.issues; // zod reports at least one
   const field = issue.path.map(String).join('.');
   return apiFailure('invalid_request', field === '' ? issue.message : `${field}: ${issue.message}`);
+}
+
+// The path of a route of one calendar: every route of a calendar, and of its e-mail, is under the
+// calendar's identifier (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.4). `rest` starts with a
+// slash: '/view', '/types/<encoded typeId>'.
+export function calendarPath(calendarId: string, rest: string): string {
+  return `/calendars/${encodeURIComponent(calendarId)}${rest}`;
 }
 
 // Whether a parsed body is an object with a string `key` (the shape checks of the services).
