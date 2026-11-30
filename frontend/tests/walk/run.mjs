@@ -1,8 +1,9 @@
 // The whole walk of docs/FRONTEND_WALK.md by one command, `npm run walk -w frontend`: the scripts
 // of this folder one after the other, in their order and in each mode (a width and a language),
 // then one line per check and mode, the checks of the document that no script recorded, and a
-// failing exit when a check is no or a script stopped. It needs the local stack, seeded, with
-// the API, the mailer's invoke and the page running (README.md of this folder).
+// failing exit when a check is no or a script stopped. It needs the local stack with the API, the
+// mailer's invoke and the page running, and makes the walk's state itself, before the first
+// script and after the last (README.md of this folder).
 //
 // `--mail-off` also walks docs/FRONTEND_WALK.md section 6.6, which needs the API restarted with
 // e-mail switched off and restarted again afterwards: the runner stops whatever serves port 3000
@@ -16,8 +17,8 @@ import { report } from './report.mjs';
 const DIR = import.meta.dirname;
 const REPO = resolve(DIR, '..', '..', '..');
 const MAIL_OFF = process.argv.includes('--mail-off');
-// The run's tag names what the walk creates (`walk-<tag>-a`, "Walk <tag>"): one per run, since a
-// second run on the same stack would find the first one's people. The phone's part has its own.
+// The run's tag names what the walk creates (`walk-<tag>-a`, "Walk <tag>"), so that it can be
+// told from the seed's; the phone's part has its own.
 const TAG = process.env.TAG ?? `k${Date.now().toString(36).slice(-4)}`;
 const PHONE_TAG = `${TAG}p`;
 
@@ -86,6 +87,17 @@ for (const [name, url] of [['the page (npm run dev -w frontend)', 'http://localh
 }
 if (!process.env.DYNAMODB_PORT) console.log('DYNAMODB_PORT is not set: the scripts that call the back end\'s commands will look for DynamoDB Local on port 8000.');
 
+// The state the walk starts from, made without a restart (frontend/scripts/walk-reset.mjs): it
+// runs before the first script, so that a run can follow another run or the journeys, and after
+// the last, so that the stack is left as seeded. It stops the run when the state is not right.
+function reset(when) {
+  const at = Date.now();
+  const done = spawnSync(process.execPath, [resolve(DIR, '..', '..', 'scripts', 'walk-reset.mjs')], { cwd: REPO, stdio: 'inherit' });
+  console.log(`=== the reset ${when}: ${seconds(Date.now() - at)}`);
+  return done.status === 0;
+}
+
+if (!reset('before the walk')) process.exit(2);
 mkdirSync(resolve(DIR, 'shots'), { recursive: true });
 for (const tag of [TAG, PHONE_TAG]) rmSync(resolve(DIR, `results-${tag}.jsonl`), { force: true });
 
@@ -110,6 +122,8 @@ for (const part of PARTS) {
   if (run.status !== 0) stopped.push(`${name}, ${part.mode}`);
 }
 
+const resetAfter = reset('after the walk');
+
 const lines = [TAG, PHONE_TAG].flatMap((tag) => {
   const file = resolve(DIR, `results-${tag}.jsonl`);
   return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
@@ -118,6 +132,7 @@ const out = report(lines, readFileSync(resolve(REPO, 'docs', 'FRONTEND_WALK.md')
 console.log(`\n${out.text}`);
 if (stopped.length > 0) console.log(`\nScripts that stopped before their end (their later checks are not recorded):\n${stopped.map((s) => `  ${s}`).join('\n')}`);
 console.log(`\nTime: ${Object.entries(times).map(([mode, ms]) => `${mode} ${seconds(ms)}`).join(', ')}; the whole run ${seconds(Date.now() - began)}.`);
-const failed = out.no > 0 || stopped.length > 0;
+if (!resetAfter) console.log('\nThe reset after the walk did not leave the state of the seed: see its lines above.');
+const failed = out.no > 0 || stopped.length > 0 || !resetAfter;
 console.log(failed ? `\nNOT GREEN: ${out.no} no, ${stopped.length} script(s) stopped.` : `\nGreen: ${out.yes} yes, ${out.notToday} not walked today by their text, ${out.missing} of the document's checks not recorded.`);
 process.exit(failed ? 1 : 0);

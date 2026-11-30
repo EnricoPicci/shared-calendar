@@ -11,6 +11,7 @@
     "build": "node scripts/build.mjs",
     "seed:local": "node scripts/seed-local.mjs",
     "walk": "node tests/walk/run.mjs",
+    "walk:reset": "node scripts/walk-reset.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test:unit": "vitest run --project unit --project views --coverage",

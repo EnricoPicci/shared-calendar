@@ -23,7 +23,7 @@ when those files are touched (`.claude/rules/frontend-views.md`).
 ## Folder map
 
 - `package.json` (deps `rxjs`, `@shared-calendar/shared`; dev deps `happy-dom` and `playwright`,
-  pinned to one version; scripts `dev`, `build`, `seed:local`, `walk`, `typecheck`, `lint`, `test:unit`, `test:integration`, `verify`,
+  pinned to one version; scripts `dev`, `build`, `seed:local`, `walk`, `walk:reset`, `typecheck`, `lint`, `test:unit`, `test:integration`, `verify`,
   `deploy`), `tsconfig.json` (ES2022 + DOM + DOM.Iterable, no node types), `vitest.config.ts`.
   `template.yaml` (the hosting: a private bucket behind a CloudFront distribution) and
   `samconfig.toml` (its stack's name and region).
@@ -78,7 +78,8 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   the week's "E-mail…" dialog; `daily-mail.screen.ts`, the settings' "Daily e-mail";
   `calendar-name.screen.ts`, the settings' "Calendar name").
 - `scripts/` (Node, outside the browser's lint rules): `bundle.mjs`, `build.mjs`, `dev.mjs`,
-  `seed-local.mjs`; and `deploy.sh`, the release of the page (`npm run deploy -w frontend`).
+  `seed-local.mjs`, `walk-reset.mjs` (the walk's state with no restart, `npm run walk:reset`) with
+  `walk-state.mjs`, its deciding part, tested in `tests/unit/scripts/`; and `deploy.sh`, the release of the page (`npm run deploy -w frontend`).
 - `tests/unit/services/`, `tests/unit/logic/` (project `unit`, in node; `zone.ts`,
   `fixtures.ts`) and `tests/unit/views/` (project `views`, `happy-dom`; `page.ts`,
   `page.test.ts`, `shell.test.ts`) mirror `src/`; `tests/unit/scripts/bundle.test.ts` (project

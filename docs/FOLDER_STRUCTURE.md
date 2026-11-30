@@ -138,7 +138,9 @@ stays at the root.
 │   │                            # (docs/FRONTEND_ARCHITECTURE.md)
 │   ├── style.css                # the one style sheet
 │   ├── scripts/                 # Node scripts: bundle.mjs (shared esbuild options), build.mjs, dev.mjs,
-│   │                            # seed-local.mjs (a week to look at, in the local calendar); and
+│   │                            # seed-local.mjs (a week to look at, in the local calendar),
+│   │                            # walk-reset.mjs (the walk's state with no restart) with
+│   │                            # walk-state.mjs, the part of it that decides; and
 │   │                            # deploy.sh, the release of the page (npm run deploy -w frontend)
 │   ├── src/
 │   │   ├── main.ts              # the entry file of the bundle: the configuration, then the shell
@@ -201,7 +203,8 @@ stays at the root.
 │   │   ├── unit/                # mirrors src/ (plus services/fixtures.ts, logic/zone.ts and
 │   │   │                        # logic/fixtures.ts, views/page.ts); integration/claude.test.ts,
 │   │   │                        # the test of the journeys' check of which Claude is wired;
-│   │   │                        # scripts/bundle.test.ts, the bundle's constants; walk/walk.test.ts,
+│   │   │                        # scripts/bundle.test.ts, the bundle's constants, and
+│   │   │                        # scripts/walk-state.test.ts, the reset's decisions; walk/walk.test.ts,
 │   │   │                        # the dates and the report of the walk's scripts
 │   │   ├── walk/                # the scripts that walk docs/FRONTEND_WALK.md in a browser
 │   │   │                        # (Playwright), run by npm run walk -w frontend: lib.mjs,

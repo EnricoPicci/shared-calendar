@@ -163,10 +163,10 @@ What goes wrong most often:
 
 - **The back end's calendar journeys empty the local `calendar` table first**, and `verify`
   runs them: calendar data made by hand is lost, and afterwards `seed:local` does nothing.
-  Before a walk through the pages, restart the stack (`local:down`, `local:up`, `local:api`),
-  then `seed:local`.
-- Never run the back end's and the front end's integration tests at the same time: they share
-  one local stack and nothing prevents it.
+  `npm run walk:reset -w frontend` puts the seed's state back with no restart, **emptying the
+  local tables**; `npm run walk -w frontend` runs it first and last (`docs/COMMANDS.md` section 5).
+- Never run the back end's integration tests, the front end's or the walk at the same time:
+  they share one local stack and nothing prevents it.
 - After `npm run build -w backend`, restart `local:api`. Always build through npm, never a raw
   `sam build`.
 - In a Codespace, and for the shell's own quirks: `docs/COMMANDS.md` sections 1 and 3.3.

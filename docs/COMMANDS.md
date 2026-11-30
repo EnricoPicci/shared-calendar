@@ -51,7 +51,11 @@ the scripts themselves win, and this document is fixed.
   seeds them (tables `hello-messages`, `calendar`, `assistant` and `mail`, the first and the last
   two empty; the pool of people, its app client, the group `superuser`; the six people and the
   two calendars of "The local accounts" below, with their links in `calendar`) and writes
-  `env.local.json`. Idempotent; rerun it after a change to `local-seed.sh`. Its last line but one says which Claude it wired: the fake, or the real one
+  `env.local.json`. Idempotent; rerun it after a change to `local-seed.sh`. The seed alone,
+  `DYNAMODB_PORT=… bash backend/scripts/local-seed.sh`, runs on a stack that is up without
+  touching a container (about 28 s): it keeps a table it finds, with what is in it, writes the
+  six people and the two calendars again, and writes `env.local.json` again with the same
+  content, so `local:api` needs no restart. `npm run walk:reset -w frontend` (section 5) uses it. Its last line but one says which Claude it wired: the fake, or the real one
   when `ANTHROPIC_API_KEY` is set in the shell (section 3.4). The line before it says the daily
   limit, the model and the effort.
 - `npm run local:api -w backend`: builds and serves the API on http://127.0.0.1:3000
@@ -560,9 +564,9 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     it created, never a token or a password. Appointments cannot be deleted through the API.
   - **After the back end's calendar journeys the seed adds to what they left**: they empty the
     table and then leave their own data in it, and the seed keeps a type of its names and
-    leaves out a pattern that would overlap. The seed's calendars as it alone makes them come back with a new stack (`local:down`, `local:up`, `local:api`: the
-    table is in memory) and then `seed:local`; so the root `verify` and a walk through the pages
-    (`docs/FRONTEND_WALK.md`) need a restart between them.
+    leaves out a pattern that would overlap. The seed's calendars as it alone makes them come back with
+    `npm run walk:reset -w frontend` (below), with no restart; `npm run walk -w frontend` runs
+    it by itself, so the root `verify` and a walk can follow each other.
   - Its date arithmetic imports `shared/src/calendar/time.ts` in node (Node ≥ 22.18, type
     stripping), like the smoke test's.
 - `npm run walk -w frontend` (`frontend/tests/walk/run.mjs`): walks `docs/FRONTEND_WALK.md` in
@@ -570,9 +574,12 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   - **Once per machine**, after `npm ci`: `npx playwright install chromium` fetches the browser
     of the pinned Playwright (about 570 MB, kept outside the repository, in the user's cache).
     After a change of Playwright's version, the same command again.
-  - Needs a fresh stack, seeded, and the page: `local:down`, `local:up`, `local:api`,
-    `local:lambda` (once `local:api` has built), `seed:local`, `dev`; and `DYNAMODB_PORT` as for
-    every command. It says which of them does not answer and stops.
+  - Needs the stack running and the page: `local:up`, `local:api`, `local:lambda` (once
+    `local:api` has built), `dev`; and `DYNAMODB_PORT` as for every command. It says which of
+    them does not answer and stops. **It needs no fresh stack and no seed**: it runs
+    `walk:reset` (below) before its first script and after its last, so it can follow another
+    walk or the root `verify`, and it leaves the stack as seeded. **Whatever was in the three
+    tables is lost.**
   - It runs the scripts in their order, in English at 1280 × 800, section 2 again in Italian,
     and every screen at 390 × 844 in English, in Italian and in the padded test language. At
     the end: one line per check and mode (the last result of a check wins), the checks of the
@@ -587,6 +594,26 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     one alone: `frontend/tests/walk/README.md`. It writes `results-<tag>.jsonl` and `shots/`
     in that folder, both git-ignored.
   - Never while the integration tests of either package run: they share the one local stack.
+- `npm run walk:reset -w frontend` (`frontend/scripts/walk-reset.mjs`): puts the local stack in
+  the state `docs/FRONTEND_WALK.md` section 1 asks for, with no restart, in about 27 s (most of
+  it the back end's seed, whose every step starts the AWS CLI).
+  - It empties the tables `calendar`, `assistant` and `mail` (so the calendars' data, the
+    conversations and the day's counts of messages, mails and invitations start again), ends
+    every account of cognito-local but the six seeded ones, runs `backend/scripts/local-seed.sh`
+    (the six people with their passwords and details and no language, the two calendars and
+    their links), forgets the fake mail's mails, runs `seed:local`, then reads the state back
+    and says it is the walk's, or exits 1 naming what differs.
+  - **Whatever was in the three tables is lost**, a calendar made by hand included. It refuses
+    any address that is not on this machine, and it stops and starts no container.
+  - **What it does not reset:** the table `hello-messages`; what a running `local:api` was
+    started with (after a hand-made change of `MAIL_STAGE`, `env.local.json` says `on` again
+    while the API still runs with `off` until its restart); the sessions of a browser that is
+    signed in (the page of a person whose account was ended, or whose password was put back,
+    must be reloaded) and what the browser itself remembers, the language of the sign-in
+    screen; cognito-local's log, where the codes and temporary passwords of earlier runs stay;
+    the files a walk wrote (`results-<tag>.jsonl`, `shots/`); a stalled `sam local` (section
+    3.3), which only a restart of `local:api` cures.
+  - Never while the integration tests of either package or a walk run.
 - `API_URL=… COGNITO_URL=… CLIENT_ID=… [DEFAULT_LANGUAGE=it] npm run build -w frontend` (`frontend/scripts/build.mjs`):
   writes `frontend/dist/` (git-ignored, emptied first): `index.html`, `style.css`, `app.js`
   (minified) and `app.js.map`, and prints their sizes. The three values come from the

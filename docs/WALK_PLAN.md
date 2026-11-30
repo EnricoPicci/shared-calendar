@@ -1,6 +1,6 @@
 # Shared Calendar: a faster walk, as safe as today's (plan)
 
-**Version:** v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+**Version:** v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
 standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
 (section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
 written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
@@ -489,7 +489,7 @@ are estimates, **to be replaced by measures in the "As done" of steps k1, k2 and
 
 | Level | Today | After k1 and k2 | After k8 |
 |---|---|---|---|
-| The release's walk, by a session | About 60 minutes, and two restarts of the stack | **14 min 34 s, measured** (step k1): one clean run of the kept scripts in every mode, section 6.6 included, on a stack that takes 48 s to start; then reading the result. The restart goes with step k2 | About 20 to 25 minutes, unattended: the sleeps are gone, the keyboard and the fuller conditions take some of that back |
+| The release's walk, by a session | About 60 minutes, and two restarts of the stack | **14 min 34 s, measured** (step k1): one clean run of the kept scripts in every mode, section 6.6 included, on a stack that takes 48 s to start; then reading the result. With step k2 no restart: the run with its two resets (25 s each) is **14 minutes, measured**, and follows the root `verify` (4 minutes) on the same stack | About 20 to 25 minutes, unattended: the sleeps are gone, the keyboard and the fuller conditions take some of that back |
 | The whole English walk | Not run alone | **10 minutes, measured** (step k1) | About 10 to 12 minutes |
 | The texts' walk | The record of `v3.1.0`: section 18 at two widths, a script written for it, most of a session | About 15 minutes, the scripts of 6.7 and the two looks | About 8 to 10 minutes |
 | The screen's walk | A script written for the step each time: 10 to 20 minutes | The kept script of the section: about 5 minutes with its set-up | 1 to 4 minutes |
@@ -669,6 +669,36 @@ a run that leaves 9 accounts, the day's counts spent and the early types removed
   root `verify`, the reset, the walk: green. After the reset the tables hold what a fresh stack
   and the seed give, compared item by item once and written in the note. The reset's time in
   the note; if it is more than about ten seconds, the note says how often it then runs.
+
+**As done (2026-11-30).** Built as planned: `npm run walk:reset -w frontend`
+(`frontend/scripts/walk-reset.mjs`, with its deciding part in `walk-state.mjs`, tested), which
+the runner calls before the first script and after the last. **Found before writing:**
+`backend/scripts/local-seed.sh` runs alone on a stack that is up, with no `docker compose up`
+(it only reads the containers' state), keeps the tables it finds and writes `env.local.json`
+again byte for byte the same (checked by its hash, three times), so `local:api` needs no
+restart and **the seed needed no change**. **What differed.** (1) The reset takes **24 to 27
+s**, not under ten: 28 s of it is the back end's seed, which starts the AWS CLI about sixty
+times. So it runs once before a run and once after, as built here; whether each file of step
+k3 starts with it is that step's to decide, and it would need a faster way to write the six
+people and the two calendars (the same items written by the reset's own process, a second or
+two) before it could. (2) No script had to be adapted: the order of step k1 stays. (3) One
+more script fault showed, in the walk after `verify`: check 116 counted a late read of the
+list as a request sent; corrected, as 61 and 81 were. Conditions that count "no request" this
+way are fragile until steps k3 to k7 rewrite them. **Checked, with no restart between:** the
+walk twice in a row with the same tag, both green (14 min 21 s and 14 min 5 s, the two resets
+included); then the root `verify` (green, 3 min 57 s), the reset (it emptied the journeys'
+432, 477 and 4 items and read the state back as the walk's) and the walk: green at the second
+run, after the correction of check 116. **Compared once, item by item:** the three tables and
+the accounts after the reset against a stack started fresh and seeded, with the identifiers
+made at random and the moments of writing set aside: the same 59 items of `calendar`, none in
+`assistant` and `mail`, the same six accounts with the same details and no language, no mail
+kept; no difference. The day's counts start again: in each of the walks in a row alice got
+her five mails and the sixth refused (check 51) and "10 messages left today" (check 77), and
+each calendar took the walk's invitations again. **Measured:** the release's local walk is now
+one command of 14 minutes on a running stack, after a `verify` of 4. **Step k3 finds ready**
+the reset as a command and as two functions without a network (`stateOf`, `differences`), and
+the stall of `sam local` (`docs/COMMANDS.md` section 3.3) as the one thing that still costs a
+run now and then.
 
 ### Part B. Right
 

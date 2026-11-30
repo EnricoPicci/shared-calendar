@@ -6,8 +6,8 @@ become a walk as strong as the document; this page says what they are meanwhile.
 
 ## What a green run proves, and what it does not
 
-**A green run says: every condition these scripts hold was true, on this day, on a fresh seeded
-stack.** It does not say that every check of `docs/FRONTEND_WALK.md` was done as written. The
+**A green run says: every condition these scripts hold was true, on this day, on the state
+the reset makes.** It does not say that every check of `docs/FRONTEND_WALK.md` was done as written. The
 conditions are the release's, left as they were, and they are weaker than the document in these
 ways (`docs/WALK_PLAN.md` section 3, finding F3):
 
@@ -38,7 +38,10 @@ limits; until then a fault of the page in one of these places is found by a pers
 ## Running it
 
 `npm run walk -w frontend`, with what `docs/COMMANDS.md` section 5 says it needs. The runner
-(`run.mjs`) runs the scripts in the order below and prints, at the end, one line per check and
+(`run.mjs`) makes the walk's state first (`npm run walk:reset -w frontend`, which empties the
+local tables and needs no restart) and again after the last script, so that a run can follow
+another run or the journeys and leaves the stack as seeded. It runs the scripts in the order
+below and prints, at the end, one line per check and
 mode (the last result of a check wins), the document's checks no script recorded, and the
 times. It ends in failure when a check is no or a script stopped.
 
@@ -56,7 +59,8 @@ off, and starts it again with e-mail on.
 **The order matters.** A script needs what an earlier one left: `s37` makes the early types and
 windows that `s45` and `s48` look at and `s48` removes; `s65` needs the booking of `s4a` and the
 appointments of `s3a`; `s67a` and `s67sweep` leave accounts in Italian that `s67c` puts back. A
-script run alone on a fresh stack may fail for that reason only. One script alone:
+script run alone after a reset may fail for that reason only: the reset is once a run, not
+once a script. One script alone:
 `TAG=<tag> WIDTH=1280 node frontend/tests/walk/<script>.mjs`, with `DYNAMODB_PORT` set as for
 every command.
 

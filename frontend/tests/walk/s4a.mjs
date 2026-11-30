@@ -279,7 +279,9 @@ await uf.locator('button.submit').click();
 await inv.waitFor({ state: 'visible' });
 const t116 = one(await inv.innerText());
 const f116 = await ad.evaluate(() => document.activeElement?.className);
-ck(116, /Send an invitation/.test(t116) && t116.includes(`An invitation will be sent to walk-${TAG}@example.com.`) && /back/.test(f116) && w.since(ad, at).length === 0, `${t116} | focus ${f116}`);
+ck(116, /Send an invitation/.test(t116) && t116.includes(`An invitation will be sent to walk-${TAG}@example.com.`) && /back/.test(f116) &&
+  // Nothing is sent: a late read of the screen's own list is not a sending.
+  w.since(ad, at).map(w.short).filter((q) => !q.startsWith('GET ')).length === 0, `${t116} | focus ${f116}`);
 await inv.locator('button.back').click();
 const kept117 = await uf.locator('input[name=email]').inputValue();
 await uf.locator('button.submit').click();
