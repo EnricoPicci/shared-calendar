@@ -36,6 +36,15 @@ export const PAGE_TEXTS_IT: PageTexts = {
       aboutAfter: 'con una password temporanea. Per continuare, scelga una password sua.',
       submit: 'Scegli la password',
     },
+    forgot: {
+      open: 'Password dimenticata?',
+      heading: 'Scelga una nuova password',
+      about: 'Scriva l’indirizzo e-mail con cui accede: le verrà inviato un codice per scegliere una nuova password.',
+      send: 'Invia il codice',
+      code: 'Codice',
+      another: 'Invia un altro codice',
+      back: 'Torna all’accesso',
+    },
     password: {
       heading: 'Password',
       current: 'Password attuale',
@@ -256,6 +265,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
       session_expired: 'Ci è voluto troppo tempo. Acceda di nuovo.',
       password_refused: 'Questa password non è stata accettata. Ne scelga un’altra.',
       wrong_current_password: 'La password attuale non è corretta.',
+      code_refused: 'Questo codice non è corretto, oppure è scaduto. Lo controlli, oppure invii un altro codice.',
     },
     change: {
       cancellation_notice_too_short: 'È troppo tardi per spostare questo appuntamento.',
@@ -284,6 +294,11 @@ export const PAGE_TEXTS_IT: PageTexts = {
     againEmpty: 'Scriva di nuovo la nuova password.',
     differ: 'Le due nuove password non sono uguali.',
     changed: 'Password modificata.',
+  },
+  forgot: {
+    sent: 'Se questo indirizzo ha un account, gli è stato inviato un codice per e-mail. Scriva qui il codice, insieme alla nuova password. Se non ha mai effettuato l’accesso, il codice non viene inviato: chieda all’Amministratore di inviarle di nuovo l’invito.',
+    codeEmpty: 'Scriva il codice ricevuto per e-mail.',
+    changed: 'Password modificata. Acceda con la nuova password.',
   },
   week: {
     full: 'Pieno',

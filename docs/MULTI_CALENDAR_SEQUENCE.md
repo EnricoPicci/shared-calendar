@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Agreed with the Product Owner in the session of 2026-11-27. Steps 1 to 3 are done (`main` at the tag `v3.1.0`). Step 4 is under way: its build is finished (steps cal1 to cal16 of `docs/MULTI_CALENDAR_PLAN.md`, on the branch `multi-calendar`, pushed) and its release is not started: nothing of it is deployed, and `main` and the cloud are still at `v3.1.0`. Next: the plan's Stop 4, the Product Owner's word on what the build left open, then the release's own brief. Step 5 is open: AWS has not granted production access |
+| Status | Agreed with the Product Owner in the session of 2026-11-27. Steps 1 to 3 are done (`main` at the tag `v3.1.0`). Step 4 is under way: its build is finished (steps cal1 to cal16 of `docs/MULTI_CALENDAR_PLAN.md`, on the branch `multi-calendar`, pushed) and its release is not started: nothing of it is deployed, and `main` and the cloud are still at `v3.1.0`. The plan's Stop 4 passed on 2026-11-30, and "Forgot your password?" on the sign-in screen was built after it, before the release. Next: the release's own brief, then the release. Step 5 is open: AWS has not granted production access |
 | Date | 2026-11-27, the states of the steps as of 2026-11-29 |
 | What it is | The order in which three pieces of work reach `main` and the cloud: e-mail (`docs/EMAIL_PLAN.md`, its step m10), the two languages (`docs/MULTILANGUAGE_PLAN.md`) and several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`, built by `docs/MULTI_CALENDAR_PLAN.md`) |
 | Why it exists | Step m10 of `docs/EMAIL_PLAN.md` waits for AWS to grant production access to Amazon SES, a wait of unknown length that held everything behind it. This order takes that wait off the path |
@@ -27,7 +27,7 @@
 | 1 | Done | `ef6ddc4`, tag `v3.0.0`: the addresses were verified within part A of step m10 of `docs/EMAIL_PLAN.md` |
 | 2 | Done | `ef6ddc4`, tag `v3.0.0` |
 | 3 | Done | `491ca3c`, tag `v3.1.0` |
-| 4 | Under way: built, not released | Its points 1 to 4 are done: `main` at `491ca3c` merged into the branch, the design corrected (`docs/MULTI_CALENDAR_ARCHITECTURE.md`, at its version 8), the plan written, and the plan's steps cal1 to cal16 built on the branch, pushed. Point 5, the release as `v4.0.0` and the merge into `main`, is not started: it follows the plan's Stop 4 and has a brief of its own |
+| 4 | Under way: built, not released | Its points 1 to 4 are done: `main` at `491ca3c` merged into the branch, the design corrected (`docs/MULTI_CALENDAR_ARCHITECTURE.md`, at its version 8), the plan written, and the plan's steps cal1 to cal16 built on the branch, pushed. Point 5, the release as `v4.0.0` and the merge into `main`, is not started: the plan's Stop 4 passed on 2026-11-30, "Forgot your password?" was built before the release, and the release has a brief of its own |
 | 5 | Open | AWS has not granted production access. Part B of step m10 of `docs/EMAIL_PLAN.md` is owed, from `main` |
 
 ---
@@ -156,11 +156,15 @@ committed on the branch `multi-calendar`, pushed. **Point 5 is not started**: no
 deployed, the stack `shared-calendar-api` was not read or changed by the build, and `main` and
 the cloud are at `v3.1.0`.
 
-What is next, in this order: the plan's **Stop 4**, where the Product Owner reads the Italian
-wordings and decides what the build left open (the list is `docs/RUNBOOK.md` section 5.3);
-then **the release's brief**, written at that stop; then the release, the items R1 to R12 of
-the plan's section 5, each on the Product Owner's word. There is no migration to write or to
-run. Whenever `main` moves again (part B of step m10, a fix of a release), the branch merges
+**The plan's Stop 4 passed on 2026-11-30**: the Product Owner looked at the pages, read the
+Italian wordings and the release's list, and decided what the build left open (the plan's
+note of Stop 4, before its section 5). One thing was built after it and before the release:
+"Forgot your password?" on the sign-in screen (`docs/ARCHITECTURE.md` section 6.11).
+
+What is next, in this order: **the release's brief**, which also writes and tries locally
+the command that deletes the old layout's items; then the release, the items R1 to R12 of
+the plan's section 5 with R10a among them, each on the Product Owner's word. There is no
+migration to write or to run, and no way back to `v3.1.0`: a fault is fixed forward. Whenever `main` moves again (part B of step m10, a fix of a release), the branch merges
 it again, which is the release's first item.
 
 ### Step 5. Production access, whenever AWS grants it

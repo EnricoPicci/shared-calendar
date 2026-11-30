@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| What it is | Every text a person reads that the work on several calendars (`docs/MULTI_CALENDAR_PLAN.md`) added or changed since the release `v3.1.0`, the English beside the Italian, grouped by where a person meets it: 100 texts |
+| What it is | Every text a person reads that the work on several calendars (`docs/MULTI_CALENDAR_PLAN.md`) added or changed since the release `v3.1.0`, the English beside the Italian, grouped by where a person meets it: 100 texts; and, in section 14, the 16 texts of the forgotten password, added on 2026-11-30 |
 | Who it is for | The Product Owner, who reads it once before the release and says which Italian wordings to change |
 | What it is not | A source of truth. The texts live in `frontend/src/texts/texts.en.ts` and `texts.it.ts` (the page), `shared/src/mail/texts.en.ts` and `texts.it.ts` (the mails and the Excel files) and `shared/src/assistant/texts.en.ts` and `texts.it.ts` (the assistant's fixed sentences): where this list and those files disagree, the files are right and the list is the one that is fixed |
 
@@ -354,3 +354,55 @@ The doubts recorded in `docs/MULTI_CALENDAR_PLAN.md` section 7:
 `docs/MULTI_CALENDAR_PLAN.md` section 7 also records a doubt on `failures.no_role` and one on
 `failures.reasons.not_available`: both texts were removed by the later steps, and no person
 reads them.
+
+---
+
+## 14. The forgotten password
+
+16 texts, added on 2026-11-30 (`docs/ARCHITECTURE.md` section 6.11): none of them was read by
+the Product Owner yet. The screen stands in the login's place; its field of the address is
+named by `html.login.email`, its two fields of the new password by the texts of "Password"
+(`html.password.newPassword`, `html.password.newPasswordAgain`), its last button by
+`html.common.save`, and what a new password misses by the hints of "Password", all unchanged.
+
+On the sign-in screen and in the screen, 10 texts:
+
+| Key | English | Italian |
+|---|---|---|
+| `html.forgot.open` | Forgot your password? | Password dimenticata? |
+| `html.forgot.heading` | Choose a new password | Scelga una nuova password |
+| `html.forgot.about` | Type the e-mail address you sign in with: a code to choose a new password will be sent to it. | Scriva l’indirizzo e-mail con cui accede: le verrà inviato un codice per scegliere una nuova password. |
+| `html.forgot.send` | Send the code | Invia il codice |
+| `html.forgot.code` | Code | Codice |
+| `html.forgot.another` | Send another code | Invia un altro codice |
+| `html.forgot.back` | Back to sign in | Torna all’accesso |
+| `forgot.sent` | If this address has an account, a code was sent to it by e-mail. Type the code here, with your new password. If you have never signed in, no code is sent: ask your Administrator to send the invitation again. | Se questo indirizzo ha un account, gli è stato inviato un codice per e-mail. Scriva qui il codice, insieme alla nuova password. Se non ha mai effettuato l’accesso, il codice non viene inviato: chieda all’Amministratore di inviarle di nuovo l’invito. |
+| `forgot.codeEmpty` | Type the code you received by e-mail. | Scriva il codice ricevuto per e-mail. |
+| `forgot.changed` | Password changed. Sign in with your new password. | Password modificata. Acceda con la nuova password. |
+
+The failure sentence, 1 text; too many attempts, a password Cognito refuses, the network and
+the server have the sentences the page already had:
+
+| Key | English | Italian |
+|---|---|---|
+| `failures.reasons.code_refused` | This code is not correct, or it has expired. Check it, or send another code. | Questo codice non è corretto, oppure è scaduto. Lo controlli, oppure invii un altro codice. |
+
+Cognito's mail with the code, 5 texts. A function gives it the person's language, as for the
+invitation:
+
+| Key | English | Italian |
+|---|---|---|
+| `MailTexts.passwordCode.subject` | Your code to choose a new password | Il suo codice per scegliere una nuova password |
+| `MailTexts.passwordCode.hello` | Hello, a new password was asked for your account of the shared calendar. | Buongiorno, è stata chiesta una nuova password per il suo account del calendario condiviso. |
+| `MailTexts.passwordCode.code` | Your code is {code}. | Il suo codice è {code}. |
+| `MailTexts.passwordCode.next` | Type it in the page where you asked for it, with your new password. The code works once and expires in 1 hour. | Lo scriva nella pagina in cui lo ha chiesto, insieme alla nuova password. Il codice vale una sola volta e scade dopo 1 ora. |
+| `MailTexts.passwordCode.unexpected` | If you did not ask for it, ignore this e-mail: your password stays as it is. | Se non lo ha chiesto lei, ignori questa e-mail: la sua password resta quella di prima. |
+
+Doubts on the Italian, for the Product Owner:
+
+| Key | English | Italian | The doubt |
+|---|---|---|---|
+| `html.forgot.open` | Forgot your password? | Password dimenticata? | A question without a verb, as most Italian sites write it, so neither "lei" nor "tu"; "Ha dimenticato la password?" is the whole sentence, longer |
+| `forgot.sent` | …a code was sent to it by e-mail. | …gli è stato inviato un codice per e-mail. | "gli" stands for the address ("a questo indirizzo"); "vi è stato inviato" is more formal. The sentence is long, on purpose: it must be the same for every address and still tell a person who never signed in what to do |
+| `html.forgot.back` | Back to sign in | Torna all’accesso | A button, so in the form the other buttons have ("Accedi", "Invia il codice"); "accesso" for the sign-in screen is not used elsewhere as a name |
+| `MailTexts.passwordCode.unexpected` | …your password stays as it is. | …la sua password resta quella di prima. | "resta invariata" is shorter and more formal |

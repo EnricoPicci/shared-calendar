@@ -151,7 +151,9 @@ stays at the root.
 │   │   │                        # super-user; the
 │   │   │                        # person's language in their account (language.service.ts,
 │   │   │                        # .types.ts, straight at Cognito) and in this browser
-│   │   │                        # (language-memory.ts); cognito.ts (one request for any target
+│   │   │                        # (language-memory.ts); the forgotten password
+│   │   │                        # (forgot-password.service.ts, .types.ts, straight at Cognito,
+│   │   │                        # no token); cognito.ts (one request for any target
 │   │   │                        # of Cognito) and api.ts
 │   │   ├── texts/               # every word of the page, one object per language: texts.ts (the
 │   │   │                        # type PageTexts, the budgets, pageTexts(language)), texts.en.ts,
@@ -174,7 +176,8 @@ stays at the root.
 │   │   │                        # all-calendars.model.ts, all-calendars.screen.ts ("All
 │   │   │                        # calendars", a super-user's), calendar-name.screen.ts (the
 │   │   │                        # settings' "Calendar name"),
-│   │   │                        # choose-password.screen.ts, times.ts (a time as
+│   │   │                        # choose-password.screen.ts, forgot-password.screen.ts,
+│   │   │                        # times.ts (a time as
 │   │   │                        # two lists, an hour and a minute)
 │   │   └── views/               # shell.ts (with the table of screens) and one <name>.view.ts per
 │   │                            # view: login.view.ts, week.view.ts, appointments.view.ts,
@@ -185,6 +188,8 @@ stays at the root.
 │   │                            # assistant's panel, at the bottom of every screen;
 │   │                            # password.view.ts, the change of one's own password;
 │   │                            # choose-password.view.ts, the first sign-in's new password;
+│   │                            # forgot-password.view.ts, the forgotten password, both
+│   │                            # beside the login;
 │   │                            # time.parts.ts, the two lists of a time in a form;
 │   │                            # me.view.ts, "My details"; calendars.view.ts and
 │   │                            # details.view.ts, "Calendars" and "Your details", the screens
@@ -622,6 +627,12 @@ headless browser is not in the repository, and no end-to-end test tool is.
   `cognito.ts` gains `RespondToAuthChallenge`, `login.service.ts` the challenge. In the back end,
   `backend/scripts/test-user.sh` (`npm run test-user -w backend -- local <username>`). No new
   dependency.
+- **The forgotten password, since 2026-11-30** (`docs/ARCHITECTURE.md` section 6.11):
+  `src/services/forgot-password.service.ts` and `.types.ts`, `src/logic/forgot-password.screen.ts`
+  and `src/views/forgot-password.view.ts` (its element `section.forgot-password` inside
+  `#login`), each with its unit test; `cognito.ts` gains the two targets. In the back end the
+  invitation function words the code's mail too (`shared/src/mail/texts.*.ts`). No new
+  dependency, no new function, no journey.
 - **The languages, since 2026-11-27** (`docs/MULTILANGUAGE_PLAN.md` steps l3 to l5 and l8,
   design `docs/MULTILANGUAGE_ARCHITECTURE.md` section 5): `src/texts/` (`texts.ts`, the type
   `PageTexts` and the budgets; `texts.en.ts`, `texts.it.ts`; `padded.ts`, the test language of

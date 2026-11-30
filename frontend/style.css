@@ -46,6 +46,17 @@ fieldset.clock label { min-width: 0; }
 .first-password .new-password { margin-top: 0; gap: 0.75rem; }
 .first-password .failure:empty { display: none; }
 .first-password .actions { justify-content: flex-start; }
+/* The forgotten password, in place of the sign-in form, as "Choose your password": first the
+   address, then the code and the new password. The button that opens it stands under the sign-in
+   form and looks like a link. */
+.login .forgot { justify-self: start; padding: 0; border: 0; background: none; color: #1d5fd1; text-decoration: underline; font-size: 0.9rem; }
+.forgot-password { display: grid; gap: 0.75rem; margin-top: 1rem; }
+.forgot-password h2 { font-size: 1.1rem; }
+.forgot-password p { margin: 0; }
+.forgot-password form { margin-top: 0; gap: 0.75rem; }
+.forgot-password .about, .forgot-password .sent { font-size: 0.85rem; color: #52606d; overflow-wrap: anywhere; }
+.forgot-password .failure:empty { display: none; }
+.forgot-password .actions { justify-content: flex-start; }
 
 /* The frame: the header with who is signed in, the navigation, the screen */
 .bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 1rem; background: #1f2933; color: #fff; }

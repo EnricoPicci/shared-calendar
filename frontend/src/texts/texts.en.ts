@@ -31,6 +31,15 @@ export const PAGE_TEXTS_EN: PageTexts = {
       aboutAfter: 'with a temporary password. Choose your own password to go on.',
       submit: 'Choose password',
     },
+    forgot: {
+      open: 'Forgot your password?',
+      heading: 'Choose a new password',
+      about: 'Type the e-mail address you sign in with: a code to choose a new password will be sent to it.',
+      send: 'Send the code',
+      code: 'Code',
+      another: 'Send another code',
+      back: 'Back to sign in',
+    },
     password: {
       heading: 'Password',
       current: 'Current password',
@@ -282,6 +291,10 @@ export const PAGE_TEXTS_EN: PageTexts = {
       // have the sentences above: `too_many_attempts` is the login's, since a wrong current password
       // counts towards the same lockout at Cognito.
       wrong_current_password: 'The current password is not correct.',
+      // A forgotten password (docs/FRONTEND_SERVICES.md section 28.3). A wrong code, an expired one
+      // and an address with no account are one reason, so that the sentence does not say which
+      // accounts exist. Its other reasons have the sentences above.
+      code_refused: 'This code is not correct, or it has expired. Check it, or send another code.',
     },
     // A change is refused with the cancellation's reason when its appointment is too close to be
     // moved by a User (docs/SHARED_CALENDAR_SPEC.md section 8.4): nothing was being cancelled. And
@@ -328,6 +341,13 @@ export const PAGE_TEXTS_EN: PageTexts = {
     againEmpty: 'Type the new password once more.',
     differ: 'The two new passwords are not the same.',
     changed: 'Password changed.',
+  },
+  // The first sentence is the same for every address, with an account or without
+  // (docs/FRONTEND_ARCHITECTURE.md section 5.1).
+  forgot: {
+    sent: 'If this address has an account, a code was sent to it by e-mail. Type the code here, with your new password. If you have never signed in, no code is sent: ask your Administrator to send the invitation again.',
+    codeEmpty: 'Type the code you received by e-mail.',
+    changed: 'Password changed. Sign in with your new password.',
   },
   week: {
     full: 'Full',

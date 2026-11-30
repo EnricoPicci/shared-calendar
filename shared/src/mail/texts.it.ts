@@ -21,6 +21,13 @@ export const MAIL_TEXTS_IT: MailTexts = {
     next: "Le verrà chiesto di scegliere una password sua, poi potrà accettare o rifiutare l'invito. La password temporanea vale una sola volta e scade dopo 7 giorni.",
     unexpected: 'Se non si aspettava questa e-mail, la ignori.',
   },
+  passwordCode: {
+    subject: 'Il suo codice per scegliere una nuova password',
+    hello: 'Buongiorno, è stata chiesta una nuova password per il suo account del calendario condiviso.',
+    code: { before: 'Il suo codice è ', after: '.' },
+    next: 'Lo scriva nella pagina in cui lo ha chiesto, insieme alla nuova password. Il codice vale una sola volta e scade dopo 1 ora.',
+    unexpected: 'Se non lo ha chiesto lei, ignori questa e-mail: la sua password resta quella di prima.',
+  },
   daily: ({ name, date, nextCount, backupFrom, nextFile, backupFile }) => ({
     subject: `Calendario «${name}»: prossimi 7 giorni e copia di sicurezza, ${shortDate(date)}`,
     paragraphs: [

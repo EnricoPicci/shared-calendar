@@ -40,6 +40,7 @@ describe('index.html', () => {
     const templates = [...pageAside().querySelectorAll('template')];
     expect(templates.map((template) => template.id)).toEqual([
       'tpl-first-password-need',
+      'tpl-forgot-password-need',
       'tpl-nav-link',
       'tpl-calendar-row',
       'tpl-invitation-row',
@@ -89,8 +90,9 @@ describe('index.html', () => {
       // A start and an end are two lists each, an hour and a minute: five places, ten lists more.
       // The choices of language of the sign-in screen and of "My details" are two of them. Five
       // hold a calendar's name or its Administrator's address: the form and the two dialogs of
-      // "All calendars", and the settings' "Calendar name".
-      expect(fields).toHaveLength(71);
+      // "All calendars", and the settings' "Calendar name". Four are the forgotten password's:
+      // the address, the code and the new password twice.
+      expect(fields).toHaveLength(75);
       for (const field of fields) {
         const label = field.closest('label');
         expect(label, field.getAttribute('name')!).not.toBeNull();
@@ -151,17 +153,18 @@ describe('index.html', () => {
       const place = (element: Element) => [...element.classList].join('.');
       const alerts = everywhere('[role="alert"]');
       const failures = everywhere('.error');
-      expect(failures).toHaveLength(80);
+      expect(failures).toHaveLength(82);
       expect(alerts).toEqual(failures);
       for (const alert of alerts) expect(['P', alert.textContent], place(alert)).toEqual(['P', '']);
       const loading = everywhere('.loading');
       expect(loading.map((element) => [element.getAttribute('role'), element.textContent, element.hidden])).toEqual(Array.from({ length: 10 }, () => ['status', 'Loading…', true]));
-      // What else is news: "Password changed" at the login, the appointment being moved, the
+      // What else is news: "Password changed" at the login, that a code was asked for a forgotten
+      // password, the appointment being moved, the
       // list of Users being read for the book dialog, where a mail asked for goes,
       // "Settings saved.", "E-mail is not available yet", "Daily e-mail saved.", "Name saved.",
       // where an invitation went, of a calendar's Administrator or of a User, and what the
       // assistant answers.
-      expect(everywhere('[role="status"]:not(.loading)').map((element) => place(element) || place(element.parentElement!))).toEqual(['notice', 'answer', 'moving', 'users-message', 'mail-sent', 'saved', 'unavailable', 'saved', 'saved', 'answer', 'news']);
+      expect(everywhere('[role="status"]:not(.loading)').map((element) => place(element) || place(element.parentElement!))).toEqual(['notice', 'sent', 'answer', 'moving', 'users-message', 'mail-sent', 'saved', 'unavailable', 'saved', 'saved', 'answer', 'news']);
     });
   });
 

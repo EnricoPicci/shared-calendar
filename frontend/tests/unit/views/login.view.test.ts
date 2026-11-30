@@ -1,6 +1,6 @@
 import { BehaviorSubject } from 'rxjs';
 import type { LoginState } from '../../../src/services/login.types';
-import { mountLogin, type LoginDeps } from '../../../src/views/login.view';
+import { mountLogin, type LoginDeps, type LoginForgot } from '../../../src/views/login.view';
 import { find, submit, useRealPage } from './page';
 import { PageLanguage } from '../../../src/logic/language';
 import { fillPage } from '../../../src/views/page-texts';
@@ -234,6 +234,86 @@ describe('mountLogin', () => {
     state$.next({ status: 'new_password_required', username: 'anna' });
     subscription.unsubscribe();
     expect(form.hidden).toBe(false);
+  });
+
+  describe('the forgotten password', () => {
+    // The login mounted with a fake of the forgotten password's screen: its stream is the
+    // test's, its opening a spy.
+    function withForgot(notice?: () => string) {
+      const forgot$ = new BehaviorSubject<{ step: 'closed' | 'address' | 'code'; changed: boolean }>({ step: 'closed', changed: false });
+      const open = vi.fn<LoginForgot['open']>();
+      const login = { loginState$: new BehaviorSubject<LoginState>({ status: 'idle' }), login: vi.fn<LoginDeps['login']>() };
+      const { language } = pageLanguage();
+      const subscription = mountLogin(find('#login'), login, language, notice, { forgot$, open });
+      return {
+        forgot$,
+        open,
+        login,
+        language,
+        subscription,
+        form: find<HTMLFormElement>('#login form.sign-in'),
+        choice: find('#login label.language'),
+        email: find<HTMLInputElement>('#login .sign-in [name="email"]'),
+        password: find<HTMLInputElement>('#login [name="password"]'),
+        button: find<HTMLButtonElement>('#login .sign-in button.forgot'),
+        said: find('#login .notice'),
+      };
+    }
+
+    it('"Forgot your password?" is a button of the sign-in form that sends nothing and opens the forgotten password', () => {
+      const { open, login, button } = withForgot();
+      expect([button.textContent, button.type]).toEqual(['Forgot your password?', 'button']);
+      button.click();
+      expect(open).toHaveBeenCalledOnce();
+      expect(login.login).not.toHaveBeenCalled();
+    });
+
+    it('while it is on show, in either step: the sign-in form and the choice of language hidden, the password typed wiped, the address kept', () => {
+      const { forgot$, form, choice, email, password } = withForgot();
+      email.value = 'carla@example.com';
+      password.value = PASSWORD;
+      forgot$.next({ step: 'address', changed: false });
+      expect([form.hidden, choice.hidden, password.value, email.value]).toEqual([true, true, '', 'carla@example.com']);
+      forgot$.next({ step: 'code', changed: false });
+      expect([form.hidden, choice.hidden]).toEqual([true, true]);
+    });
+
+    it('back without a new password: the form and the choice of language, the keyboard on the address, no notice', () => {
+      const { forgot$, form, choice, email, said } = withForgot();
+      forgot$.next({ step: 'address', changed: false });
+      forgot$.next({ step: 'closed', changed: false });
+      expect([form.hidden, choice.hidden, said.textContent]).toEqual([false, false, '']);
+      expect(document.activeElement).toBe(email);
+    });
+
+    it('back with the new password set: the notice says so and asks to sign in, in the language in use, until the next "Sign in"', () => {
+      const { forgot$, language, form, said } = withForgot(() => 'Password changed.');
+      forgot$.next({ step: 'code', changed: false });
+      forgot$.next({ step: 'closed', changed: true });
+      expect(said.textContent).toBe('Password changed. Sign in with your new password.');
+      language.choose('it');
+      expect(said.textContent).toBe('Password modificata. Acceda con la nuova password.');
+      submit(form);
+      expect(said.textContent).toBe('');
+      language.choose('en');
+      expect(said.textContent).toBe('');
+    });
+
+    it('left while it is on show: the form is shown again for the next time, and the button opens nothing', () => {
+      const { forgot$, open, subscription, form, choice, button } = withForgot();
+      forgot$.next({ step: 'address', changed: false });
+      subscription.unsubscribe();
+      expect([form.hidden, choice.hidden, forgot$.observed]).toEqual([false, false, false]);
+      button.click();
+      expect(open).not.toHaveBeenCalled();
+    });
+
+    it('mounted without it: the button does nothing', () => {
+      const { login, form } = mounted();
+      find<HTMLButtonElement>('#login button.forgot').click();
+      expect(form.hidden).toBe(false);
+      expect(login.login).not.toHaveBeenCalled();
+    });
   });
 
   it('without a notice the place stays empty', () => {

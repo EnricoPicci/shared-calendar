@@ -70,6 +70,7 @@ export const FAILURE_REASONS = [
   'session_expired',
   'password_refused',
   'wrong_current_password',
+  'code_refused',
 ] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
 
@@ -125,6 +126,12 @@ export type PasswordTexts = {
   differ: string;
   changed: string;
 };
+
+// The words of a forgotten password that the logic layer puts on the sign-in screen
+// (docs/FRONTEND_ARCHITECTURE.md section 5.1): what is said once a code was asked for, the same
+// whether the address has an account or not; the hint of an empty code; and what the login says
+// once the new password is set.
+export type ForgotTexts = { sent: string; codeEmpty: string; changed: string };
 
 // The week's words that come with data (docs/SHARED_CALENDAR_SPEC.md section 16.8): what a slot
 // says beside its time and on its narrow tab, the Administrator's block of many appointments, the
@@ -367,6 +374,10 @@ export type HtmlTexts = {
   login: { email: string; password: string; signIn: string; language: string };
   // "Choose your password": its sentence is two texts around the address the person signs in with.
   choose: { heading: string; aboutBefore: string; aboutAfter: string; submit: string };
+  // A forgotten password, beside the login: the sign-in screen's button that opens it, its
+  // heading, what the first step asks for, and the words of its buttons and of the code's field.
+  // The address is named by the login's `email`, the two new fields by the password screen's.
+  forgot: { open: string; heading: string; about: string; send: string; code: string; another: string; back: string };
   password: { heading: string; current: string; newPassword: string; newPasswordAgain: string; about: string; submit: string };
   // The week: its toolbar, the banner of a move (a sentence around the appointment moved), the
   // line of the time zone (a sentence around the zone's name), a time that is full for a User, and
@@ -509,6 +520,7 @@ export type PageTexts = {
   frame: FrameTexts;
   failures: FailureTexts;
   password: PasswordTexts;
+  forgot: ForgotTexts;
   week: WeekTexts;
   appointment: AppointmentTexts;
   mail: MailTexts;
@@ -536,7 +548,7 @@ export const PAGE_TEXTS: Record<Language, PageTexts> = { en: PAGE_TEXTS_EN, it: 
 export type Budgets<T> = { [K in keyof T]?: T[K] extends string | ((...args: never[]) => string) ? number : Budgets<T[K]> };
 
 // The tight places: the header and the links of the navigation, which share one row; the buttons
-// of the week's toolbar, of the dialogs and of a row of a list, side by side; a slot's narrow tab;
+// of the week's toolbar, of the dialogs, of the sign-in screen and of a row of a list, side by side; a slot's narrow tab;
 // the state of a person in a row of the users, and of a calendar in a row of "All calendars".
 export const PAGE_TEXT_BUDGETS: Budgets<PageTexts> = {
   html: {
@@ -544,6 +556,7 @@ export const PAGE_TEXT_BUDGETS: Budgets<PageTexts> = {
     common: { cancel: 16, close: 12, change: 14 },
     login: { signIn: 20 },
     choose: { submit: 24 },
+    forgot: { open: 28, send: 20, another: 24, back: 24 },
     password: { submit: 24 },
     week: { today: 12, mailOpen: 14 },
     appointments: { upcoming: 16, history: 16 },

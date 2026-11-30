@@ -20,6 +20,13 @@ export const MAIL_TEXTS_EN: MailTexts = {
     next: 'You will be asked to choose your own password, then you can accept or decline the invitation. The temporary password works once and expires in 7 days.',
     unexpected: 'If you did not expect this e-mail, ignore it.',
   },
+  passwordCode: {
+    subject: 'Your code to choose a new password',
+    hello: 'Hello, a new password was asked for your account of the shared calendar.',
+    code: { before: 'Your code is ', after: '.' },
+    next: 'Type it in the page where you asked for it, with your new password. The code works once and expires in 1 hour.',
+    unexpected: 'If you did not ask for it, ignore this e-mail: your password stays as it is.',
+  },
   daily: ({ name, date, nextCount, backupFrom, nextFile, backupFile }) => ({
     subject: `Calendar "${name}": next 7 days and backup, ${shortDate(date)}`,
     paragraphs: [

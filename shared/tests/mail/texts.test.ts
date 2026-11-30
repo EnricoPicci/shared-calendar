@@ -6,6 +6,7 @@ import {
   invitationMailText,
   mailTexts,
   mineMailText,
+  passwordCodeMailText,
   SUPPORTED_LANGUAGES,
   waitingInvitationMailText,
   type Language,
@@ -218,6 +219,37 @@ describe('the invitation', () => {
 
   it('a page address with markup is written as text', () => {
     expect(invitationMailText('en', { ...FACTS, page: 'https://x.example/"><b>' }).html).toContain('href="https://x.example/&quot;&gt;&lt;b&gt;"');
+  });
+});
+
+// The code of a forgotten password, which the invitation function answers to Cognito
+// (docs/ARCHITECTURE.md section 6.11).
+describe('the code of a forgotten password', () => {
+  it('in English: the code in one sentence, how long it lasts, no link and no footer', () => {
+    const mail = passwordCodeMailText('en', { code: '{####}' });
+    expect(mail.subject).toBe('Your code to choose a new password');
+    expect(mail.html).toBe(
+      '<div lang="en"><p>Hello, a new password was asked for your account of the shared calendar.</p>\n' +
+        '<p>Your code is {####}.</p>\n' +
+        '<p>Type it in the page where you asked for it, with your new password. The code works once and expires in 1 hour.</p>\n' +
+        '<p>If you did not ask for it, ignore this e-mail: your password stays as it is.</p></div>',
+    );
+    expect(mail.html).not.toContain('<a ');
+  });
+
+  it.each(SUPPORTED_LANGUAGES)('%s: the code once, the body within 20 000 characters and the subject within 140, marked with its language', (language) => {
+    const mail = passwordCodeMailText(language, { code: '{####}' });
+    expect(mail.html.split('{####}')).toHaveLength(2);
+    expect(mail.html.length).toBeLessThanOrEqual(20_000);
+    expect(mail.subject.length).toBeGreaterThan(0);
+    expect(mail.subject.length).toBeLessThanOrEqual(140);
+    expect(mail.html.startsWith(`<div lang="${language}">`)).toBe(true);
+  });
+
+  it('in Italian, with the "lei"', () => {
+    const mail = passwordCodeMailText('it', { code: '{####}' });
+    expect(mail.subject).toBe('Il suo codice per scegliere una nuova password');
+    expect(mail.html).toContain('<p>Il suo codice è {####}.</p>');
   });
 });
 

@@ -8,6 +8,7 @@ import { AvailabilityScreen } from '../logic/availability.screen';
 import { CalendarNameScreen } from '../logic/calendar-name.screen';
 import { CalendarsScreen } from '../logic/calendars.screen';
 import { ChoosePasswordScreen } from '../logic/choose-password.screen';
+import { ForgotPasswordScreen } from '../logic/forgot-password.screen';
 import { DateScreen } from '../logic/date.screen';
 import { DailyMailScreen } from '../logic/daily-mail.screen';
 import { DetailsScreen } from '../logic/details.screen';
@@ -32,6 +33,7 @@ import { CalendarService } from '../services/calendar.service';
 import { CalendarsService } from '../services/calendars.service';
 import { ChangePasswordService } from '../services/change-password.service';
 import type { CognitoConfig } from '../services/cognito';
+import { ForgotPasswordService } from '../services/forgot-password.service';
 import { LoginService } from '../services/login.service';
 import { LogoutService, type Resettable } from '../services/logout.service';
 import { MailSettingsService } from '../services/mail-settings.service';
@@ -47,9 +49,10 @@ import { mountConfirm } from './availability.parts';
 import { mountAvailability } from './availability.view';
 import { mountCalendars } from './calendars.view';
 import { mountChoosePassword, type ChoosePasswordDeps } from './choose-password.view';
+import { mountForgotPassword, type ForgotPasswordDeps } from './forgot-password.view';
 import { mountDate } from './date.view';
 import { mountDetails } from './details.view';
-import { mountLogin, type LoginDeps } from './login.view';
+import { mountLogin, type LoginDeps, type LoginForgot } from './login.view';
 import { mountMe } from './me.view';
 import { fillPage } from './page-texts';
 import { mountPassword } from './password.view';
@@ -140,6 +143,10 @@ export type ShellDeps = {
   // password (docs/FRONTEND_ARCHITECTURE.md section 6): mounted and started with the login view,
   // ended with it. None unless given.
   choose?: ChoosePasswordDeps & Pick<ChoosePasswordScreen, 'start'>;
+  // The forgotten password, shown in the login's place from "Forgot your password?" until the
+  // new password is set or the person goes back (docs/FRONTEND_ARCHITECTURE.md section 6):
+  // mounted and started with the login view, ended with it. None unless given.
+  forgot?: ForgotPasswordDeps & LoginForgot & Pick<ForgotPasswordScreen, 'start'>;
   logout: LogoutDeps;
   // The services that live as long as the page, put back to their first state after a change of
   // password as "Sign out" puts them back (docs/FRONTEND_SERVICES.md section 8, decision 53):
@@ -538,8 +545,11 @@ export function runShell(config: AppConfig): Subscription {
   const logout = new LogoutService(config, store, [login, refresh]);
   // Lives as long as the page, as the LoginService it follows does.
   const choose = new ChoosePasswordScreen(login, () => language.state.texts);
+  // Lives as long as the page too, with its service, which no other object uses: the screen puts
+  // it back to its first state whenever the login is shown or left.
+  const forgot = new ForgotPasswordScreen(new ForgotPasswordService(config), () => language.state.texts);
   refresh.start();
-  const subscription = mountShell(document.body, { config, language, store, login, choose, logout, pageWide: [login, refresh] });
+  const subscription = mountShell(document.body, { config, language, store, login, choose, forgot, logout, pageWide: [login, refresh] });
   subscription.add(() => refresh.stop());
   return subscription;
 }
@@ -554,6 +564,7 @@ export function mountShell(
     store,
     login,
     choose,
+    forgot,
     logout,
     pageWide = [],
     screens: table = SCREENS,
@@ -830,13 +841,17 @@ export function mountShell(
     return session;
   };
 
-  // The login view, with "Choose your password" beside it when given: view first, then its logic
-  // object (docs/FRONTEND_ARCHITECTURE.md section 3, rule 8).
+  // The login view, with "Choose your password" and the forgotten password beside it when given:
+  // view first, then its logic object (docs/FRONTEND_ARCHITECTURE.md section 3, rule 8).
   const showLogin = (): Subscription => {
-    const shown = mountLogin(loginRoot, login, language, notice);
+    const shown = mountLogin(loginRoot, login, language, notice, forgot);
     if (choose) {
       shown.add(mountChoosePassword(loginRoot, choose));
       shown.add(choose.start());
+    }
+    if (forgot) {
+      shown.add(mountForgotPassword(loginRoot, forgot));
+      shown.add(forgot.start());
     }
     return shown;
   };

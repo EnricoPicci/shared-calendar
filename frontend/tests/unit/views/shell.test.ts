@@ -665,6 +665,40 @@ describe('runShell', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it('a forgotten password: the address, then the code and a new password, straight at Cognito; back at the login it says so, and nothing typed is left in the page', async () => {
+    shell = runShell(CONFIG);
+    const part = <T extends HTMLElement = HTMLElement>(selector: string) => find<T>(`#login .forgot-password ${selector}`);
+    find<HTMLButtonElement>('#login button.forgot').click();
+    expect([find('#login form.sign-in').hidden, find('#login .forgot-password').hidden, part('form.ask-code').hidden]).toEqual([true, false, false]);
+
+    // An address with no account, as the local Cognito answers it: the same second step.
+    fetchMock.mockResolvedValueOnce(json(400, { __type: 'UserNotFoundException', message: 'User not found.' }));
+    part<HTMLInputElement>('[name="email"]').value = 'Carla@example.com';
+    submit(part<HTMLFormElement>('form.ask-code'));
+    await vi.waitFor(() => expect(part('form.set-password').hidden).toBe(false));
+    expect(JSON.parse(String(call(fetchMock)[1].body))).toEqual({ ClientId: 'client-123', Username: 'carla@example.com' });
+    expect(part('.sent').textContent).toContain('If this address has an account');
+
+    const form = part<HTMLFormElement>('form.set-password');
+    part<HTMLInputElement>('[name="code"]').value = '483920';
+    part<HTMLInputElement>('[name="next"]').value = 'Chosen-Pass-2?';
+    part<HTMLInputElement>('[name="again"]').value = 'Chosen-Pass-2?';
+    form.dispatchEvent(new Event('input', { bubbles: true }));
+    fetchMock.mockResolvedValueOnce(json(200, {}));
+    submit(form);
+    await vi.waitFor(() => expect(find('#login .forgot-password').hidden).toBe(true));
+    const [, init] = call(fetchMock, 1);
+    expect((init.headers as Record<string, string>)['X-Amz-Target']).toBe('AWSCognitoIdentityProviderService.ConfirmForgotPassword');
+    expect(JSON.parse(String(init.body))).toEqual({ ClientId: 'client-123', Username: 'carla@example.com', ConfirmationCode: '483920', Password: 'Chosen-Pass-2?' });
+
+    expect(find('#login form.sign-in').hidden).toBe(false);
+    expect(find('#login .notice').textContent).toBe('Password changed. Sign in with your new password.');
+    expect(find('#app').hidden).toBe(true);
+    for (const secret of ['carla', '483920', 'Chosen-Pass-2?']) expect(html()).not.toContain(secret);
+    for (const field of document.querySelectorAll<HTMLInputElement>('#login input')) expect(field.value).toBe('');
+    expect(window.location.href).not.toContain('carla');
+  });
+
   it('a wrong password shows the failure and stays at the login; the next try signs in', async () => {
     fetchMock.mockResolvedValueOnce(cognitoError('NotAuthorizedException', 'Incorrect username or password.'));
     shell = runShell(CONFIG);

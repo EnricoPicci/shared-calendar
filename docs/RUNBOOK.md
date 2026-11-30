@@ -442,8 +442,12 @@ their e-mail address. The deploy adds the new pool beside the old one and turns 
 to it. **Nothing is migrated** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.7): no
 account, no appointment and no setting is carried over. The release starts clean: a super-user
 is made, the super-user creates the first calendar, its Administrator sets it up again by hand
-and invites the people again. The old pool, its accounts and the old items of the table
-`calendar` stay where they are, unread, so that the way back stays open until step R12.
+and invites the people again. The old items of the table `calendar` stay where they are,
+unread, until step R10a deletes them; the old pool and its accounts stay until step R12.
+
+**There is no way back to `v3.1.0`** (the Product Owner's decision,
+`docs/MULTI_CALENDAR_PLAN.md` section 5): what goes wrong after step R6 is fixed in this code
+and deployed again. The paragraph "No way back", after step R12, says why.
 
 **Before the first step, two things to keep in mind** (they are in the list of open items,
 section 5.3):
@@ -478,9 +482,11 @@ section 5.3):
 text beside its English, with the doubts of `docs/MULTI_CALENDAR_PLAN.md` section 7. A wording
 changed is a change of code: step R2's short check again (`typecheck`, `lint`, `test:unit`).
 
-**R4. The paid evaluation of the assistant, its cost agreed first.** It costs money at
-Anthropic. The list holds **90 requests**; the last run, of 69 requests, cost 52.96 US cents,
-so expect about 70 US cents, and say the figure to the Product Owner before starting. **The 21
+**R4. The paid evaluation of the assistant, once, before the API is deployed.** It costs
+money at Anthropic. The list holds **90 requests**; the last run, of 69 requests, cost 52.96
+US cents, so expect about 70 US cents. The Product Owner agreed to this one run
+(`docs/MULTI_CALENDAR_PLAN.md` section 5, item R4): what fails is fixed, and a second run is
+asked for before it is played. Step R6 does not start until this run is read. **The 21
 new requests, and the seeding of three calendars they need, have never been played**: the
 command refuses to start without the real Claude, so nothing could try them for free. Expect
 the first run to show faults of the requests themselves, not only of the assistant. How to run
@@ -561,7 +567,7 @@ of before collides with one:
 
 | Table | What stays | What becomes of it |
 |---|---|---|
-| `calendar` | the old calendar whole: its lock, settings, types, patterns, overrides, windows, appointments, events, pointers, deleted-user markers | **It stays until somebody deletes it: the table has no expiry. It holds personal data**, the appointments with their notes and usernames. While the way back is wanted it is that way's data. **Once the way back is no longer wanted (step R12), the operator deletes these items**, by hand in the DynamoDB console or with a small command written then: who and when is decided at the release |
+| `calendar` | the old calendar whole: its lock, settings, types, patterns, overrides, windows, appointments, events, pointers, deleted-user markers | **The table has no expiry, and these items hold personal data**, the appointments with their notes and usernames. **The operator deletes them at step R10a**, once steps R9 and R10 are good |
 | `mail` | the old settings of the daily mail; the daily marks and the counts | the settings stay, harmless; the rest expires by itself |
 | `assistant` | conversations and daily use by the old pool's identifiers | never read; they expire by themselves within two days |
 | the old pool | every old account | untouched; nobody can use one. They go with the pool at step R12 |
@@ -622,14 +628,24 @@ linked to both calendars, all at addresses verified at SES**:
   language is Italian, with its two files; then the hour set as wanted;
 - one message to the assistant inside a calendar and one on "Calendars", outside any.
 
+**R10a. The items of the old layout deleted from the tables. Once steps R9 and R10 are
+good, and not before.** The items the new code never reads (the table of step R8), which
+hold personal data. By a command of the operator's that deletes by the old keys only and says
+how many items it found before it deletes
+(`docs/MULTI_CALENDAR_PLAN.md` section 5, item R10a). **The command is not written yet**: it
+is written, and tried on the local stack, in the release's brief, and this step is completed
+with its name and its lines then. Before it runs, look once more that the Excel file of step
+R5 is in hand: after it, the old appointments exist nowhere else. It is a command that
+deletes in the cloud: on the Product Owner's word, like every step.
+
 **R11. The record, the tag, the merge.** The record in section 5, a new section 5.13: the
 commit, the change set's counts, the smoke test's lines, what the look showed, the cost.
 `docs/MULTI_CALENDAR_SEQUENCE.md` closed (its step 4). The tag `v4.0.0` on the record's
 commit, `README.md` "Versions"; the branch merged into `main`, both pushed, on the Product
 Owner's word.
 
-**R12. The old pool retired, from `main`, in two deploys. Not before the Product Owner says
-the way back is no longer wanted.**
+**R12. The old pool retired, from `main`, in two deploys.** It follows R11 when the operator
+chooses: no way back is kept, so nothing waits for it.
 
 What the plan's first step showed in a trial stack: a deploy that removes a pool whose
 deletion protection is on deletes what hangs on the pool first (its app client, its groups,
@@ -648,19 +664,17 @@ half changed. Hence two:
    The parameter is in the template and in the deploy's line until this deploy only because
    the old pool's first account, `AdminUser`, takes its name from it; no script reads it, so
    the smoke test, `bootstrap-superuser` and `test-user` go on working without it.
-3. Then the old items of the table `calendar`, which are personal data nobody reads any
-   more, deleted by the operator (the table of step R8), and the smoke test once more.
+3. Then the smoke test once more.
 
-**To go back, until R12.** `main` at `v3.1.0` deployed again: the API (`git switch --detach
-v3.1.0`, section 2, steps 2 to 5 with that version's smoke test), then the page (step 6). The
-change set is the reverse of R6's: the four functions back, the fourteen removed, and
-**`PeoplePool` cannot be removed while its protection is on**: the deploy would fail at it as
-the trial did. So going back needs the new pool kept in the template deployed (a small change
-on top of `v3.1.0`, written then) or its protection taken off first, in the template: **this
-was never tried, and is decided with the Product Owner before it is needed.** What going
-back finds: the old pool and its accounts untouched, and its calendar as it was left,
-appointments included, since nothing was moved or deleted. What is lost: whatever was done in
-the new calendars meanwhile stays in the table, unread by the old code.
+**No way back.** The Product Owner's decision (`docs/MULTI_CALENDAR_PLAN.md` section 5):
+what goes wrong after step R6 is fixed in this code and deployed again, the API by section 2,
+the page by its step 6. **`v3.1.0` is not deployed again**: its template does not know the
+pool of people, whose deletion protection stops the deploy (it would fail at the pool, as the
+trial of the plan's first step did), and after step R10a the old calendar's data is gone. So
+a fault found between R6 and R10a is not answered by the old version either: the old items
+are still there, but nothing is prepared to serve them. What protects the release instead:
+steps R2 and R4 before the deploy, the change set read at R6, and the Excel file of step R5,
+the only copy of the old appointments.
 
 **What the release does about the rest** (`docs/MULTI_CALENDAR_PLAN.md` section 5):
 
@@ -1267,17 +1281,15 @@ release is section 2.5, and nothing of it has run):
       `password:` lines, and the accounts ended by a removal and by the eraser.
 - [ ] **The paid evaluation of the assistant: 90 requests, never played whole**; the 21 new
       ones and their seeding of three calendars never at all (`docs/MULTI_CALENDAR_PLAN.md`
-      step cal12). Its cost is agreed first (section 2.5, step R4).
+      step cal12). Played once, before the API is deployed, about 70 US cents (section 2.5,
+      step R4).
 - [ ] **A `DELETE` with a body through the page's address in the cloud** (the deletion of a
       calendar from "All calendars"): never tried (`docs/MULTI_CALENDAR_PLAN.md` step cal15;
       section 2.5, step R10).
-- [ ] **The way back to `v3.1.0` was never tried**, and the pool of people, with its deletion
-      protection on, cannot simply be removed by a deploy of the old template (section 2.5,
-      "To go back"). To decide before the release.
-- [ ] **The old items of the table `calendar` hold personal data** and are read by nothing
-      after the release: who deletes them and when, once the way back is no longer wanted
-      (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.7). With it, the old pool's two
-      deploys (section 2.5, step R12).
+- [ ] **The command that deletes the old layout's items is not written** (section 2.5, step
+      R10a): it is written and tried on the local stack in the release's brief.
+- [ ] **The old pool's two deploys** (section 2.5, step R12), after the release, when the
+      operator chooses.
 - [ ] **The daily mail in Italian**, owed since `v3.1.0` (section 5.12): at section 2.5, step
       R10, at the latest.
 - [ ] **Part B of step m10 of `docs/EMAIL_PLAN.md`** (section 3.3): production access, the
@@ -1291,12 +1303,27 @@ release is section 2.5, and nothing of it has run):
 - [ ] **Very many calendars at one hour of the daily mail**: the bounds (the account's
       concurrent Lambda runs, SES's sending rate, the tables' capacity) are not measured
       (`docs/EMAIL_ARCHITECTURE.md` section 6.2).
-- [ ] **An Administrator who accepted and then lost their password has no way back in**
-      (section 6): no route sets a password, and an Administrator cannot be replaced
+- [ ] **An Administrator who can no longer read the mailbox of their address has no way back
+      in** (section 6). One who forgot the password sets a new one from the sign-in page, with
+      a code sent to that address (`docs/ARCHITECTURE.md` section 6.11); without the mailbox
+      there is no code, the address cannot be changed and an Administrator cannot be replaced
       (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.3). To decide with the Product Owner.
-- [ ] **A missing route signs a person out of the page** (it reads the API's 403 for an
-      unknown path as a rejected session): a trap whenever the page is behind its API, as
-      between steps R6 and R7 (`docs/MULTI_CALENDAR_PLAN.md` step cal13, for its Stop 4).
+- [ ] **The forgotten password is not tried in the cloud**: at the deploy that brings it
+      (`MailStage` `on`), ask a code for an account that has signed in, at a verified address
+      while SES is in its sandbox: the mail's words in the person's language, the invitation
+      function's log line (`CustomMessage_ForgotPassword`, the language, `worded`), the new
+      password accepted; then an address with no account and an account that never signed
+      in: the same sentence in the page, no mail (`docs/FRONTEND_WALK.md` section 2, checks
+      4a to 4d). The local stack shows neither the mail nor Cognito's own answers
+      (`docs/ARCHITECTURE.md` section 8).
+- [ ] Known, left as it is: **a missing route signs a person out of the page on the local
+      stack only.** The local emulator answers an unknown path 403, as it answers a refused
+      token, and the page reads that as a rejected session; in the cloud API Gateway's HTTP
+      API answers it 404, and nobody is signed out, between steps R6 and R7 or at any other
+      time (`docs/MULTI_CALENDAR_PLAN.md`, the note of Stop 4).
+- [ ] Known, a limit of this release: **a declined invitation stays on "Calendars"** until
+      the calendar's Administrator removes the person (`docs/MULTI_CALENDAR_PLAN.md`, the
+      note of Stop 4).
 - [ ] **The walk at a real phone's width**, whole (`docs/MULTI_CALENDAR_PLAN.md` step cal14;
       section 2.5, step R2).
 - [ ] Small, known, left: the lock item of each ended person stays in the table `calendar`
@@ -2005,8 +2032,9 @@ no password, token or address.
 Nobody can change another person's password: not an Administrator, not a super-user, not the
 API, not the operator through the page (`docs/ARCHITECTURE.md` section 6.9). **No route sets a
 password.** Nobody hands a person's password over either: Cognito makes the first one and
-e-mails it (`docs/ARCHITECTURE.md` section 6.3). There is no "forgot my password". A person is
-known by their e-mail address, which is what they sign in with; there are no usernames.
+e-mails it (`docs/ARCHITECTURE.md` section 6.3). A person who forgot theirs sets a new one
+alone, with a code Cognito e-mails to their address. A person is known by their e-mail address,
+which is what they sign in with; there are no usernames.
 
 **A new person** (`MailStage` must be `on`):
 
@@ -2042,29 +2070,33 @@ known by their e-mail address, which is what they sign in with; there are no use
 - If the page says the current password is not correct, nothing has changed. After several wrong
   attempts Cognito refuses for a while ("too many attempts"): wait, then try again.
 
-**A person who lost their password.** The account cannot be opened again; it is ended and made
-anew, by address:
+**A person who forgot their password** (`docs/ARCHITECTURE.md` section 6.11; `MailStage` must
+be `on`), whoever they are, a calendar's Administrator and a super-user included:
 
-- **A User of one calendar:** the Administrator removes them in "Users" and invites the same
-  address again. Removing cancels the User's future appointments in that calendar
-  (`docs/ARCHITECTURE.md` section 6.4): book them again once the person has accepted. The
-  removal ends the account, since it was the person's only calendar, and the new invitation
-  makes a new one, with a temporary password.
-- **A person of several calendars:** the account ends only when their last link goes, so
-  **every** calendar's Administrator must remove them (each removal cancels that calendar's
-  future appointments), and then each invites them again. While one calendar still holds
-  them, a new invitation is the mailer's, with no password, and helps nothing. The operator
-  can tell the person which is the case only by asking them which calendars they are in: no
-  Administrator can see another calendar.
-- **A calendar's Administrator:** an Administrator cannot be removed or replaced
-  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.3). While their invitation is still
-  pending, a super-user presses "Send again" on "All calendars". Once they have accepted,
-  there is no way but the operator's: **to decide with the Product Owner when it happens**
-  (deleting the calendar and creating it again loses its set-up; the operator setting a
-  temporary password at Cognito breaks the rule above and was never done).
-- **A super-user:** `npm run bootstrap-superuser -w backend -- shared-calendar-api` does not set a
-  password again. The operator removes the account and makes it again with the script
-  (section 7.1).
+- On the sign-in page, "Forgot your password?": they type the address they sign in with and
+  press "Send the code". The page answers the same sentence for every address, so that nobody
+  learns from it who has an account: it never says "no such address".
+- A mail from `noreply@<domain>` brings a code, in the person's language. Tell them to look in
+  the spam folder too. The code works once and for one hour.
+- They type the code and a new password twice (the same hints as "Password"), and "Save". The
+  page shows the login with "Password changed. Sign in with your new password."
+- "This code is not correct, or it has expired": they check it, or press "Send another code";
+  only the last code sent works. After several attempts Cognito refuses for a while ("too many
+  attempts"): wait, then try again.
+- **No mail came.** The address has no account, or was typed wrong; or the person has never
+  signed in, and then no code is sent: the Administrator presses "Send again" in "Users" (a
+  super-user on "All calendars" for a calendar's Administrator), which sends a new temporary
+  password. While SES keeps the account in its sandbox, a mail reaches verified addresses only
+  (section 5.11).
+- The new password signs nobody out. A person who fears that someone else is signed in as
+  them changes the password once more in "Password", which signs out everywhere.
+- A person who can no longer read the mailbox of their address has no way back in alone, and
+  the address cannot be changed: a User is removed and invited at a new address by each of
+  their calendars' Administrators (a removal cancels that calendar's future appointments,
+  `docs/ARCHITECTURE.md` section 6.4); for a calendar's Administrator, who cannot be removed
+  or replaced (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.3), it is **to decide with the
+  Product Owner when it happens**; a super-user's account the operator removes and makes
+  again with `bootstrap-superuser` (section 7.1).
 
 ---
 

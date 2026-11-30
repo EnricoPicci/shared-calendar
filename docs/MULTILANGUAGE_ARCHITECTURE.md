@@ -413,9 +413,11 @@ dozen labels that is accepted.
 
 ## 7. Cognito's e-mails
 
-**Which mails Cognito sends.** Only one: the invitation, and its resend. The pool has no
-self-registration, no verification code and no password recovery by e-mail, so there is nothing
-else to translate.
+**Which mails Cognito sends.** When this was designed, only one: the invitation, and its resend.
+The pool has no self-registration and no verification code. Since the Product Owner's decision
+of 2026-11-30 it also sends the code of a forgotten password (`docs/ARCHITECTURE.md` section
+6.11), worded by the same function in the person's own language, else the installation's: a
+person who can ask for it has signed in, so their account holds a language.
 
 **Whether it is too complex.** No, but it cannot do what one might expect. By decisions R3 and
 L1 an invited person has no language, so the invitation is always in the default language; a

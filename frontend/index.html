@@ -11,7 +11,7 @@
     <!-- Everything starts hidden: the script shows the login or the frame (src/views/shell.ts). -->
 
     <!-- The login view (src/views/login.view.ts); its sign-in form is hidden while "Choose your
-         password" is shown in its place -->
+         password" or the forgotten password is shown in its place -->
     <main id="login" class="login" hidden>
       <h1 data-text="frame.title"></h1>
       <!-- What the page says after the person changed their password, until the next "Sign in" -->
@@ -21,9 +21,11 @@
         <label><span data-text="login.password"></span> <input name="password" type="password" autocomplete="current-password" required /></label>
         <button class="primary" data-text="login.signIn"></button>
         <p class="error" role="alert"></p>
+        <!-- Opens the forgotten password, below -->
+        <button type="button" class="forgot" data-text="forgot.open"></button>
       </form>
       <!-- The page's language, each language under its own name, filled by the script; hidden
-           while "Choose your password" is on show -->
+           while "Choose your password" or the forgotten password is on show -->
       <label class="language"><span data-text="login.language"></span> <select name="language"></select></label>
       <!-- "Choose your password" (src/views/choose-password.view.ts): an account whose password is
            temporary signs in, and chooses its own before it gets in. Two fields, each a .field
@@ -49,6 +51,49 @@
         </form>
         <!-- One condition the new password still misses -->
         <template id="tpl-first-password-need">
+          <li class="need"></li>
+        </template>
+      </section>
+      <!-- The forgotten password (src/views/forgot-password.view.ts), in two steps, one form each.
+           First the address, to which a code is e-mailed when it has an account: the browser's
+           own check asks for an address. Then the code and the new password twice, each a .field
+           with its hint, as in "Choose your password": there the browser's check is off and the
+           script says in words what is missing. The sentence above the code is the same for
+           every address. -->
+      <section class="forgot-password" aria-labelledby="forgot-password-heading" hidden>
+        <h2 id="forgot-password-heading" data-text="forgot.heading"></h2>
+        <form class="ask-code">
+          <p class="about" data-text="forgot.about"></p>
+          <label><span data-text="login.email"></span> <input name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
+          <p class="error failure" role="alert"></p>
+          <div class="actions">
+            <button class="primary submit" data-text="forgot.send"></button>
+            <button type="button" class="back" data-text="forgot.back"></button>
+          </div>
+        </form>
+        <form class="set-password" novalidate hidden>
+          <p class="sent" role="status"></p>
+          <div class="field code-field">
+            <label><span data-text="forgot.code"></span> <input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" aria-describedby="forgot-code-hint" /></label>
+            <p class="hint" id="forgot-code-hint"></p>
+          </div>
+          <div class="field new-field">
+            <label><span data-text="password.newPassword"></span> <input name="next" type="password" autocomplete="new-password" aria-describedby="forgot-next-needs" /></label>
+            <ul class="needs hint" id="forgot-next-needs"></ul>
+          </div>
+          <div class="field again-field">
+            <label><span data-text="password.newPasswordAgain"></span> <input name="again" type="password" autocomplete="new-password" aria-describedby="forgot-again-hint" /></label>
+            <p class="hint" id="forgot-again-hint"></p>
+          </div>
+          <p class="error failure" role="alert"></p>
+          <div class="actions">
+            <button class="primary submit" data-text="common.save"></button>
+            <button type="button" class="another" data-text="forgot.another"></button>
+            <button type="button" class="back" data-text="forgot.back"></button>
+          </div>
+        </form>
+        <!-- One condition the new password still misses -->
+        <template id="tpl-forgot-password-need">
           <li class="need"></li>
         </template>
       </section>

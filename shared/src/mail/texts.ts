@@ -7,9 +7,9 @@ import { MAIL_TEXTS_IT } from './texts.it';
 // the calendar (docs/MULTILANGUAGE_ARCHITECTURE.md section 8, docs/EMAIL_ARCHITECTURE.md section
 // 6.6 and decision M17; the invitation to a person who has an account and the closing mail,
 // docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.5). A mail is a subject, a plain-text body and an HTML body with the same
-// words, marked with its language. The invitation to a person with no account is Cognito's mail,
-// worded here and answered to Cognito by the invitation function
-// (docs/MULTILANGUAGE_ARCHITECTURE.md section 7).
+// words, marked with its language. The invitation to a person with no account and the code of a
+// forgotten password are Cognito's mails, worded here and answered to Cognito by the invitation
+// function (docs/MULTILANGUAGE_ARCHITECTURE.md section 7).
 
 /** One mail's words. */
 export type MailText = { subject: string; text: string; html: string };
@@ -32,6 +32,9 @@ export type ExcelColumn = (typeof EXCEL_COLUMNS)[number];
 
 /** Cognito's invitation: what Cognito gives in the place of the username and of the temporary password, and the page's address. */
 export type InvitationFacts = { username: string; password: string; page: string };
+
+/** Cognito's mail of a forgotten password: what Cognito gives in the place of the code. */
+export type PasswordCodeFacts = { code: string };
 
 /** The mailer's invitation, to a person who already has an account: the page's address. */
 export type WaitingInvitationFacts = { page: string };
@@ -56,6 +59,17 @@ export type MailTexts = {
     // temporary password: the words before the link, between the three, and after the password.
     signIn: { before: string; address: string; password: string; after: string };
     // What happens after the sign-in, and how long the temporary password lasts.
+    next: string;
+    unexpected: string;
+  };
+  // The words of Cognito's mail to a person who forgot their password and asked the sign-in
+  // screen for a code, put together around the code Cognito fills in.
+  passwordCode: {
+    subject: string;
+    hello: string;
+    // The sentence that holds the code: the words before it and after it.
+    code: { before: string; after: string };
+    // Where the code is typed, and how long it lasts.
     next: string;
     unexpected: string;
   };
@@ -136,6 +150,23 @@ export function invitationMailText(language: Language, { username, password, pag
   const paragraphs = [
     escapeHtml(say.hello),
     `${escapeHtml(say.signIn.before)}${link}${escapeHtml(say.signIn.address)}${escapeHtml(username)}${escapeHtml(say.signIn.password)}${escapeHtml(password)}${escapeHtml(say.signIn.after)}`,
+    escapeHtml(say.next),
+    escapeHtml(say.unexpected),
+  ];
+  return { subject: say.subject, html: `<div lang="${language}">${paragraphs.map((p) => `<p>${p}</p>`).join('\n')}</div>` };
+}
+
+/**
+ * Cognito's mail of a forgotten password, a subject and an HTML body
+ * (docs/ARCHITECTURE.md section 6.11). The code is what Cognito gives in its place, `{####}`,
+ * which it fills in after: the code never passes through this code. It names no calendar and has
+ * no footer, as the invitation.
+ */
+export function passwordCodeMailText(language: Language, { code }: PasswordCodeFacts): { subject: string; html: string } {
+  const { passwordCode: say } = mailTexts(language);
+  const paragraphs = [
+    escapeHtml(say.hello),
+    `${escapeHtml(say.code.before)}${escapeHtml(code)}${escapeHtml(say.code.after)}`,
     escapeHtml(say.next),
     escapeHtml(say.unexpected),
   ];

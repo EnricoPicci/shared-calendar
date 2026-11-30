@@ -1,9 +1,9 @@
-# Front end — The services layer: login, session, refresh, logout, Hello World, users, the shared calendar, the assistant, the change of password and the person's language
+# Front end — The services layer: login, session, refresh, logout, Hello World, users, the shared calendar, the assistant, the change of password, the person's language and the forgotten password
 
 | | |
 |---|---|
-| Status | v21 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal15), not yet deployed: **the super-user's service**. `CalendarsService` lists every calendar, creates one with its Administrator invited, renames one, starts its deletion with the name typed and sends the Administrator's invitation again (section 27); a `DELETE` may carry a body (section 10.2, decision 29 as corrected); the shell makes an `AssistantService` with no calendar on the screens outside one (section 21.2); a new journey, a calendar created and deleted (section 14.14). v20 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14), not yet deployed: **the person's services**. `UsersService` is the service of a calendar's Users: the list with each link's state, a person invited by e-mail address, a pending invitation sent again, a person removed (section 13); `MeService` also saves the person's three details, answers an invitation and leaves a calendar, and hands on the person of every success on `person$` (section 23). No block of the journeys is skipped (section 14.13). v19 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal13), not yet deployed: **the services inside a calendar**. A person signs in by e-mail address and the session holds no role (sections 4 and 9); every service of a calendar is built with the calendar's identifier and calls the routes under `/calendars/{calendarId}` (`calendarPath`, section 10.2), where `calendar_not_found` is a reason of every method; `MeService` reads the person, their calendars with the role in each, and their invitations, and is the shell's source of the role (section 23); `AssistantService` sends the calendar on screen (section 21). v18 — implemented (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` steps l4, l5 and l8), not yet deployed: `LanguageService` reads and writes the person's own language, the attribute `locale`, straight at Cognito (section 26); `LanguageMemory` keeps the page's language in this browser (section 26.8); `AssistantService.send(text, language?)` sends the page's language (section 21). v17 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m8): the invitation; `UsersService.createUser` answers the username and the state `invited`, no password, and `resendInvitation` sends the invitation again (section 13). v16 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m7): the first sign-in with a temporary password, the challenge `NEW_PASSWORD_REQUIRED` answered with a new password (section 4.9). v15 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m5): `MailSettingsService` reads and saves the daily mail's settings (section 25). v14 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): `MailService` asks for the mail of a range of dates (section 24). v13 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m1 and m2): the four facts of a person in `UsersService` (`createUser` with them, `updateUser`, section 13) and `MeService` (section 23). v12 — implemented (2026-11-24, brief `prompts/e14-step-u4-implementation.md`, `docs/CAPACITY_PLAN.md` step u4): the capacity of a type (`docs/SHARED_CALENDAR_SPEC.md` v17, decisions D24 to D31) in the services: `AvailabilityTypesService.create` and `rename` take an optional `capacity` (section 16, decision 70); `AppointmentsService.book` and `change` pass `overbook` through and answer `user_busy` (section 19). v11 — implemented (2026-11-23, brief `prompts/e05-step-p3-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p3): `ChangePasswordService` says its success before it clears the store (section 22.4, decision 69), so that the shell reacts while the person is still signed in. v10 — implemented (2026-11-22, brief `prompts/e03-step-p2-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p2): `ChangePasswordService` (section 22), a person's change of their own password straight at Cognito, with `cognito.ts` making one request for any target of Cognito (section 10.1). v9 — implemented (2026-11-22, brief `prompts/a13-step-c11-implementation.md`, `docs/CONVERSATIONAL_PLAN.md` step c11): `AssistantService` (section 21), one stream for its six calls (section 3.4); **with it the services layer covers every route of the API again**. v8 — implemented (2026-11-21, brief `prompts/95-step-71-implementation.md`, `docs/FRONTEND_DEPLOY_PLAN.md` step 71; the design reviewed before the code): `LogoutService` (section 20), `revokeToken` and `toRevokeOutcome` in `cognito.ts` (section 10.1), `reset()` on `LoginService` and `RefreshService`; proven against cognito-local, and at the deployed page as far as the revocation answered 200 (2026-11-21, `docs/FRONTEND_DEPLOY_PLAN.md` step 72; section 20.9 says what was seen and what was not). v7 — implemented (2026-11-15, brief `prompts/56-step-54-implementation.md`, plan step 54): `CalendarService` (section 18) and `AppointmentsService` (19); the services layer was then complete for every route the API had: the assistant's six routes came later. v6 — implemented (2026-11-15, brief `prompts/54-step-53-implementation.md`, plan step 53): `api.ts` for every calendar route (section 10.2), `CalendarSettingsService` (15), `AvailabilityTypesService` (16), `AvailabilityRulesService` (17), `UsersService.listUsers` (13). v5 — implemented (2026-11-05): `LoginService` (brief `prompts/31-implement-login-service.md`; design brief `prompts/30-design-first-service-class.md`), and, by brief `prompts/32-implement-session-and-api-services.md`, `SessionStore` (section 9), the shared building blocks `cognito.ts` and `api.ts` (section 10), `RefreshService` (11), `HelloService` (12), `UsersService` (13). Times on 5-minute steps (`docs/SHARED_CALENDAR_SPEC.md` decision D32) change no service: the shared schemas they check with accept a time on the step, `TIME_STEP_MINUTES` of `shared/src/calendar/defaults.ts`; deployed with the page (`docs/RUNBOOK.md` section 5.9). Windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33) changed no service: the shared schemas refuse a window not whole hours before sending, and the server decides whether a User's start is a slot's; the page's part, the end of a window chosen as an hour, is built (`docs/WINDOW_HOURS_PLAN.md` step w4, `docs/FRONTEND_ARCHITECTURE.md` decisions 201 and 202) and deployed (`docs/RUNBOOK.md` section 5.10). |
-| Date | 2026-11-05; v6 and v7 2026-11-15; v8 2026-11-21; v9 and v10 2026-11-22; v11 2026-11-23; v12 2026-11-24; v13, v14, v15, v16 and v17 2026-11-25; v18 2026-11-27; v19, v20 and v21 2026-11-29 |
+| Status | v22 — implemented (2026-11-30), not yet deployed: **the forgotten password**. `ForgotPasswordService` asks Cognito for a code and sets a new password with it, straight at Cognito and with no token, and never says whether an address has an account (section 28). v21 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal15), not yet deployed: **the super-user's service**. `CalendarsService` lists every calendar, creates one with its Administrator invited, renames one, starts its deletion with the name typed and sends the Administrator's invitation again (section 27); a `DELETE` may carry a body (section 10.2, decision 29 as corrected); the shell makes an `AssistantService` with no calendar on the screens outside one (section 21.2); a new journey, a calendar created and deleted (section 14.14). v20 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14), not yet deployed: **the person's services**. `UsersService` is the service of a calendar's Users: the list with each link's state, a person invited by e-mail address, a pending invitation sent again, a person removed (section 13); `MeService` also saves the person's three details, answers an invitation and leaves a calendar, and hands on the person of every success on `person$` (section 23). No block of the journeys is skipped (section 14.13). v19 — implemented (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal13), not yet deployed: **the services inside a calendar**. A person signs in by e-mail address and the session holds no role (sections 4 and 9); every service of a calendar is built with the calendar's identifier and calls the routes under `/calendars/{calendarId}` (`calendarPath`, section 10.2), where `calendar_not_found` is a reason of every method; `MeService` reads the person, their calendars with the role in each, and their invitations, and is the shell's source of the role (section 23); `AssistantService` sends the calendar on screen (section 21). v18 — implemented (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` steps l4, l5 and l8), not yet deployed: `LanguageService` reads and writes the person's own language, the attribute `locale`, straight at Cognito (section 26); `LanguageMemory` keeps the page's language in this browser (section 26.8); `AssistantService.send(text, language?)` sends the page's language (section 21). v17 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m8): the invitation; `UsersService.createUser` answers the username and the state `invited`, no password, and `resendInvitation` sends the invitation again (section 13). v16 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m7): the first sign-in with a temporary password, the challenge `NEW_PASSWORD_REQUIRED` answered with a new password (section 4.9). v15 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` step m5): `MailSettingsService` reads and saves the daily mail's settings (section 25). v14 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): `MailService` asks for the mail of a range of dates (section 24). v13 — implemented (2026-11-25, `docs/EMAIL_PLAN.md` steps m1 and m2): the four facts of a person in `UsersService` (`createUser` with them, `updateUser`, section 13) and `MeService` (section 23). v12 — implemented (2026-11-24, brief `prompts/e14-step-u4-implementation.md`, `docs/CAPACITY_PLAN.md` step u4): the capacity of a type (`docs/SHARED_CALENDAR_SPEC.md` v17, decisions D24 to D31) in the services: `AvailabilityTypesService.create` and `rename` take an optional `capacity` (section 16, decision 70); `AppointmentsService.book` and `change` pass `overbook` through and answer `user_busy` (section 19). v11 — implemented (2026-11-23, brief `prompts/e05-step-p3-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p3): `ChangePasswordService` says its success before it clears the store (section 22.4, decision 69), so that the shell reacts while the person is still signed in. v10 — implemented (2026-11-22, brief `prompts/e03-step-p2-implementation.md`, `docs/CHANGE_PASSWORD_PLAN.md` step p2): `ChangePasswordService` (section 22), a person's change of their own password straight at Cognito, with `cognito.ts` making one request for any target of Cognito (section 10.1). v9 — implemented (2026-11-22, brief `prompts/a13-step-c11-implementation.md`, `docs/CONVERSATIONAL_PLAN.md` step c11): `AssistantService` (section 21), one stream for its six calls (section 3.4); **with it the services layer covers every route of the API again**. v8 — implemented (2026-11-21, brief `prompts/95-step-71-implementation.md`, `docs/FRONTEND_DEPLOY_PLAN.md` step 71; the design reviewed before the code): `LogoutService` (section 20), `revokeToken` and `toRevokeOutcome` in `cognito.ts` (section 10.1), `reset()` on `LoginService` and `RefreshService`; proven against cognito-local, and at the deployed page as far as the revocation answered 200 (2026-11-21, `docs/FRONTEND_DEPLOY_PLAN.md` step 72; section 20.9 says what was seen and what was not). v7 — implemented (2026-11-15, brief `prompts/56-step-54-implementation.md`, plan step 54): `CalendarService` (section 18) and `AppointmentsService` (19); the services layer was then complete for every route the API had: the assistant's six routes came later. v6 — implemented (2026-11-15, brief `prompts/54-step-53-implementation.md`, plan step 53): `api.ts` for every calendar route (section 10.2), `CalendarSettingsService` (15), `AvailabilityTypesService` (16), `AvailabilityRulesService` (17), `UsersService.listUsers` (13). v5 — implemented (2026-11-05): `LoginService` (brief `prompts/31-implement-login-service.md`; design brief `prompts/30-design-first-service-class.md`), and, by brief `prompts/32-implement-session-and-api-services.md`, `SessionStore` (section 9), the shared building blocks `cognito.ts` and `api.ts` (section 10), `RefreshService` (11), `HelloService` (12), `UsersService` (13). Times on 5-minute steps (`docs/SHARED_CALENDAR_SPEC.md` decision D32) change no service: the shared schemas they check with accept a time on the step, `TIME_STEP_MINUTES` of `shared/src/calendar/defaults.ts`; deployed with the page (`docs/RUNBOOK.md` section 5.9). Windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33) changed no service: the shared schemas refuse a window not whole hours before sending, and the server decides whether a User's start is a slot's; the page's part, the end of a window chosen as an hour, is built (`docs/WINDOW_HOURS_PLAN.md` step w4, `docs/FRONTEND_ARCHITECTURE.md` decisions 201 and 202) and deployed (`docs/RUNBOOK.md` section 5.10). |
+| Date | 2026-11-05; v6 and v7 2026-11-15; v8 2026-11-21; v9 and v10 2026-11-22; v11 2026-11-23; v12 2026-11-24; v13, v14, v15, v16 and v17 2026-11-25; v18 2026-11-27; v19, v20 and v21 2026-11-29; v22 2026-11-30 |
 | Scope | The rules of the front end's services layer, the pattern every service follows, `LoginService`, the `SessionStore` that keeps the signed-in session, the token refresh, the Hello World call and the user administration; since v6 the calendar settings, the availability types and the availability rules (patterns, overrides, one-off windows); since v7 the calendar view and the appointments; since v8 the sign-out; since v9 the conversation with the assistant; since v10 the change of one's own password; since v12 the capacity of a type; since v18 the person's language; since v19 the calendar every calendar service works in, and the person and their calendars from `GET /me`; since v21 a calendar's life, for a super-user |
 | Depends on | `docs/ARCHITECTURE.md` v11 (sections 3, 3.1, 4, 6.2, 7.3, 8), since v6 v12 (sections 3 and 4: the calendar routes as implemented); `docs/SHARED_CALENDAR_SPEC.md` v15 section 16 (v13 when v6 was written), and for v7 sections 8, 11.1 (routes 15–20), 11.2, 11.5, 11.6; for v8 `docs/FRONTEND_ARCHITECTURE.md` section 13.7 and section 11, decision 152 (the direction for logout as v14 had it; its v15 follows this design), and `docs/ARCHITECTURE.md` section 7.3; `docs/FOLDER_STRUCTURE.md` sections 7 and 8, `shared/`; for v9 `docs/CONVERSATIONAL_ARCHITECTURE.md` v14 (sections 4.4, 5.1 to 5.5, 6, 6.1 and 13) and `docs/ARCHITECTURE.md` section 4, "The assistant's routes"; for v10 `docs/ARCHITECTURE.md` v14 (sections 5.1, 6.9, 7.3 and 8) and `docs/CHANGE_PASSWORD_PLAN.md`; for v18 `docs/MULTILANGUAGE_ARCHITECTURE.md` (sections 4 and 9) and `docs/MULTILANGUAGE_PLAN.md` (decision P1, findings F8 and F11); for v19 `docs/ARCHITECTURE.md` sections 3 and 4 as they stand with several calendars, and `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9 and 13; for v21 `docs/ARCHITECTURE.md` section 4, "A calendar's life", and `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7 and 9.1 |
 
@@ -35,6 +35,7 @@
 | v19 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal13, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9 and 13 and the API as `docs/ARCHITECTURE.md` section 4 describes it. **The sign-in by address**: `LoginService.login(email, password)`, the address read with the shared `EmailAddress`, a success `{ status, email, expiresAt }`; **the session without a role**: `Session` is the tokens and `email`, `cognito.ts` reads only `exp` from the access token (`toTokens`), the reason `no_role` is gone from the login and the refresh, and `person.role.ts` is removed (sections 4, 9, 10.1 and 11; decision 74, which withdraws decision 20). **The calendar in the path**: `calendarPath(calendarId, rest)` in `api.ts`, the calendar's identifier as the third constructor argument of the seven services of a calendar, `calendar_not_found` among the codes of each of their methods (section 10.2 and sections 15 to 19, 24 and 25; decision 75). **`MeService`** answers `PersonResponse`: the identifier, the address, the three details, `superuser`, the calendars with the role in each, the invitations (section 23). **`AssistantService(config, store, calendarId?)`** sends the calendar on screen with each message (section 21, decision 76). `HelloService`: the roles `superuser` and `person` (section 12). People are named by `userId` where they were by `username` (sections 10.2 and 19). `UsersService` takes the calendar and reads its list on the calendar's route; its other four calls send nothing: section 13 says what it is. The journeys: section 14.13, with the blocks that are skipped. Sections 15 to 19, 24 and 25 are edited in place where a path, a constructor or a list of codes changed; their other text stands. |
 | v20 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal14, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 9.2, 9.3 and 13 and the API as `docs/ARCHITECTURE.md` section 4 describes it. **`UsersService` rewritten** on the routes of a calendar's Users (section 13): `listUsers()` gives `CalendarUser[]`, each link with its state and, once accepted, the person's details; `inviteUser(email)`, `resendInvitation(userId)` and `removeUser(userId)` replace the creation, the edit and the deletion of an account, and the reason `not_available` is gone; a person is named by their identifier. **`MeService` writes** (section 23): `saveDetails` (`PUT /me`), `answerInvitation(calendarId, 'accept' \| 'decline')`, `leaveCalendar(calendarId)`, whose success carries `me: null` when the account ended with its last link, and `person$`, the person of every success. Section 2, rule 6 and sections 10 and 14.1 follow. **The journeys** (sections 14.2, 14.12 and 14.13): the three blocks that were skipped run again, rewritten; two new files, `two-calendars.test.ts` and `invitations.test.ts`; `local.ts` knows the second seeded calendar and removes a throw-away person from both. |
 | v21 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal15, from `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 7, 9.1 and 13 and the API as `docs/ARCHITECTURE.md` section 4, "A calendar's life", describes it. New section 27, **`CalendarsService`**: `listCalendars()`, `createCalendar(name, administratorEmail)`, `renameCalendar(calendarId, name)`, `deleteCalendar(calendarId, name)` and `resendAdministratorInvitation(calendarId)`, five pairs of streams; it is built with no calendar and each call that works on one names it (decision 77). **A `DELETE` may carry a body**: the deletion of a calendar sends the calendar's name as its confirmation, so `ApiRequest` refuses a body on `GET` alone (section 10.2; decision 29 corrected). **`AssistantService` outside a calendar**: the shell makes one with no calendar for the screens that show none, where the assistant's panel now is (section 21.2). The journey `frontend/tests/integration/calendars.test.ts` (section 14.14); `local.ts` signs the seeded super-user in. |
+| v22 | 2026-11-30 | Decided by the Product Owner: a person who forgot their password gets back in alone (`docs/ARCHITECTURE.md` section 6.11). New section 28, **`ForgotPasswordService`**: `requestCode(email)` (Cognito's `ForgotPassword`) and `confirmPassword(email, code, newPassword)` (`ConfirmForgotPassword`), one result and one state stream each, and `reset()`; no store and no token. Every answer that would tell an address with an account from one without is read as the answer of an unknown address; the messages are written by the service. Two targets more in `CognitoTarget` (section 10.1), the row in section 4.8, the files in section 14. Unit tests only: no integration journey, on the Product Owner's word. |
 
 ---
 
@@ -549,6 +550,7 @@ is Cognito's to say, and the answer is the same as for a wrong password.
 | `LogoutService` (v8) | `reset()` on the page-wide `LoginService` and `RefreshService` and `SessionStore.clear()` first; then `RevokeToken` | `Session.refreshToken`, from the store, read at the press. `session$` emits `null` before the request leaves; the result says whether Cognito revoked. The services of one person's session have no `reset()`: the view layer makes new ones for each person (`docs/FRONTEND_ARCHITECTURE.md` section 6, point 4) | 20 |
 | `ChangePasswordService` (v10) | `ChangePassword`, then `GlobalSignOut`, at Cognito | `Session.accessToken`, from the store; the shared `passwordProblems` | 22 |
 | `LoginService.choosePassword` (v16) | `RespondToAuthChallenge`, at Cognito | the challenge's session, kept in the service; the shared `passwordProblems` | 4.9 |
+| `ForgotPasswordService` (v22) | `ForgotPassword` and `ConfirmForgotPassword`, at Cognito | no token and no store; the shared `EmailAddress` and `passwordProblems` | 28 |
 | `CalendarsService` (v21) | `GET` and `POST /calendars`; `PUT` and `DELETE /calendars/{calendarId}`; `POST /calendars/{calendarId}/administrator/invitation` | `Session.accessToken`, from the store; `CalendarSummary`, `CreateCalendarBody`, `RenameCalendarBody`, `DeleteCalendarBody`, `InvitationResponse` | 27 |
 
 
@@ -1067,7 +1069,10 @@ the write of the person's language, section 26); `init` adds what one request ne
 the `keepalive` of the revocation (decision 56):
 
 ```ts
-export type CognitoTarget = 'InitiateAuth' | 'RespondToAuthChallenge' | 'RevokeToken' | 'ChangePassword' | 'GlobalSignOut' | 'GetUser' | 'UpdateUserAttributes';
+export type CognitoTarget =
+  | 'InitiateAuth' | 'RespondToAuthChallenge' | 'RevokeToken' | 'ChangePassword' | 'GlobalSignOut'
+  | 'GetUser' | 'UpdateUserAttributes'
+  | 'ForgotPassword' | 'ConfirmForgotPassword'; // section 28
 
 // Emits one { status, text } and completes; errors only when fetch rejects.
 export function cognitoRequest(
@@ -2148,6 +2153,7 @@ frontend/src/services/
 ├── mail.service.ts, mail.types.ts # MailService (24, v14)
 ├── mail-settings.service.ts, mail-settings.types.ts  # MailSettingsService (25, v15)
 ├── calendars.service.ts, calendars.types.ts  # CalendarsService (27, v21)
+├── forgot-password.service.ts, forgot-password.types.ts  # ForgotPasswordService (28, v22)
 ├── language.service.ts            # LanguageService, LANGUAGE_ATTRIBUTE (26, v18)
 ├── language.types.ts              # LanguageFailureReason, LanguageRead/WriteResult, LanguageWriteState
 └── language-memory.ts             # LanguageMemory, LANGUAGE_KEY, LanguageStorage (26.8, v18)
@@ -4713,3 +4719,139 @@ name, trimmed, as its JSON body.
 
 Integration, against the local stack: `calendars.test.ts` (section 14.14; page
 `docs/journeys/frontend/calendars.md`).
+
+---
+
+## 28. `ForgotPasswordService` (v22)
+
+A person who forgot their password sets a new one alone (`docs/ARCHITECTURE.md` section 6.11).
+The browser talks to Cognito directly, as for the sign-in, and nobody is signed in: no route of
+the API, no token, no `SessionStore`. Two methods, each with a result stream and a state stream
+(section 3.3), and `reset()`.
+
+**The service never says whether an address has an account.** Everything below follows from it.
+
+### 28.1 The remote calls
+
+| Call | `X-Amz-Target` | Body | Success |
+|---|---|---|---|
+| the code | `AWSCognitoIdentityProviderService.ForgotPassword` | `{ "ClientId", "Username" }` | `200` with `CodeDeliveryDetails`, which is not read |
+| the new password | `AWSCognitoIdentityProviderService.ConfirmForgotPassword` | `{ "ClientId", "Username", "ConfirmationCode", "Password" }` | `200`, an empty body |
+
+Both through `cognitoRequest` (section 10.1): no signing, no secret, no credentials. The app
+client has `PreventUserExistenceErrors: ENABLED`, so the real Cognito answers the first call
+with a made-up destination for an address with no account, and the second with
+`CodeMismatchException`.
+
+### 28.2 Configuration
+
+`ForgotPasswordConfig` is `CognitoConfig` (section 4.2): `cognitoUrl` and `clientId`, injected
+through the constructor (rule 3).
+
+### 28.3 Types (`forgot-password.types.ts`)
+
+```ts
+export type RequestCodeFailureReason = 'too_many_attempts' | 'network' | 'server' | 'unexpected';
+export type RequestCodeResult = { status: 'success' } | { status: 'failure'; reason: RequestCodeFailureReason; message: string };
+export type RequestCodeState = { status: 'idle' } | { status: 'pending' } | RequestCodeResult;
+
+export type ConfirmPasswordFailureReason =
+  | 'new_password_refused' // the shared rule refuses it: no request
+  | 'code_refused'         // wrong, used, expired, never asked for, or no account
+  | 'password_refused'     // InvalidPasswordException
+  | 'too_many_attempts' | 'network' | 'server' | 'unexpected';
+export type ConfirmPasswordResult =
+  | { status: 'success' }
+  | { status: 'failure'; reason: 'new_password_refused'; message: string; problems: PasswordProblem[] }
+  | { status: 'failure'; reason: Exclude<ConfirmPasswordFailureReason, 'new_password_refused'>; message: string };
+export type ConfirmPasswordState = { status: 'idle' } | { status: 'pending' } | ConfirmPasswordResult;
+```
+
+The success of `requestCode` means "Cognito was asked", never "a mail left". No value holds the
+address, the code or the password, `pending` included (rule 6).
+
+### 28.4 The class
+
+```ts
+export class ForgotPasswordService {
+  readonly requestCodeResult$: Observable<RequestCodeResult>;         // ReplaySubject(1)
+  readonly requestCodeState$: Observable<RequestCodeState>;           // BehaviorSubject, idle first
+  readonly confirmPasswordResult$: Observable<ConfirmPasswordResult>; // ReplaySubject(1)
+  readonly confirmPasswordState$: Observable<ConfirmPasswordState>;   // BehaviorSubject, idle first
+  constructor(config: ForgotPasswordConfig) {}
+  requestCode(email: string): void {}
+  confirmPassword(email: string, code: string, newPassword: string): void {}
+  reset(): void {}
+}
+```
+
+- `requestCode`: the address goes as the sign-in sends it, through the shared `EmailAddress`,
+  trimmed and in lower case. A text that is no address is not sent and answers `success`, as an
+  address with no account does.
+- `confirmPassword`: the password is checked with the shared `passwordProblems` first, and one
+  the rule refuses is never sent (`new_password_refused`, with its problems). A text that is no
+  address is not sent either: `code_refused`. The code goes trimmed.
+- A new call of a method abandons that method's request in flight (section 3.2).
+- `reset()`: no request in flight, both states `idle`, nothing replayed, as `LoginService.reset()`
+  (section 4.4). The service lives as long as the page; the logic layer's `ForgotPasswordScreen`
+  calls it whenever the screen opens or closes (`docs/FRONTEND_ARCHITECTURE.md` section 5.1).
+
+### 28.5 Mapping the answer
+
+`ForgotPassword`:
+
+| Answer | Outcome |
+|---|---|
+| `200` | `success` |
+| `UserNotFoundException` (cognito-local, for an address with no account), `NotAuthorizedException` (an account that never signed in, or disabled; the pool's recovery by an administrator only), `InvalidParameterException` (no verified address) | `success`: the same as a code sent |
+| `LimitExceededException`, `TooManyRequestsException` | `too_many_attempts` |
+| `5xx`, or a failure whose body is not JSON | `server` |
+| anything else | `unexpected` |
+| `fetch` rejected | `network` |
+
+`ConfirmForgotPassword`:
+
+| Answer | Outcome |
+|---|---|
+| `200` | `success` |
+| `CodeMismatchException`, `ExpiredCodeException` (also what Cognito answers when no code was asked for), `UserNotFoundException`, `NotAuthorizedException`, `InvalidParameterException` | `code_refused` |
+| `InvalidPasswordException` | `password_refused` |
+| `LimitExceededException`, `TooManyRequestsException`, `TooManyFailedAttemptsException` | `too_many_attempts` |
+| `5xx`, or a failure whose body is not JSON | `server` |
+| anything else | `unexpected` |
+| `fetch` rejected | `network` |
+
+The `message` of a failure is written by the service, from the status and from a type of these
+tables: Cognito's own message is never copied, since it can quote the address.
+
+### 28.6 Use from the view layer
+
+The shell makes one service and one `ForgotPasswordScreen` for the page's life (`runShell`); the
+screen follows the two state streams, and the views read the screen, never the service
+(`docs/FRONTEND_ARCHITECTURE.md` sections 5.1 and 6). The sentences are the page texts'
+`forgot` and `failures.reasons` (`code_refused`; the others the page already had).
+
+### 28.7 Security notes
+
+- No address, code or password is stored, logged, put in a stream or in a URL: they are
+  arguments and request bodies only.
+- Too many requests is the one answer of the first call that can differ between an address
+  with an account and one without, after many requests for the same address; it is said as
+  Cognito's own limit, which it is.
+- Against the local stack the browser's own network log tells an unknown address (`400`) from a
+  known one (`200`): cognito-local's difference (`docs/ARCHITECTURE.md` section 8), not the
+  cloud's.
+- Setting a password this way signs nobody out: the service holds no token to ask a sign-out
+  everywhere with (`docs/ARCHITECTURE.md` section 7.3).
+
+### 28.8 Unit tests (`forgot-password.service.test.ts`)
+
+Fetch stubbed with real `Response` objects; every test subscribes first, then calls, and after
+each test no emitted value holds the address, the code or the password. Per method: the request
+(target, body, the address trimmed and in lower case, the code trimmed), the success and the
+three states, each row of section 28.5, the refusals before any request, a rejected fetch;
+for `requestCode` a second call that abandons the first; and `reset()`: both states `idle`, a
+request in flight that never reports, nothing replayed to a late subscriber.
+
+No integration journey: decided by the Product Owner with the feature. The flow was walked once
+in a browser against cognito-local (`docs/FRONTEND_WALK.md` section 2, checks 4a to 4d).

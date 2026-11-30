@@ -333,8 +333,9 @@ invites the Users by address. An address with no account gets Cognito's invitati
 mail saying that an invitation waits. No route answers or sets a password. The person types
 their own name and postal address, and accepts or declines on "Calendars". Each person may
 change their own password on the page's "Password" screen, knowing the current one; nobody can
-change someone else's. There is no reset of a lost password: the person is removed and invited
-again (`docs/ARCHITECTURE.md` section 7.4; what to tell a person: `docs/RUNBOOK.md` section 6).
+change someone else's. A person who forgot theirs chooses a new one from the sign-in screen,
+with a code Cognito e-mails to their address (`docs/ARCHITECTURE.md` section 6.11; what to tell
+a person: `docs/RUNBOOK.md` section 6).
 Removing a User from a calendar, or their leaving it, cancels their appointments still to come
 there; a person left with no calendar and no invitation has their account ended and is signed
 out everywhere. The API can never create a super-user or delete one.

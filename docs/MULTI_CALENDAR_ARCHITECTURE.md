@@ -271,6 +271,7 @@ reaches it.
 | Password policy, token lives, self sign-up disabled, tier, deletion protection | | unchanged |
 | The invitation by e-mail, the 7-day temporary password, the sending through SES | `docs/EMAIL_ARCHITECTURE.md` section 5 | unchanged in mechanism; the text changes (section 5.5) |
 | The invitation's words | the invitation function, named by the pool's `LambdaConfig.CustomMessage` (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 7) | the same function, named by the new pool |
+| A forgotten password | recovered by an administrator only (`AccountRecoverySetting` `admin_only`) | recovered by the person, with a code Cognito e-mails to the address they sign in with: `verified_email` at `MailStage` `on`, `admin_only` at the other stages, where nothing is mailed. Decided by the Product Owner on 2026-11-30, after this design; the truth is `docs/ARCHITECTURE.md` section 6.11 |
 | The person's language | the attribute `locale`, which the app client alone may write (`WriteAttributes: [locale]`) | the same, on the new pool's app client: a person's token writes their language and nothing else, so never the e-mail address, which is now the sign-in name |
 | The first account | `AdminUser`, made by the template from the parameter `AdminUsername` and put in the group `admin` | none made by the template, which must not hold an e-mail address: the bootstrap script makes each super-user (section 4.3). `AdminUsername`, `AdminUser`, its attachment and the two groups go |
 
@@ -1166,7 +1167,7 @@ holds `AdminAddUserToGroup` any more.
 
 | Screen | Change |
 |---|---|
-| Sign-in | an e-mail address where the username is; its choice of language stays |
+| Sign-in | an e-mail address where the username is; its choice of language stays; "Forgot your password?" (added on 2026-11-30, `docs/ARCHITECTURE.md` section 6.11): the address, then the code Cognito e-mails and a new password, in the login's place |
 | Your details (new) | after "Choose your password" at the first sign-in, and whenever the details are missing: the three facts |
 | Calendars (new, the first screen after the sign-in) | the person's calendars, each with its role, and the invitations waiting, each with Accept and Decline. With exactly one calendar and no invitation it is skipped; with none it says "You have no calendar yet" |
 | The calendar's screens | the Administrator's or the User's of today, by the person's role on the calendar chosen; the calendar's name in the header, with the way back to "Calendars"; the address in the browser holds the calendar's identifier, so a page reloaded stays on its calendar |

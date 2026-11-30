@@ -46,8 +46,8 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
   writers, with its names in `formats.en.ts` and `formats.it.ts`.
 - `src/mail/`: the mail's contract. `schemas.ts`, the mail settings and `MailCalendarBody`;
   `limits.ts`; `texts.ts`, the type `MailTexts` and the functions that take a language (each
-  mail's subject, text and HTML, the Excel file's words and names, Cognito's invitation, which
-  alone carries no footer, the mailer's invitation and the closing mail of a deleted calendar),
+  mail's subject, text and HTML, the Excel file's words and names, Cognito's invitation and
+  its mail of a forgotten password's code, the two that carry no footer, the mailer's invitation and the closing mail of a deleted calendar),
   with the
   words in `texts.en.ts` and `texts.it.ts`; `mask.ts`, `maskAddress`.
 - `src/index.ts`: re-exports.

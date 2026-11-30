@@ -70,10 +70,27 @@ describe('inviteMessage handler', () => {
   });
 
   it('any other kind of message is answered untouched', async () => {
-    const asked = event('CustomMessage_ForgotPassword');
+    const asked = event('CustomMessage_UpdateUserAttribute');
     const answer = await handler(asked);
     expect(answer.response).toEqual({ smsMessage: null, emailMessage: null, emailSubject: null });
-    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', source: 'CustomMessage_ForgotPassword', outcome: 'untouched' })]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', source: 'CustomMessage_UpdateUserAttribute', outcome: 'untouched' })]);
+  });
+
+  it("the code of a forgotten password: in the person's language, else the installation's, with the code's placeholder once and no username", async () => {
+    vi.stubEnv('DEFAULT_LANGUAGE', 'it');
+    const own = await handler(event('CustomMessage_ForgotPassword', { locale: 'en' }));
+    expect(own.response.emailSubject).toBe('Your code to choose a new password');
+    expect(own.response.emailMessage!.split('{####}')).toHaveLength(2);
+    expect(own.response.emailMessage).not.toContain('{username}');
+    expect(own.response.smsMessage).toBeNull();
+    const none = await handler(event('CustomMessage_ForgotPassword'));
+    expect(none.response.emailSubject).toBe('Il suo codice per scegliere una nuova password');
+    expect(none.response.emailMessage).toContain('<p>Il suo codice è {####}.</p>');
+    expect(logLines()).toEqual([
+      expect.objectContaining({ level: 'info', source: 'CustomMessage_ForgotPassword', language: 'en', outcome: 'worded' }),
+      expect.objectContaining({ level: 'info', source: 'CustomMessage_ForgotPassword', language: 'it', outcome: 'worded' }),
+    ]);
+    for (const secret of ['newbie', 'Nina', 'example.com', 'codice', '{####}']) expect(output.join('')).not.toContain(secret);
   });
 
   it('one log line with the kind and the language\'s code, nothing personal and no text', async () => {

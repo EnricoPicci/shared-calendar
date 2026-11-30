@@ -31,12 +31,13 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   blocks; then one `<name>.service.ts` + `<name>.types.ts` per service: `login`, `refresh`,
   `logout`, `hello`, `users`, `calendar-settings`, `availability-types`, `availability-rules`,
   `calendar`, `appointments`, `assistant`, `change-password` (straight at Cognito, no route), `me`,
-  `calendars` (a calendar's life, built with no calendar), `mail`, `mail-settings`, `language` (the person's `locale`, straight at Cognito); and
+  `calendars` (a calendar's life, built with no calendar), `mail`, `mail-settings`, `language` (the person's `locale`, straight at Cognito), `forgot-password` (a code asked for and a new password set, straight at Cognito, with no token); and
   `language-memory.ts`, the one entry of the browser's storage.
   One result/state pair per method, except `assistant`: one stream, `outcome$`, for its six
   calls. Input checked with the shared schemas before sending. Tokens live only in the
   `SessionStore`: no result, state or service field holds one.
-- `index.html`: all the markup, everything `hidden`: the login `#login`; the frame `#app` with
+- `index.html`: all the markup, everything `hidden`: the login `#login`, which also holds
+  "Choose your password" and the forgotten password; the frame `#app` with
   the header, the navigation and `main.screen`, which holds `#calendars`, `#all-calendars` (a
   super-user's, shown in the place of `#calendars`) and `#details`, the
   screens that belong to no calendar, and one element per screen (`#week`,
@@ -57,7 +58,7 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   `docs/FRONTEND_ARCHITECTURE.md` section 6); one `<name>.view.ts` per view, `mount<Name>(root, deps): Subscription`: `login`,
   `week`, `appointments`, `settings` (with the parts "Daily e-mail" and "Calendar name"), `users`, `availability` and `date` (two views of one
   screen), `assistant`, `me`, `calendars`, `all-calendars` (a super-user's), `details` ("Your details", asked while a detail is
-  missing), `password`, `choose-password` (beside the login, on `#login`); `detail.view.ts`, the dialog two views mount; `availability.parts.ts`, the
+  missing), `password`, `choose-password` and `forgot-password` (both beside the login, on `#login`); `detail.view.ts`, the dialog two views mount; `availability.parts.ts`, the
   helpers the availability's two views share, with `mountConfirm`; `profile.parts.ts`, the three
   details' fields and the Edit dialog, shared by `details` and `me`; `time.parts.ts`, the two
   lists (hour, minute) of one time in a form; `page-texts.ts`, which fills the page's keys.
@@ -72,7 +73,8 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   `appointments.screen.ts`, `settings.screen.ts`, `users.screen.ts`, `availability.screen.ts`,
   `date.screen.ts`, `assistant.screen.ts`, `password.screen.ts`, `me.screen.ts`,
   `calendars.screen.ts`, `all-calendars.screen.ts`, `details.screen.ts`;
-  `choose-password.screen.ts`, the first sign-in's new password, page-wide; `mail.screen.ts`,
+  `choose-password.screen.ts`, the first sign-in's new password, and `forgot-password.screen.ts`,
+  the forgotten password's two steps, both page-wide; `mail.screen.ts`,
   the week's "E-mail…" dialog; `daily-mail.screen.ts`, the settings' "Daily e-mail";
   `calendar-name.screen.ts`, the settings' "Calendar name").
 - `scripts/` (Node, outside the browser's lint rules): `bundle.mjs`, `build.mjs`, `dev.mjs`,

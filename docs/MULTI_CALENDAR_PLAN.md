@@ -1,6 +1,6 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v19 (2026-11-29): step cal16 done, the release prepared, with no migration by the Product Owner's word; the build is finished and the work is at Stop 4. v18 (2026-11-29): step cal15 done, the super-user's screens. v17 (2026-11-29): step cal14 done, the person's screens. v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
+**Version:** v20 (2026-11-30): Stop 4, the Product Owner's six decisions; the release gains the deletion of the old items (R10a) and loses its way back. v19 (2026-11-29): step cal16 done, the release prepared, with no migration by the Product Owner's word; the build is finished and the work is at Stop 4. v18 (2026-11-29): step cal15 done, the super-user's screens. v17 (2026-11-29): step cal14 done, the person's screens. v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
 four fixes built (the note under step cal12); the design at v7; decision D9 corrected; part D
 starts. v14 (2026-11-29): step cal12 done, the assistant over every calendar: Stop 3.
 v13 (2026-11-29): step cal11 done, a calendar's life. v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
@@ -1333,6 +1333,18 @@ What differs from the plan, or was decided in the step:
   signs a person out of the page, a trap between steps R6 and R7. R6's change set will show one
   replacement to expect, `InviteMessagePermission`, and fourteen new functions, not thirteen.
 
+**Stop 4, decided by the Product Owner on 2026-11-30.** The pages looked at on the local
+stack, the Italian of `docs/MULTI_CALENDAR_ITALIAN.md` read and the release's list in
+`docs/RUNBOOK.md` read: all three accepted. (1) The items of the old layout are deleted at the
+release, once the new code is checked (R10a). (2) No way back to `v3.1.0` is prepared: a fault
+is fixed forward. (3) The paid evaluation is played once, before the API is deployed (R4).
+(4) A person who forgot their password gets back in by themselves: "Forgot your password?" on
+the sign-in screen, at Cognito, built before the release with the fewest tests. (5) A missing
+route does not sign a person out in the cloud, where API Gateway answers it 404; only the local
+emulator answers it as it answers a refused token. Nothing is changed. (6) A declined
+invitation stays on "Calendars" and the Administrator removes the person: a known limit of this
+release.
+
 ---
 
 ## 5. The release
@@ -1344,20 +1356,20 @@ Each item on the Product Owner's word, in this order. A brief of its own is writ
 | R1 | `main` merged into the branch once more, if it moved | Part B of step m10 of `docs/EMAIL_PLAN.md`, a fix of a release |
 | R2 | The full regression | The root `verify`, every journey of both packages, `docs/FRONTEND_WALK.md` in both languages, the smoke test locally |
 | R3 | The Italian read by the Product Owner | Section 7 and the list of cal16 |
-| R4 | The paid evaluation | Its cost said first: the last run, 69 requests, cost 52.96 US cents; this one has more requests. Its wrong calendars read by hand |
+| R4 | The paid evaluation, once, before the API is deployed | The last run, 69 requests, cost 52.96 US cents; this one has 90, about 70 US cents by that measure. Its wrong calendars read by hand; what fails is fixed, and a second run is asked for first |
 | R5 | The people told, the last Excel backup in hand, the appointments still to come noted | The operator, outside the system |
 | R6 | The API deployed from this branch | The change set read with `aws cloudformation describe-change-set` (`docs/RUNBOOK.md` section 3.4): the new pool, its client and group **added**; the old pool **not removed, not replaced** (D6); the table `calendar` not replaced; four functions removed, thirteen added. From this moment the old page no longer works |
 | R7 | The page deployed | Right after R6, in a quiet hour: the time between the two is the release's only gap |
 | R8 | The super-user and the first calendar | `bootstrap-superuser`; the first calendar created in the page, its Administrator at a verified address. **Nothing is migrated** (the design's section 10.7): the Administrator makes the set-up again by hand, the types, the weekly patterns, the settings, the daily mail |
 | R9 | The facts of the new pool checked again, the smoke test, the logs read | The design's section 14.1; every log group searched for `level` `error` |
 | R10 | The operator's look | Two Administrators and one person linked to both, at verified addresses: the invitations, the two calendars, busy elsewhere, the closing mail of a throw-away calendar |
+| R10a | The items of the old layout deleted from the tables | Once R9 and R10 are good, and not before: the items the new code never reads, which hold personal data (the design's section 10.7). By a command of the operator's, written and tried on the local stack in the release's brief; it deletes by the old keys only and says how many items it found before it deletes |
 | R11 | The record in `docs/RUNBOOK.md` section 5, the tag `v4.0.0`, the branch merged into `main` | `docs/MULTI_CALENDAR_SEQUENCE.md` closed |
-| R12 | The old pool retired, from `main` | Two deploys: its deletion protection off, then its resources and the parameter `AdminUsername` removed. Not before the Product Owner says the way back is no longer wanted. What step cal1 showed: a deploy that removes a pool whose protection is on deletes what hangs on the pool first (its app client, its groups, its permissions), then fails at the pool and leaves it, so one deploy would leave the stack half changed. The protection is turned off in the template, never with `aws cognito-idp update-user-pool`, which sets every setting it does not name back to its default; and the first deploy's change set must show the pool "Modify", not "Replace" |
+| R12 | The old pool retired, from `main` | Two deploys: its deletion protection off, then its resources and the parameter `AdminUsername` removed. No way back is kept (below), so it follows R11 when the operator chooses. What step cal1 showed: a deploy that removes a pool whose protection is on deletes what hangs on the pool first (its app client, its groups, its permissions), then fails at the pool and leaves it, so one deploy would leave the stack half changed. The protection is turned off in the template, never with `aws cognito-idp update-user-pool`, which sets every setting it does not name back to its default; and the first deploy's change set must show the pool "Modify", not "Replace" |
 
-**To go back**, until R12: `main` at `v3.1.0` deployed again, the API then the page. The old
-pool and its accounts are untouched. Nothing was moved or deleted, so that code finds its calendar as it left it, the
-appointments included. What stays in the tables, unread by the new code, and when it is
-deleted: the design's section 10.7.
+**No way back.** The Product Owner's decision at Stop 4: what goes wrong after R6 is fixed in
+this code and deployed again. `v3.1.0` is not deployed again: its template does not know the
+new pool, whose deletion protection stops the deploy, and after R10a its data is gone.
 
 **What the release does about the rest:**
 

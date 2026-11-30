@@ -291,8 +291,8 @@ Resources:
   # API is case sensitive unless told otherwise, and the rule cannot be changed afterwards). The
   # account's own name is an identifier Cognito makes, equal to the "sub" of its tokens. Nobody
   # signs up: an account is made by an invitation (AdminCreateUser) or by the operator's scripts.
-  # The password rule, the invitation by e-mail through our SES, the invitation function and the
-  # recovery by an administrator only are those of the pool above, whose comments explain each.
+  # The password rule, the invitation by e-mail through our SES and the invitation function are
+  # those of the pool above, whose comments explain each.
   PeoplePool:
     Type: AWS::Cognito::UserPool
     Properties:
@@ -340,9 +340,19 @@ Resources:
           ReplyToEmailAddress: !If [HasMailReplyTo, !Ref MailReplyTo, !Ref AlertEmail]
           ConfigurationSet: !Ref MailConfigurationSet
         - !Ref AWS::NoValue
+      # A person who forgot their password gets back in alone (docs/ARCHITECTURE.md section 6.11):
+      # at MailStage 'on' the sign-in screen asks Cognito for a code (ForgotPassword), Cognito
+      # e-mails it to the person's address, which every account holds as verified, and the code
+      # with a new password sets the password (ConfirmForgotPassword). The mail goes through our
+      # SES, worded by the invitation function. At the other stages only an administrator can
+      # recover an account, so that Cognito refuses the request and mails nothing: without
+      # EmailConfiguration it would send the code from its own sender, in its own English words.
+      # AWS's CloudFormation reference for AccountRecoverySetting
+      # (aws-properties-cognito-userpool-accountrecoverysetting.html): "Update requires: No
+      # interruption", so the pool is changed in place, not replaced.
       AccountRecoverySetting:
         RecoveryMechanisms:
-          - Name: admin_only
+          - Name: !If [MailOn, verified_email, admin_only]
             Priority: 1
 
   # The app the page signs in through, with the same sign-in flows and token lives as the client
@@ -364,7 +374,9 @@ Resources:
         AccessToken: minutes
         IdToken: minutes
         RefreshToken: days
-      # Sign-in errors do not reveal whether an address has an account.
+      # Neither a sign-in's errors nor the request of a code for a forgotten password reveal
+      # whether an address has an account: for an unknown address Cognito answers the request of a
+      # code as if it had sent one.
       PreventUserExistenceErrors: ENABLED
       EnableTokenRevocation: true
       WriteAttributes:
@@ -4778,10 +4790,12 @@ Resources:
                 Resource: !GetAtt MailTable.Arn
 
   # The invitation function (docs/MULTILANGUAGE_ARCHITECTURE.md section 7), at MailStage 'on' only,
-  # where invitations are sent. Cognito calls it before it e-mails an invitation, and it answers the
-  # subject and the body in the installation's language (DEFAULT_LANGUAGE), with the page's address
-  # (PAGE_ADDRESS). It receives the username and the temporary password as placeholders, never as
-  # values. It belongs to no route and calls no AWS service.
+  # where Cognito sends mail. Cognito calls it before it e-mails an invitation or the code of a
+  # forgotten password (docs/ARCHITECTURE.md section 6.11), and it answers the subject and the
+  # body: the invitation in the installation's language (DEFAULT_LANGUAGE), with the page's address
+  # (PAGE_ADDRESS); the code's mail in the person's own language, else the installation's. It
+  # receives the username, the temporary password and the code as placeholders, never as values.
+  # It belongs to no route and calls no AWS service.
   InviteMessageFunction:
     Type: AWS::Serverless::Function
     Condition: MailOn
