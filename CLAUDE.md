@@ -6,10 +6,9 @@ file matching its paths is read. The commands in full: `docs/COMMANDS.md`.
 
 ## What this project is
 
-A shared calendar on AWS, serverless: an Administrator publishes availability, users book,
-cancel and change appointments; an administrative API creates and deletes users; a "Hello
-World" route for registered users proves the chain API, authorizer, Lambda, DynamoDB works.
-TypeScript, AWS Lambda, API Gateway (HTTP API), Amazon Cognito, DynamoDB, deployed with AWS SAM.
+Shared calendars on AWS, serverless: a super-user creates and deletes calendars, each with one
+Administrator who publishes availability and invites people; a person signs in by e-mail address
+and books in one calendar or several. TypeScript, Lambda, API Gateway (HTTP API), Cognito, DynamoDB, AWS SAM.
 
 The repository is an npm-workspaces monorepo: the back end in `backend/`, the browser front end
 in `frontend/` (a services layer and a view layer; it runs locally and is deployed as the stack
@@ -32,7 +31,8 @@ part you touch.
   evaluation. Where it is merged into the architecture, the architecture wins as usual.
 - `docs/EMAIL_ARCHITECTURE.md`: e-mail and the four facts of a person, built step by step in
   `docs/EMAIL_PLAN.md`; each step merges what it built into the documents above.
-- `docs/MULTILANGUAGE_ARCHITECTURE.md`: the languages, merged into the documents above, which win.
+- `docs/MULTILANGUAGE_ARCHITECTURE.md` (the languages) and `docs/MULTI_CALENDAR_ARCHITECTURE.md`
+  (several calendars, the super-user, the pool of people): merged into the documents above, which win.
 - `prompts/`: the numbered briefs behind the documents and the code. Number new ones in sequence.
 
 Not sources of truth; when one disagrees with the documents above or with the tests, it is the

@@ -26,8 +26,6 @@ lint = true
 # stack's stored value.
 #
 # The template's parameters set here, so that what the cloud runs is written in the repository:
-# - AdminUsername: the Administrator's account, created by the deployment. Never changed after
-#   the first deploy, or CloudFormation deletes and recreates the Administrator.
 # - FunctionArchitecture: arm64, the cloud's processor type (the local stack sets its own).
 # - AssistantModel: the Claude model the assistant asks, claude-sonnet-5-5, the one chosen on the
 #   evaluation with the real model (docs/CONVERSATIONAL_PLAN.md section 2.2, open point P4).
@@ -53,7 +51,7 @@ capabilities = "CAPABILITY_IAM"
 resolve_s3 = true
 confirm_changeset = true
 s3_prefix = "shared-calendar-api"
-parameter_overrides = "AdminUsername=\"admin\" FunctionArchitecture=\"arm64\" AssistantModel=\"claude-sonnet-5-5\" AssistantDailyMessageLimit=\"30\" MailStage=\"on\" MailDomain=\"enricopiccinin.com\" MailFromLocalPart=\"noreply\" MailFromName=\"Shared calendar\" PageAddress=\"https://calendar.enricopiccinin.com\" DefaultLanguage=\"it\""
+parameter_overrides = "FunctionArchitecture=\"arm64\" AssistantModel=\"claude-sonnet-5-5\" AssistantDailyMessageLimit=\"30\" MailStage=\"on\" MailDomain=\"enricopiccinin.com\" MailFromLocalPart=\"noreply\" MailFromName=\"Shared calendar\" PageAddress=\"https://calendar.enricopiccinin.com\" DefaultLanguage=\"it\""
 image_repositories = []
 
 # Laptop: sam local start-api against the Docker emulators (docs/IMPLEMENTATION_PLAN.md step 3).

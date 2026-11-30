@@ -174,7 +174,7 @@ When a later command fails with an expired-credentials error, run step 2 again. 
 From here the runbook applies unchanged, section 3 "Deploying from scratch" (every command in
 the back-end workspace, `-w backend`): `local:up` + `local:api`, `npm run verify -w backend`,
 `npm run deploy -w backend -- --parameter-overrides AlertEmail=<address>`, confirm the SNS
-subscription e-mail, `npm run bootstrap-admin -w backend -- shared-calendar-api`,
+subscription e-mail, `npm run bootstrap-superuser -w backend -- shared-calendar-api`,
 `npm run budget -w backend -- shared-calendar-api`, `npm run smoke -w backend -- shared-calendar-api`.
 Then the browser page, a second stack that needs the first: `npm run deploy -w frontend`
 (`docs/RUNBOOK.md` section 3.1). In a new account the page gets a new address.

@@ -1,6 +1,6 @@
 # Shared Calendar: several calendars (implementation plan)
 
-**Version:** v20 (2026-11-30): Stop 4, the Product Owner's six decisions; the release gains the deletion of the old items (R10a) and loses its way back. v19 (2026-11-29): step cal16 done, the release prepared, with no migration by the Product Owner's word; the build is finished and the work is at Stop 4. v18 (2026-11-29): step cal15 done, the super-user's screens. v17 (2026-11-29): step cal14 done, the person's screens. v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
+**Version:** v22 (2026-11-30): item R12 done, the old pool retired; the plan is finished. v21 (2026-11-30): the release done, items R1 to R10a, as `v4.0.0`; R12 follows from `main`. v20 (2026-11-30): Stop 4, the Product Owner's six decisions; the release gains the deletion of the old items (R10a) and loses its way back. v19 (2026-11-29): step cal16 done, the release prepared, with no migration by the Product Owner's word; the build is finished and the work is at Stop 4. v18 (2026-11-29): step cal15 done, the super-user's screens. v17 (2026-11-29): step cal14 done, the person's screens. v16 (2026-11-29): step cal13 done, the page inside a calendar. v15 (2026-11-29): Stop 3 passed, the Product Owner's word on its points and the
 four fixes built (the note under step cal12); the design at v7; decision D9 corrected; part D
 starts. v14 (2026-11-29): step cal12 done, the assistant over every calendar: Stop 3.
 v13 (2026-11-29): step cal11 done, a calendar's life. v12 (2026-11-29): step cal10 done, e-mail per calendar. v11 (2026-11-29): Stop 2 passed, the Product Owner's word on its five points
@@ -1383,6 +1383,32 @@ new pool, whose deletion protection stops the deploy, and after R10a its data is
   work is given the design (its section 12.4).
 - **The daily mail in Italian**, owed on `main` (`docs/RUNBOOK.md` section 5.12), is seen at
   R10 at the latest.
+
+**As done (the release, 2026-11-30)**, by the brief `prompts/cal-c05-release-v4.md`, every
+item on the Product Owner's word; the record is `docs/RUNBOOK.md` section 5.13.
+
+- **R1 to R3** (`6015d2f`): `main` had not moved; the full regression green; the walk of
+  `docs/FRONTEND_WALK.md` whole, at both widths and in both languages, the page needing no fix;
+  the four Italian doubts settled; the command of R10a, `old-items`, written and tried locally.
+- **R4** (`8540b88`): 85 of 90, then 89 of 90 with no wrong calendar after two sentences of the
+  instructions and three requests were corrected; no answer held anything of another
+  calendar. **1.99 US dollars**, two whole runs, against the 70 cents foreseen.
+- **R5 to R7**: 1 booked appointment still to come, in the operator's Excel backup. The change
+  set as `docs/RUNBOOK.md` section 2.5 foresaw but for **25 replacements of permissions**, not
+  one: the routes' permissions name their path, and every moved path is a new permission (no
+  data held; section 2.5 corrected). The page's checks failed on the operator's network for a
+  moment and passed from another shell.
+- **R8 to R10**: the super-user and the first calendar by hand; the pool's facts read; the smoke
+  test in the cloud, 86 PASS; no error or warning in the logs; the operator's look all yes,
+  the daily mail in Italian received at the next hour.
+- **R10a**: 316 old items deleted to `total 0`.
+- **Nothing was fixed forward.** R11 (the tag and the merge) closes the release.
+- **R12**, the same day from `main`: deploy 1 (`62fcf6d`) the old pool's protection off, one
+  change; deploy 2 (`37238a4`) its six resources and the parameter `AdminUsername` removed,
+  nothing else; the smoke test 86 PASS after it. Two `verify` runs failed before the second
+  deploy, on the local stack, not on the code: a journey that fails on a second run in the same
+  tables, and the local API's stall (both in `docs/RUNBOOK.md` section 5.3). **The plan is
+  finished.**
 
 ---
 

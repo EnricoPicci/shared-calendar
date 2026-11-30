@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Proposal v8, agreed in its decisions; its facts tried (v8, 2026-11-29: no migration, decided by the Product Owner while step cal16 of `docs/MULTI_CALENDAR_PLAN.md` was built: the release starts clean, section 10.7 and decision K11. v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
+| Status | v9, built and deployed as `v4.0.0` on 2026-11-30 (`docs/RUNBOOK.md` section 5.13); agreed in its decisions; its facts tried (v9, 2026-11-30: the release, the facts of section 14.1 read on the real pool and the old items deleted, section 10.7. v8, 2026-11-29: no migration, decided by the Product Owner while step cal16 of `docs/MULTI_CALENDAR_PLAN.md` was built: the release starts clean, section 10.7 and decision K11. v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
 | Date | 2026-11-27, corrected on 2026-11-28, its facts tried on 2026-11-29 |
 | Brief | `prompts/cal-c01-plan-multiple-calendars.md`, with the answers of the clarification round (section 2.2); `prompts/cal-c02-revise-design-and-plan.md` for v4 |
 | Designed against | `main` at commit `491ca3c`, tag `v3.1.0`: e-mail at the stage `on` in SES's sandbox (part A of step m10 of `docs/EMAIL_PLAN.md`, released as `v3.0.0`) and the two languages (`docs/MULTILANGUAGE_PLAN.md`, released as `v3.1.0`), both deployed. Part B of step m10 is still to come |
@@ -953,13 +953,22 @@ table; no key of today collides with one of these.
 | `assistant` | the conversations and the daily use, by the old pool's identifiers | Never read, since no new account has an old identifier; they expire by themselves |
 
 The accounts of the old pool are not touched: they stop working when the authorizer and the
-page turn to the new pool, and go with the old pool when it is removed (section 14.1).
+page turn to the new pool, and go with the old pool when it is removed (section 14.1); it was
+removed on 2026-11-30, after the release (`docs/RUNBOOK.md` section 2.5, step R12).
 
 **No way back, and the old items deleted at the release** (the Product Owner's decisions of
 2026-11-30, `docs/MULTI_CALENDAR_PLAN.md` section 5). A fault found after the release is fixed
 in the new code. Once the new code is checked in the cloud, the operator deletes the items of
 today's layout from the table `calendar`, and the old settings of the daily mail from the
 table `mail`, with a command that names them by their old keys and touches nothing else.
+
+**Done at the release, on 2026-11-30.** The calendar held 1 booked appointment still to come,
+kept in the last Excel backup. After the new code was checked in the cloud, the command
+`old-items` counted 316 items of the old layout (315 in `calendar`, the daily mail's settings
+in `mail`), deleted them and counted `total 0`; the new calendars' items were the same before
+and after (`docs/RUNBOOK.md` section 5.13). The assistant's old items and the mail's daily
+marks expire by themselves; the old pool's accounts go with the pool
+(`docs/MULTI_CALENDAR_PLAN.md` item R12).
 
 ---
 
@@ -981,7 +990,7 @@ table `mail`, with a command that names them by their old keys and touches nothi
 | The fixed sentences | in English and Italian, in `shared/src/assistant/texts.ts` (section 11.6): a proposal's sentence for each kind of change gains its calendar's name; a person is named by first and last name where the username is; the panel's line "reading…" gains the kind of the new tool. The notes of each language (its form of address, the application's own words) change only if a new word of the application needs one |
 | The language of a conversation | unchanged: the language of its first message, else the page's, else English (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 9) |
 | The daily allowance | per person, over all their calendars, as the cost is |
-| The evaluation | owed again, since the instructions and every tool change: run with the real model at the release, its cost said and agreed first (the last run, 69 requests in both languages, cost 52.96 US cents). The existing requests with one calendar, and new ones with two, some of them in Italian (a request that names no calendar, two calendars with types of the same name, "what do I have this week?" over both, a change in the calendar that is not on screen, a slot busy elsewhere, the Administrator booking a User who is busy elsewhere, a person who is the Administrator of one and a User of the other asking for an Administrator's change in the wrong one, a super-user over three calendars). The wrong calendar chosen is the new mistake it measures |
+| The evaluation | played with the real model before the release's deploy, its cost said and agreed first: 90 requests, 85 then 89 of 90 after two sentences of the instructions were added, no answer about a calendar the person is not in, 1.99 US dollars in all (`docs/RUNBOOK.md` section 5.13). The existing requests with one calendar, and new ones with two, some of them in Italian (a request that names no calendar, two calendars with types of the same name, "what do I have this week?" over both, a change in the calendar that is not on screen, a slot busy elsewhere, the Administrator booking a User who is busy elsewhere, a person who is the Administrator of one and a User of the other asking for an Administrator's change in the wrong one, a super-user over three calendars). The wrong calendar chosen is the new mistake it measures |
 | The hard rule | unchanged: a change, or a mail, only through `confirmProposal`, after the person's button, through a route's handler |
 
 What Anthropic receives changes in two points. A person's first and last name are sent where a
@@ -1292,8 +1301,17 @@ stack `shared-calendar-api` was not touched.
 two rows of the first table. The transaction ran on a throw-away table of DynamoDB Local: per
 appointment an update, an event and a deletion, with the lock's and the link's updates.
 
-The release's deploy reads the same facts once more, in its change set and with a throw-away
-person, as a check and no longer as a trial.
+**Tried in the cloud, on the real pool**, at the release on 2026-11-30 (`docs/RUNBOOK.md`
+section 5.13): the pool read with its sign-in name `email`, case insensitive, deletion
+protection `ACTIVE`, the invitation function attached, sending `DEVELOPER`, self sign-up off,
+recovery by verified e-mail only; its client's write list `locale` alone. The invitations and
+their resend arrived with the function's words, in the person's language (11 calls
+`CustomMessage_AdminCreateUser`, all `worded`), the forgotten password's code too (2 calls
+`CustomMessage_ForgotPassword`); the global sign-out on this pool passed in the smoke test,
+and the eraser ended accounts without an error. Not asked again with a throw-away token: the
+refusals of `email` and `given_name` and the sign-in in capitals, which the trial above
+showed and the write list read here keeps. Still not tried: a person invited at an address
+that is not verified at SES (section 5.7).
 
 ### 14.2 The local stack
 

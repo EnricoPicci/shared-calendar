@@ -54,7 +54,7 @@ console looks empty or shows "access denied". **Check the region selector first.
 
 ## 3. Daily work: Identity Center user
 
-Use this for deploying, smoke tests, bootstrap-admin, budgets, and reading logs, metrics,
+Use this for deploying, smoke tests, bootstrap-superuser, budgets, and reading logs, metrics,
 Cognito users, the table and costs.
 
 ### Console

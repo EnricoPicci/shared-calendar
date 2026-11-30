@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Agreed with the Product Owner in the session of 2026-11-27. Steps 1 to 3 are done (`main` at the tag `v3.1.0`). Step 4 is under way: its build is finished (steps cal1 to cal16 of `docs/MULTI_CALENDAR_PLAN.md`, on the branch `multi-calendar`, pushed) and its release is not started: nothing of it is deployed, and `main` and the cloud are still at `v3.1.0`. The plan's Stop 4 passed on 2026-11-30, and "Forgot your password?" on the sign-in screen was built after it, before the release. Next: the release's own brief, then the release. Step 5 is open: AWS has not granted production access |
+| Status | Agreed with the Product Owner in the session of 2026-11-27. Steps 1 to 4 are done: several calendars were released as `v4.0.0` on 2026-11-30, from the branch `multi-calendar`, tagged and merged into `main` on the record's commit (`docs/RUNBOOK.md` section 5.13). Step 5 is open: AWS has not granted production access |
 | Date | 2026-11-27, the states of the steps as of 2026-11-29 |
 | What it is | The order in which three pieces of work reach `main` and the cloud: e-mail (`docs/EMAIL_PLAN.md`, its step m10), the two languages (`docs/MULTILANGUAGE_PLAN.md`) and several calendars (`docs/MULTI_CALENDAR_ARCHITECTURE.md`, built by `docs/MULTI_CALENDAR_PLAN.md`) |
 | Why it exists | Step m10 of `docs/EMAIL_PLAN.md` waits for AWS to grant production access to Amazon SES, a wait of unknown length that held everything behind it. This order takes that wait off the path |
@@ -146,26 +146,15 @@ section 5.12). Still owed on `main`, by that work: the look at the daily mail in
 
 **Done when** v4.0.0 is deployed and the branch is merged into `main`.
 
-**State: under way, built and not released.** Point 1 is done: `main` at `491ca3c` is merged
-into the branch, without a conflict. Point 2 is done: the design was corrected against `main`
-(its version 4, decisions confirmed on 2026-11-28) and then by what the build found, up to
-its version 8. Point 3 is done: `docs/MULTI_CALENDAR_PLAN.md`. **Point 4 is done: the build
-is finished**, the plan's steps cal1 to cal16 in four parts (the facts tried; the back end up
-to the privacy gate; the back end completed; the page, and the release prepared), each
-committed on the branch `multi-calendar`, pushed. **Point 5 is not started**: nothing is
-deployed, the stack `shared-calendar-api` was not read or changed by the build, and `main` and
-the cloud are at `v3.1.0`.
-
-**The plan's Stop 4 passed on 2026-11-30**: the Product Owner looked at the pages, read the
-Italian wordings and the release's list, and decided what the build left open (the plan's
-note of Stop 4, before its section 5). One thing was built after it and before the release:
-"Forgot your password?" on the sign-in screen (`docs/ARCHITECTURE.md` section 6.11).
-
-What is next, in this order: **the release's brief**, which also writes and tries locally
-the command that deletes the old layout's items; then the release, the items R1 to R12 of
-the plan's section 5 with R10a among them, each on the Product Owner's word. There is no
-migration to write or to run, and no way back to `v3.1.0`: a fault is fixed forward. Whenever `main` moves again (part B of step m10, a fix of a release), the branch merges
-it again, which is the release's first item.
+**State: done.** Points 1 to 4 as planned: `main` merged in, the design corrected against it
+and by the build (its version 9), `docs/MULTI_CALENDAR_PLAN.md` written and its steps cal1 to
+cal16 built on the branch. **Point 5 done on 2026-11-30**: the release, items R1 to R10a of
+the plan's section 5 (`docs/RUNBOOK.md` section 2.5), each on the Product Owner's word: the
+paid evaluation before the deploy, the API and the page deployed, the super-user and the first
+calendar made by hand, the smoke test and the operator's look in the cloud, and the old
+calendar's items deleted; nothing migrated, nothing fixed forward. The tag `v4.0.0` and the
+merge into `main` close it (`docs/RUNBOOK.md` section 5.13). The old pool was retired the
+same day, from `main` (the plan's item R12).
 
 ### Step 5. Production access, whenever AWS grants it
 

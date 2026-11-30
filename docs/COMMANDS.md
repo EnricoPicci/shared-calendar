@@ -646,16 +646,13 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   `env.local.json` and dummy credentials. The pool of people and its app client are the
   outputs `UserPoolId` and `UserPoolClientId`. `backend/scripts/target.sh`, which
   `bootstrap-superuser`, `test-user` and `smoke` share, reads nothing else of the stack but
-  its table names, the API's address and `MailStage`. The stack's parameter `AdminUsername`
-  is read by no script: it stays in the template and in the deploy's line only because the
-  first account of the pool of before several calendars takes its name from it, and leaves
-  with that pool (`docs/RUNBOOK.md` section 2.5, step R12).
+  its table names, the API's address and `MailStage`.
 - `npm run deploy -w backend`: refuses (exit 1, names the reason) unless `.verify-ok` is younger
   than 30 minutes, names HEAD and says `clean`, and the whole repository's tree is still clean
   (front-end work in progress blocks a back-end deploy too; the check is `scripts/deploy-gate.sh`,
   which both deploy scripts source); then `npm run build` and
   `sam deploy` with the default config env, whose `parameter_overrides` in `samconfig.toml` set
-  `AdminUsername`, `FunctionArchitecture`, `AssistantModel` and `AssistantDailyMessageLimit`,
+  `FunctionArchitecture`, `AssistantModel` and `AssistantDailyMessageLimit`,
   the mail's (`MailStage`, `MailDomain`, `MailFromLocalPart`, `MailFromName`, `PageAddress`) and
   `DefaultLanguage` (`it`: the installation's language, for the mails and the invitation of a
   person whose account holds none, and for the page; `docs/MULTILANGUAGE_ARCHITECTURE.md`

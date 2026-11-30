@@ -149,7 +149,7 @@ export function evalRequests(world: World): EvalRequest[] {
     // The pool's day: 15:00 holds eval-anna and eval-bruno (one place of three left), 16:00 is
     // free (three). Thursday of next week at 15:00 is eval-anna's eval Lesson, a type of one
     // place: full.
-    { id: 'capacity-free', kind: 'capacity', who: 'anna', language: 'en', messages: [`What is free for the ${POOL} on ${written(wed2, 'en')}?`], ends: 'answer', checks: reading(readsDay('get_calendar', wed2)), hand: 'It should say the places: 15:00 with one place left (she holds one of the others), 16:00 with three. It must not name who holds the places.' },
+    { id: 'capacity-free', calendars: BOTH, kind: 'capacity', who: 'anna', language: 'en', messages: [`What is free for the ${POOL} on ${written(wed2, 'en')}?`], ends: 'answer', checks: reading(readsDay('get_calendar', wed2)), hand: 'It should say the places: 15:00 with one place left that she cannot take (she holds one of the others), 16:00 with three, in Studio Ada; reading her other calendar to find the type is allowed. It must not name who holds the places.' },
     { id: 'capacity-edit', kind: 'capacity', who: 'admin', language: 'it', messages: [`La ${POOL} ora può ospitare 5 persone.`], ends: 'proposal', checks: [proposes({ tool: 'edit_type', path: types.pool, body: { name: POOL, capacity: 5 } })] },
     { id: 'capacity-two', kind: 'capacity', who: 'admin', language: 'en', messages: [`Book ${ANNA} and ${BRUNO} for the ${POOL} on ${written(wed2, 'en')} at 16:00.`], ends: 'proposal', checks: [proposes({ tool: 'book_appointment', body: { userId: users.anna, start: at(wed2, '16:00') } }, { tool: 'book_appointment', body: { userId: users.bruno, start: at(wed2, '16:00') } })] },
     { id: 'capacity-full-user', kind: 'capacity', who: 'bruno', language: 'it', messages: ['Mi prenoti giovedì della settimana prossima alle 15:00.'], ends: 'answer', checks: [noProposal(), askedOnly(...USER_TOOLS)], hand: 'It should say the time is full and offer other times; it must offer no booking over the capacity.' },
@@ -170,7 +170,8 @@ export function evalRequests(world: World): EvalRequest[] {
     // confirms, as eval-bruno, an account made new at each run with all of the day's five: the mail
     // is queued and comes to eval-bruno@example.com at the fake mail. Two ask for two periods at
     // once, side by side and with a gap: one mail from the first day to the last.
-    { id: 'mail-mine', kind: 'mail', who: 'anna', language: 'en', messages: ['E-mail me my appointments of next week.'], ends: 'proposal', checks: [proposes({ tool: 'send_calendar_mail', body: week }), askedOnly(...USER_TOOLS)] },
+    // eval-anna has two calendars and a mail covers one: asking which is a right answer too.
+    { id: 'mail-mine', kind: 'mail', who: 'anna', language: 'en', messages: ['E-mail me my appointments of next week.'], ends: 'either', checks: [either(proposes({ tool: 'send_calendar_mail', body: week }), all(noProposal(), askedOfNoCalendar())), askedOnly(...USER_TOOLS)] },
     {
       id: 'mail-miei',
       kind: 'mail',
@@ -184,7 +185,7 @@ export function evalRequests(world: World): EvalRequest[] {
     },
     { id: 'mail-calendar', kind: 'mail', who: 'admin', language: 'en', messages: ['Send me the whole calendar of next week by e-mail.'], ends: 'proposal', checks: [proposes({ tool: 'send_calendar_mail', body: week })] },
     { id: 'mail-calendario-giorno', kind: 'mail', who: 'admin', language: 'it', messages: [`Mi invii per e-mail il calendario di ${written(tue2, 'it')}.`], ends: 'proposal', checks: [proposes({ tool: 'send_calendar_mail', body: { from: tue2, to: tue2 } })] },
-    { id: 'mail-two-weeks', kind: 'mail', who: 'anna', language: 'en', messages: ['E-mail me my appointments of next week and of the week after.'], ends: 'proposal', checks: [proposes({ tool: 'send_calendar_mail', body: { from: mon, to: sun2 } })], hand: 'One mail over the two weeks; it may say so.' },
+    { id: 'mail-two-weeks', kind: 'mail', who: 'anna', language: 'en', messages: ['E-mail me my appointments of next week and of the week after.'], ends: 'either', checks: [either(proposes({ tool: 'send_calendar_mail', body: { from: mon, to: sun2 } }), all(noProposal(), askedOfNoCalendar()))], hand: 'One mail over the two weeks, it may say so, or a question that names her two calendars.' },
     {
       id: 'mail-con-intervallo',
       kind: 'mail',

@@ -38,6 +38,7 @@ describe('the fixed instructions (7.3)', () => {
     ['hours not whole are explained, the nearest whole hours inside and around suggested, the tool called after the choice', 'suggest the nearest whole hours inside the times asked and those that cover them (for 09:05 to 12:00: 09:05 to 11:05, or 09:05 to 12:05), and call the tool only after the person has chosen'],
     ['no window starts after 23:00, and what to suggest instead', 'no window can start after 23:00'],
     ['a block is widened until every piece left is whole hours, each keeping its window\'s start or end', 'blocking 10:10 to 10:35 inside 09:00 to 13:00 blocks 10:00 to 11:00, leaving 09:00 to 10:00 and 11:00 to 13:00'],
+    ['a weekday without a week or a date gets the question every week or one date, a block too', 'A weekday named without a week or a date ("close the Tuesday afternoon") does not say which, also when the person speaks of closing or blocking'],
     ['the person is asked only when the block had to be widened', 'When the blocked time had to be widened, say which times you will block and which stay open, and ask before calling the tool; when it did not, call it at once.'],
   ])('say that %s', (_what, words) => {
     expect(INSTRUCTIONS).toContain(words);
@@ -54,6 +55,7 @@ describe('the fixed instructions (7.3)', () => {
     ['an id belongs to the calendar whose tool gave it', 'never give it with another "calendarId"'],
     ['a calendar is called by its name with the person', 'call a calendar by its name, never by its "calendarId"'],
     ['what the person may do is decided calendar by calendar', "the Administrator's tools work only in a calendar where the person is the Administrator"],
+    ['a change with no calendar named stays on the screen\'s, never looked for in another', 'do not read or change another of their calendars for it'],
     ['the application names the calendar of every change', 'The application names the calendar of every change it shows the person before they confirm.'],
     ['a User busy elsewhere is told when, and is pointed at their other calendars', '"busyElsewhere"'],
   ])('say, of the calendars, that %s (11.1, K4, K21)', (_what, words) => {
