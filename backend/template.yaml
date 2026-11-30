@@ -14,13 +14,6 @@ Description: >
 # Values given at deploy time: samconfig.toml holds all but AlertEmail, which the first deploy
 # passes on the command line (public repository) and CloudFormation then keeps.
 Parameters:
-  AdminUsername:
-    Type: String
-    Default: admin
-    AllowedPattern: '^[a-z0-9][a-z0-9._-]{2,31}$'
-    Description: >
-      Username of the Administrator created by the deployment. Never change it after the
-      first deploy: CloudFormation would replace (delete and recreate) the user.
   AlertEmail:
     Type: String
     AllowedPattern: '^[^@\s]+@[^@\s]+\.[^@\s]+$'
@@ -138,154 +131,8 @@ Globals:
 
 Resources:
   # ---------------------------------------------------------------------------
-  # Identity: Cognito user pool, its app client, the two role groups, the admin
-  # ---------------------------------------------------------------------------
-
-  # The user directory. Stores usernames and password hashes, issues the JWTs.
-  UserPool:
-    Type: AWS::Cognito::UserPool
-    Properties:
-      UserPoolTier: ESSENTIALS
-      # Off, so that the next deploy can remove this pool, which no function uses any more: a
-      # protected pool makes CloudFormation fail half way (docs/RUNBOOK.md section 2.5, step R12).
-      DeletionProtection: INACTIVE
-      # No self sign-up: only AdminCreateUser (our createUser Lambda, or this template) creates accounts.
-      # At MailStage 'on' the invitation Cognito e-mails to a new User is ours
-      # (docs/EMAIL_ARCHITECTURE.md section 6.6): its subject and its HTML body, in which Cognito
-      # puts the username for {username} and the temporary password for {####}; the page's address
-      # tells where to sign in. AWS's CloudFormation reference for InviteMessageTemplate
-      # (aws-properties-cognito-userpool-invitemessagetemplate.html): the body 6 to 20 000
-      # characters and the subject 1 to 140, allowed only with EmailSendingAccount DEVELOPER, hence
-      # only at 'on', with EmailConfiguration below. At the other stages no invitation is sent:
-      # POST /users answers 503 before it reaches Cognito.
-      AdminCreateUserConfig:
-        AllowAdminCreateUserOnly: true
-        InviteMessageTemplate: !If
-          - MailOn
-          - EmailSubject: Your account on the shared calendar
-            EmailMessage: !Sub >-
-              <p>Hello, an account was created for you.</p>
-              <p>Username: {username}<br>Temporary password: {####}</p>
-              <p>Sign in at <a href="${PageAddress}">${PageAddress}</a>: you will be asked to choose
-              your own password. The temporary password works once and expires in 7 days.</p>
-              <p>If you did not expect this e-mail, ignore it.</p>
-              <p>This is an automatic e-mail. Replies reach the calendar's Administrator.</p>
-          - !Ref AWS::NoValue
-      # At MailStage 'on' the invitation's words come from the invitation function below, in the
-      # installation's language (docs/MULTILANGUAGE_ARCHITECTURE.md section 7): Cognito's "custom
-      # message" trigger, which Cognito calls before it e-mails an invitation or its resend. The
-      # English template above stays as what Cognito sends when the function's answer is unusable.
-      LambdaConfig: !If
-        - MailOn
-        - CustomMessage: !GetAtt InviteMessageFunction.Arn
-        - !Ref AWS::NoValue
-      # A temporary password (an invitation's) is refused after 7 days; set at MailStage 'on' only,
-      # where invitations are sent (docs/EMAIL_ARCHITECTURE.md section 5.1). AWS's CloudFormation
-      # reference for PasswordPolicy (aws-properties-cognito-userpool-passwordpolicy.html):
-      # TemporaryPasswordValidityDays 0 to 365, "Update requires: No interruption".
-      Policies:
-        PasswordPolicy:
-          MinimumLength: 12
-          RequireUppercase: true
-          RequireLowercase: true
-          RequireNumbers: true
-          RequireSymbols: true
-          TemporaryPasswordValidityDays: !If [MailOn, 7, !Ref AWS::NoValue]
-      # At MailStage 'on' Cognito sends its mail through our SES (docs/EMAIL_ARCHITECTURE.md
-      # sections 8.2 and 13.2): from the stack's sender at the proven domain, with the same Reply-To
-      # as the mailer's, and through the stack's configuration set, so that a bounced invitation is
-      # reported too. AWS's CloudFormation reference for EmailConfiguration
-      # (aws-properties-cognito-userpool-emailconfiguration.html): DEVELOPER makes Cognito create a
-      # service-linked role to call SES; SourceArn may be an address of a verified domain when set
-      # through the API, which CloudFormation is; every property "Update requires: No
-      # interruption", so the pool is changed in place, not replaced. At the other stages the
-      # property is left out and nothing is mailed.
-      EmailConfiguration: !If
-        - MailOn
-        - EmailSendingAccount: DEVELOPER
-          SourceArn: !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${MailDomain}
-          From: !Sub '"${MailFromName}" <${MailFromLocalPart}@${MailDomain}>'
-          ReplyToEmailAddress: !If [HasMailReplyTo, !Ref MailReplyTo, !Ref AlertEmail]
-          ConfigurationSet: !Ref MailConfigurationSet
-        - !Ref AWS::NoValue
-      # v1 has no forgot-password flow (docs/ARCHITECTURE.md section 7.4): only an administrator can
-      # recover an account.
-      AccountRecoverySetting:
-        RecoveryMechanisms:
-          - Name: admin_only
-            Priority: 1
-      # The e-mail attribute, optional and mutable: the address an invitation goes to, and the
-      # calendar's mails. A person's other facts (given_name, family_name, address,
-      # docs/EMAIL_ARCHITECTURE.md section 4.1) are standard attributes that need no line here. This
-      # list is never changed: changing a pool's schema can replace the pool.
-      Schema:
-        - Name: email
-          AttributeDataType: String
-          Required: false
-          Mutable: true
-
-  # The "app" that clients sign in through. Defines which sign-in flows and token lifetimes are allowed.
-  UserPoolClient:
-    Type: AWS::Cognito::UserPoolClient
-    Properties:
-      UserPoolId: !Ref UserPool
-      GenerateSecret: false
-      ExplicitAuthFlows:
-        - ALLOW_USER_PASSWORD_AUTH
-        - ALLOW_REFRESH_TOKEN_AUTH
-      AccessTokenValidity: 15
-      IdTokenValidity: 15
-      RefreshTokenValidity: 7
-      TokenValidityUnits:
-        AccessToken: minutes
-        IdToken: minutes
-        RefreshToken: days
-      # Sign-in errors do not reveal whether a username exists.
-      PreventUserExistenceErrors: ENABLED
-      # Lets the end of an account revoke its refresh tokens through AdminUserGlobalSignOut.
-      EnableTokenRevocation: true
-      # A person's own token may write their language and no other attribute: without this list
-      # it could write every standard attribute, the e-mail address and the names included,
-      # which only the Administrator changes (docs/MULTILANGUAGE_ARCHITECTURE.md section 4.4).
-      WriteAttributes:
-        - locale
-
-  # Roles are group memberships; they arrive in the token as the cognito:groups claim.
-  AdminGroup:
-    Type: AWS::Cognito::UserPoolGroup
-    Properties:
-      UserPoolId: !Ref UserPool
-      GroupName: admin
-      Description: Administrators may create and delete users and call Hello World.
-
-  UserGroup:
-    Type: AWS::Cognito::UserPoolGroup
-    Properties:
-      UserPoolId: !Ref UserPool
-      GroupName: user
-      Description: Users may call Hello World.
-
-  # The Administrator account. Created without a password and without any e-mail;
-  # scripts/bootstrap-admin.sh sets a permanent password once after the first deploy.
-  AdminUser:
-    Type: AWS::Cognito::UserPoolUser
-    Properties:
-      UserPoolId: !Ref UserPool
-      Username: !Ref AdminUsername
-      MessageAction: SUPPRESS
-
-  AdminUserToGroup:
-    Type: AWS::Cognito::UserPoolUserToGroupAttachment
-    Properties:
-      UserPoolId: !Ref UserPool
-      GroupName: !Ref AdminGroup
-      Username: !Ref AdminUser
-
-  # ---------------------------------------------------------------------------
-  # Identity, several calendars: the pool of people, its app client, the group of super-users
-  # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.1). Every function uses this pool. The pool
-  # above, with its client, groups and first account, is used by nothing and is left as it is:
-  # a pool with deletion protection is not removed by the deploy that stops using it.
+  # Identity: the pool of people, its app client, the group of super-users
+  # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.1). Every function uses this pool.
   # ---------------------------------------------------------------------------
 
   # The directory of people. A person signs in with their e-mail address: Cognito keeps it
@@ -293,8 +140,8 @@ Resources:
   # API is case sensitive unless told otherwise, and the rule cannot be changed afterwards). The
   # account's own name is an identifier Cognito makes, equal to the "sub" of its tokens. Nobody
   # signs up: an account is made by an invitation (AdminCreateUser) or by the operator's scripts.
-  # The password rule, the invitation by e-mail through our SES and the invitation function are
-  # those of the pool above, whose comments explain each.
+  # Deletion protection keeps a deploy or a deletion of the stack from removing the pool and
+  # every account with it.
   PeoplePool:
     Type: AWS::Cognito::UserPool
     Properties:
@@ -322,10 +169,18 @@ Resources:
               invitation. The temporary password works once and expires in 7 days.</p>
               <p>If you did not expect this e-mail, ignore it.</p>
           - !Ref AWS::NoValue
+      # At MailStage 'on' the invitation's words come from the invitation function below, in the
+      # person's or the installation's language (docs/MULTILANGUAGE_ARCHITECTURE.md section 7):
+      # Cognito's "custom message" trigger, which Cognito calls before it e-mails an invitation,
+      # its resend or a forgotten password's code.
       LambdaConfig: !If
         - MailOn
         - CustomMessage: !GetAtt InviteMessageFunction.Arn
         - !Ref AWS::NoValue
+      # A temporary password (an invitation's) is refused after 7 days; set at MailStage 'on' only,
+      # where invitations are sent (docs/EMAIL_ARCHITECTURE.md section 5.1). AWS's CloudFormation
+      # reference for PasswordPolicy (aws-properties-cognito-userpool-passwordpolicy.html):
+      # TemporaryPasswordValidityDays 0 to 365, "Update requires: No interruption".
       Policies:
         PasswordPolicy:
           MinimumLength: 12
@@ -334,6 +189,14 @@ Resources:
           RequireNumbers: true
           RequireSymbols: true
           TemporaryPasswordValidityDays: !If [MailOn, 7, !Ref AWS::NoValue]
+      # At MailStage 'on' Cognito sends its mail through our SES (docs/EMAIL_ARCHITECTURE.md
+      # sections 8.2 and 13.2): from the stack's sender at the proven domain, with the same Reply-To
+      # as the mailer's, and through the stack's configuration set, so that a bounced invitation is
+      # reported too. AWS's CloudFormation reference for EmailConfiguration
+      # (aws-properties-cognito-userpool-emailconfiguration.html): DEVELOPER makes Cognito create a
+      # service-linked role to call SES; every property "Update requires: No interruption", so the
+      # pool is changed in place, not replaced. At the other stages the property is left out and
+      # nothing is mailed.
       EmailConfiguration: !If
         - MailOn
         - EmailSendingAccount: DEVELOPER
@@ -357,8 +220,8 @@ Resources:
           - Name: !If [MailOn, verified_email, admin_only]
             Priority: 1
 
-  # The app the page signs in through, with the same sign-in flows and token lives as the client
-  # of the pool above. A person's own token may write their language and no other attribute: so
+  # The app the page signs in through: a sign-in by password and its refresh, an access token of
+  # 15 minutes and a refresh token of 7 days. A person's own token may write their language and no other attribute: so
   # never the e-mail address, which is the sign-in name, nor the names, which the route PUT /me
   # checks (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.2).
   PeoplePoolClient:
@@ -380,6 +243,7 @@ Resources:
       # whether an address has an account: for an unknown address Cognito answers the request of a
       # code as if it had sent one.
       PreventUserExistenceErrors: ENABLED
+      # Lets the end of an account revoke its refresh tokens through AdminUserGlobalSignOut.
       EnableTokenRevocation: true
       WriteAttributes:
         - locale
