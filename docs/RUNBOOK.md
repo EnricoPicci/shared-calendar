@@ -107,8 +107,8 @@ both fit into its 30 minutes; otherwise run it again before the second.
    super-user. It costs about a US cent at Anthropic. `script -q -c "…" /tmp/smoke.txt` works
    here too (macOS: `script -q /tmp/smoke.txt <command>`); the address typed is echoed, so it
    is in that file: keep the file out of the repository and delete it when read. The password
-   prompt does not echo, so the password does not reach the file. **This script has run
-   against the local stack only**: its first run against the cloud is section 2.5, step R9.
+   prompt does not echo, so the password does not reach the file. Its first run against the
+   cloud, at section 2.5, step R9: 86 lines PASS in 130 s (section 5.13).
 6. **Releasing the page**, after the back end's deploy and its smoke test, or alone when only
    `frontend/` changed (then steps 1 to 3, and this one): `npm run deploy -w frontend`, from the
    repository root, in a
@@ -176,9 +176,10 @@ super-user's account, which it only reads. It never prints an answer's body (a s
 error code only), an address, a token or a password; a person is named by what they are ("A's
 Administrator") and by the account's identifier.
 
-**It has run against the local stack only.** Everything this section and the next three say
-about a run against a stack is read from the script, not seen: the first run in the cloud is
-section 2.5, step R9, and what it shows is written here then.
+**Run in the cloud** at section 2.5, step R9: every line PASS, 86 of them and no `SKIP`, in
+130 s; both calendars and the six accounts gone 8 s after their deletion, the closing mails in
+the super-user's mailbox (section 5.13). What this section and the next three say about a run
+against a stack held.
 
 **What it makes, in order:**
 
@@ -313,8 +314,8 @@ against the pool's rule. Its lines, all starting with `password:`:
 
 Against the local stack the two lines of `GlobalSignOut` print `SKIP`: cognito-local has none
 (`docs/ARCHITECTURE.md` section 8). The local run ends `PASSED … (2 check(s) skipped on the
-local stack)`; a run against a stack never skips them, and **on the pool of people it is the
-first time they run at all** (section 2.5, step R9). Two wrong passwords in a run (the wrong
+local stack)`; a run against a stack never skips them, and they passed on the pool of people
+at section 2.5, step R9. Two wrong passwords in a run (the wrong
 current one, the old one at the sign-in) stay far below Cognito's lockout.
 
 ### 2.3 The smoke test's capacity, and busy in another calendar
@@ -427,13 +428,12 @@ When a run was killed so hard that the clean-up did not run (`kill -9`, a closed
 look for all of the above by hand: the calendars named `smoke-…` in "All calendars", then the
 accounts whose address starts `success+smoke-` in the pool.
 
-### 2.5 The release of several calendars, `v4.0.0` (never run)
+### 2.5 The release of several calendars, `v4.0.0` (run on 2026-11-30)
 
 The first deploy of the system of several calendars, from the branch `multi-calendar`, in the
 order of `docs/MULTI_CALENDAR_PLAN.md` section 5, items R1 to R12. **Each step is taken on the
-Product Owner's word, one at a time.** Nothing of this section has been run: it is written from
-the plan, the design (`docs/MULTI_CALENDAR_ARCHITECTURE.md`) and the code, and the release
-corrects it as it goes. Its record is written in section 5 when it is done.
+Product Owner's word, one at a time.** Run on 2026-11-30, items R1 to R10a, and corrected here
+by what the run showed; its record is section 5.13.
 
 **What the release is, in plain words.** Until now the stack had one calendar and one user
 pool, where a person signed in with a username the Administrator chose. The new code has
@@ -449,14 +449,9 @@ unread, until step R10a deletes them; the old pool and its accounts stay until s
 `docs/MULTI_CALENDAR_PLAN.md` section 5): what goes wrong after step R6 is fixed in this code
 and deployed again. The paragraph "No way back", after step R12, says why.
 
-**Before the first step, two things to keep in mind** (they are in the list of open items,
-section 5.3):
-
-- The smoke test and the paid evaluation have never run against the cloud or the real model
-  in this shape (steps R4 and R9).
-- The day's limit of invitations is 20 a calendar; SES's sandbox allows 200 mails a day for
-  the whole account. A release day with several smoke tests and looks stays inside both, but
-  count them.
+**Before the first step, keep in mind** the day's limits: 20 invitations a calendar, and
+SES's sandbox allows 200 mails a day for the whole account. A release day with several smoke
+tests and looks stays inside both, but count them (the release of `v4.0.0` stayed under 20 mails of SES's count).
 
 **R1. `main` merged into the branch once more, if it moved.** `git fetch`, then on the branch
 `git merge origin/main`. When it brings something (part B of step m10 of
@@ -526,15 +521,16 @@ show:
 | **Add**, two alarms | `EraserErrorsAlarm`, `DailyStarterErrorsAlarm` |
 | **Remove**, 4 functions | `CreateUserFunction`, `DeleteUserFunction`, `ListUsersFunction`, `UpdateUserFunction`, each with its role, log group and permission. **These are the only Removes** |
 | **Modify**, never a replacement | `HttpApi` (the routes), the other 35 functions (their code, and the pool they name), their roles where they name the pool, the daily schedule and its role (the timer starts the starter of the daily mail, no longer the mailer) |
-| **One replacement that is expected** | `InviteMessagePermission`, the permission that lets Cognito call the invitation function: it names the pool of people where it named the old pool, and CloudFormation can only replace a permission. It holds no data. Any other replacement: N |
+| **25 replacements that are expected**, all of them permissions of type `AWS::Lambda::Permission`, which hold no data | `InviteMessagePermission`, the permission that lets Cognito call the invitation function: it names the pool of people where it named the old pool. And the 24 permissions of the routes whose path moves under `/calendars/{calendarId}/…` (`GetCalendarFunctionGetCalendarPermission` and the like): each names its route's path in `SourceArn`, so a moved path is a new permission. CloudFormation can only replace a permission. Any other replacement: N |
 | **Not in the list** | `UserPool`, `UserPoolClient`, `AdminGroup`, `UserGroup`, `AdminUser`, `AdminUserToGroup`: the old pool is **not removed and not replaced** (`docs/MULTI_CALENDAR_PLAN.md` decision D6). Its part of the template is the same as at `v3.1.0`, so it should not be listed at all; listed as "Modify" with every detail `RequiresRecreation` `Never` it is harmless; a "Remove" or a "Replace": N |
 | **Not in the list** | `CalendarTable`, `MessagesTable`, `AssistantTable`, `MailTable`, the SES identity and its configuration set: the tables are **not replaced** and not touched |
 
 So the stack goes from 39 functions to 49: 4 removed, 14 added. (The plan's item R6 says
 "thirteen added": it was written before the starter of the daily mail.) **Answer N** on a
-Remove or a Replace of anything else, above all of a table or of either pool. The exact
-counts of Add and Modify are not known before the change set is made: write them in the
-record.
+Remove or a Replace of anything else, above all of a table or of either pool. The change set
+of the release: **59 Add, 82 Modify (25 of them the replacements above), 16 Remove**; the old
+pool listed as Modify on `LambdaConfig`, `RequiresRecreation` `Never`, because it names the
+invitation function.
 
 **From the moment the deploy ends, the old page no longer works**: it signs in at the old
 pool, whose tokens the new authorizer refuses, and it calls routes that are gone. Go on to R7
@@ -544,7 +540,7 @@ at once.
 release's only gap. Section 2, step 6, inside the same 30 minutes of the same stamp
 (otherwise `verify` again, about ten minutes more of gap: start R6 with a fresh stamp). The
 command reads the new `UserPoolClientId` from the API's stack by itself. The hosting's
-template is the same as at `v3.1.0`, so SAM should say `No changes to deploy`. Its four checks must all say `PASS`. Then, at the page's address, the sign-in screen asks for an e-mail address.
+template is the same as at `v3.1.0`, so SAM should say `No changes to deploy`. Its four checks must all say `PASS`. Then, at the page's address, the sign-in screen asks for an e-mail address. At the release the four checks said `FAIL` with the status `000`: `curl` could not reach the address from the operator's terminal for a moment, while the same four asked from another shell passed. A `000` is the machine's network, not the page: ask `curl -sS -o /dev/null -w '%{http_code}\n' <page address>/` again before anything else.
 
 **R8. The super-user, and the first calendar.**
 
@@ -589,6 +585,10 @@ of before collides with one:
      arrives in the installation's language, with the address in the place of a username, and
      its resend is a second mail with a new password (the invitation function's log group,
      `/aws/lambda/shared-calendar-api-invite-message`, shows one line each, `worded`).
+     At the release the two reads above held, and the invitation, its resend and the page's
+     change of language were seen in the operator's look; the refusals of `email` and
+     `given_name` and the sign-in in capitals were not asked again with a throw-away token:
+     the app client's write list, read above, is what refuses them.
 2. **The smoke test**, its first run in the cloud:
    `npm run smoke -w backend -- shared-calendar-api`, the super-user's address and password
    typed. Sections 2.1 to 2.4 say what to expect; **correct them with what the run shows**
@@ -599,7 +599,12 @@ of before collides with one:
    error; and SES. Then the two closing mails in the super-user's mailbox.
 3. **The logs**, from the deploy on: every log group of the stack searched for `level`
    `error` and for `level` `warn`, by field, never the whole message; the access log
-   (`/aws/apigateway/shared-calendar-api-access`) for `status` 500 or more. Expected
+   (`/aws/apigateway/shared-calendar-api-access`) for a `status` of 500 or more. **The
+   access log writes `status` as text** (`"200"`), so a numeric filter such as
+   `{ $.status >= 500 }` matches nothing: read the field and count, for example
+   `--query 'events[].message' --output json | jq -r '.[] | fromjson | .status' | sort | uniq -c`.
+   In zsh, loop over the log groups with `while read -r g`: an unquoted variable is not split
+   into words, so `for g in $groups` asks once, for a name that does not exist. Expected
    warnings: none from the smoke test. The note that must never reach a log: section 2.1.
 4. The alarms: all `OK`. `EraserErrorsAlarm` and `DailyStarterErrorsAlarm` are new: look that
    they exist and that the alarm topic's subscription is still confirmed (section 3, step 6).
@@ -649,7 +654,10 @@ Tried on the local stack: 17 old items written by hand beside the two seeded cal
 wrong total typed and refused, the deletion to `total 0`, a second run "Nothing to delete";
 the seeded calendars' keys the same before and after, and the journey
 `backend/tests/integration/two-administrators.test.ts` green after it. The old mail's daily
-mark, written beside them, was left, as it expires by itself.
+mark, written beside them, was left, as it expires by itself. Run in the cloud at the release:
+316 items (315 in `calendar`, the daily mail's settings in `mail`), the same kinds and counts
+as read before the deploy, deleted to `total 0`; the new calendars' items the same before and
+after (section 5.13).
 
 **R11. The record, the tag, the merge.** The record in section 5, a new section 5.13: the
 commit, the change set's counts, the smoke test's lines, what the look showed, the cost.
@@ -1284,27 +1292,21 @@ with `npm run deploy -w backend` and no extra argument.
       PASS locally, and in the cloud with plan step 55 (section 5.2).
 
 **Open after the build of several calendars** (`docs/MULTI_CALENDAR_PLAN.md`, 2026-11-29; the
-release is section 2.5, and nothing of it has run):
+release is section 2.5, run on 2026-11-30, its record section 5.13):
 
-- [ ] **The smoke test has never run against the cloud** in its new shape: sections 2.1 to
-      2.4 are read from the script. Its first run is section 2.5, step R9; the sections are
-      corrected with what it shows.
-- [ ] **The global sign-out has never run on the pool of people**: the local functions skip
-      it (`SKIP_GLOBAL_SIGN_OUT`). First seen at section 2.5, step R9: the smoke test's two
-      `password:` lines, and the accounts ended by a removal and by the eraser.
-- [ ] **The paid evaluation of the assistant: 90 requests, never played whole**; the 21 new
-      ones and their seeding of three calendars never at all (`docs/MULTI_CALENDAR_PLAN.md`
-      step cal12). Played once, before the API is deployed, about 70 US cents (section 2.5,
-      step R4).
-- [ ] **A `DELETE` with a body through the page's address in the cloud** (the deletion of a
-      calendar from "All calendars"): never tried (`docs/MULTI_CALENDAR_PLAN.md` step cal15;
-      section 2.5, step R10).
-- [ ] **The old layout's items deleted in the cloud** (section 2.5, step R10a): the command
-      `old-items` is written and tried on the local stack, never run against the stack.
+- [x] **The smoke test in the cloud** in its new shape: 86 lines PASS at section 2.5, step R9.
+- [x] **The global sign-out on the pool of people**: the smoke test's two `password:` lines
+      PASS, and the accounts ended by the eraser without an error or a warning.
+- [x] **The paid evaluation of the assistant, 90 requests**: played before the deploy, 85 of
+      90 then 89 of 90, no answer about a calendar the person is not in (section 5.13).
+- [x] **A `DELETE` with a body through the page's address in the cloud**: a throw-away
+      calendar deleted from "All calendars" at section 2.5, step R10, its closing mail received.
+- [x] **The old layout's items deleted in the cloud** (section 2.5, step R10a): 316 items, to
+      `total 0`.
 - [ ] **The old pool's two deploys** (section 2.5, step R12), after the release, when the
       operator chooses.
-- [ ] **The daily mail in Italian**, owed since `v3.1.0` (section 5.12): at section 2.5, step
-      R10, at the latest.
+- [x] **The daily mail in Italian**, owed since `v3.1.0` (section 5.12): received at section
+      2.5, step R10, with its two files.
 - [ ] **Part B of step m10 of `docs/EMAIL_PLAN.md`** (section 3.3): production access, the
       mailer's role back to the domain's identity alone and the root `CLAUDE.md`'s rule
       without its exception, the real people invited, by their Administrators.
@@ -1321,14 +1323,12 @@ release is section 2.5, and nothing of it has run):
       a code sent to that address (`docs/ARCHITECTURE.md` section 6.11); without the mailbox
       there is no code, the address cannot be changed and an Administrator cannot be replaced
       (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.3). To decide with the Product Owner.
-- [ ] **The forgotten password is not tried in the cloud**: at the deploy that brings it
-      (`MailStage` `on`), ask a code for an account that has signed in, at a verified address
-      while SES is in its sandbox: the mail's words in the person's language, the invitation
-      function's log line (`CustomMessage_ForgotPassword`, the language, `worded`), the new
-      password accepted; then an address with no account and an account that never signed
-      in: the same sentence in the page, no mail (`docs/FRONTEND_WALK.md` section 2, checks
-      4a to 4d). The local stack shows neither the mail nor Cognito's own answers
-      (`docs/ARCHITECTURE.md` section 8).
+- [x] **The forgotten password in the cloud**: at section 2.5, step R10, the mail in the
+      person's language, two log lines `CustomMessage_ForgotPassword`, `it`, `worded`, the new
+      password accepted. Not asked again in the cloud: an address with no account and an
+      account that never signed in (`docs/FRONTEND_WALK.md` section 2, checks 4a to 4d,
+      walked on the local stack only, which shows neither the mail nor Cognito's own answers,
+      `docs/ARCHITECTURE.md` section 8).
 - [ ] Known, left as it is: **a missing route signs a person out of the page on the local
       stack only.** The local emulator answers an unknown path 403, as it answers a refused
       token, and the page reads that as a rejected session; in the cloud API Gateway's HTTP
@@ -1337,14 +1337,15 @@ release is section 2.5, and nothing of it has run):
 - [ ] Known, a limit of this release: **a declined invitation stays on "Calendars"** until
       the calendar's Administrator removes the person (`docs/MULTI_CALENDAR_PLAN.md`, the
       note of Stop 4).
-- [ ] **The walk at a real phone's width**, whole (`docs/MULTI_CALENDAR_PLAN.md` step cal14;
-      section 2.5, step R2).
+- [x] **The walk at a real phone's width**, whole: walked at 390 px in part A of the release
+      (`docs/FRONTEND_WALK.md` v22), and the page looked at on a real phone at section 2.5,
+      step R10.
 - [ ] Small, known, left: the lock item of each ended person stays in the table `calendar`
       (section 2.1); an account ended because its calendar was not written has already had
       Cognito's invitation; a super-user's address can be invited as a User and can never
       accept (`docs/MULTI_CALENDAR_PLAN.md`, the note of Stop 3).
-- [ ] The record of the release, a new section 5.13, and sections 2.1 to 2.5 and 7 corrected
-      with what the release shows.
+- [x] The record of the release, section 5.13, and sections 2.1 to 2.5 corrected with what
+      the release showed; section 7 met nothing the release could correct.
 
 ### 5.4 The rename to shared-calendar (`docs/RENAME_PLAN.md`)
 
@@ -2039,6 +2040,87 @@ no password, token or address.
   since before the deploy; the new function has no alarm of its own.
 - **Cost:** a handful of mails through SES and of calls of the new function, nothing measurable;
   the smoke test's and the panel's exchanges at Anthropic, about two US cents.
+
+### 5.13 Several calendars, `v4.0.0` (`docs/MULTI_CALENDAR_PLAN.md` section 5, 2026-11-30)
+
+The API and the page at `8540b88`, on the branch `multi-calendar`; `main` and the cloud before
+it at `v3.1.0` (section 5.12), `main` unmoved, so item R1 merged nothing. Released as `v4.0.0`:
+the tag on this record's commit, the branch merged into `main` (`README.md` "Versions"). The
+release followed section 2.5, items R1 to R10a, in the brief `prompts/cal-c05-release-v4.md`'s
+four parts. Who did what: the operator ran every command that changes the cloud, the paid
+evaluation and the deletion of the old items in a terminal inside `script -q`, typed every
+address and password, and looked at the page and the mails; the session ran the local checks,
+read-only `aws` commands and the recordings by line, and saw no password, token or address.
+
+- **Part A, local** (`6015d2f`): the command `old-items` written and tried (section 2.5, step
+  R10a); the four Italian doubts settled; the full regression of step R2 green; the walk of
+  `docs/FRONTEND_WALK.md` at both widths, in English, in Italian and with `?padded`: no fault of
+  the page, four checks corrected (v22).
+- **Part B, the paid evaluation** (`8540b88`), on `claude-sonnet-5-5`, ceiling 2 dollars: the
+  first run 85 of 90, 93.90 US cents, two answers on the wrong calendar, both read by hand and
+  neither holding anything of a calendar the person is not in; the five failures played again
+  alone, 11.23 cents. Fixed: two sentences of the instructions (a weekday with no week or date
+  asks "every week or one date"; a change with no calendar named stays on the screen's) and
+  three requests of the list. The second run 89 of 90, no wrong calendar, 92.42 cents; its one
+  failure passed alone, 1.18 cents. **In all 1.99 US dollars**, against the 70 cents foreseen:
+  two whole runs instead of one, each dearer than the last run's 69 requests.
+- **Before, read-only:** the stack `UPDATE_COMPLETE` since 2026-11-28; SES in the sandbox (200
+  a day, 1 a second), the domain and 8 addresses `SUCCESS`; the old calendar 315 items, among
+  them 67 appointments, 1 booked still to come (its Excel backup in the operator's hands); the
+  three alarms `OK`.
+- **The gate:** root `DYNAMODB_PORT=8002 npm run verify` PASSED at `8540b88` on a clean tree:
+  3071 back-end unit tests, 694 shared, 3710 front end, 100 % line coverage, 351 tests in
+  the 6 journey files `verify` runs. One stamp served both deploys. The first `npm run deploy -w backend` stopped at
+  once on an expired sign-in (`CreateOAuth2Token`, "The provided authorization grant is
+  invalid"): nothing made; `aws sso login` again, and it went on.
+- **The API's deploy**, the change set made at 14:14 UTC, the stack `UPDATE_COMPLETE` at 14:19:
+  **59 Add, 82 Modify, 16 Remove**. The Removes the four old user functions with their roles,
+  log groups and permissions, nothing else. The Adds the pool of people, its client, the group
+  `superuser`, the 14 functions with their roles and log groups, 12 route permissions, the two
+  alarms. **25 replacements, not the one section 2.5 foresaw**: `InviteMessagePermission` and
+  the 24 permissions of the routes whose path moved (their `SourceArn` names the path); section
+  2.5 is corrected. The old pool Modify on `LambdaConfig`, `RequiresRecreation` `Never`; no
+  table, no SES resource listed. 49 functions after it.
+- **The page**, at 14:24 UTC on the same stamp: the hosting stack had no change, `app.js`
+  uploaded with the new client's id. Its four checks said `FAIL`, status `000`: `curl` could not
+  reach the address from the operator's terminal, while the same four asked from the session's
+  shell passed (the policy header exact, `/api/me` 401, an unknown route 404); a `curl` again
+  from the operator's terminal answered 200. The sign-in screen asked for an e-mail address.
+- **The super-user and the first calendar** (step R8): made by the operator; the
+  Administrator's invitation arrived within seconds, not in spam; first sign-in, details,
+  accepted.
+- **The pool's facts** (step R9), read: the sign-in name `email`, case insensitive, deletion
+  protection `ACTIVE`, the invitation function attached, sending `DEVELOPER`, self sign-up off,
+  recovery by verified e-mail only; the client's write list `locale` alone.
+- **The smoke test in the cloud:** **86 PASS**, no FAIL, no SKIP, in 130 s; the two lines of
+  `GlobalSignOut` among them; both calendars gone from `GET /calendars` 8 s after their
+  deletion, the six throw-away accounts gone from the pool; the mailer's line `sent` after
+  10 s; the two closing mails in the super-user's mailbox.
+- **The operator's look** (step R10), all yes: a second calendar and its Administrator, "Send
+  again"; one person invited to both calendars, busy elsewhere seen from the other; "Forgot
+  your password?" with its mail in Italian; the change of password and the sign-out
+  everywhere; a mail on demand; the assistant asked in each calendar and outside any, nothing
+  of the other calendar in its answers; a throw-away calendar deleted from the page, so a
+  `DELETE` with a body passes the page's address, its closing mail received; the page on a
+  phone. **The daily mail in Italian**, owed since section 5.12: not sent at the look's first
+  hour (16:00 UTC, `not_the_hour`); at 17:00 UTC the starter ran and the mailer logged `daily`
+  `sent`, `it`, and the operator received it with its two files.
+- **The logs**, from the deploy to the end of the look, 49 log groups: no line of level
+  `error` or `warn`, so no `account_not_ended`; the invitation function 11 lines
+  `CustomMessage_AdminCreateUser` and 2 `CustomMessage_ForgotPassword`, all `it`, `worded`; the
+  eraser 3 `erased`. The access log: 200, 201, 202, 204 and the smoke test's expected 400, 401,
+  403, 404 and 409, no 5xx. Its `status` is text, which a numeric filter does not match
+  (section 2.5, step R9, corrected).
+- **The alarms**, after the look: all five `OK`, `EraserErrorsAlarm` and
+  `DailyStarterErrorsAlarm` new since the deploy.
+- **The old items** (step R10a), on the operator's word after steps R9 and R10: counted 316,
+  the 315 of the table `calendar` read before the deploy, kind for kind, and the daily mail's
+  old settings in `mail`; deleted, the total typed back; counted again, `total 0`. The new
+  calendars' items the same before and after; the first calendar looked at again, whole.
+- **Not repeated in the cloud:** a person's own token refused on `email` and `given_name`, and
+  the sign-in in capitals (section 2.5, step R9); the client's write list was read instead.
+- **Cost:** the evaluation 1.99 US dollars at Anthropic; the smoke test's and the look's
+  exchanges with the assistant, a few cents; fewer than 20 mails through SES.
 
 ## 6. A person's password: what to tell them
 

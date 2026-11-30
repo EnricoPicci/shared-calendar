@@ -1748,12 +1748,10 @@ calendar and a User of the other asking for an Administrator's change in the wro
 super-user over three calendars. **The wrong calendar chosen is the new mistake the checks
 measure** (`backend/tests/eval/checks.ts`): the `calendarId` of each tool request Claude made
 and of each change of a proposal is compared with the calendar the request is about, and a
-request that could mean two calendars must end in a question with no proposal. **They are
-written and not yet played with the real model** (`docs/MULTI_CALENDAR_PLAN.md` decision D9):
-the instructions and every tool changed in the same step, so the whole list is owed again, once,
-at the release, with the cost of the run said and agreed first (the last whole run cost 52.96 US
-cents). The command plays nothing against the fake Claude: it refuses to start unless the local
-stack is wired to the real one. Until then the requests are held to the code by `npm run typecheck`, `npm run lint`
+request that could mean two calendars must end in a question with no proposal. They were
+first played with the real model at the release (`docs/MULTI_CALENDAR_PLAN.md` decision D9),
+the run for several calendars below. The command plays nothing against the fake Claude: it
+refuses to start unless the local stack is wired to the real one. Between runs the requests are held to the code by `npm run typecheck`, `npm run lint`
 and the unit tests of `backend/tests/unit/eval` (the list's counts, its ids, that every calendar a request names is one its person has),
 and the assistant's behaviour over several calendars by the unit tests and the journeys, against
 the fake Claude.
@@ -1863,6 +1861,18 @@ answered in Italian with the formal "lei", the same with no page language in Eng
 Italian answers of the hand file use no informal form and none of "pattern", "override" or
 "one-off", and the seven about the opening hours use the application's words. Nothing in the
 instructions or the tools was changed after the run.
+
+**The run for several calendars** (2026-11-30, `docs/MULTI_CALENDAR_PLAN.md` item R4, ceiling
+US$2, `claude-sonnet-5-5`), on the branch `multi-calendar` before its deploy, the 90 requests
+of the list. The first run: 85 of 90, 93.90 US cents; two answers on the wrong calendar, both
+read by hand, neither holding anything of a calendar the person is not in; the five failures
+played again alone, 11.23 cents. Changed after it: two sentences of the instructions
+(`backend/src/assistant/prompt.ts`: a weekday named with no week or date asks "every week or
+one date"; a change with no calendar named stays on the calendar on the screen, and no other
+calendar is read or changed for it) and three requests of the list that asked for less than the
+person may rightly get. The second run: 89 of 90, no wrong calendar, 92.42 cents; its one
+failure passed when played alone, 1.18 cents. In all 1.99 US dollars (`docs/RUNBOOK.md`
+section 5.13).
 
 ---
 
