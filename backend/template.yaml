@@ -146,7 +146,9 @@ Resources:
     Type: AWS::Cognito::UserPool
     Properties:
       UserPoolTier: ESSENTIALS
-      DeletionProtection: ACTIVE
+      # Off, so that the next deploy can remove this pool, which no function uses any more: a
+      # protected pool makes CloudFormation fail half way (docs/RUNBOOK.md section 2.5, step R12).
+      DeletionProtection: INACTIVE
       # No self sign-up: only AdminCreateUser (our createUser Lambda, or this template) creates accounts.
       # At MailStage 'on' the invitation Cognito e-mails to a new User is ours
       # (docs/EMAIL_ARCHITECTURE.md section 6.6): its subject and its HTML body, in which Cognito
