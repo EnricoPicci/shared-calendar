@@ -953,7 +953,8 @@ table; no key of today collides with one of these.
 | `assistant` | the conversations and the daily use, by the old pool's identifiers | Never read, since no new account has an old identifier; they expire by themselves |
 
 The accounts of the old pool are not touched: they stop working when the authorizer and the
-page turn to the new pool, and go with the old pool when it is removed (section 14.1).
+page turn to the new pool, and go with the old pool when it is removed (section 14.1); it was
+removed on 2026-11-30, after the release (`docs/RUNBOOK.md` section 2.5, step R12).
 
 **No way back, and the old items deleted at the release** (the Product Owner's decisions of
 2026-11-30, `docs/MULTI_CALENDAR_PLAN.md` section 5). A fault found after the release is fixed

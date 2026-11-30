@@ -88,10 +88,7 @@ both fit into its 30 minutes; otherwise run it again before the second.
    Read the change set before answering `y`. **Remove** or **Replace** on `PeoplePool` (the
    pool of people, every account), `PeoplePoolClient` (everybody signed out, and a page that no
    longer signs in until it is released again), `MessagesTable`, `CalendarTable`,
-   `AssistantTable` or `MailTable` means data loss: answer N and investigate. The same on
-   `UserPool` or `AdminUser`, the pool of before several calendars, which nothing uses and
-   which is kept until section 2.5, step R12: answer N, that step alone removes them, in two
-   deploys. The change set of plan step 55 (the shared calendar's first deploy) is in section
+   `AssistantTable` or `MailTable` means data loss: answer N and investigate. The change set of plan step 55 (the shared calendar's first deploy) is in section
    5.2; the first deploy of several calendars is section 2.5, step R6.
    To keep the output (the Codespace terminal cannot be copied from), record the session with
    `script -q -c "npm run deploy -w backend" /tmp/deploy.txt`: the prompt stays interactive.
@@ -146,10 +143,6 @@ both fit into its 30 minutes; otherwise run it again before the second.
 
 Rules:
 
-- Never change `AdminUsername` after the first deploy: CloudFormation would delete and recreate
-  `AdminUser`, the first account of the pool of before several calendars. Nobody signs in with
-  it any more; the parameter and that pool leave the template together, in section 2.5, step
-  R12, and not before.
 - No deploy makes a super-user, and no route does: `bootstrap-superuser` (section 7.1).
 - If a deploy rewrites `backend/samconfig.toml`, commit it before the next deploy (and verify again).
   Never commit an e-mail address into it: the repository is public.
@@ -428,12 +421,13 @@ When a run was killed so hard that the clean-up did not run (`kill -9`, a closed
 look for all of the above by hand: the calendars named `smoke-…` in "All calendars", then the
 accounts whose address starts `success+smoke-` in the pool.
 
-### 2.5 The release of several calendars, `v4.0.0` (run on 2026-11-30)
+### 2.5 The release of several calendars, `v4.0.0` (run on 2026-11-30, R12 included)
 
 The first deploy of the system of several calendars, from the branch `multi-calendar`, in the
 order of `docs/MULTI_CALENDAR_PLAN.md` section 5, items R1 to R12. **Each step is taken on the
-Product Owner's word, one at a time.** Run on 2026-11-30, items R1 to R10a, and corrected here
-by what the run showed; its record is section 5.13.
+Product Owner's word, one at a time.** Run on 2026-11-30, items R1 to R12, and corrected here
+by what the run showed; its record is section 5.13. Steps R6 and R8 describe a stack that
+still had the old pool: since step R12 the template has the pool of people alone.
 
 **What the release is, in plain words.** Until now the stack had one calendar and one user
 pool, where a person signed in with a username the Administrator chose. The new code has
@@ -687,6 +681,11 @@ half changed. Hence two:
    the smoke test, `bootstrap-superuser` and `test-user` go on working without it.
 3. Then the smoke test once more.
 
+Run on 2026-11-30, from `main`, right after the tag (section 5.13): deploy 1 (`62fcf6d`) one
+change, `UserPool` Modify on `DeletionProtection`, never recreated; deploy 2 (`37238a4`) the
+six Removes and nothing else, the parameter gone; then the smoke test, 86 PASS. The comments
+the pool of people's resources took from the old pool's were moved onto them in deploy 2.
+
 **No way back.** The Product Owner's decision (`docs/MULTI_CALENDAR_PLAN.md` section 5):
 what goes wrong after step R6 is fixed in this code and deployed again, the API by section 2,
 the page by its step 6. **`v3.1.0` is not deployed again**: its template does not know the
@@ -718,7 +717,7 @@ Plan step 11 has the full list; in short:
    put it in `backend/samconfig.toml` (both `region` lines), in `frontend/samconfig.toml` (the
    page's deploy stops when the two files name different regions) and in the profile.
 1. Steps 1 to 3 of section 2 (commit, local stack, verify).
-2. `npm run deploy -w backend -- --parameter-overrides AdminUsername="admin" FunctionArchitecture="arm64" AssistantModel="claude-sonnet-5-5" AssistantDailyMessageLimit="30" MailStage="off" MailDomain="…" MailFromLocalPart="noreply" MailFromName="Shared calendar" PageAddress="…" DefaultLanguage="it" AlertEmail=<alert address>`,
+2. `npm run deploy -w backend -- --parameter-overrides FunctionArchitecture="arm64" AssistantModel="claude-sonnet-5-5" AssistantDailyMessageLimit="30" MailStage="off" MailDomain="…" MailFromLocalPart="noreply" MailFromName="Shared calendar" PageAddress="…" DefaultLanguage="it" AlertEmail=<alert address>`,
    the values of the line in `backend/samconfig.toml` but `MailStage`, which a new stack starts
    at `off` (section 3.3).
    `backend/samconfig.toml` holds everything else (stack, region, capabilities); the address is
@@ -729,9 +728,6 @@ Plan step 11 has the full list; in short:
    Without the flag the deploy stops before creating anything: `AlertEmail` must have a value.
    Avoid `--guided`; if you use it, answer N to "Save arguments to configuration file", or SAM
    writes the address into `backend/samconfig.toml`.
-   `AdminUsername` is in the command as the template still has it: until section 2.5, step
-   R12, the template also makes the pool of before several calendars, with its one account of
-   that name, which nothing uses and nobody signs in with. A new stack makes that pool too.
 3. **The first account is the super-user's**:
    `npm run bootstrap-superuser -w backend -- shared-calendar-api` (section 7.1), its address and
    password typed. The template makes no account in the pool of people: until this command has
@@ -766,11 +762,11 @@ Plan step 11 has the full list; in short:
 8. The page, which needs this stack: section 3.1.
 
 If the first create fails: CloudFormation rolls back, but cannot delete the protected
-resources (the tables `<stack>-hello-messages`, `<stack>-calendar` and `<stack>-mail`, and the two user pools), so the stack may end in
+resources (the tables `<stack>-hello-messages`, `<stack>-calendar` and `<stack>-mail`, and the pool of people), so the stack may end in
 `ROLLBACK_FAILED` or `ROLLBACK_COMPLETE`. Read the first `CREATE_FAILED` in
 `aws cloudformation describe-stack-events --stack-name shared-calendar-api` before changing
 anything. Cleaning up means deleting the stack while keeping those resources
-(`--retain-resources MessagesTable CalendarTable MailTable UserPool PeoplePool`), then switching off their deletion
+(`--retain-resources MessagesTable CalendarTable MailTable PeoplePool`), then switching off their deletion
 protection and deleting them by hand; the table names, fixed for a given stack name, would
 otherwise block the next deploy under that name.
 The same holds for removing the stack on purpose: every calendar's appointments and history are lost
@@ -1303,8 +1299,8 @@ release is section 2.5, run on 2026-11-30, its record section 5.13):
       calendar deleted from "All calendars" at section 2.5, step R10, its closing mail received.
 - [x] **The old layout's items deleted in the cloud** (section 2.5, step R10a): 316 items, to
       `total 0`.
-- [ ] **The old pool's two deploys** (section 2.5, step R12), after the release, when the
-      operator chooses.
+- [x] **The old pool's two deploys** (section 2.5, step R12): done on 2026-11-30, the smoke
+      test green after them (section 5.13).
 - [x] **The daily mail in Italian**, owed since `v3.1.0` (section 5.12): received at section
       2.5, step R10, with its two files.
 - [ ] **Part B of step m10 of `docs/EMAIL_PLAN.md`** (section 3.3): production access, the
@@ -1329,6 +1325,18 @@ release is section 2.5, run on 2026-11-30, its record section 5.13):
       account that never signed in (`docs/FRONTEND_WALK.md` section 2, checks 4a to 4d,
       walked on the local stack only, which shows neither the mail nor Cognito's own answers,
       `docs/ARCHITECTURE.md` section 8).
+- [ ] **A journey that fails on a second run in the same local tables**:
+      `backend/tests/integration/calendar.test.ts` empties the calendar table at its start and
+      leaves its weekly patterns behind (Monday 07:00 to 08:00, Wednesday 07:00 to 12:00);
+      "a proposal over two calendars" of `backend/tests/integration/assistant.test.ts` then
+      opens a window 04:00 to 08:00 fourteen days ahead and gets `409` when that day is a
+      Monday or a Wednesday. Seen at the release's second `verify` on one stack; fresh tables
+      (`local:down`, `local:up`) pass. To fix: the journey's window at hours no pattern of
+      the calendar journeys uses, or removed before it opens.
+- [ ] **The local API stalled once more** at the release (18:48, during a `verify`'s
+      journeys): the authorizer invoked again and again, no request answered, no new
+      container. Fresh tables and a restart of `local:api` passed. A watch that reports 180 s
+      with no answered request in the `local:api` log caught nothing on the run after.
 - [ ] Known, left as it is: **a missing route signs a person out of the page on the local
       stack only.** The local emulator answers an unknown path 403, as it answers a refused
       token, and the page reads that as a rejected session; in the cloud API Gateway's HTTP
@@ -2121,6 +2129,19 @@ read-only `aws` commands and the recordings by line, and saw no password, token 
   the sign-in in capitals (section 2.5, step R9); the client's write list was read instead.
 - **Cost:** the evaluation 1.99 US dollars at Anthropic; the smoke test's and the look's
   exchanges with the assistant, a few cents; fewer than 20 mails through SES.
+- **The old pool retired** (step R12), from `main` after the tag. The gate's `verify` failed
+  twice first: once on the second run in the same tables (a journey's known weakness, section
+  5.3), once on a stall of the local API; with fresh tables it passed at `37238a4`. Deploy 1
+  (`62fcf6d`), at 17:33 UTC: one change, `UserPool` Modify on `DeletionProtection`,
+  `RequiresRecreation` `Never`; the old pool `INACTIVE` after it, the pool of people `ACTIVE`.
+  Deploy 2 (`37238a4`), at 18:11 UTC: six Removes (`UserPool`, `UserPoolClient`, `AdminGroup`,
+  `UserGroup`, `AdminUser`, `AdminUserToGroup`), nothing else, no `FAILED` event; the
+  parameter `AdminUsername` gone from the stack; the pool of people the account's only pool.
+- **The smoke test after it**: the first run stopped after 7 lines PASS on the operator's
+  machine (`getaddrinfo ENOTFOUND` at AWS's sign-in service, a passing DNS failure); it removed
+  what it had made, both calendars gone 7 s later, their two accounts ended. The second run:
+  **86 PASS**, no FAIL, no SKIP, in 119 s. After it, no line of level `error` or `warn` in the
+  49 log groups, no 5xx in the access log, the five alarms `OK`.
 
 ## 6. A person's password: what to tell them
 

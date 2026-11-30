@@ -153,8 +153,8 @@ the plan's section 5 (`docs/RUNBOOK.md` section 2.5), each on the Product Owner'
 paid evaluation before the deploy, the API and the page deployed, the super-user and the first
 calendar made by hand, the smoke test and the operator's look in the cloud, and the old
 calendar's items deleted; nothing migrated, nothing fixed forward. The tag `v4.0.0` and the
-merge into `main` close it (`docs/RUNBOOK.md` section 5.13). The old pool is retired after
-it, from `main` (the plan's item R12).
+merge into `main` close it (`docs/RUNBOOK.md` section 5.13). The old pool was retired the
+same day, from `main` (the plan's item R12).
 
 ### Step 5. Production access, whenever AWS grants it
 
