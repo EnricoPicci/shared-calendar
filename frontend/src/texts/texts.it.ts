@@ -43,7 +43,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
       send: 'Invia il codice',
       code: 'Codice',
       another: 'Invia un altro codice',
-      back: 'Torna all’accesso',
+      back: 'Torna ad accedere',
     },
     password: {
       heading: 'Password',
@@ -296,7 +296,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
     changed: 'Password modificata.',
   },
   forgot: {
-    sent: 'Se questo indirizzo ha un account, gli è stato inviato un codice per e-mail. Scriva qui il codice, insieme alla nuova password. Se non ha mai effettuato l’accesso, il codice non viene inviato: chieda all’Amministratore di inviarle di nuovo l’invito.',
+    sent: 'Se questo indirizzo ha un account, vi è stato inviato un codice per e-mail. Scriva qui il codice, insieme alla nuova password. Se non ha mai effettuato l’accesso, il codice non viene inviato: chieda all’Amministratore di inviarle di nuovo l’invito.',
     codeEmpty: 'Scriva il codice ricevuto per e-mail.',
     changed: 'Password modificata. Acceda con la nuova password.',
   },

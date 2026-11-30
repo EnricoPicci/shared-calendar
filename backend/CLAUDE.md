@@ -30,8 +30,9 @@ Paths in this file are relative to `backend/`.
   `local:lambda` and the fake mail).
 - `scripts/`: shell scripts behind the npm scripts (`local-seed.sh`, `local-api.sh`,
   `local-lambda.sh`, `mail-send.sh`, `mail-daily.sh`, `verify.sh`, `deploy.sh`, `bootstrap-superuser.sh`, `test-user.sh`, `smoke.sh`,
-  `assistant-key.sh`, `assistant-eval.sh`, `budget.sh`, `check-sam.sh`; `target.sh`,
-  `cognito.mjs` and `parameters.mjs` are helpers of those).
+  `assistant-key.sh`, `assistant-eval.sh`, `budget.sh`, `check-sam.sh`, `old-items.sh`; `target.sh`,
+  `cognito.mjs`, `parameters.mjs` and `old-items.mjs` are helpers of those, the last tested in
+  `tests/unit/scripts/`).
 - `docker/`: files for the local stack (`cognito-local-config.json`; `fake-claude.mjs`, the
   fake Claude, whose answers are `tests/integration/fake-claude/answers.json`:
   `docs/ARCHITECTURE.md` section 8; `fake-mail.mjs`, the fake mail, a stand-in for SES).

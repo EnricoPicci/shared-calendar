@@ -359,11 +359,12 @@ reads them.
 
 ## 14. The forgotten password
 
-16 texts, added on 2026-11-30 (`docs/ARCHITECTURE.md` section 6.11): none of them was read by
-the Product Owner yet. The screen stands in the login's place; its field of the address is
-named by `html.login.email`, its two fields of the new password by the texts of "Password"
-(`html.password.newPassword`, `html.password.newPasswordAgain`), its last button by
-`html.common.save`, and what a new password misses by the hints of "Password", all unchanged.
+16 texts, added on 2026-11-30 (`docs/ARCHITECTURE.md` section 6.11), read by the Product Owner
+at the release, who settled the four doubts at the end of this section. The screen stands in
+the login’s place; its field of the address is named by `html.login.email`, its two fields of
+the new password by the texts of "Password" (`html.password.newPassword`,
+`html.password.newPasswordAgain`), its last button by `html.common.save`, and what a new password
+misses by the hints of "Password", all unchanged.
 
 On the sign-in screen and in the screen, 10 texts:
 
@@ -375,8 +376,8 @@ On the sign-in screen and in the screen, 10 texts:
 | `html.forgot.send` | Send the code | Invia il codice |
 | `html.forgot.code` | Code | Codice |
 | `html.forgot.another` | Send another code | Invia un altro codice |
-| `html.forgot.back` | Back to sign in | Torna all’accesso |
-| `forgot.sent` | If this address has an account, a code was sent to it by e-mail. Type the code here, with your new password. If you have never signed in, no code is sent: ask your Administrator to send the invitation again. | Se questo indirizzo ha un account, gli è stato inviato un codice per e-mail. Scriva qui il codice, insieme alla nuova password. Se non ha mai effettuato l’accesso, il codice non viene inviato: chieda all’Amministratore di inviarle di nuovo l’invito. |
+| `html.forgot.back` | Back to sign in | Torna ad accedere |
+| `forgot.sent` | If this address has an account, a code was sent to it by e-mail. Type the code here, with your new password. If you have never signed in, no code is sent: ask your Administrator to send the invitation again. | Se questo indirizzo ha un account, vi è stato inviato un codice per e-mail. Scriva qui il codice, insieme alla nuova password. Se non ha mai effettuato l’accesso, il codice non viene inviato: chieda all’Amministratore di inviarle di nuovo l’invito. |
 | `forgot.codeEmpty` | Type the code you received by e-mail. | Scriva il codice ricevuto per e-mail. |
 | `forgot.changed` | Password changed. Sign in with your new password. | Password modificata. Acceda con la nuova password. |
 
@@ -396,13 +397,13 @@ invitation:
 | `MailTexts.passwordCode.hello` | Hello, a new password was asked for your account of the shared calendar. | Buongiorno, è stata chiesta una nuova password per il suo account del calendario condiviso. |
 | `MailTexts.passwordCode.code` | Your code is {code}. | Il suo codice è {code}. |
 | `MailTexts.passwordCode.next` | Type it in the page where you asked for it, with your new password. The code works once and expires in 1 hour. | Lo scriva nella pagina in cui lo ha chiesto, insieme alla nuova password. Il codice vale una sola volta e scade dopo 1 ora. |
-| `MailTexts.passwordCode.unexpected` | If you did not ask for it, ignore this e-mail: your password stays as it is. | Se non lo ha chiesto lei, ignori questa e-mail: la sua password resta quella di prima. |
+| `MailTexts.passwordCode.unexpected` | If you did not ask for it, ignore this e-mail: your password stays as it is. | Se non lo ha chiesto lei, ignori questa e-mail: la sua password resta invariata. |
 
-Doubts on the Italian, for the Product Owner:
+The doubts on the Italian, as the Product Owner settled them:
 
 | Key | English | Italian | The doubt |
 |---|---|---|---|
-| `html.forgot.open` | Forgot your password? | Password dimenticata? | A question without a verb, as most Italian sites write it, so neither "lei" nor "tu"; "Ha dimenticato la password?" is the whole sentence, longer |
-| `forgot.sent` | …a code was sent to it by e-mail. | …gli è stato inviato un codice per e-mail. | "gli" stands for the address ("a questo indirizzo"); "vi è stato inviato" is more formal. The sentence is long, on purpose: it must be the same for every address and still tell a person who never signed in what to do |
-| `html.forgot.back` | Back to sign in | Torna all’accesso | A button, so in the form the other buttons have ("Accedi", "Invia il codice"); "accesso" for the sign-in screen is not used elsewhere as a name |
-| `MailTexts.passwordCode.unexpected` | …your password stays as it is. | …la sua password resta quella di prima. | "resta invariata" is shorter and more formal |
+| `html.forgot.open` | Forgot your password? | Password dimenticata? | Kept: a question without a verb, as most Italian sites write it, so neither "lei" nor "tu" |
+| `forgot.sent` | …a code was sent to it by e-mail. | …vi è stato inviato un codice per e-mail. | Changed from "gli è stato inviato": "vi" stands for the address, more formal. The sentence is long, on purpose: it must be the same for every address and still tell a person who never signed in what to do |
+| `html.forgot.back` | Back to sign in | Torna ad accedere | Changed from "Torna all’accesso", which named the sign-in screen by a word not used elsewhere: a verb, as the other buttons, within the button’s 24 characters |
+| `MailTexts.passwordCode.unexpected` | …your password stays as it is. | …la sua password resta invariata. | Changed from "resta quella di prima": shorter and more formal |

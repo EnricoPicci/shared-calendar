@@ -568,7 +568,7 @@ of before collides with one:
 | Table | What stays | What becomes of it |
 |---|---|---|
 | `calendar` | the old calendar whole: its lock, settings, types, patterns, overrides, windows, appointments, events, pointers, deleted-user markers | **The table has no expiry, and these items hold personal data**, the appointments with their notes and usernames. **The operator deletes them at step R10a**, once steps R9 and R10 are good |
-| `mail` | the old settings of the daily mail; the daily marks and the counts | the settings stay, harmless; the rest expires by itself |
+| `mail` | the old settings of the daily mail; the daily marks and the counts | the settings are deleted at step R10a with the calendar's items; the rest expires by itself |
 | `assistant` | conversations and daily use by the old pool's identifiers | never read; they expire by themselves within two days |
 | the old pool | every old account | untouched; nobody can use one. They go with the pool at step R12 |
 
@@ -630,13 +630,26 @@ linked to both calendars, all at addresses verified at SES**:
 
 **R10a. The items of the old layout deleted from the tables. Once steps R9 and R10 are
 good, and not before.** The items the new code never reads (the table of step R8), which
-hold personal data. By a command of the operator's that deletes by the old keys only and says
-how many items it found before it deletes
-(`docs/MULTI_CALENDAR_PLAN.md` section 5, item R10a). **The command is not written yet**: it
-is written, and tried on the local stack, in the release's brief, and this step is completed
-with its name and its lines then. Before it runs, look once more that the Excel file of step
-R5 is in hand: after it, the old appointments exist nowhere else. It is a command that
-deletes in the cloud: on the Product Owner's word, like every step.
+hold personal data. By the operator’s command `old-items` (`docs/COMMANDS.md` section 6), which
+names them by their old keys only and touches no key of a calendar or a person. Before it runs,
+look once more that the Excel file of step R5 is in hand: after it, the old appointments exist
+nowhere else. The deletion changes the cloud: on the Product Owner's word, like every step.
+
+1. The count, which changes nothing: `npm run old-items -w backend -- shared-calendar-api`. One
+   line per kind and `total <n>`. Read the counts against those of step R5: the appointments
+   of the old calendar, its types and patterns are there; the counts of `EVENT` and `APPT` are
+   the old calendar's whole history, not only what was still to come.
+2. The deletion: `npm run old-items -w backend -- shared-calendar-api --delete`. It prints the
+   count again and asks for the total to be typed; it then deletes, counts once more and must
+   end on `total 0`. Anything else is a stop.
+3. The count once more (step 1): `total 0`. Then the page and the first calendar looked at:
+   its week, its appointments, its Users, as before.
+
+Tried on the local stack: 17 old items written by hand beside the two seeded calendars, a
+wrong total typed and refused, the deletion to `total 0`, a second run "Nothing to delete";
+the seeded calendars' keys the same before and after, and the journey
+`backend/tests/integration/two-administrators.test.ts` green after it. The old mail's daily
+mark, written beside them, was left, as it expires by itself.
 
 **R11. The record, the tag, the merge.** The record in section 5, a new section 5.13: the
 commit, the change set's counts, the smoke test's lines, what the look showed, the cost.
@@ -1286,8 +1299,8 @@ release is section 2.5, and nothing of it has run):
 - [ ] **A `DELETE` with a body through the page's address in the cloud** (the deletion of a
       calendar from "All calendars"): never tried (`docs/MULTI_CALENDAR_PLAN.md` step cal15;
       section 2.5, step R10).
-- [ ] **The command that deletes the old layout's items is not written** (section 2.5, step
-      R10a): it is written and tried on the local stack in the release's brief.
+- [ ] **The old layout's items deleted in the cloud** (section 2.5, step R10a): the command
+      `old-items` is written and tried on the local stack, never run against the stack.
 - [ ] **The old pool's two deploys** (section 2.5, step R12), after the release, when the
       operator chooses.
 - [ ] **The daily mail in Italian**, owed since `v3.1.0` (section 5.12): at section 2.5, step

@@ -645,6 +645,22 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   after the creation deletes the account again. Run once per super-user. It asks no details: a
   super-user's `GET /me` answers them `null`. A super-user is removed by the operator in the
   Cognito console. Reads stdin: three lines, the address and the password twice.
+- `npm run old-items -w backend -- <stack|local> [--delete]` (`backend/scripts/old-items.sh`,
+  its logic in `backend/scripts/old-items.mjs`): the items of the layout of before several
+  calendars, which the new code never reads and which hold personal data
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 10.7), deleted once at the release
+  (`docs/RUNBOOK.md` section 2.5, step R10a). Without `--delete` it changes nothing: a
+  consistent scan of the keys of the tables `calendar` and `mail`, and one line per kind
+  (`LOCK`, `SETTINGS`, `TYPE`, `PATTERN`, `OVERRIDE`, `WINDOW`, `APPT`, `EVENT`, `APPTID#…`,
+  `DELETEDUSER#…`, and the old `SETTINGS` of the daily mail in `mail`) with its count, then
+  `total <n>`. With `--delete` (`<stack>`: your AWS login, **it changes the cloud**) it asks
+  for that total to be typed back, counts again and refuses if the total moved, deletes the
+  items one by one by their keys, counts once more and exits 1 unless the total is 0; a second
+  run says "Nothing to delete". The old keys are one list in the `.mjs`; it refuses to run when
+  an entry could match a key under `CALENDARS`, `CALNAME#…`, `CAL#…` or `PERSON#…`, and its
+  unit test (`backend/tests/unit/scripts/oldItems.test.ts`) says so. What expires by itself is
+  left: the old daily marks and counts of `mail`, the table `assistant`. It prints no key and no
+  item's content. Locally it takes `DYNAMODB_PORT`.
 - `npm run test-user -w backend -- <local|cloud> <email> <calendarId>`
   (`backend/scripts/test-user.sh`): makes one User of one calendar straight in Cognito and in
   the table `calendar` (`local`: the emulators; `cloud`: the stack of `backend/samconfig.toml`,

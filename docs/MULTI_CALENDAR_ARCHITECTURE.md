@@ -948,20 +948,18 @@ table; no key of today collides with one of these.
 
 | Table | Items of today's layout | What becomes of them |
 |---|---|---|
-| `calendar` | `LOCK`, `SETTINGS`, `TYPE`, `PATTERN`, `OVERRIDE`, `WINDOW`, `APPT`, `EVENT`, `APPTID#<appointmentId>`, `DELETEDUSER#<sub>` | They stay until somebody deletes them: the table has no expiry. **They hold personal data**, the appointments with their notes and usernames |
-| `mail` | the settings of the daily mail, the daily marks, the counts of a person's mails | The settings stay; the marks and the counts expire by themselves. The first calendar starts with the default: the daily mail on, at 7 |
+| `calendar` | `LOCK`, `SETTINGS`, `TYPE`, `PATTERN`, `OVERRIDE`, `WINDOW`, `APPT`, `EVENT`, `APPTID#<appointmentId>`, `DELETEDUSER#<sub>` | The table has no expiry. **They hold personal data**, the appointments with their notes and usernames: the operator deletes them at the release with the command `old-items` |
+| `mail` | the settings of the daily mail, the daily marks, the counts of a person's mails | The settings are deleted with the calendar’s old items, by the operator’s command `old-items` (`docs/COMMANDS.md` section 6); the marks and the counts expire by themselves. The first calendar starts with the default: the daily mail on, at 7 |
 | `assistant` | the conversations and the daily use, by the old pool's identifiers | Never read, since no new account has an old identifier; they expire by themselves |
 
 The accounts of the old pool are not touched: they stop working when the authorizer and the
 page turn to the new pool, and go with the old pool when it is removed (section 14.1).
 
-**To go back** to the release before is simpler for it: that code finds its calendar as it
-left it, appointments included, since nothing was moved or deleted.
-
-**Left to decide at the release:** when the old items of the table `calendar` are deleted,
-and by whom. While the way back is wanted they are its data; once the old pool is retired
-they are personal data nobody reads, to be removed by the operator, by hand or with a small
-command written then.
+**No way back, and the old items deleted at the release** (the Product Owner's decisions of
+2026-11-30, `docs/MULTI_CALENDAR_PLAN.md` section 5). A fault found after the release is fixed
+in the new code. Once the new code is checked in the cloud, the operator deletes the items of
+today's layout from the table `calendar`, and the old settings of the daily mail from the
+table `mail`, with a command that names them by their old keys and touches nothing else.
 
 ---
 

@@ -218,7 +218,9 @@ fi
 # them, which the links below are written with. The password is (re)set as permanent on every
 # run, so it is always the known one, and so are the details: first name, last name and postal
 # address, given as JSON, the only form of the AWS CLI that holds the address's line break. They
-# are invented: example.com receives no mail, and nobody lives there.
+# are invented: example.com receives no mail, and nobody lives there. A language chosen in an
+# earlier look at the page is taken away, since the pool outlives local:down: a seeded person
+# holds none, as the journeys and docs/FRONTEND_WALK.md expect.
 ensure_person() {
   local email=$1 password=$2 details=$3 id
   if ! idp admin-get-user --user-pool-id "$POOL_ID" --username "$email" >/dev/null 2>&1; then
@@ -227,6 +229,7 @@ ensure_person() {
   fi
   id=$(idp admin-get-user --user-pool-id "$POOL_ID" --username "$email" --query Username --output text)
   idp admin-update-user-attributes --user-pool-id "$POOL_ID" --username "$id" --user-attributes "$details"
+  idp admin-delete-user-attributes --user-pool-id "$POOL_ID" --username "$id" --user-attribute-names locale
   idp admin-set-user-password --user-pool-id "$POOL_ID" --username "$id" --password "$password" --permanent
   printf '%s' "$id"
 }
