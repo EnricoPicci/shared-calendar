@@ -92,9 +92,11 @@ if (WHO === 'alice') {
   await w.signIn(p, WHO, NEW); await w.signedIn(p);
   await f.locator('input[name=current]').fill('x'); await f.locator('input[name=next]').fill('y'); await f.locator('input[name=again]').fill('z');
   await w.nav(p, 'Week'); await w.weekReady(p); await w.nav(p, 'Password');
+  await f.waitFor({ state: 'visible' });
   const clear = (await f.locator('input[name=current]').inputValue()) === '' && (await f.locator('input[name=next]').inputValue()) === '';
   await p.locator('#app header a.to-calendars').click();
   await w.nav(p, 'Password');
+  await f.waitFor({ state: 'visible' });
   ck(89, clear && (await w.hash(p)) === '#/password' && (await f.isVisible()), await w.hash(p));
 } else {
   await w.signIn(p, WHO, NEW); await w.signedIn(p);

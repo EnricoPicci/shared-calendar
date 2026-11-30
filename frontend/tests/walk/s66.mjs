@@ -2,7 +2,7 @@
 import * as w from './lib.mjs';
 const { ck, TAG, one, vtext, vtexts } = w;
 await w.start();
-const settle = (p) => p.waitForTimeout(900);
+const settle = w.settling(900);
 const ad = await w.person('admin');
 await w.signIn(ad, 'admin'); await w.signedIn(ad); await w.weekReady(ad);
 const daily = ad.locator('#settings form.daily');
@@ -11,6 +11,10 @@ const inv = users.locator('dialog.invite');
 const OFF = `walk-${TAG}-off@example.com`;
 const loaded = () => ad.waitForFunction(() => !/Loading…/.test(document.querySelector('#settings').innerText), null, { timeout: 60000 });
 if (process.env.STAGE === 'off') {
+  // The API has just been restarted: the first call of a function may get no answer from its new
+  // container, so "Settings" is entered once before the time that is read.
+  await w.nav(ad, 'Settings'); await settle(ad); await loaded();
+  await w.nav(ad, 'Week'); await w.weekReady(ad);
   await w.nav(ad, 'Settings'); await settle(ad);
   await ad.waitForFunction(() => !/Loading…/.test(document.querySelector('#settings').innerText), null, { timeout: 60000 });
   const t257 = one(await ad.locator('#settings').innerText());

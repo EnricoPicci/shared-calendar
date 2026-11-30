@@ -199,6 +199,10 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   container starts on its first request (a second or two) and stays warm after. With every
   function started at once (`EAGER`), sam's start-up stalled now and then at about 37 functions,
   with nothing in its log.
+- **The API stops answering on a function's first request**, now and then, also with `LAZY`:
+  the log's last line is "Invoking <function>.handler" for a function with no container yet
+  (`docker ps` shows none for it), and every later request waits. The cause is not found.
+  Restart `local:api`; the journeys or the walk that were running are run again.
 - **Leftover Lambda containers.** `sam local` (warm containers) starts extra Lambda
   containers besides its warm ones and leaves them running when it stops. `local-api.sh` removes
   every container labelled `sam.cli.container.type=lambda` on the `shared-calendar-local`
@@ -561,6 +565,28 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     (`docs/FRONTEND_WALK.md`) need a restart between them.
   - Its date arithmetic imports `shared/src/calendar/time.ts` in node (Node ≥ 22.18, type
     stripping), like the smoke test's.
+- `npm run walk -w frontend` (`frontend/tests/walk/run.mjs`): walks `docs/FRONTEND_WALK.md` in
+  a browser without a window, by the scripts of `frontend/tests/walk/`, and reports each check.
+  - **Once per machine**, after `npm ci`: `npx playwright install chromium` fetches the browser
+    of the pinned Playwright (about 570 MB, kept outside the repository, in the user's cache).
+    After a change of Playwright's version, the same command again.
+  - Needs a fresh stack, seeded, and the page: `local:down`, `local:up`, `local:api`,
+    `local:lambda` (once `local:api` has built), `seed:local`, `dev`; and `DYNAMODB_PORT` as for
+    every command. It says which of them does not answer and stops.
+  - It runs the scripts in their order, in English at 1280 × 800, section 2 again in Italian,
+    and every screen at 390 × 844 in English, in Italian and in the padded test language. At
+    the end: one line per check and mode (the last result of a check wins), the checks of the
+    document no script recorded, the time of each mode; it exits 1 when a check is no or a
+    script stopped. `TAG=<tag>` names what the run creates (`walk-<tag>-a`, "Walk <tag>"); a
+    run without it makes its own.
+  - `-- --mail-off` also walks section 6.6 (checks 257 and 258): the runner **stops whatever
+    serves port 3000**, starts `local:api` in the background with `MAIL_STAGE` `off`, and after
+    the two checks starts it again with `on`. A `local:api` running in a terminal is ended by
+    it, and the one it leaves writes to a file of the temporary folder, whose path it prints.
+  - **What a green run proves and what it does not**, the order of the scripts and how to run
+    one alone: `frontend/tests/walk/README.md`. It writes `results-<tag>.jsonl` and `shots/`
+    in that folder, both git-ignored.
+  - Never while the integration tests of either package run: they share the one local stack.
 - `API_URL=… COGNITO_URL=… CLIENT_ID=… [DEFAULT_LANGUAGE=it] npm run build -w frontend` (`frontend/scripts/build.mjs`):
   writes `frontend/dist/` (git-ignored, emptied first): `index.html`, `style.css`, `app.js`
   (minified) and `app.js.map`, and prints their sizes. The three values come from the

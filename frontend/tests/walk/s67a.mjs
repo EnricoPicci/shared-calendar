@@ -2,7 +2,7 @@
 import * as w from './lib.mjs';
 const { ck, TAG, one, vtext } = w;
 await w.start();
-const settle = (p) => p.waitForTimeout(900);
+const settle = w.settling(900);
 const L = `walk-${TAG}-l@example.com`;
 const I = `walk-${TAG}-i@example.com`;
 
@@ -122,7 +122,9 @@ ck(269, e269 === 'La lingua non è stata cambiata. Il server non è raggiungibil
 await w.signOut(p);
 
 // 270
-await w.signIn(p, 'admin'); await w.signedIn(p); await w.weekReady(p); await w.today(p); await w.nextWeek(p);
+await w.signIn(p, 'admin'); await w.signedIn(p);
+// The sign-out kept the screen of the person before: the week is asked for by its address.
+await w.go(p, `#/calendars/${w.ADA}/week`); await w.weekReady(p); await w.today(p); await w.nextWeek(p);
 const bd = p.locator('#week dialog.book');
 await w.slot(p, 0, '09:00–10:00').click();
 await bd.waitFor({ state: 'visible' });

@@ -22,8 +22,8 @@ when those files are touched (`.claude/rules/frontend-views.md`).
 
 ## Folder map
 
-- `package.json` (deps `rxjs`, `@shared-calendar/shared`; dev dep `happy-dom`; scripts `dev`,
-  `build`, `seed:local`, `typecheck`, `lint`, `test:unit`, `test:integration`, `verify`,
+- `package.json` (deps `rxjs`, `@shared-calendar/shared`; dev deps `happy-dom` and `playwright`,
+  pinned to one version; scripts `dev`, `build`, `seed:local`, `walk`, `typecheck`, `lint`, `test:unit`, `test:integration`, `verify`,
   `deploy`), `tsconfig.json` (ES2022 + DOM + DOM.Iterable, no node types), `vitest.config.ts`.
   `template.yaml` (the hosting: a private bucket behind a CloudFront distribution) and
   `samconfig.toml` (its stack's name and region).
@@ -82,7 +82,10 @@ when those files are touched (`.claude/rules/frontend-views.md`).
 - `tests/unit/services/`, `tests/unit/logic/` (project `unit`, in node; `zone.ts`,
   `fixtures.ts`) and `tests/unit/views/` (project `views`, `happy-dom`; `page.ts`,
   `page.test.ts`, `shell.test.ts`) mirror `src/`; `tests/unit/scripts/bundle.test.ts` (project
-  `unit`) holds the bundle's constants; `tests/integration/` (`local.ts`,
+  `unit`) holds the bundle's constants; `tests/walk/` holds the scripts that walk
+  `docs/FRONTEND_WALK.md` in a browser (`npm run walk -w frontend`; its `README.md` says what a
+  green run proves), outside the lint and outside vitest, with `tests/unit/walk/walk.test.ts` for
+  their dates and their report; `tests/integration/` (`local.ts`,
   `login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
   `change-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
   `invitations.test.ts`, `mail.test.ts` and `calendars.test.ts` (both with `local:lambda`), `mail-settings.test.ts`; `assistant.test.ts`, against the fake Claude only: `claude.ts`,

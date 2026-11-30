@@ -5,7 +5,7 @@ await w.start();
 const ad = await w.person('admin');
 await w.signIn(ad, 'admin'); await w.signedIn(ad); await w.weekReady(ad);
 const SUN = 6;
-const settle = (p = ad) => p.waitForTimeout(900);
+const settle = w.settling(900, ad);
 const av = ad.locator('#availability');
 const pf = av.locator('form.create-pattern');
 const chg = av.locator('dialog.change');
@@ -69,7 +69,7 @@ ck(183, v183 === '08:05-12:05' && e183 === '11:05', `${v183} | ${e183}`);
 
 // 184
 const choose = od.locator('form.choose');
-await choose.locator('input[name=date]').fill(w.romeDate(13));
+await choose.locator('input[name=date]').fill(w.NEXT_SUNDAY);
 await choose.locator('button.submit').click(); await settle();
 await od.locator('button.edit').click();
 const add = od.locator('form.add-draft');
@@ -189,5 +189,5 @@ await del.locator('button.submit').click();
 await del.waitFor({ state: 'hidden', timeout: 15000 });
 await toNext(ad);
 ck(192, (await w.day(ad, SUN).locator('.block').count()) === 0, '');
-console.log('console errors:', [...ad.logs, ...al.logs].filter((l) => /^(error|pageerror)/.test(l)).filter((l) => !/script-src|status of 409/.test(l)).join(' || '));
+console.log('console errors:', w.consoleErrors([ad, al], /script-src|status of 409/).join(' || '));
 await w.stop();

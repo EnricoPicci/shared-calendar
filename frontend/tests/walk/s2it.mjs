@@ -108,7 +108,9 @@ await login.waitFor({ state: 'visible', timeout: 15000 });
 const n2 = await login.locator('p.notice').innerText();
 await w.signIn(p, 'carla');
 await w.signedIn(p);
-ck('4d it', n2.startsWith('Password modificata.'), n2);
+// After her sign-in the page follows the language her account holds: English once the English
+// run has signed her in, none (so the Italian of the sign-in screen) on a stack nobody walked.
+ck('4d it', n2.startsWith('Password modificata.') || n2.startsWith('Password changed.'), n2);
 await w.signOut(p);
 
 const errors = p.logs.filter((l) => l.startsWith('error') || l.startsWith('pageerror'));

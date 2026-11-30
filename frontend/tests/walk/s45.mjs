@@ -15,8 +15,61 @@ const chg = av.locator('dialog.change');
 const ren = av.locator('dialog.rename');
 const T = `walk-${TAG}`;
 const T2 = `walk-${TAG} two`;
-const WALK = w.romeDate(37);
-const settle = () => ad.waitForTimeout(900);
+const WALK = w.WALK_DATE;
+const settle = w.settling(900, ad);
+
+// 127
+let at = w.mark(ad);
+await w.nav(ad, 'Availability');
+await types.locator('ul.list li').first().waitFor();
+await settle();
+const q127 = w.since(ad, at).map(w.short);
+const typeRows = (await types.locator('ul.list li').allInnerTexts()).map(one);
+const patRows = (await pats.locator('.groups li').allInnerTexts()).map(one);
+const groups = (await pats.locator('.groups section.pattern-group h3, .groups section.pattern-group h4').allInnerTexts()).map(one);
+const cap = await tf.locator('input[name=capacity]').inputValue();
+ck(127, typeRows.some((r) => /^Piscina Edit Delete$/.test(r)) && typeRows.some((r) => /^Studio Edit Delete$/.test(r)) && cap === '1' && patRows.length === 8 && patRows.every((r) => /\d\d:\d\d – \d\d:\d\d/.test(r) && /20\d\d/.test(r)) &&
+  q127.length === 3 && q127.every((q) => q.includes(`/calendars/${w.ADA}/`)), `${typeRows.join(' / ')} | ${groups.join(',')} | ${patRows[0]} | ${q127.join(' ; ')}`);
+
+// 128
+at = w.mark(ad);
+await tf.locator('input[name=name]').fill('');
+await tf.locator('button.submit').click();
+const r128a = await vtexts(tf.locator('p.refusal'));
+await tf.locator('input[name=name]').fill('a'.repeat(41));
+await tf.locator('button.submit').click();
+const r128b = await vtexts(tf.locator('p.refusal'));
+const hint128 = await tf.locator('p.name-hint').innerText();
+ck(128, r128a.length === 1 && r128b.length === 1 && w.since(ad, at).length === 0, `${r128a} | ${r128b} | hint ${hint128}`);
+
+// 129
+await tf.locator('input[name=name]').fill('studio');
+await tf.locator('button.submit').click();
+await tf.locator('p.failure, p.refusal').filter({ hasText: /exists/ }).first().waitFor({ timeout: 15000 });
+const f129 = (await vtexts(tf.locator('p.failure, p.refusal'))).join();
+ck(129, f129 === 'A type with this name exists already. Choose another name.', f129);
+
+// 130
+await tf.locator('input[name=name]').fill(T);
+await tf.locator('button.submit').click();
+await types.locator('ul.list li', { hasText: new RegExp(`^${T}`) }).first().waitFor({ timeout: 15000 });
+await settle();
+ck(130, (await tf.locator('input[name=name]').inputValue()) === '', '');
+
+// 131
+const rowT = () => types.locator('ul.list li').filter({ has: ad.locator('.name', { hasText: new RegExp(`^${T}$`) }) });
+await rowT().locator('button.ask-rename').click();
+await ren.waitFor({ state: 'visible' });
+const v131 = [await ren.locator('input[name=name]').inputValue(), await ren.locator('input[name=capacity]').inputValue()];
+const f131 = await ad.evaluate(() => document.activeElement?.name);
+await ren.locator('input[name=name]').fill(T2);
+await ren.locator('button.submit').click();
+await ren.waitFor({ state: 'hidden', timeout: 15000 });
+const row2 = () => types.locator('ul.list li').filter({ has: ad.locator('.name', { hasText: new RegExp(`^${T2}$`) }) });
+await row2().waitFor();
+ck(131, v131.join('|') === `${T}|1` && f131 === 'name', `${v131} focus ${f131}`);
+
+// 132
 async function makePattern(day, from, to, type, opts = {}) {
   await pf.locator('select[name=weekday]').selectOption({ label: day });
   await clock(pf, 'start', from);
@@ -27,10 +80,84 @@ async function makePattern(day, from, to, type, opts = {}) {
   await pf.locator('button.submit').click();
   await settle();
 }
-const sunday = () => pats.locator("section.pattern-group", { hasText: "Sunday" });
-const row2 = () => types.locator("ul.list li").filter({ has: ad.locator(".name", { hasText: new RegExp(`^${T2}$`) }) });
-const sunRow = () => sunday().locator("li").filter({ hasText: "05:00 – " }).first();
-let at; await w.nav(ad, "Availability"); await settle();
+const sunday = () => pats.locator('section.pattern-group', { hasText: 'Sunday' });
+await makePattern('Sunday', '05:00', '07:00', T2, { validUntil: w.NEXT_SUNDAY });
+const sun132 = one(await sunday().innerText().catch(() => ''));
+ck(132, /05:00 – 07:00/.test(sun132) && sun132.includes(T2) && / to /.test(sun132), sun132);
+
+// 133
+at = w.mark(ad);
+await w.nav(ad, "Week"); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad);
+const s133 = await w.day(ad, 6).locator('button.slot').allInnerTexts();
+const legend = await ad.locator('#week .legend').innerText();
+const nav133 = w.since(ad, at).some((r) => r.u.endsWith('5173/') || r.u.includes('index.html'));
+ck(133, s133.map(one).join('|') === '05:00–06:00 free|06:00–07:00 free' && legend.includes(T2) && !nav133, `${s133.map(one).join('|')} | ${one(legend)}`);
+
+// 134
+await w.nav(ad, 'Availability'); await settle();
+at = w.mark(ad);
+await pf.locator("select[name=typeId]").evaluate((s) => { s.selectedIndex = -1; });
+await pf.locator('input[name=validFrom]').fill('');
+await pf.locator('button.submit').click();
+
+const r134a = await vtexts(pf.locator('p.refusal'));
+const inv134 = await pf.locator('[aria-invalid=true]').count();
+await pf.locator('select[name=typeId]').selectOption({ label: T2 });
+await pf.locator('input[name=validFrom]').fill(w.romeDate(10));
+await pf.locator('input[name=validUntil]').fill(w.romeDate(5));
+await pf.locator('button.submit').click();
+const r134b = await vtexts(pf.locator('p.refusal'));
+ck(134, r134a.length === 2 && inv134 === 2 && r134b.length === 1 && w.since(ad, at).length === 0, `${r134a.join(' / ')} | ${r134b.join(' / ')}`);
+await pf.locator('input[name=validFrom]').fill(w.romeDate(0));
+await pf.locator('input[name=validUntil]').fill(w.NEXT_SUNDAY);
+
+// 135
+await makePattern('Sunday', '06:00', '08:00', T2);
+const f135 = (await vtexts(pf.locator('p.failure, p.refusal'))).join(' / ');
+ck(135, /overlap|covers part/.test(f135), f135);
+
+// 136
+await row2().locator('button.ask-delete').click();
+await del.waitFor({ state: 'visible' });
+const q136 = await del.locator('p.question').innerText();
+await del.locator('button.submit').click();
+await del.locator('p.error').filter({ hasText: /./ }).waitFor({ timeout: 15000 });
+const e136 = await del.locator('p.error').innerText();
+await del.locator('button.keep').click();
+ck(136, /Please confirm/.test(await del.getAttribute('aria-labelledby') ? await ad.locator('#availability-delete-title').innerText() : '') && q136.includes(T2) && /in use/.test(e136), `${q136} | ${e136}`);
+
+// 137
+const sunRow = () => sunday().locator('li').filter({ hasText: '05:00 – ' }).first();
+await sunRow().locator('button.ask-change').click();
+await chg.waitFor({ state: 'visible' });
+const v137 = `${await chg.locator('select[name=start-hour]').inputValue()}:${await chg.locator('select[name=start-minute]').inputValue()}-${await chg.locator('select[name=end-hour]').inputValue()}:${await chg.locator('select[name=end-minute]').inputValue()}`;
+await chg.locator('select[name=end-hour]').selectOption('24');
+const min24 = await chg.locator('select[name=end-minute] option').allInnerTexts();
+await chg.locator('button.submit').click();
+await chg.waitFor({ state: 'hidden', timeout: 15000 }); await settle();
+const r137 = one(await sunRow().innerText());
+await sunRow().locator('button.ask-change').click();
+await chg.locator('select[name=end-hour]').selectOption('07');
+await chg.locator('button.submit').click();
+await chg.waitFor({ state: 'hidden', timeout: 15000 }); await settle();
+ck(137, v137 === '05:00-07:00' && min24.join() === '00' && /05:00 – 24:00/.test(r137) && /05:00 – 07:00/.test(one(await sunRow().innerText())), `${v137} | ${r137}`);
+
+// 138
+const year = w.TODAY.slice(0, 4);
+if (w.TODAY.slice(5, 7) === '01') w.notToday(138, 'the January of this year has not ended in January');
+else {
+  await makePattern('Sunday', '01:00', '02:00', T2, { validFrom: `${year}-01-01`, validUntil: `${year}-01-31` });
+  const ended = sunday().locator('li').filter({ hasText: '01:00 – 02:00' });
+  const t138 = one(await ended.innerText());
+  const op138 = await ended.evaluate((e) => getComputedStyle(e).opacity + ' ' + getComputedStyle(e).color);
+  await ended.locator('button.ask-delete').click();
+  await del.locator('button.submit').click();
+  await del.waitFor({ state: 'hidden', timeout: 15000 }); await settle();
+  ck(138, /ended/.test(t138) && (await ended.count()) === 0, `${t138} | ${op138}`);
+}
+await pf.locator('input[name=validFrom]').fill(w.romeDate(0));
+await pf.locator('input[name=validUntil]').fill('');
+
 // 139
 await w.nav(ad, "Week"); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad);
 const bd = ad.locator('#week dialog.book');
@@ -171,8 +298,8 @@ await draft.waitFor({ state: 'hidden', timeout: 15000 }); await settle();
 const q151 = w.since(ad, at).map(w.short);
 const t151 = one(await od.locator('.as-now').innerText());
 const back151 = await od.locator('button.back').isVisible();
-await w.nav(ad, "Week"); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad, 5);
-const wi = 2;
+await w.nav(ad, "Week"); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad, w.WALK_WEEKS);
+const wi = w.WALK_COLUMN;
 const walkDay = one(await w.day(ad, wi).innerText());
 await w.nextWeek(ad);
 const nextWed = one(await w.day(ad, wi).innerText());
@@ -196,7 +323,7 @@ await clock(aw, 'start', '14:30'); await clock(aw, 'end', '15:30');
 await aw.locator('select[name=typeId]').selectOption({ label: 'Studio' });
 await aw.locator('button.submit').click(); await settle();
 const f152 = (await vtexts(aw.locator('p.failure, p.refusal'))).join(' / ');
-await w.nav(ad, "Week"); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad, 5);
+await w.nav(ad, "Week"); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad, w.WALK_WEEKS);
 const wk152 = one(await w.day(ad, wi).innerText());
 ck(152, same152 && extras.some((e) => /16:00 – 17:00 Studio Delete/.test(e)) && /16:00–17:00/.test(wk152) && /covers part|overlap/.test(f152), `${extras.join(' / ')} | ${f152}`);
 
@@ -240,7 +367,7 @@ await del.locator('button.keep').click();
 ck(153, [t153a, t153b, t153c, t153d].every((t) => /1 appointment is in the way:|appointments are in the way:/.test(t)) && /extra windows stay/i.test(q153), `${t153a} | ${q153} | ${t153b} | ${t153c} | ${t153d}`);
 
 // 154
-await w.nav(ad, "Week"); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad, 5);
+await w.nav(ad, "Week"); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad, w.WALK_WEEKS);
 for (const t of ['14:00', '16:00']) {
   await w.appt(ad, wi, t).click();
   await ad.locator('#detail button.cancel').click();
@@ -252,7 +379,7 @@ await od.locator('button.make-closed').click();
 await del.locator('button.submit').click();
 await del.waitFor({ state: 'hidden', timeout: 15000 }); await settle();
 const t154a = one(await od.locator('.as-now').innerText());
-await w.nav(ad, "Week"); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad, 5);
+await w.nav(ad, "Week"); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad, w.WALK_WEEKS);
 const wk154 = await w.day(ad, wi).locator('button.slot').allInnerTexts();
 await w.nav(ad, 'Availability'); await settle();
 if (!(await od.locator('.shown').isVisible())) { await choose.locator('input[name=date]').fill(WALK); await choose.locator('button.submit').click(); await settle(); }
@@ -288,5 +415,5 @@ const typeRows155 = (await types.locator('ul.list li .name').allInnerTexts()).ma
 const pat155 = await pats.locator('.groups li').count();
 ck(155, /19:00 – 20:00/.test(given155) && !/19:00/.test(given155b) && typeRows155.sort().join(',') === ['Piscina', 'Studio', `${T} early`].sort().join(',') && pat155 === 8, `${given155} | ${typeRows155} | ${pat155}`);
 
-console.log('console errors:', ad.logs.filter((l) => /^(error|pageerror)/.test(l)).filter((l) => !/Failed to load resource|script-src/.test(l)).join(' || '));
+console.log('console errors:', w.consoleErrors([ad], /Failed to load resource|script-src/).join(' || '));
 await w.stop();

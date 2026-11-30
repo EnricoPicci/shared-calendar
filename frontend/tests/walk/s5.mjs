@@ -12,7 +12,7 @@ const rows = all.locator('ul.list li.calendar-row');
 const row = (name) => rows.filter({ has: su.locator('.name', { hasText: new RegExp(`^${name}$`) }) });
 const NAME = `Walk ${TAG}`;
 const Z = `walk-${TAG}-z@example.com`;
-const settle = (p = su) => p.waitForTimeout(900);
+const settle = w.settling(900, su);
 const focusCls = (p = su) => p.evaluate(() => document.activeElement?.className ?? '');
 
 // 203
@@ -132,6 +132,8 @@ const nav210 = (await w.navLinks(su)).join('|');
 const seen = {};
 for (const s of ['Settings', 'Users', 'Availability', 'My details', 'Password', 'Week']) {
   await w.nav(su, s); await settle();
+  // A new calendar's functions may start cold: the screen is read once it has loaded.
+  await su.waitForFunction(() => !/Loading…/.test(document.querySelector('main.screen > section:not([hidden])')?.innerText ?? ''), null, { timeout: 60000 });
   const sec = w.screen(su);
   seen[s] = one(await sec.innerText());
 }
@@ -274,5 +276,5 @@ await panel.locator('#assistant-name').click(); await su.waitForTimeout(1500);
 const again = (await panel.locator('ol.messages li').allInnerTexts()).at(-1);
 await panel.locator('button.end').click();
 ck(218, ans.includes('Hello. I am the assistant of the shared calendar.') && Object.keys(body).sort().join() === 'language,text' && bar && again === ans, `${JSON.stringify(Object.keys(body))}`);
-console.log('console errors:', [...su.logs, ...z.logs].filter((l) => /^(error|pageerror)/.test(l)).filter((l) => !/script-src|status of 40[09]/.test(l)).join(' || '));
+console.log('console errors:', w.consoleErrors([su, z], /script-src|status of 40[09]/).join(' || '));
 await w.stop();

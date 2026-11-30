@@ -12,5 +12,5 @@ coverage/
 .verify-ok
 future-improvements.md
 # What a run of the walk scripts writes: its results and its screenshots.
-frontend/walk/results-*.jsonl
-frontend/walk/shots/
+frontend/tests/walk/results-*.jsonl
+frontend/tests/walk/shots/

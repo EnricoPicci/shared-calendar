@@ -7,11 +7,12 @@ const PADDED = process.env.PADDED === '1';
 const LANG = process.env.LANG_ ?? 'en';
 const mode = PADDED ? 'padded' : LANG;
 await w.start();
-const settle = (p) => p.waitForTimeout(700);
+const settle = w.settling(700);
 const report = {};
-const go = (p, h) => p.evaluate((x) => { location.hash = x; }, h);
+const go = w.go;
 
-async function look(p, who, label) {
+// `except`: places whose words are the server's or a person's, which ?padded does not pad.
+async function look(p, who, label, except = '') {
   await settle(p);
   const problems = [];
   if (!(await w.noSideScroll(p))) problems.push('side scroll');
@@ -37,7 +38,7 @@ async function look(p, who, label) {
     return [...new Set(out)];
   });
   problems.push(...r);
-  if (PADDED) { const m = await w.missed(p); if (m.length) problems.push(`missed: ${m.join(' | ')}`); }
+  if (PADDED) { const m = await w.missed(p, except); if (m.length) problems.push(`missed: ${m.join(' | ')}`); }
   if (problems.length) { report[`${who}: ${label}`] = problems; console.log(`  ${who}: ${label}: ${problems.join(' ; ')}`); }
   await w.shot(p, `${mode}-${who}-${label.replace(/\W+/g, '_')}`);
 }
@@ -86,7 +87,7 @@ const T = (en, it) => (LANG === 'it' ? it : en);
   await go(p, `#/calendars/${w.ADA}/availability`); await settle(p);
   await look(p, 'admin', 'availability');
   const od = p.locator('#availability section.one-date');
-  await od.locator('form.choose input[name=date]').fill(w.romeDate(37)); await od.locator('form.choose button.submit').click(); await settle(p);
+  await od.locator('form.choose input[name=date]').fill(w.WALK_DATE); await od.locator('form.choose button.submit').click(); await settle(p);
   await look(p, 'admin', 'a single date');
   await od.locator('button.edit').click(); await look(p, 'admin', 'this day only');
   const lists = await p.locator('#availability .draft form.add-draft select').evaluateAll((ss) => ss.filter((s) => s.offsetParent).map((s) => s.scrollWidth <= s.clientWidth + 1));
@@ -104,7 +105,7 @@ const T = (en, it) => (LANG === 'it' ? it : en);
   await p.locator('#assistant input[name=message]').fill('fake: e-mail me my appointments of the mail journey');
   await p.locator('#assistant input[name=message]').press('Enter');
   await p.locator('#assistant .proposal button.decline').waitFor({ state: 'visible', timeout: 30000 }).catch(() => {});
-  await look(p, 'admin', 'assistant proposal');
+  await look(p, 'admin', 'assistant proposal', '#assistant .proposal, #assistant ol.messages');
   await p.locator('#assistant .proposal button.decline').click().catch(() => {}); await settle(p);
   await p.locator('#assistant button.end').click().catch(() => {});
   if (LANG === 'it' || PADDED) { await go(p, '#/me'); await settle(p); await p.locator('#me select[name=language]').selectOption('en').catch(() => {}); await p.waitForTimeout(1200); }

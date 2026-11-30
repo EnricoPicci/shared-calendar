@@ -201,7 +201,13 @@ stays at the root.
 │   │   ├── unit/                # mirrors src/ (plus services/fixtures.ts, logic/zone.ts and
 │   │   │                        # logic/fixtures.ts, views/page.ts); integration/claude.test.ts,
 │   │   │                        # the test of the journeys' check of which Claude is wired;
-│   │   │                        # scripts/bundle.test.ts, the bundle's constants
+│   │   │                        # scripts/bundle.test.ts, the bundle's constants; walk/walk.test.ts,
+│   │   │                        # the dates and the report of the walk's scripts
+│   │   ├── walk/                # the scripts that walk docs/FRONTEND_WALK.md in a browser
+│   │   │                        # (Playwright), run by npm run walk -w frontend: lib.mjs,
+│   │   │                        # dates.mjs, report.mjs, run.mjs and one s*.mjs per part;
+│   │   │                        # README.md says what a green run proves. Plain .mjs, outside
+│   │   │                        # the lint and outside vitest
 │   │   └── integration/         # login, logout and the services' journeys against the local stack;
 │   │                            # local.ts, their helpers: the sign-in by address, the two
 │   │                            # seeded calendars, the throw-away people made straight in the

@@ -1,6 +1,6 @@
 # Shared Calendar: a faster walk, as safe as today's (plan)
 
-**Version:** v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+**Version:** v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
 standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
 (section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
 written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
@@ -489,8 +489,8 @@ are estimates, **to be replaced by measures in the "As done" of steps k1, k2 and
 
 | Level | Today | After k1 and k2 | After k8 |
 |---|---|---|---|
-| The release's walk, by a session | About 60 minutes, and two restarts of the stack | About 25 minutes: one clean run of the kept scripts (about 15 minutes, of which 8 are sleeps), the modes at 390, reading the result. No restart | About 20 to 25 minutes, unattended: the sleeps are gone, the keyboard and the fuller conditions take some of that back |
-| The whole English walk | Not run alone | About 15 minutes | About 10 to 12 minutes |
+| The release's walk, by a session | About 60 minutes, and two restarts of the stack | **14 min 34 s, measured** (step k1): one clean run of the kept scripts in every mode, section 6.6 included, on a stack that takes 48 s to start; then reading the result. The restart goes with step k2 | About 20 to 25 minutes, unattended: the sleeps are gone, the keyboard and the fuller conditions take some of that back |
+| The whole English walk | Not run alone | **10 minutes, measured** (step k1) | About 10 to 12 minutes |
 | The texts' walk | The record of `v3.1.0`: section 18 at two widths, a script written for it, most of a session | About 15 minutes, the scripts of 6.7 and the two looks | About 8 to 10 minutes |
 | The screen's walk | A script written for the step each time: 10 to 20 minutes | The kept script of the section: about 5 minutes with its set-up | 1 to 4 minutes |
 | By hand, by a person, whole | Not measured; a day's work | The same | Shorter by the `[T]` checks, about thirty |
@@ -618,6 +618,43 @@ what the step names. A session that starts in the middle reads the last "As done
   page, script and document is wrong. The time of the run in the note.
 - **Where:** the scripts move to `frontend/tests/walk/` as they are, still `.mjs` and still out
   of lint until steps k3 to k7 rewrite them section by section.
+
+**As done (2026-11-30).** Built as planned: Playwright 1.64.1 pinned in `frontend` (the
+version the release's scripts were written and run with; its Chromium is fetched by
+`npx playwright install chromium`, `docs/COMMANDS.md` section 5; `npm run audit -w backend`
+finds 0 vulnerabilities), the 21 scripts kept in `frontend/tests/walk/` with the eleven copies
+deleted, the dates by rule (`dates.mjs`, with tests on every weekday, over a change of year and
+of the clocks), the copied helpers once in `lib.mjs`, the runner `npm run walk -w frontend`
+with its report (`report.mjs`, tested) and the folder's `README.md` with the limits of finding
+F3. **What differed.** (1) The copies were not plain copies: three held a later correction,
+taken into the script that stays (check 47's date and check 49's sheet name from `s3b`, the
+wait for "Loading…" of check 210 from `s210`, check 275 at 390 from `s275`, now in `s390b` in
+Italian); the three that threw were copies, and went with them. (2) **The release had recorded
+sixteen checks as yes by hand** after its scripts said no or stopped (4d in Italian, 55, 59,
+61, 63, 66, 76, 85, 89, 92, 101, 108, 281, the padded look at 390, and 220, 229 and 283 at
+390), and walked 109 and 110 by hand: finding F2 did not know it. Each was a script's fault
+(a wait missing, a hidden element read, a late request of the screen before counted, a wrong
+expected value) and is corrected, so that the green is the scripts' own; no fault of the page
+was found. Besides those: check 81 (the same late request as 61), check 257 after the API's
+restart (a first call with no answer), the tag written into the padded look's list of typed
+words, and `s67c`, which looked for an appointment in the week of today. (3) Three corrections
+change what a condition asks, each to what the document says: check 59 allows the screen's own
+`GET /me` and refuses a second; check 229 asks the card to take the width its parent gives
+(315 px at 390), not 340 px; check 283 counts the lines of the striped block's words, not 40
+px of height. (4) Check 104 from Friday on, and check 138 in January, are reported "not walked
+today, by its text". (5) **The day was a Monday**, as the release's: the run does not show the
+dates right on another weekday; the tests of `dates.mjs` do, and the first run on another day
+will. **Measured**, on this machine: a fresh stack ready in 48 s (`local:up` 31 s, the API 10
+s more, the mailer's invoke 2 s, the seed 5 s); the whole run **14 min 34 s** with section 6.6
+(two restarts of the API by the runner, 10 s each): English at 1280 10 min, section 2 in
+Italian 3 s, the 390 looks and checks 80 s in English, 107 s in Italian, 73 s padded. 310
+lines yes, none no; not recorded: 109, 110, 230. It took four runs: one of them lost eight
+scripts to the stall of `sam local` on a function's first call (`docs/COMMANDS.md` section
+3.3), which no script can prevent. **For steps k4 to k7:** check 63 could say that the sent
+text stays in the field while the assistant works (what is typed meanwhile is typed over it);
+check 229's "takes the width" and check 220's Italian "Superutente" are now what the scripts
+look for. **Step k2 finds ready** the runner, to which the reset is added first and last, and
+a run that leaves 9 accounts, the day's counts spent and the early types removed by `s48`.
 
 ### Step k2 — A known state without a restart
 

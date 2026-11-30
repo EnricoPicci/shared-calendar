@@ -3,10 +3,10 @@ import * as w from './lib.mjs';
 import { execSync } from 'node:child_process';
 const { ck, TAG, one, vtext, vtexts } = w;
 await w.start();
-const settle = (p) => p.waitForTimeout(800);
+const settle = w.settling(800);
 const REPO = w.REPO;
 const L = `walk-${TAG}-l@example.com`;
-const go = (p, h) => p.evaluate((x) => { location.hash = x; }, h);
+const go = w.go;
 
 // 273 as alice (Italian since the sweep) and admin
 const al = await w.person('alice');
@@ -29,15 +29,17 @@ await go(al, `#/calendars/${w.ADA}/week`); await w.weekReady(al); await w.today(
 const label = await al.locator('#week .week-label').innerText();
 const day0 = (await al.locator('#week .days .day h3').first().innerText());
 const legend = one(await al.locator('#week .legend').innerText());
+// Next week always holds an appointment of hers from the seed; the week of today holds none late in a week.
+await w.nextWeek(al);
 await al.locator('#week button.appointment').first().click();
 const booked = one(await al.locator('#detail').innerText());
 await al.keyboard.press('Escape');
 await go(ad, `#/calendars/${w.ADA}/availability`); await settle(ad);
 const od = ad.locator('#availability section.one-date');
-await od.locator('form.choose input[name=date]').fill(w.romeDate(37)); await od.locator('form.choose button.submit').click(); await settle(ad);
+await od.locator('form.choose input[name=date]').fill(w.WALK_DATE); await od.locator('form.choose button.submit').click(); await settle(ad);
 const full = await od.locator('p.date-words').innerText();
 const days = await ad.locator('#availability form.create-pattern select[name=weekday] option').allInnerTexts();
-ck(274, /^\d+ (gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic) – \d+ (gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic) \d{4}$/.test(label) && /^lun \d+ nov$/.test(day0) && /Prenotato da lei il/.test(booked) && full === 'mercoledì 6 gennaio 2027' &&
+ck(274, /^\d+ (gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic) – \d+ (gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic) \d{4}$/.test(label) && /^lun \d+ (gen|feb|mar|apr|mag|giu|lug|ago|set|ott|nov|dic)$/.test(day0) && /Prenotato da lei il/.test(booked) && full === w.dateWords(w.WALK_DATE, 'it-IT') &&
   days.join() === 'lunedì,martedì,mercoledì,giovedì,venerdì,sabato,domenica' && legend.indexOf('Piscina') < legend.indexOf('Studio'), `${label} | ${day0} | ${full} | ${legend}`);
 
 // 275
@@ -90,7 +92,7 @@ const m280 = (await w.mails(L)).at(-1);
 const rows280 = m280 ? await w.xlsx(m280) : [];
 const txt280 = `${m280?.text ?? ''}`;
 // the booked appointment is next week: ask a mail of next week too, through the command that counts nothing
-execSync(`DYNAMODB_PORT=8002 npm run mail:send -w backend -- mine ${L} ${w.romeDate(7)} ${w.romeDate(13)} >/dev/null 2>&1`, { cwd: REPO });
+execSync(`npm run mail:send -w backend -- mine ${L} ${w.NEXT_MONDAY} ${w.NEXT_SUNDAY} >/dev/null 2>&1`, { cwd: REPO });
 await l.waitForTimeout(4000);
 const m280b = (await w.mails(L)).at(-1);
 const rows280b = m280b ? await w.xlsx(m280b) : [];
@@ -113,13 +115,13 @@ const m281 = (await w.mails('admin@example.com')).at(-1);
 const head281 = (await w.xlsx(m281))[0].join('|');
 const hour = Number((await (async () => { await go(ad, `#/calendars/${w.ADA}/settings`); await settle(ad); return ad.locator('#settings form.daily input[name=dailyHour]').inputValue(); })()).slice(0, 2));
 const tomorrow = w.romeDate(1);
-const instant = `${tomorrow}T${String(hour - 1).padStart(2, '0')}:00:00.000Z`;
-const out = execSync(`DYNAMODB_PORT=8002 npm run mail:daily -w backend -- ${instant} 2>&1`, { cwd: REPO }).toString();
+const instant = w.instantAt(tomorrow, hour);
+const out = execSync(`npm run mail:daily -w backend -- ${instant} 2>&1`, { cwd: REPO }).toString();
 await ad.waitForTimeout(8000);
 const daily = (await w.mails('admin@example.com')).filter((m) => m.subject.startsWith('Calendario «Studio Ada»: prossimi 7 giorni')).at(-1);
 const bruno = (await w.mails('bruno@example.com')).filter((m) => /Studio Bruno/.test(m.subject)).at(-1);
 ck(281, (await w.mails('admin@example.com')).length >= nAd + 1 && /^Calendario «Studio Ada», dal /.test(m281.subject) && m281.attachments[0].fileName === `calendario-dal-${af}-al-${atv}.xlsx` && head281.startsWith('Data|Inizio|Fine|Tipo|E-mail|Nome|Cognome') &&
-  /"outcome": "started"/.test(out) && daily && daily.attachments.map((a) => a.fileName).join() === `calendario-prossimi-7-giorni-${tomorrow}.xlsx,calendario-copia-dal-${w.romeDate(0).slice(0, 5)}${String(Number(w.romeDate(0).slice(5, 7)) - 1).padStart(2, '0')}-01.xlsx` &&
+  /"outcome": "started"/.test(out) && daily && daily.attachments.map((a) => a.fileName).join() === `calendario-prossimi-7-giorni-${tomorrow}.xlsx,calendario-copia-dal-${w.firstOfMonthBefore(tomorrow)}.xlsx` &&
   (!bruno || /^Calendar "Studio Bruno"/.test(bruno.subject)), `${m281.subject} | ${head281} | instant ${instant} | ${daily?.subject} ${daily?.attachments.map((a) => a.fileName)} | bruno: ${bruno?.subject ?? 'none (not the hour)'}`);
 
 // 282
@@ -144,6 +146,6 @@ await su.locator('#me select[name=language]').selectOption('en');
 await su.locator('#app nav a.nav-link', { hasText: 'My details' }).waitFor({ timeout: 15000 });
 await w.signOut(su);
 const en = /Sign in/.test(await su.locator('#login').innerText());
-const errs = [...al.logs, ...ad.logs, ...l.logs, ...su.logs].filter((x) => /^(error|pageerror)/.test(x)).filter((x) => !/script-src|status of 40[0-9]|ERR_INTERNET_DISCONNECTED/.test(x));
+const errs = w.consoleErrors([al, ad, l, su], /script-src|status of 40[0-9]|ERR_INTERNET_DISCONNECTED/);
 ck(282, users282 === 'Alice Liddell,Carla Fracci' && en && errs.length === 0, `${users282} | ${errs.join(' || ')}`);
 await w.stop();

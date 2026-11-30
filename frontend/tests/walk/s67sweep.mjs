@@ -6,7 +6,7 @@ const { ck, TAG, one } = w;
 const PADDED = process.env.PADDED === '1';
 const WHO = (process.env.WHO ?? 'admin,alice,superuser').split(',');
 await w.start();
-const settle = (p) => p.waitForTimeout(700);
+const settle = w.settling(700);
 const report = {};
 
 async function look(p, who, label) {
@@ -37,7 +37,7 @@ async function signInIt(name) {
   await w.signIn(p, name); await w.signedIn(p); await settle(p);
   return p;
 }
-const go = (p, end) => p.evaluate((h) => { location.hash = h; }, end);
+const go = w.go;
 
 if (WHO.includes('admin')) {
   const p = await signInIt('admin');
@@ -62,7 +62,7 @@ if (WHO.includes('admin')) {
   await p.locator('#users form button.submit').first().click(); await look(p, 'admin', 'users, last look'); await close(p);
   await go(p, `#/calendars/${w.ADA}/availability`); await settle(p);
   const od = p.locator('#availability section.one-date');
-  await od.locator('form.choose input[name=date]').fill(w.romeDate(37)); await od.locator('form.choose button.submit').click(); await settle(p);
+  await od.locator('form.choose input[name=date]').fill(w.WALK_DATE); await od.locator('form.choose button.submit').click(); await settle(p);
   await look(p, 'admin', 'availability, a single date');
   await od.locator('button.edit').click(); await look(p, 'admin', 'availability, this day only');
   await od.locator('button.discard').click();

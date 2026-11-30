@@ -27,8 +27,8 @@ async function setUp(who, days) {
   }
   return p;
 }
-const ad = await setUp('admin', [25, 26, 27]);
-const br = await setUp('bruno', [13]);
+const ad = await setUp('admin', w.EARLY_DAYS);
+const br = await setUp('bruno', [w.THIRTEENTH_DAY]);
 await br.context().close();
 
 // walk-<tag>-a brought in.
@@ -38,6 +38,7 @@ const field = panel.locator('input[name=message]');
 const send = panel.locator('button.send');
 const remaining = () => panel.locator('p.remaining').innerText();
 const msgs = () => panel.locator('ol.messages li').allInnerTexts();
+// Sends a message and waits for its answer, a refusal or a proposal to be in the panel.
 async function say(p, text) {
   const pn = p.locator('#assistant');
   const before = await pn.locator('ol.messages li').count();
@@ -46,6 +47,8 @@ async function say(p, text) {
   await p.waitForFunction((n) => document.querySelectorAll('#assistant ol.messages li').length >= n + 2 || document.querySelector('#assistant p.error')?.textContent || !document.querySelector('#assistant .proposal')?.hidden, before, { timeout: 30000 });
   await p.waitForTimeout(800);
 }
+// The same for alice, whose conversation starts empty: it waits for the count of the day to change.
+const sayByCount = (p, text) => w.say(p, text, 1500);
 
 // 60
 await u.locator('#calendars').waitFor({ state: 'hidden', timeout: 10000 }).catch(() => {});
@@ -67,7 +70,8 @@ await field.focus();
 await panel.locator('#assistant-talk').waitFor({ state: 'visible' });
 await u.waitForTimeout(800);
 const h61 = await panel.evaluate((e) => e.getBoundingClientRect().height);
-const q61 = w.since(u, at).map(w.short);
+// Only the assistant's requests: a late answer of the week that check 60 opened is not the panel's.
+const q61 = w.since(u, at).map(w.short).filter((q) => q.includes('/assistant'));
 ck(61, (await panel.locator('p.processed').innerText()) === "This conversation is processed by Anthropic's Claude." && (await remaining()) === '10 messages left today' &&
   (await panel.locator('button.end').isDisabled()) && (await panel.locator('button.collapse').isVisible()) && q61.join() === 'GET /api/assistant/conversation 200',
   `${q61} | height ${Math.round(h61)} of ${w.HEIGHT}`);
@@ -86,8 +90,11 @@ ck(62, m62.at(-1)?.includes('Hello. I am the assistant of the shared calendar.')
 at = w.mark(u);
 await field.fill('fake: what is open on the day of the journey?');
 await field.press('Enter');
-await field.type('typed meanwhile');
+// The field keeps the sent text while the assistant works: what is typed meanwhile takes its place.
+await field.fill('typed meanwhile');
 await u.waitForFunction(() => /8 messages/.test(document.querySelector('#assistant p.remaining')?.textContent ?? ''), null, { timeout: 30000 });
+// The count changes at the first answer; the text comes with the second request, when the line of progress empties.
+await u.waitForFunction(() => !document.querySelector('#assistant p.progress')?.textContent, null, { timeout: 30000 });
 await u.waitForTimeout(800);
 const m63 = await msgs();
 const q63 = w.since(u, at).map(w.short);
@@ -124,7 +131,11 @@ for (let i = 0; i < 6; i++) {
   await u.keyboard.press('Tab');
   order.push(await u.evaluate(() => { const e = document.activeElement; return e?.name || e?.className || e?.tagName; }));
 }
-await field.focus();
+// The keyboard goes to the last thing of the screen above, then comes into the panel by Tab as
+// far as the field: Escape must bring it back to where it came from.
+await panel.locator('#assistant-name').focus();
+await u.keyboard.press('Shift+Tab');
+for (let i = 0; i < 8 && (await u.evaluate(() => document.activeElement?.name)) !== 'message'; i++) await u.keyboard.press('Tab');
 await u.keyboard.press('Escape');
 await u.waitForTimeout(300);
 const collapsed = !(await panel.locator('#assistant-talk').isVisible());
@@ -146,15 +157,8 @@ const m67 = await msgs();
 ck(67, closed67 && asked67 === 0 && m67.length === 6 && (await remaining()) === '7 messages left today', `messages ${m67.length} | ${await remaining()}`);
 
 // 68
-const daysAhead = 26;
-async function weekOf(p, offset) {
-  await w.today(p);
-  const todayIdx = (new Date(w.romeDate(0) + 'T12:00:00Z').getUTCDay() + 6) % 7;
-  const weeks = Math.floor((todayIdx + offset) / 7);
-  await w.nextWeek(p, weeks);
-  return (todayIdx + offset) % 7;
-}
-const di = await weekOf(u, daysAhead);
+// The second early day is the one the fake Claude books on.
+const di = await w.weekOf(u, w.EARLY_DAYS[1]);
 await say(u, 'fake: book me the slot of the booking journey');
 const prop = panel.locator('.proposal');
 const t68 = await prop.innerText();
@@ -230,6 +234,8 @@ await u.waitForTimeout(1200);
 const e75 = await panel.locator('p.error').innerText();
 ck(75, empty75 && e75 === 'The assistant has reached its spending limit and cannot answer for now. Your calendar is not affected: everything can still be done from the other pages.' && (await remaining()) === '1 message left today', e75);
 await panel.locator('button.end').click();
+// The new conversation is empty before the next message is counted against it.
+await u.waitForFunction(() => document.querySelectorAll('#assistant ol.messages li').length === 0, null, { timeout: 15000 });
 await field.fill('');
 
 // 76
@@ -255,7 +261,7 @@ await panel.locator('#assistant-name').click();
 await u.waitForTimeout(1200);
 ck(77, inAda && nothingOfFirst && barCal && (await msgs()).length === 0 && (await field.inputValue()) === '' && (await remaining()) === '10 messages left today', await remaining());
 at = w.mark(u);
-await say(u, 'Hello, can you hear me?');
+await sayByCount(u, 'Hello, can you hear me?');
 const body78 = JSON.parse(w.since(u, at).find((r) => r.u.endsWith('/assistant/messages'))?.body ?? '{}');
 await w.nav(u, 'My details');
 const barMe = await panel.isVisible();
@@ -263,10 +269,10 @@ await w.nav(u, 'Password');
 const barPw = await panel.isVisible();
 await w.nav(u, 'Calendars');
 ck(78, (await msgs()).at(-1)?.includes('Hello. I am the assistant of the shared calendar.') && (await remaining()) === '9 messages left today' && !('calendarId' in body78) && body78.language === 'en' && barMe && barPw, JSON.stringify(Object.keys(body78)));
-await say(u, 'fake: which calendars do I have?');
+await sayByCount(u, 'fake: which calendars do I have?');
 const m79 = (await msgs()).at(-1) ?? '';
 ck(79, /Studio Ada/.test(m79) && /Studio Bruno/.test(m79), m79.slice(0, 160));
-await say(u, 'fake: book me a slot of the second calendar');
+await sayByCount(u, 'fake: book me a slot of the second calendar');
 const t80 = await prop.innerText();
 at = w.mark(u);
 await prop.locator('button.confirm').click();
@@ -277,17 +283,18 @@ const done80 = /Done/.test(await prop.innerText());
 await panel.locator('button.collapse').click();
 await u.locator('#calendars .yours li', { hasText: 'Studio Bruno' }).locator('a.open').click();
 await w.weekReady(u);
-const di13 = await weekOf(u, 13);
+const di13 = await w.weekOf(u, w.THIRTEENTH_DAY);
 const ap80 = await w.appt(u, di13, '05:00').innerText().catch(() => '');
 ck(80, new RegExp(`In the calendar "Studio Bruno": Book an appointment on .*, from 05:00 to 06:00 \\(${EARLY}\\)\\.`).test(t80) && done80 && reread === 1 && /You/.test(ap80), `${t80.replace(/\n/g, ' ')} | GET /me ${reread}`);
 at = w.mark(u);
 const collapsed81 = !(await panel.locator('#assistant-talk').isVisible()) && (await field.inputValue()) === '';
 await panel.locator('#assistant-name').click();
 await u.waitForTimeout(1500);
-const q81a = w.since(u, at).map(w.short);
+// Only the assistant's requests: a late answer of the week just opened is not the panel's.
+const q81a = w.since(u, at).map(w.short).filter((q) => q.includes('/assistant'));
 const settled = /Done/.test(await prop.innerText().catch(() => ''));
 at = w.mark(u);
-await say(u, 'Hello, can you hear me?');
+await sayByCount(u, 'Hello, can you hear me?');
 const body81 = JSON.parse(w.since(u, at).find((r) => r.u.endsWith('/assistant/messages'))?.body ?? '{}');
 ck(81, collapsed81 && q81a.join() === 'GET /api/assistant/conversation 200' && settled && body81.calendarId === w.BRUNO && (await remaining()) === '6 messages left today', `${q81a} | settled ${settled}`);
 await panel.locator('button.end').click();
@@ -296,5 +303,5 @@ await w.appt(u, di13, '05:00').click();
 await u.locator('#detail button.cancel').click();
 await u.locator('#detail').waitFor({ state: 'hidden' });
 await w.shot(u, '81');
-console.log('console errors:', [...u.logs, ...ad.logs].filter((l) => /^(error|pageerror)/.test(l)).filter((l) => !/Failed to load resource|script-src/.test(l)).join(' || '));
+console.log('console errors:', w.consoleErrors([u, ad], /Failed to load resource|script-src/).join(' || '));
 await w.stop();

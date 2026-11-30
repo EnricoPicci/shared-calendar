@@ -2,14 +2,14 @@
 import * as w from './lib.mjs';
 const { ck, TAG, one, vtext } = w;
 await w.start();
-const settle = (p) => p.waitForTimeout(900);
+const settle = w.settling(900);
 const p = await w.person('shared');
 
 // 249
 await w.signIn(p, 'admin'); await w.signedIn(p); await w.weekReady(p);
 await w.nav(p, 'Availability'); await settle(p);
 const od = p.locator('#availability section.one-date');
-await od.locator('form.choose input[name=date]').fill(w.romeDate(37));
+await od.locator('form.choose input[name=date]').fill(w.WALK_DATE);
 await od.locator('form.choose button.submit').click(); await settle(p);
 await od.locator('button.edit').click();
 await od.locator('button.make-closed').isVisible();
@@ -125,5 +125,5 @@ const wed = (await w.day(ad, 2).locator('button.appointment', { hasText: '12:00'
 await w.nav(ad, 'Users'); await settle(ad);
 const users = (await ad.locator('#users li .name').allInnerTexts()).join(',');
 ck(256, !mine.some((t) => t.includes(`walk-${TAG}`)) && wed === 0 && users === 'Alice Liddell,Carla Fracci', `${mine.join(' / ')} | removed ${runRows.length} | users ${users}`);
-console.log('console errors:', [...p.logs, ...ad.logs].filter((l) => /^(error|pageerror)/.test(l)).filter((l) => !/script-src|status of 40[0-9]|ERR_INTERNET_DISCONNECTED/.test(l)).join(' || '));
+console.log('console errors:', w.consoleErrors([p, ad], /script-src|status of 40[0-9]|ERR_INTERNET_DISCONNECTED/).join(' || '));
 await w.stop();

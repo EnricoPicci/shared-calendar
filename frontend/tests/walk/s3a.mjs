@@ -462,14 +462,14 @@ const md = a.locator('#week dialog.mail');
 await md.waitFor({ state: 'visible' });
 const t45 = await md.innerText();
 const dates45 = [await md.locator('input').nth(0).inputValue(), await md.locator('input').nth(1).inputValue()];
-ck(45, /E-mail the appointments/.test(t45) && /Your appointments between the two dates, as an Excel file, to your own e-mail address\./.test(t45) && dates45[0] === w.romeDate(7) && dates45[1] === w.romeDate(13), `${dates45}`);
+ck(45, /E-mail the appointments/.test(t45) && /Your appointments between the two dates, as an Excel file, to your own e-mail address\./.test(t45) && dates45[0] === w.NEXT_MONDAY && dates45[1] === w.NEXT_SUNDAY, `${dates45}`);
 await md.locator('button.close').click();
 await w.nextWeek(a);
 await a.locator('#week button.mail-open').click();
 const dates46 = [await md.locator('input').nth(0).inputValue(), await md.locator('input').nth(1).inputValue()];
-ck(46, dates46[0] === w.romeDate(14), `${dates46}`);
+ck(46, dates46[0] === w.nextWeekDay(7), `${dates46}`);
 at = w.mark(a);
-await md.locator('input').nth(0).fill(w.romeDate(20));
+await md.locator('input').nth(0).fill(w.addDays(dates46[1], 5));
 await md.locator('button.submit').click();
 const e47 = await md.locator('p.error').innerText();
 ck(47, e47 === 'Choose two dates, the first not after the second, at most 366 days in all.' && w.since(a, at).length === 0, e47);
@@ -488,7 +488,7 @@ let rows49 = [];
 if (last) rows49 = await w.xlsx(last);
 const head49 = rows49[0]?.join('|');
 ck(49, Boolean(last) && last.attachments[0].fileName === `my-appointments-${dates46[0]}-to-${dates46[1]}.xlsx` &&
-  head49 === 'Date|Start|End|Type|Status|Cancelled because|Note|Booked at' && !JSON.stringify(rows49).includes('In the other calendar'),
+  head49 === 'Date|Start|End|Type|Status|Cancelled because|Note|Booked at' && rows49.sheetName === 'Appointments' && !JSON.stringify(rows49).includes('In the other calendar'),
   `${last?.subject} | ${last?.attachments[0]?.fileName} | ${head49} | rows ${rows49.length - 1}`);
 await md.locator('button.close').click();
 await a.locator('#week button.mail-open').click();
@@ -523,7 +523,8 @@ ck(54, vals.join(' ') === 'Alice Liddell' && f54 === 'givenName' && (await ed.lo
 at = w.mark(a);
 await ed.locator('input[name=familyName]').fill('');
 await ed.locator('button.submit').click();
-const e55 = await ed.locator('.family-name-field p.error, p.refusal').first().innerText().catch(async () => ed.innerText());
+// The dialog holds one place for a refusal under each field: the one with words is read.
+const e55 = await ed.locator('p.refusal').filter({ hasText: /./ }).first().innerText().catch(async () => ed.innerText());
 const n55 = w.since(a, at).length;
 await ed.locator('input[name=familyName]').type('L');
 const gone55 = (await ed.locator('p.refusal').filter({ hasText: /./ }).count()) === 0;
@@ -561,6 +562,8 @@ await rows.filter({ hasText: 'Studio Ada' }).locator('a.open').click();
 await w.weekReady(a);
 await w.nav(a, 'My details');
 await me.locator('select[name=language]').waitFor({ state: 'visible' });
+// The reads of the screens before must have ended: check 59 counts the requests of the change alone.
+await a.waitForTimeout(1500);
 at = w.mark(a);
 await me.locator('select[name=language]').selectOption('it');
 await a.locator('#app nav a.nav-link', { hasText: 'I miei dati' }).waitFor({ timeout: 15000 });
@@ -571,8 +574,9 @@ const h59 = await w.hash(a);
 await me.locator('select[name=language]').selectOption('en');
 await a.locator('#app nav a.nav-link', { hasText: 'My details' }).waitFor({ timeout: 15000 });
 ck(59, h59 === `#/calendars/${w.ADA}/me` && ['Studio Ada', 'Calendari', 'Utente', 'Settimana', 'Appuntamenti', 'I miei dati', 'Password', 'Esci'].every((x) => it59.includes(x)) &&
-  q59.filter((q) => q.includes('UpdateUserAttributes 200')).length === 1 && !q59.some((q) => /GET .*\/me /.test(q)), `${it59.replace(/\n/g, ' ')} | ${q59.join(' ; ')}`);
+  // One read of `/me` is the screen's own, entered again; a second one would be the frame's.
+  q59.filter((q) => q.includes('UpdateUserAttributes 200')).length === 1 && q59.filter((q) => /GET .*\/me /.test(q)).length <= 1, `${it59.replace(/\n/g, ' ')} | ${q59.join(' ; ')}`);
 
-console.log('console errors (alice):', a.logs.filter((l) => /^(error|pageerror)/.test(l)).filter((l) => !/Failed to load resource/.test(l)).join(' || '));
-console.log('console errors (admin):', ad.logs.filter((l) => /^(error|pageerror)/.test(l)).filter((l) => !/Failed to load resource/.test(l)).join(' || '));
+console.log('console errors (alice):', w.consoleErrors([a], /Failed to load resource/).join(' || '));
+console.log('console errors (admin):', w.consoleErrors([ad], /Failed to load resource/).join(' || '));
 await w.stop();

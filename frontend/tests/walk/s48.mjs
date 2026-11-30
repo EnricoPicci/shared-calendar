@@ -4,19 +4,12 @@ const { ck, TAG, one, vtexts } = w;
 await w.start();
 const ad = await w.person('admin');
 await w.signIn(ad, 'admin'); await w.signedIn(ad); await w.weekReady(ad);
-const settle = (p = ad) => p.waitForTimeout(900);
+const settle = w.settling(900, ad);
 const panel = ad.locator('#assistant');
 const field = panel.locator('input[name=message]');
 const prop = panel.locator('.proposal');
 const msgs = () => panel.locator('ol.messages li').allInnerTexts();
-async function say(text) {
-  const before = await panel.locator('p.remaining').innerText().catch(() => '');
-  await field.fill(text);
-  await field.press('Enter');
-  await ad.waitForFunction((b) => (document.querySelector('#assistant p.remaining')?.textContent ?? '') !== b, before, { timeout: 30000 });
-  await ad.waitForFunction(() => !document.querySelector('#assistant p.progress')?.textContent, null, { timeout: 30000 }).catch(() => {});
-  await ad.waitForTimeout(1200);
-}
+const say = (text) => w.say(ad, text, 1200);
 const adminMails = async () => (await w.mails('admin@example.com')).filter((m) => /^Calendar "Studio Ada", /.test(m.subject));
 
 // 193
@@ -50,7 +43,8 @@ let progress = '';
 for (let i = 0; i < 30 && !progress; i++) { progress = await panel.locator('p.progress').innerText().catch(() => ''); await ad.waitForTimeout(50); }
 await prop.locator('button.confirm').waitFor({ state: 'visible', timeout: 30000 });
 const t195 = one(await prop.innerText());
-const wd = (o) => new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Rome', weekday: 'long' }).format(new Date(Date.now() + o * 86400000));
+// The weekday's name of the day so many days from today, which the fake Claude counts as the script does.
+const wd = (o) => w.dateWords(w.romeDate(o), 'en-GB').split(' ')[0].replace(',', '');
 const panelText = await panel.innerText();
 ck(195, /Make this change\?/.test(t195) && t195.includes('In the calendar "Studio Ada": Send the calendar from ') && t195.includes(wd(7)) && t195.includes(wd(13)) && /to a•••@example\.com\./.test(t195) &&
   !panelText.includes('admin@example.com') && (await adminMails()).length === n195, `progress "${progress}" | ${t195}`);
@@ -118,15 +112,15 @@ async function clearEarly(p, days) {
   await row.waitFor({ state: 'detached', timeout: 15000 });
   return (await p.locator('#availability section.types ul.list .name').allInnerTexts()).join(',') + ' / ' + (await p.locator('#availability .groups li').count());
 }
-const adaLeft = await clearEarly(ad, [25, 26, 27]);
+const adaLeft = await clearEarly(ad, w.EARLY_DAYS);
 const br = await w.person('bruno');
 await w.signIn(br, 'bruno'); await w.signedIn(br); await w.weekReady(br);
-const brLeft = await clearEarly(br, [13]);
+const brLeft = await clearEarly(br, [w.THIRTEENTH_DAY]);
 await w.nav(ad, 'Settings'); await settle();
 const now = {};
 for (const n of ['cancellationNoticeHours', 'minBookingNoticeHours', 'bookingHorizonDays']) now[n] = await sForm.locator(`input[name=${n}]`).inputValue();
 now.noLimit = await sForm.locator('input[name=noLimit]').isChecked();
-const errs = [...ad.logs, ...br.logs].filter((l) => /^(error|pageerror)/.test(l)).filter((l) => !/script-src|status of 409/.test(l));
+const errs = w.consoleErrors([ad, br], /script-src|status of 409/);
 ck(200, adaLeft === 'Piscina,Studio / 8' && brLeft.startsWith('Sala') && JSON.stringify(now) === '{"cancellationNoticeHours":"24","minBookingNoticeHours":"0","bookingHorizonDays":"56","noLimit":true}' && errs.length === 0,
   `${adaLeft} | ${brLeft} | ${JSON.stringify(now)} | ${errs.join(' || ')}`);
 

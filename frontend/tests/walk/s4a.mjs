@@ -1,11 +1,10 @@
 // Section 4.1 to 4.4, checks 92 to 126 (but 109-111, run apart), admin with a second window.
 import * as w from './lib.mjs';
-const { ck, TAG } = w;
+const { ck, TAG, one } = w;
 await w.start();
 const ad = await w.person('admin');
 await w.signIn(ad, 'admin'); await w.signedIn(ad); await w.weekReady(ad);
 const D = () => w.openDialog(ad);
-const one = (s) => s.replace(/\s+/g, ' ').trim();
 
 // 92
 const h92 = await w.hash(ad);
@@ -18,7 +17,8 @@ await ad.locator('#app header a.to-calendars').click();
 await ad.locator('#calendars').waitFor({ state: 'visible' });
 await ad.locator("#calendars .yours li").first().waitFor();
 const row92 = one(await ad.locator('#calendars .yours li').allInnerTexts().then((x) => x.join(' / ')));
-const leave92 = await ad.locator('#calendars .yours button.ask-leave').count();
+// The button is in an Administrator's row too, hidden: only one that shows counts.
+const leave92 = await ad.locator('#calendars .yours button.ask-leave:visible').count();
 await ad.locator('#calendars .yours a.open').click(); await w.weekReady(ad);
 ck(92, h92 === `#/calendars/${w.ADA}/week` && /Studio Ada/.test(hdr) && /admin@example.com/.test(hdr) && /Administrator/.test(hdr) &&
   nav92 === 'Week|Settings|Users|Availability|My details|Password' && week92 && /Studio Ada/.test(row92) && /Administrator/.test(row92) && leave92 === 0, `${hdr} | ${nav92} | ${row92}`);
@@ -132,7 +132,8 @@ await sForm.locator('input[name=bookingHorizonDays]').press('End');
 await sForm.locator('input[name=bookingHorizonDays]').type('');
 await sForm.locator('input[name=bookingHorizonDays]').press('Backspace');
 await sForm.locator('input[name=bookingHorizonDays]').type(found.bookingHorizonDays.slice(-1));
-const gone101 = (await sForm.locator('p.saved').innerText()) === '';
+// An edit hides the sentence and leaves its words in the hidden element.
+const gone101 = (await sForm.locator('p.saved').isHidden()) || (await sForm.locator('p.saved').innerText()) === '';
 ck(101, saved101 === 'Settings saved.' && kept101 === String(Number(found.bookingHorizonDays) - 1) && gone101 && !/by /.test(last101), `${saved101} | ${last101} | kept ${kept101}`);
 
 // 102
@@ -160,24 +161,28 @@ await save();
 ck(103, f103.length > 0 && kept103 === '25', f103);
 
 // 104
-await sForm.locator('input[name=bookingHorizonDays]').fill('3');
-await save();
-const al = await w.person('alice');
-await w.signIn(al, 'alice'); await w.signedIn(al);
-await al.evaluate((h) => { location.hash = h; }, `#/calendars/${w.ADA}/week`); await w.weekReady(al);
-const horizon = w.romeDate(3);
-let lateSlots = 0;
-for (let wk = 0; wk < 2; wk++) {
-  const labels = await al.locator('#week button.slot').evaluateAll((es) => es.map((e) => e.getAttribute('aria-label')));
-  const dates = await al.locator('#week .days .day').evaluateAll((es) => es.map((e) => e.dataset.date ?? ''));
-  lateSlots += labels.length && wk === 1 ? labels.length : 0;
-  if (wk === 0) await w.nextWeek(al);
+// From Friday on, three days from today reach next week, where the check asks for no slot at all.
+if (w.TODAY_INDEX >= 4) w.notToday(104, 'from Friday on, a horizon of three days reaches next week');
+else {
+  await sForm.locator('input[name=bookingHorizonDays]').fill('3');
+  await save();
+  const al = await w.person('alice');
+  await w.signIn(al, 'alice'); await w.signedIn(al);
+  await al.evaluate((h) => { location.hash = h; }, `#/calendars/${w.ADA}/week`); await w.weekReady(al);
+  const horizon = w.romeDate(3);
+  let lateSlots = 0;
+  for (let wk = 0; wk < 2; wk++) {
+    const labels = await al.locator('#week button.slot').evaluateAll((es) => es.map((e) => e.getAttribute('aria-label')));
+    const dates = await al.locator('#week .days .day').evaluateAll((es) => es.map((e) => e.dataset.date ?? ''));
+    lateSlots += labels.length && wk === 1 ? labels.length : 0;
+    if (wk === 0) await w.nextWeek(al);
+  }
+  await al.evaluate((h) => { location.hash = h; }, `#/calendars/${w.BRUNO}/week`); await w.weekReady(al); await w.nextWeek(al);
+  const bruno104 = await al.locator('#week button.slot').count();
+  await sForm.locator('input[name=bookingHorizonDays]').fill(found.bookingHorizonDays);
+  await save();
+  ck(104, lateSlots === 0 && bruno104 > 0, `next week slots in Studio Ada ${lateSlots} (horizon ${horizon}); Studio Bruno next week ${bruno104}`);
 }
-await al.evaluate((h) => { location.hash = h; }, `#/calendars/${w.BRUNO}/week`); await w.weekReady(al); await w.nextWeek(al);
-const bruno104 = await al.locator('#week button.slot').count();
-await sForm.locator('input[name=bookingHorizonDays]').fill(found.bookingHorizonDays);
-await save();
-ck(104, lateSlots === 0 && bruno104 > 0, `next week slots in Studio Ada ${lateSlots} (horizon ${horizon}); Studio Bruno next week ${bruno104}`);
 
 // 105
 for (const [k, v] of Object.entries(found)) if (k !== 'noLimit' && k !== 'maxFutureAppointmentsPerUser') await sForm.locator(`input[name=${k}]`).fill(v);
@@ -210,7 +215,7 @@ const v108 = await daily.locator('input[name=dailyHour]').inputValue();
 const s108 = await daily.locator('p.saved').innerText();
 await daily.locator('input[name=dailyHour]').press('End');
 await daily.locator('input[name=dailyHour]').type('0'); await daily.locator('input[name=dailyHour]').press('Backspace');
-ck(108, q108.length === 2 && q108[0] === `PUT /api/calendars/${w.ADA}/mail/settings 200` && q108[1] === `GET /api/calendars/${w.ADA}/mail/settings 200` && s108 === 'Daily e-mail saved.' && v108 === `${romeHour}:00` && (await daily.locator('p.saved').innerText()) === '', `${q108.join(' ; ')} | ${v108}`);
+ck(108, q108.length === 2 && q108[0] === `PUT /api/calendars/${w.ADA}/mail/settings 200` && q108[1] === `GET /api/calendars/${w.ADA}/mail/settings 200` && s108 === 'Daily e-mail saved.' && v108 === `${romeHour}:00` && ((await daily.locator('p.saved').isHidden()) || (await daily.locator('p.saved').innerText()) === ''), `${q108.join(' ; ')} | ${v108}`);
 
 // 112
 const naming = ad.locator('#settings form.naming');
@@ -420,5 +425,5 @@ const e125 = await bd.locator('p.error').innerText();
 await bd.locator('button.close').click();
 ck(125, e125 === 'This user no longer exists.', e125);
 
-console.log('console errors (admin):', ad.logs.filter((l) => /^(error|pageerror)/.test(l)).filter((l) => !/Failed to load resource|script-src/.test(l)).join(' || '));
+console.log('console errors (admin):', w.consoleErrors([ad], /Failed to load resource|script-src/).join(' || '));
 await w.stop();

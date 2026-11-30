@@ -3,7 +3,7 @@ import * as w from './lib.mjs';
 import { execSync } from 'node:child_process';
 const { ck, TAG, one, vtext, vtexts } = w;
 await w.start();
-const settle = (p) => p.waitForTimeout(900);
+const settle = w.settling(900);
 const REPO = w.REPO;
 const FIRST = `walk-${TAG}-first@example.com`;
 const TEMP = `Walk-${TAG}-Temp-1!`;
@@ -11,7 +11,7 @@ const NEWPW = `Walk-${TAG}-First-2?`;
 const ONLY = process.env.ONLY ?? '';
 
 if (!ONLY || ONLY === '61') {
-  execSync(`printf '%s\\n%s\\n' '${TEMP}' '${TEMP}' | DYNAMODB_PORT=8002 npm run test-user -w backend -- local ${FIRST} ${w.ADA} >/dev/null 2>&1`, { cwd: REPO, shell: '/bin/bash' });
+  execSync(`printf '%s\\n%s\\n' '${TEMP}' '${TEMP}' | npm run test-user -w backend -- local ${FIRST} ${w.ADA} >/dev/null 2>&1`, { cwd: REPO, shell: '/bin/bash' });
   const p = await w.person('first');
   const login = p.locator('#login');
   const fp = login.locator('section.first-password');
@@ -240,6 +240,6 @@ if (!ONLY || ONLY === '63') {
   await w.nav(br, 'Week'); await w.weekReady(br); await w.nav(br, 'Users'); await settle(br);
   const listed = (await ad.locator('#users li', { hasText: K }).count()) + (await br.locator('#users li', { hasText: K }).count());
   ck(248, q248[0] === `DELETE /api/me/calendars/${w.BRUNO} 204` && n248 === 'You left your last calendar, so your account was closed. To come back, ask an Administrator for a new invitation.' && e248 === 'The e-mail address or the password is not correct.' && n248b === '' && listed === 0, `${q248} | ${green}`);
-  console.log('console errors:', [...k.logs, ...ad.logs, ...br.logs].filter((l) => /^(error|pageerror)/.test(l)).filter((l) => !/script-src|status of 40[0-9]/.test(l)).join(' || '));
+  console.log('console errors:', w.consoleErrors([k, ad, br], /script-src|status of 40[0-9]/).join(' || '));
 }
 await w.stop();
