@@ -1,6 +1,6 @@
 # Shared Calendar: a faster walk, as safe as today's (plan)
 
-**Version:** v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+**Version:** v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
 standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
 (section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
 written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
@@ -63,6 +63,9 @@ rule added.
 | D5 | **Two points of section 7 moved to a script** | Yes: "an appointment that has ended" and "Former user", by writing an ended appointment straight into the local table, as the back end's journeys do | Section 8 |
 | D6 | **Step k9, the journeys' cases** | Yes, after k8 | Section 4.3: those cases are then proved at every `verify`, not only at a walk |
 | D7 | **A second stack in a second worktree** | No | Section 7.4. To look at again only if, after k8, the release's local work is still more than half an hour |
+| D8 | **How the branch takes in the release's commits before block 2** (section 9.4) | A merge, once the release is finished | Both sides change `docs/COMMANDS.md`, `docs/FRONTEND_WALK.md` and the root `CLAUDE.md`; a merge keeps the two commits of block 1 as they were reviewed |
+| D9 | **The three conditions step k1 changed** (checks 59, 229 and 283) | Accepted as corrected | Each now asks what the document says; the old numbers were the script's, not the intent |
+| D10 | **A fast reset** | Yes, built in step k3 | The reset of step k2 takes 25 s, most of it the back end's seed; a file of the walk can start with a reset only if it takes a second or two (section 7.1) |
 
 ---
 
@@ -588,8 +591,8 @@ decided; nothing half done is committed.
 - **Before block 1**: the release in the worktree `../shared-calendar-multi-calendar` is not
   using the stack.
 - **Before block 2**: the branch takes in the release's commits (it starts from `6015d2f`, the
-  release's part A), so that the scripts are rewritten against the page as released. How, a
-  merge or a rebase, is asked at the stop of block 1.
+  release's part A), so that the scripts are rewritten against the page as released: by a
+  merge, once the release is finished (decision D8).
 
 ### 9.5 Every step's check
 
@@ -710,8 +713,11 @@ run now and then.
   console, the modes); `dates.ts` with its unit tests (section 7.2); `scripts/check-walk.mjs` in
   `npm run lint`, with a list of the sections not rewritten yet, which the next steps empty; the
   lint rules for the folder. Section 2 rewritten on it, in English and in Italian, at both
-  widths; its old scripts deleted.
-- **Files:** `frontend/tests/walk/`, `frontend/vitest.config.ts`, `eslint.config.js`,
+  widths; its old scripts deleted. **The fast reset** (decision D10): the reset's own process
+  writes the six people and the two calendars that `backend/scripts/local-seed.sh` writes, in a
+  second or two, so that every file starts with it; a test compares what it leaves with what
+  the seed leaves, item by item, so that the two cannot drift apart.
+- **Files:** `frontend/scripts/walk-reset.mjs` and its tests, `frontend/tests/walk/`, `frontend/vitest.config.ts`, `eslint.config.js`,
   `scripts/check-walk.mjs`, `.claude/rules/walk.md` (new), `frontend/CLAUDE.md` and
   `docs/FOLDER_STRUCTURE.md` (the folder).
 - **Check:** section 2 green three times in a row in its four modes, with no fixed sleep. **A
