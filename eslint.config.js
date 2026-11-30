@@ -43,7 +43,9 @@ const NODE_GLOBALS = ['process', 'Buffer', 'global', 'require', '__dirname', '__
 
 export default tseslint.config(
   // '**/' so that the patterns apply inside every package (backend/, shared/), not only at the root.
-  { ignores: ['**/node_modules/', '**/.aws-sam/', '**/dist/', '**/coverage/'] },
+  // frontend/walk/ holds the scripts that drove the walk of docs/FRONTEND_WALK.md, kept as they
+  // ran, unlinted until prompts/walk-k01-plan-an-efficient-walk.md settles how they are kept.
+  { ignores: ['**/node_modules/', '**/.aws-sam/', '**/dist/', '**/coverage/', 'frontend/walk/'] },
   ...tseslint.configs.recommended,
   {
     rules: {

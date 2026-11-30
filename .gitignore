@@ -11,3 +11,6 @@ coverage/
 # Written by npm run verify, checked by npm run deploy.
 .verify-ok
 future-improvements.md
+# What a run of the walk scripts writes: its results and its screenshots.
+frontend/walk/results-*.jsonl
+frontend/walk/shots/

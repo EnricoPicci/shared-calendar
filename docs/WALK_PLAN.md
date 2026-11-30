@@ -1,0 +1,760 @@
+# Shared Calendar: a faster walk, as safe as today's (plan)
+
+**Version:** v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
+(section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
+written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
+
+**Branch:** `walk-efficiency`, in its own worktree `../shared-calendar-walk-efficiency`, from
+`6015d2f` (the release of `v4.0.0`, part A).
+
+**What it is.** How the walk of `docs/FRONTEND_WALK.md` comes to take much less time while it
+still finds every fault it can find today. It changes no screen and no route. Where it changes a
+document, the step says which.
+
+**A session that starts in the middle of the work reads sections 2 (the decisions), 5 (the
+scripts, and the rule of the mark `[T]`) and 9 (the steps) first.**
+
+---
+
+## 1. What is asked, and the shape of the answer
+
+The walk before `v4.0.0` was the longest part of the release's local work. The brief names six
+reasons: the size, the scripts written from nothing, the scripts' own faults, four checks that
+were wrong, the state left behind, one slow stack.
+
+The shape of the answer:
+
+- **The scripts are kept, in the repository, and run by one command** (step k1). This alone
+  takes away the largest cost, and is useful if nothing else is done.
+- **A run starts from a state it makes itself, in seconds, with no restart of the stack** (step
+  k2). The state left behind stops being a cost, and `verify` and the walk can follow each other
+  on one stack.
+- **The scripts are rewritten section by section so that each proves what its check says**
+  (steps k3 to k7). Planning found that the scripts of `v4.0.0` prove less than the document in
+  several places (section 3, finding F3). This part is done for safety more than for time.
+- **Three levels of walk, chosen from the files a change touches** (step k8), so that a change
+  to one screen costs minutes and the release's walk stays whole.
+- **Almost nothing is dropped.** Planning compared every check with the tests: about thirty of
+  287 are proved whole by named tests (section 4). Once a script runs them they cost seconds, so
+  the plan marks them and keeps them in the release's walk, and shortens only the shorter levels
+  and a person's walk by hand.
+
+| Part | Steps | What it gives |
+|---|---|---|
+| A. Kept and clean | k1, k2 | The release's walk without writing a script and without a restart |
+| B. Right | k3 to k7 | Every check proved as written, on any day, each section alone |
+| C. Levels | k8 | The walk of a screen, of the texts, of a release, chosen without asking |
+| D. Beside it | k9 | The journeys' cases that move proofs from the walk to the tests |
+
+---
+
+## 2. Decided before the first step
+
+The Product Owner's decisions of 2026-11-30, each as recommended by planning, the third with a
+rule added.
+
+| # | The decision | Decided | Why |
+|---|---|---|---|
+| D1 | **Where the scripts live** | In the repository, as a test project of the front end that runs only when asked: `frontend/tests/walk/`, with Playwright a pinned development dependency of `frontend`. **This reverses `docs/FRONTEND_VIEW_PLAN.md` section 8, decision 6.** The walk stays out of `verify` and of the deploy gate | Section 5.1. Outside the repository the scripts were lost once already, and the kept copy cannot run |
+| D2 | **What runs them** | vitest, which the repository has, with the `playwright` library: a fourth project, `walk`, selected only with `RUN_WALK=1`, as `integration` is with `RUN_INTEGRATION=1`. Not `@playwright/test` | One runner, one way to write a check, one new package |
+| D3 | **A check that a named test proves whole** | Marked `[T]` in `docs/FRONTEND_WALK.md` and kept: the release's walk runs it, the shorter levels and a person by hand may skip it. **And a rule keeps the mark true** (section 5.4): a check added or changed later is compared with the tests and marked when they prove it whole, and a mark names its tests so that it can be checked | Deleting a check loses the look at the real page for a second of a script's time. Without the rule the marks would be true on the day of step k8 only |
+| D4 | **How far to go** | All of it, k1 to k8 | k1 and k2 give most of the time; k3 to k7 make the walk as safe as its document says (finding F3) and a screen's walk cheap |
+| D5 | **Two points of section 7 moved to a script** | Yes: "an appointment that has ended" and "Former user", by writing an ended appointment straight into the local table, as the back end's journeys do | Section 8 |
+| D6 | **Step k9, the journeys' cases** | Yes, after k8 | Section 4.3: those cases are then proved at every `verify`, not only at a walk |
+| D7 | **A second stack in a second worktree** | No | Section 7.4. To look at again only if, after k8, the release's local work is still more than half an hour |
+
+---
+
+## 3. What planning found
+
+Read: `docs/FRONTEND_WALK.md` v22 whole; the 32 scripts and `lib.mjs` of `frontend/walk/`; the
+tests of `frontend/tests/` and `backend/tests/integration/` against each check; the timestamps
+of the session that walked `v4.0.0`.
+
+**F1. The time, measured.** The session of the release walked from 10:42 to 11:42 UTC on
+2026-11-30: **about one hour**. In that hour it wrote `lib.mjs` and 20 scripts (about 5,400
+lines with the later copies), wrote 40 small scripts to look at the page and find a selector,
+and ran scripts 92 times: **28 minutes of scripts running**, re-runs included, and about 9
+minutes waiting for the stack (two restarts, the seed, the API coming up). The scripts hold at
+least 480 seconds of fixed sleeps (8 minutes), a third of their running time.
+
+**F2. The scripts as kept do not run.** `lib.mjs` imports `playwright`, which no `package.json`
+of the repository names and no `node_modules` holds: `node frontend/walk/s2.mjs` ends in
+`ERR_MODULE_NOT_FOUND`. Three scripts throw as written (`s3b.mjs`, `s37b.mjs`, `s5c.mjs`).
+Eleven of the 32 are copies of the tail of another, made to resume a run that was cut
+(`s3b`, `s37b`, `s45b`, `s5b`, `s5c`, `s5d`, `s2itb`, `s67b`, `s67d`, `s210`, `s275`). There is
+no runner and no order but the names; a check that fails does not fail the process; a re-run
+adds a second line for the same check and nothing picks the last.
+
+**F3. The scripts prove less than the document says.** This is the finding that matters most:
+"every fault the walk can find today" must be read as "every fault the document's walk can
+find", not as what the scripts of `v4.0.0` looked at.
+
+- **The keyboard.** 161 checks are marked `[K]`, done by keyboard only. The scripts hold 699
+  clicks and 24 key presses: almost no `[K]` check was done by keyboard.
+- **Never recorded:** checks 109 and 110 (the daily mail started by hand, and started twice).
+- **Recorded as yes whatever happened:** check 44, check 90 ("Password changed." not read),
+  check 215 when the row was gone, and the English frame of check 265, compared with a constant.
+- **Half of the condition not looked at**, through the order of `||` and `&&`: checks 34, 48,
+  190 and 241.
+- **What the check asks to see written in the note only, not in the condition:** checks 2 (the
+  button disabled), 10 ("Loading…"), 66 (the order of Tab), 128, 138, 162, 243.
+- **Weaker than the text:** 60, 104, 108, 198 (measured on a hidden element), 220 (one dialog
+  of three), 236, 271 to 273 and 219 (the Italian words the check names are not looked for:
+  the script looks for a short list of English words that must be absent).
+- **The console**, asked "at the end" of every screen, is in a condition at four checks only.
+- **83 waits whose failure is swallowed**, among them the wait for the week to load, used by
+  every check of the week.
+
+The page needed no fix at the release, and nothing here says a fault was missed. It says the
+walk was not as strong as its record claims, and that keeping the scripts as they are (step k1)
+keeps these limits until steps k3 to k7 remove them.
+
+**F4. The dates are right on a Monday only.** The release was walked on a Monday. "The walk's
+date" is written as "today + 37 days, the third column"; "next week's Sunday" as "today + 13";
+the dates of the mail dialog as "today + 7" and "today + 14". Check 104 fails from Friday on.
+The Italian dates of check 274 are those of 30 November 2026, written out. The daily mail's
+instant is "the hour − 1", right in winter only. On another weekday about a fifth of the
+scripts would have failed for the script's fault.
+
+**F5. Nothing resets a count.** No script touches the mails of a day (5 a person), the
+assistant's messages of a day (10), the invitations of a day (20 a calendar) or the daily
+mail's hour: the only reset is a restart of the stack. `s4a.mjs` leaves the daily hour changed;
+`s67a.mjs` and `s67sweep.mjs` leave three accounts in Italian for a later script to put back,
+and a run cut between them leaves every English script failing on its words. A script that
+throws leaves its people, types and settings where that line found them.
+
+**F6. Few checks are proved whole by the tests** (section 4). For most checks the tests prove
+the behaviour and the browser proves a part no test can: the reach by keyboard, where the
+keyboard is, the real dialog, the requests of the real page against the real stack, the layout.
+The walk is the one place where the page and the server meet; `docs/FRONTEND_VIEW_PLAN.md`
+section 8, decision 6, said so ("the two sides the browser check joins").
+
+**F7. A reset without a restart is within reach.** The three tables are in DynamoDB Local;
+`backend/scripts/local-seed.sh` is idempotent, makes a missing table again, and gives the six
+seeded people their passwords, details and no language again; the fake mail forgets its mails
+on `DELETE /mails`; `frontend/scripts/seed-local.mjs` adds the week to look at. Nothing of this
+stops a container, so the functions of `sam local` stay warm.
+
+**F8. The stack cannot run twice on one machine as it is.** `backend/docker-compose.yml` fixes
+the project's name, the network's name and the ports 8001, 9229, 9230 and 8025; the API is on
+3000, the mailer on 3001, the page on 5173; the scripts and the journeys name them. Only
+DynamoDB's port is a variable.
+
+---
+
+## 4. What the walk is for, against what the tests prove
+
+### 4.1 The four kinds of check
+
+Each check was compared with the unit tests, the tests of the views (`happy-dom`) and the
+journeys of both packages. What each kind of test cannot prove decides the class: `happy-dom`
+has no layout, no style sheet, no real order of Tab, no real modal dialog, no back button and no
+network; a journey has no page.
+
+| Class | What it means | In the walk |
+|---|---|---|
+| **T** | Every thing the check asks to see is proved by named tests, the page's side and the server's | Marked `[T]` (decision D3). Section 4.2 lists each with its tests |
+| **Gap** | The page's side is proved, but no journey has the server answer this very case: the walk is the only proof against a real server | Stays. Step k9 can close six of them |
+| **B** | The behaviour is proved by tests; a part needs a browser: the keyboard, the focus, a real dialog, the requests on the wire, two windows, the look | Stays, and its script must do that part (finding F3) |
+| **C** | Only a browser can prove it: a width, the console, the order of Tab | Stays |
+
+Per section (the numbers are the checks of `docs/FRONTEND_WALK.md` v22):
+
+| Section | Checks | T | Gap | C | B |
+|---|---|---|---|---|---|
+| 2 The sign-in screen | 1 to 4, 4a to 4d | 2 | 4b, 4c (no journey reaches the local Cognito's forgotten password) | | the rest |
+| 3.1 "Calendars" | 5 to 8 | | | | all |
+| 3.2 The week | 9 to 31 | 16, 28 | 25, 26, 27, 29, 30 | 12 | the rest |
+| 3.3, 3.4 The other calendar, "My appointments" | 32 to 44 | 36, 43, 44 | | | the rest |
+| 3.5, 3.6 The mail, "My details" | 45 to 59 | | | 52 | the rest (49: the file opened by a person, section 8) |
+| 3.7 The assistant's panel | 60 to 81 | 72, 77 | 64 | 66, 69 | the rest |
+| 3.8 "Password" | 82 to 91 | 89 | | 91 | the rest |
+| 4.1, 4.2 The Administrator's week | 92 to 98 | 98 | | | the rest |
+| 4.3 "Settings" | 99 to 112 | 109, 110 | 104 | 111 | the rest |
+| 4.4 "Users" | 113 to 126 | | | 126 | the rest |
+| 4.5 "Availability" | 127 to 155 | 133, 134, 143, 145, 150 | 129, 137, 139, 152, 153 | | the rest |
+| 4.6 The capacity | 156 to 178 | 164, 173, 174, 175 | | 176, 177 | the rest |
+| 4.7 The 5-minute steps | 179 to 192 | 185 | 187 | 191 | the rest |
+| 4.8 to 4.10 Mail, assistant, details | 193 to 202 | | | 198 | the rest |
+| 5 A super-user | 203 to 220 | 217 | | 220 | the rest |
+| 6.1 to 6.6 What is common | 221 to 260 | 224, 234, 247, 253 | 245, 251 | 229, 236 | the rest (230: the deployed page only) |
+| 6.7 The languages | 261 to 283 | | | 271, 272, 274, 275, 277, 283 | the rest |
+
+Some checks are steps more than checks: they make or undo what others need (90, 105, 141, 155,
+159, 160, 161, 163, 178, 192, 200, 228, 238, 239, 256, 282, and 4d). Their script always runs; only their look
+could ever be skipped. The plan does not mark them.
+
+### 4.2 The checks proved whole by named tests
+
+The evidence: each test was found by its name in the file; the bodies of about half were read.
+**A check gets its mark `[T]` only in step k8, after the body of each test named here is read
+against the check's text**; a test that proves less takes the check off this list, and the
+step's note says so. The names are shortened with "…".
+
+Paths: `V/` is `frontend/tests/unit/views/`, `L/` `frontend/tests/unit/logic/`, `FI/`
+`frontend/tests/integration/`, `BI/` `backend/tests/integration/`.
+
+| Check | The tests |
+|---|---|
+| 2 | `V/login.view.test.ts` "pending: the button is disabled, and what was typed stays"; `V/shell.test.ts` "several calendars and an address that names none: "Calendars", …"; `FI/login.service.test.ts` "alice signs in by her address: …"; `BI/journeys.test.ts` "GET /me as a User of both calendars: …" |
+| 16 | `L/booking.test.ts` "none found in the week shown: the sentences without the appointment, …"; `V/week.view.test.ts` "user_busy is said in the words the screen chooses, …", "redraws the days behind the book dialog and leaves the dialog, …"; `V/shell.test.ts` "a booking that is refused: the sentence in the dialog, still open, and the week loaded again all the same"; `BI/calendar.test.ts` "AC-15: … 409 user_busy, …" |
+| 28 | `V/detail.view.test.ts` "cancelState$ failure: the sentence in plain words, the dialog still open, …"; `V/shell.test.ts` "a cancellation that is refused: …"; `BI/calendar.test.ts` "AC-21: notice 720 h: … 403 cancellation_notice_too_short; …" |
+| 36 | `L/appointments.model.test.ts` "a date missing: …", "the first date after the last", "as many days as the limit of shared/ are accepted, one more is refused, …"; `V/appointments.view.test.ts` "a refusal of the period: …"; `V/shell.test.ts` ""History" loads the 30 days … a period refused asks nothing" |
+| 43 | `V/shell.test.ts` "#/settings typed by a User shows the week, …", "#/users typed by a User …", "#/availability typed by a User …" |
+| 44 | `V/shell.test.ts` "signing out on the list with the detail open leaves nothing; …", "a session that ends by itself (expiry, a rejected refresh) returns to the login like "Sign out"" |
+| 72 | `BI/assistant.test.ts` "the same request again makes a new proposal", "a typed "yes" confirms nothing: …"; `L/assistant.screen.test.ts` "a message while it waits is sent, and the block goes …"; `V/assistant.view.test.ts` "no proposal any more: the block is hidden and empty, …". Its two messages are still sent: check 76 counts them |
+| 77 | `V/shell.test.ts` "the next person finds it collapsed and empty, …", "a second person signing in sees nothing of the first: …", "signing out leaves the address; …"; `BI/assistant.test.ts` "the Administrator has a conversation of their own, like a User" |
+| 89 | `V/shell.test.ts` "leaving the screen for the week empties the three fields", ""Password" at #/password: the form of the change, …" |
+| 98 | `BI/two-administrators.test.ts` "5. alice is booked in B: … the Administrator's view holds nothing of it, …"; `FI/two-calendars.test.ts` "4. the second calendar's Administrator learns nothing of it: …"; `L/week.model.test.ts` "a person is read as first and last name; one whose account is gone as the former user; …" |
+| 109, 110 | `BI/mail.test.ts` "the starter of the daily mail, as the hourly timer starts it: …", "at the chosen hour: one mail to the Administrator's address with two files, …", "the same hour twice sends once". No page is in these checks. What the tests do not do is run the operator's command `npm run mail:daily`: the script does (step k5) |
+| 133 | `V/shell.test.ts` "availability, week, availability: …everything read again…"; `L/week.model.test.ts` "the hours are widened to whole hours before 08:00…", "the legend has the types met in the week…"; `BI/calendar.test.ts` "AC-04: …" |
+| 134 | `V/shell.test.ts` "fields in fault are refused under them with no request; an overlap is the server's…"; `L/availability.model.test.ts` ""valid until" before "valid from" is refused…"; `L/availability.screen.test.ts` "fields in fault: every one said, no call…" |
+| 143 | `V/shell.test.ts` "#/availability makes its three requests and no fourth: the date field is on today…" |
+| 145 | `V/shell.test.ts` "a date before today is refused under the field with no request…"; `L/date.screen.test.ts` "a refusal goes at the next date that is accepted, and a past date leaves the day on show as it is" |
+| 150 | `L/date.screen.test.ts` ""Show" while a draft is open is refused under the date field, with no request…" |
+| 164 | `L/week.model.test.ts` "other people's time is a busy block…"; `BI/calendar.test.ts` "AC-38: …sees 14:00–15:00 busy with no slot there" |
+| 173 | `L/week.model.test.ts` "the User's own appointment says "You"…"; `BI/calendar.test.ts` "AC-46: …step-alice is not offered it" |
+| 174 | `L/booking.test.ts` "the Administrator booking for alice over hers: her name, its time and its type"; `V/week.view.test.ts` "user_busy is said in the words the screen chooses…"; `BI/calendar.test.ts` "AC-15 …", "AC-40 …" |
+| 175 | `V/week.view.test.ts` "the banner names the appointment and offers to keep it as it is"; `BI/calendar.test.ts` "AC-46 …". Its booking is still made: check 178 undoes it |
+| 185 | `BI/calendar.test.ts` "AC-45: step-alice sees the window 08:05–12:05 and the slots 08:05, 09:05, 10:05 and 11:05…" |
+| 217 | `BI/calendar-life.test.ts` "8. the closing mail: one to the Administrator and one to the super-user, …", "13. … a second DELETE sends no second mail…" |
+| 224 | `L/choose-password.screen.test.ts` ""Choose password" with a hint standing: the hints are shown and nothing is sent"; `V/choose-password.view.test.ts` ""Choose password": the two fields to the screen, and the browser does not send the form"; `FI/login.service.test.ts` "2. a too-weak new password is refused before any request, and the challenge stays open" |
+| 234 | `V/shell.test.ts` "a person who lacks a detail, with %s: "Your details" alone, no link, no calendar, no request; they can sign out" |
+| 247 | `V/shell.test.ts` ""Leave this calendar": the question names it, "Stay" sends nothing; confirmed, …", "from "Calendars" into a calendar and back: …" |
+| 253 | `L/week.screen.test.ts` "a failed load keeps the last week and carries the failure", "a failure, then a load that succeeds: …"; `V/week.view.test.ts` "a failure with a week: the sentence, and the last week still on screen"; `V/shell.test.ts` "a failed load shows the failure in plain words; "Today" asks again" |
+
+Left off the list on purpose, though a reader could put them on: check 166 (a page really out
+of date meeting the real refusal, with the week drawn again behind a real dialog), and the
+checks where only the reach by keyboard is left (about fifty: 1, 4, 5, 7, 11, 13, 14, 17 to 19,
+21 to 24, 31, 34, 37 to 41 and their like in sections 4 and 5). The keyboard is what `[K]`
+promises, and no test presses Tab.
+
+### 4.3 Where the walk is the only proof against a real server
+
+For these the tests of the page are there and the journey's case is missing. Step k9 adds the
+case to a journey; the check then stays for its browser part, or takes the mark `[T]` when it
+has none.
+
+| Checks | The case no journey has |
+|---|---|
+| 25, 27, 30 | A User's own change refused: `user_busy`, `booking_notice_too_short`, the limit of upcoming appointments |
+| 26, 29, 104 | What the week offers after a setting changed: no slot under the notice, none past the horizon, "until when" following the cancellation notice |
+| 137 | A weekly pattern that ends at 24:00, stored and read back |
+| 139, 153 | A change of a pattern's hours, the return to the weekly patterns and the deletion of an extra window, each refused for an appointment in the way |
+| 187 | The Administrator refused `outside_availability` |
+| 4b, 4c | The forgotten password against the local Cognito: a wrong code, a right one, the new password signing in |
+
+Smaller ones, left to the walk: 64 (markup through the real server), 129 (the same type's name
+in two calendars), 152 (an extra window over a window of the day's own), 245 (an invitation
+withdrawn, then accepted by the person who still sees it), 251 (the week of today after a
+sign-in that follows a move left half-way).
+
+In section 6.7 the tests prove the texts are whole, within their budgets and marked in the
+padded language, and they hold the Italian words of a few places only: no test of the page
+looks at an Italian date, at the Italian sentence of a failure above the week (check 276) or
+at the words of a whole screen. The walk in Italian is where those are seen, which is why the
+scripts must look for the Italian words by their key (section 5.2) and not for English ones
+left over.
+
+---
+
+## 5. The scripts
+
+### 5.1 Where they live (decision D1)
+
+The three places that were weighed; the third is the one decided.
+
+| Where | What it costs | What it gives |
+|---|---|---|
+| **A folder outside the repository that survives sessions** | Nothing in the repository. But: no review, no history, no pinned Playwright, nothing that makes a change to a screen change its script. The scripts of `v3.1.0` were lost this way | The least. Fault 4 of the brief (the document drifts) gets a third thing that drifts |
+| **A folder in the repository that is not a test** (today's `frontend/walk/`, left out of lint) | Playwright must still be installed from somewhere, or the scripts do not run (finding F2): so a dependency all the same, or a private install each session. A runner, an order, an exit code and a report written by hand: a test tool of our own. Left out of lint, the comment rule and the type check do not hold there | Kept and reviewed. Step k1 alone, if the work stops there |
+| **A test project of the repository, run only when asked** (decided) | One development dependency, `playwright`, pinned to one version, with its browser (about 170 MB a machine, outside `node_modules`, fetched once by `npx playwright install chromium`). The back end's gate runs `npm audit` at the root, so an advisory on Playwright can stop a deploy until it is raised. About 5,000 lines of scripts to keep: a change to a screen changes its script, which is the price of the two not drifting. Decision 6 of `docs/FRONTEND_VIEW_PLAN.md` section 8 reversed, and the row "What it is not" of `docs/FRONTEND_WALK.md` reworded | Typed, linted, under the comment rule. One command. A failed check fails the run. The same habits as the journeys, so a session knows how to work there |
+
+**Why, plainly.** Decision 6 was right when it was taken: 102 checks, one
+language, one role's screens at a time, and a walk that a session could script in minutes.
+The walk is now 287 checks in two languages and three roles, and it has been scripted from
+nothing at least four times, by its own change log (`v2.4.0`, `v2.5.0`, `v3.1.0`, `v4.0.0`). A list
+that is always run by a script is an end-to-end test already; what is missing is that the
+script is kept, reviewed and right. Keeping it outside the repository, or inside but outside
+its rules, keeps the cost and gives up the benefit.
+
+What stays as decided: **the walk is not part of `verify` or of the deploy gate.** It needs a
+stack with the seed, it takes minutes, and a headless browser fails for its own reasons now and
+then. Whether the release's walk becomes a gate is a later decision, after two releases walked
+by it.
+
+### 5.2 Their shape
+
+- **One file per section of the document**, named by it: `frontend/tests/walk/3-2-week.walk.ts`
+  for section 3.2. About 24 files. A helper is never a copy inside a section's file.
+- **One `it` per check, named by its number**: `it('check 14', …)`. A check that is walked in
+  another language or at another width is the same `it`, run in another mode (section 6.2), not
+  a second name.
+- **A check does what its marks say.** `[K]`: reached with Tab and pressed with Enter or the
+  space bar, through one helper; no click. `[N]`: the requests since the check began are in the
+  condition. `[2]`: a second window, a browser context of its own. `[S]`: the session ended by
+  the script.
+- **Selectors in one place**: `frontend/tests/walk/page/`, one file per screen, each selector
+  given a name once (`week.slot(day, time)`, `book.note`). A section's file holds no selector.
+  They are the ids and classes of `frontend/index.html`, which the views' tests use too.
+- **The words come from the texts.** A sentence a check quotes is read from
+  `frontend/src/texts/` by its key, in the language of the run. The same file then walks in
+  English, in Italian and in the padded language, and looks for the right sentence in each: the
+  Italian run stops being a search for English words left over.
+- **Waits are on a state of the page, never on time**: an element shown or gone, a response
+  received, a text that became what is expected (polled), a mail arrived at the fake mail
+  (polled). No fixed sleep, and no wait whose failure is swallowed.
+- **The console is read at the end of every file**: nothing but the known report of `zod` and
+  the browser's own line for each 4xx or 5xx the file expects.
+- **After the first check that fails in a file, the rest of that file is reported "not run"**,
+  not "no": they follow from the first. The report names them.
+- **The result**: one line a check and mode, yes, no or not run, and the list of the document's
+  checks the run did not touch. The command ends with a failure when any check is no or not run.
+
+### 5.3 How they stay right
+
+1. **`scripts/check-walk.mjs`, part of `npm run lint`**, reads `docs/FRONTEND_WALK.md` and the
+   files of `frontend/tests/walk/` and fails when:
+   - a numbered check has no `it`, or two, and is not in the document's own short list of
+     checks for a person or for the deployed page only (check 230);
+   - an `it` names a number the document does not have;
+   - the `it` of a check marked `[K]` holds a click;
+   - a section's file holds a selector, a fixed sleep or a swallowed wait;
+   - a mark `[T]` and its row of tests do not agree (section 5.4).
+   A check added to the document without its script, or renumbered, stops the lint that day.
+2. **The same commit.** `frontend/CLAUDE.md` says today that a screen's change changes its
+   check in the same commit. It gains: and its script, and the walk of that screen is run
+   (section 6). A script left behind fails at once, in the step that changed the screen, not at
+   the next release. This is what answers fault 4: the four wrong checks of `v4.0.0` had been
+   wrong since steps that never walked them.
+3. **When a check says no, the report must say which of three is wrong**: the page, the script
+   or the document. The last two are corrected in the same commit, and the document's change
+   log names the check, as it does today.
+4. **What stays a matter for review**: that the words of a check and the condition of its `it`
+   say the same thing. No tool reads that. The mark-and-number check keeps the two side by
+   side; a reviewer reads them together.
+
+### 5.4 The rule of the mark `[T]` (decision D3)
+
+A mark that nobody keeps becomes a way to skip a check that no test proves any more. So:
+
+1. **A mark names its tests.** `docs/FRONTEND_WALK.md` gains a table, "The checks the tests
+   prove", one row a marked check: its number and, for each test, the file and the name of
+   the `it`. It starts as section 4.2 of this plan, confirmed in step k8.
+2. **`scripts/check-walk.mjs` holds the two together**, in `npm run lint`: a check marked `[T]`
+   with no row, a row whose check is not marked, a row that names a file or an `it` that is not
+   there (a test renamed or deleted) each fail the lint. A test's name changed for good reason
+   changes its row in the same commit; a test deleted takes the mark away.
+3. **A check added to the walk, or one whose text changes, is compared with the tests in the
+   same commit**: the unit tests, the views' tests and the journeys of both packages. When named
+   tests prove every thing it asks to see, the page's side and the server's, it is marked and
+   gets its row; when a part needs a browser (the keyboard, the focus, a real dialog, the
+   requests on the wire, the look), it is not. In doubt, no mark.
+4. **A test added that completes the proof of a check** (step k9 does this on purpose) marks
+   the check in the same commit.
+5. **A check that is a step for others** (it makes or undoes what later checks need) is never
+   marked: its script always runs.
+
+The rule's home is `.claude/rules/walk.md` (section 10), which loads when the walk's document
+or a file of its scripts is read.
+
+---
+
+## 6. Levels of walk
+
+### 6.1 Which walk for which change
+
+A session applies this table to the files of its change (`git diff --name-only` against the
+commit before the step) and takes the highest level any file asks for. Step k8 gives the
+command that does it: `npm run walk -w frontend -- --changed`.
+
+| The change touches | Level |
+|---|---|
+| Only `backend/`, with no route's answer changed; only documents; only tests | None. The journeys and the unit tests are the check |
+| A view, a logic file or a service of one screen (`frontend/src/views/<name>.view.ts`, `frontend/src/logic/<name>.*`, `frontend/src/services/<name>.*`), or a route's answer that a screen shows | **The screen's walk** |
+| `frontend/src/texts/`, `shared/src/mail/texts.*`, `shared/src/assistant/texts.*` | **The texts' walk** |
+| `frontend/style.css`, `frontend/index.html`, `frontend/src/views/shell.ts`, `page-texts.ts`, the services' building blocks (`api.ts`, `cognito.ts`, `session.store.ts`) | **The whole English walk**, and the widths: these files are every screen's |
+| A release (before a deploy of the page or of the API) | **The release's walk** |
+
+Which sections are a screen's (the table lives as data beside the scripts, one row a file of
+`frontend/src/`, and `check-walk.mjs` fails when a file of `views/` or `logic/` has no row):
+
+| Screen (its files) | Sections |
+|---|---|
+| `login`, `choose-password`, `forgot-password` | 2, 6.1, checks 261 to 267 |
+| `calendars` | 3.1, 6.3, 6.4 |
+| `week`, `detail`, `booking`, `time.parts`, `times` | 3.2, 3.3, 4.2, 4.6, 4.7, checks 250 to 253 |
+| `appointments` | 3.4 |
+| `mail` (the week's "E-mail…") | 3.5, 4.8 |
+| `me`, `details`, `profile` | 3.6, 6.2, check 201 |
+| `assistant` | 3.7, 4.8, 4.9, checks 218, 278 and 279 |
+| `password` | 3.8, 6.1, check 202 |
+| `settings`, `daily-mail`, `calendar-name` | 4.3, 6.6, check 211 |
+| `users` | 4.4, 6.3, 6.6 |
+| `availability`, `date`, `conflicts` | 4.5, checks 156 to 159 and 179 to 184 |
+| `all-calendars` | 5 |
+| `language` | 6.7, check 59 |
+
+### 6.2 What each level covers
+
+A **mode** is a width and a language: `1280 en`, `1280 it`, `390 en`, `390 it`, `390 padded`,
+`1280 padded`.
+
+| Level | What it walks | Modes |
+|---|---|---|
+| **The screen's walk** | Its sections, every check but the `[T]` ones. Its checks written for a phone's width. When the change touched the markup, the style or a text of the screen: the look of that screen and its dialogs for words left unpadded and for anything cut or scrolling sideways | `1280 en`; the phone's checks and the look in `390 en`, `390 it`, `390 padded` |
+| **The texts' walk** | Section 6.7 whole; section 2; every screen and its dialogs for a text cut, over another, or missed; the sections of the screens whose texts changed (all of them when it cannot be told) | Section 6.7 as written; the rest in `1280 it`, `390 en`, `390 it`, `390 padded`, `1280 padded` |
+| **The whole English walk** | Every section, every check, `[T]` included | `1280 en`, and the checks written for a phone's width in `390 en` |
+| **The release's walk** | The whole English walk; section 2 and section 6.7 in Italian; every screen and its dialogs once at 390 × 844 in English, in Italian and padded, with the checks written for that width; section 6.6 with the API restarted at `MAIL_STAGE` `off` and on again; then section 7, by a person | All |
+
+**The release's walk keeps everything the walk of `v4.0.0` covered** (`docs/FRONTEND_WALK.md`
+change log, v22), and adds what that run's scripts did not do (finding F3).
+
+A person who walks by hand follows the same table, and may skip `[T]` as they may skip `[=]` at
+the second width.
+
+---
+
+## 7. A clean, known state, and time
+
+### 7.1 The state
+
+- **One command makes the walk's state, with no restart**: `npm run walk:reset -w frontend`
+  (step k2). It refuses any address but this machine's, as the seed does. It empties the tables
+  `calendar`, `assistant` and `mail` of DynamoDB Local; runs the back end's seed again (the two
+  calendars, the six people with their passwords, their details and no language); ends every
+  account of cognito-local that is not one of the six; forgets the fake mail's mails; runs
+  `seed:local`; then reads the state back and says it is the one `docs/FRONTEND_WALK.md` section
+  1 describes, or stops.
+- **Every file of the walk starts with it.** So each section runs alone, in any order, after a
+  file that failed, after the journeys of either package, and a second time on the same day:
+  the mails, the messages and the invitations of a day start again, no account is left in
+  Italian, no daily hour is left changed. If the reset proves slower than about ten seconds, it
+  runs once a run and before the files that spend a day's count; step k2 measures and decides.
+- **The run ends with it too**: the stack is left as seeded.
+- **A person of the run is made straight in the local stack**, as the journeys make theirs
+  (`createPerson` of `frontend/tests/integration/local.ts`), wherever the check is not about the
+  invitation. The invitation, the first sign-in and "Your details" stay walked through the page
+  where they are the check: 116 to 119, 212, section 6.1, 6.2, 6.3, check 266. This takes out
+  about a dozen walks through the first sign-in that prove the same thing twelve times.
+- **A temporary password is set, not read from a log**: the script gives the invited account a
+  temporary password of its own at cognito-local (`setTemporaryPassword`), in place of reading
+  the last code printed in the container's log, which two invitations close together can cross.
+- **What a file changes it puts back in a `finally`**, for the reader of the stack between two
+  files; the reset is what the next file relies on.
+- **`docs/FRONTEND_WALK.md` changes with it**: each section's opening says what it needs when
+  walked alone (most do already), and the references from one section to a state another left
+  (check 250 to check 122, check 256 to check 38, check 200 to section 3.7) become a set-up
+  line of the section. No check is lost; a person can start at any section.
+
+### 7.2 The day and the hour
+
+**No fixed date.** The page reads the hour of the browser and the server that of its
+containers; the back end has no switch for it, and adding one to every handler for the sake of
+a test is a change of design the walk does not justify. A clock fixed in the browser alone
+would disagree with the server. So the walk runs on the real day, and is made not to care:
+
+- **Every date comes from one helper**, `frontend/tests/walk/dates.ts`, by the rules of
+  `docs/FRONTEND_WALK.md` section 1 ("the first Wednesday at least 35 days after today", "next
+  week", the early days), with the calendar's own arithmetic (`shared/src/calendar/time.ts`), as
+  the seed does. **Its unit tests give it every weekday as today, the last week of a year, a
+  January, and the two weeks of the clocks' change**: they run with the unit tests, with no
+  stack.
+- **Checks that depend on the day by their text are reworded**, each in the step that scripts
+  it:
+  - 104: the horizon is chosen so that its last day falls inside next week (the days until next
+    week's Wednesday), and the check looks at both sides: slots up to that day, none after. As
+    written, from Monday to Thursday it shows a week with no slot at all, which a broken week
+    shows too.
+  - 108 to 110: a fixed hour is saved, and the daily mail is started with the instant of that
+    hour, as check 281 does. Nothing depends on the hour of the run or on the hour turning.
+  - 138: the January of last year, since this year's is not ended in January.
+  - 281: the instant is made with the calendar's zone, not "the hour − 1".
+  - 251: it says in which week the appointment is booked (next week), since this week's
+    Thursday 11:00 is past from Thursday noon on.
+  - 274: the Italian dates are those of the week on show, made by the rule, not the examples
+    of the day the check was written.
+  - 9, 32, 132: already written for any day; the script follows the rule the check states.
+- **Midnight in Rome.** A file reads the calendar's day when it starts and when it ends; when
+  they differ, its result is "run again", not "no".
+- **The session that ends by itself** (`[S]`) keeps using the browser's clock moved forward,
+  the one place where a moved clock is right: the page ends the session alone.
+
+### 7.3 Time, per level
+
+Today's figures are measured (finding F1) or taken from the records of the plans; the others
+are estimates, **to be replaced by measures in the "As done" of steps k1, k2 and k8**.
+
+| Level | Today | After k1 and k2 | After k8 |
+|---|---|---|---|
+| The release's walk, by a session | About 60 minutes, and two restarts of the stack | About 25 minutes: one clean run of the kept scripts (about 15 minutes, of which 8 are sleeps), the modes at 390, reading the result. No restart | About 20 to 25 minutes, unattended: the sleeps are gone, the keyboard and the fuller conditions take some of that back |
+| The whole English walk | Not run alone | About 15 minutes | About 10 to 12 minutes |
+| The texts' walk | The record of `v3.1.0`: section 18 at two widths, a script written for it, most of a session | About 15 minutes, the scripts of 6.7 and the two looks | About 8 to 10 minutes |
+| The screen's walk | A script written for the step each time: 10 to 20 minutes | The kept script of the section: about 5 minutes with its set-up | 1 to 4 minutes |
+| By hand, by a person, whole | Not measured; a day's work | The same | Shorter by the `[T]` checks, about thirty |
+
+The cost of the plan, as honestly as it can be said before starting: k1 and k2 are a session
+each; k3 to k7 rewrite about 5,000 lines against a live stack, section by section, and are
+several sessions; k8 is one. The release's walk pays k1 and k2 back at the first release. The
+rest is paid back by every step that changes a screen, and by a walk that proves what it says.
+
+### 7.4 What can run side by side
+
+- **With the walk, on one stack: everything that needs no stack**: `typecheck`, `lint`,
+  `test:unit` of every package.
+- **Not with the walk: the journeys of either package**, as today: one stack, one `calendar`
+  table. After k2 they follow each other with no restart: the root `verify` (6.5 minutes at the
+  release), then the reset, then the walk.
+- **The files of the walk one after the other.** They share the settings of "Studio Ada" and
+  the counts of a day; running them side by side would trade minutes for failures that are
+  nobody's fault.
+- **A second stack in a second worktree: not worth it** (decision D7). It must be built first
+  (finding F8): the compose project, the network, six ports, the names the scripts and the
+  journeys use, and 1.5 GB more memory. It would let `verify` and the walk run together, about
+  seven minutes of a release.
+
+---
+
+## 8. What stays for a person
+
+Section 7 of `docs/FRONTEND_WALK.md` stays as it is, with these changes:
+
+- **Moved to a script (decision D5)**: "An appointment that has ended" and "Former
+  user". The script writes an ended appointment straight into the local table, as the back
+  end's journeys do for theirs, and for the second removes its person; then "History" says
+  "Ended", the detail "This appointment has ended.", and the Administrator's week and detail
+  "Former user". They become numbered checks of sections 3.4 and 4.2, lettered after the check
+  they follow (as 4a to 4d are), so that no number changes.
+- **Added, because a script cannot say it and the record so far implied it could**:
+  - a file opened in a real spreadsheet program (checks 49, 109, 194, 217, 280, 281): the
+    script reads the file with a library and proves its sheet, headings and rows; that Excel or
+    Numbers opens it is a person's look, once a release;
+  - the mails as a mail program shows them: already there, under "Not locally".
+- **Unchanged**: a real switch of tab, a real phone, a screen reader's voice in the pages and in
+  the panel, the native date picker, the night the clocks change, another browser than Chromium,
+  an Italian reader, Cognito's invitation and SES, and the whole list for the real Claude.
+
+---
+
+## 9. The steps
+
+### 9.1 The four blocks
+
+The steps run in four blocks. Inside a block Claude Code goes from one step to the next on its
+own; at the end of a block it stops for the Product Owner's review.
+
+| Block | Steps | Why it stops there |
+|---|---|---|
+| 1 | k1, k2 | The first measured times, and the kept scripts seen to run on a day that is not a Monday |
+| 2 | k3 | The model the next four steps copy: a mistake in it is paid four times |
+| 3 | k4, k5, k6, k7 | The bulk, section by section, on the model of k3 |
+| 4 | k8, then k9 | k8 changes `CLAUDE.md`, the marks and the levels: it is read before k9 starts |
+
+### 9.2 The standing permissions (the Product Owner, 2026-11-30)
+
+They hold for this plan, on the branch `walk-efficiency`, and for nothing else.
+
+- **One commit a step, without asking**: after the step's check is green and its "As done" note
+  is written here, `git status` is read (only the step's files), then one commit whose message
+  starts "Step k4 of docs/WALK_PLAN.md:" and says in plain words what the step built. No push,
+  no merge, no tag: those stay on the Product Owner's word.
+- **The local stack without asking**: `local:up`, `local:api`, `local:lambda`, `local:down`,
+  the reset and `dev` may be started, restarted and stopped as a step needs, section 6.6's
+  restart with `MAIL_STAGE` `off` included. **Not while another worktree uses the stack**: the
+  ports are one machine's (finding F8). Before the first start of a session, the session looks
+  whether the ports answer and whose processes hold them; a stack started from another folder is
+  left alone, and the work waits and says so.
+- Nothing in the cloud, ever, under these permissions: no deploy, no `aws` command that
+  changes anything.
+
+### 9.3 Where the work stops anyway
+
+Inside a block too. The stop says plainly what was found, what was tried and what must be
+decided; nothing half done is committed.
+
+- A check finds a fault in the page. It is reported, not fixed, unless it is a fault of one
+  line.
+- A check of `docs/FRONTEND_WALK.md` is wrong in a way that changes what it means, not only
+  its words or its day.
+- A file of the walk is not green three times in a row, and the reason is not found.
+- A step needs something this plan did not foresee: a library, a change to a screen or a route,
+  a change to the back end's seed beyond what step k2 names.
+- The stack is in use from another folder.
+
+### 9.4 Before block 1, and before block 2
+
+- **Before block 1**: the release in the worktree `../shared-calendar-multi-calendar` is not
+  using the stack.
+- **Before block 2**: the branch takes in the release's commits (it starts from `6015d2f`, the
+  release's part A), so that the scripts are rewritten against the page as released. How, a
+  merge or a rebase, is asked at the stop of block 1.
+
+### 9.5 Every step's check
+
+The short one: `npm run typecheck`, `npm run lint`, `npm run test:unit` at the root, green; and
+what the step names. A session that starts in the middle reads the last "As done" note first.
+
+### Part A. Kept and clean
+
+### Step k1 — The scripts kept, and run by one command
+
+- **Builds:** the scripts of `v4.0.0` where decision D1 puts them, able to run. Playwright as a
+  pinned development dependency of `frontend`, its browser fetched by a command written in
+  `docs/COMMANDS.md`. The eleven copies deleted, their checks being in the scripts they copy;
+  the three that throw corrected. In `lib.mjs`: the dates by the rules of
+  `docs/FRONTEND_WALK.md` section 1 in the place of offsets right on a Monday (finding F4); the
+  helpers the scripts each copy (`settle`, `go`, `say`, `weekOf`), once. One runner,
+  `npm run walk -w frontend`, that runs the scripts in their order, in the modes of the
+  release, writes one line a check, the last result winning, and ends in failure when a check is
+  no. The conditions are left as they are: their limits are those of finding F3, copied into the
+  opening of the folder's own file of notes so that nobody reads a green run as more than it is.
+- **Files:** `frontend/walk/` (or its new place), `frontend/package.json`, the lock file,
+  `eslint.config.js` and `.gitignore` (already changed on this branch), `docs/COMMANDS.md`
+  section 5.
+- **Check:** on a fresh, seeded stack, one command walks everything the release walked, on the
+  day the step is done, whatever weekday it is; every check yes, or the report says which of
+  page, script and document is wrong. The time of the run in the note.
+- **Where:** the scripts move to `frontend/tests/walk/` as they are, still `.mjs` and still out
+  of lint until steps k3 to k7 rewrite them section by section.
+
+### Step k2 — A known state without a restart
+
+- **Builds:** `npm run walk:reset -w frontend` (section 7.1); the runner of k1 calls it first
+  and last. The scripts that leave something behind for a later one get what they need from the
+  reset or make it themselves.
+- **Files:** `frontend/scripts/walk-reset.mjs` and its tests where it has logic of its own;
+  `backend/scripts/local-seed.sh` only if a table it finds must be made again differently;
+  `docs/COMMANDS.md` sections 3 and 5; `docs/FRONTEND_WALK.md` section 1 ("What it needs");
+  root `CLAUDE.md` (section 10).
+- **Check:** the walk of k1 twice in a row on one stack, with no restart: both green. Then the
+  root `verify`, the reset, the walk: green. After the reset the tables hold what a fresh stack
+  and the seed give, compared item by item once and written in the note. The reset's time in
+  the note; if it is more than about ten seconds, the note says how often it then runs.
+
+### Part B. Right
+
+### Step k3 — The frame, and section 2 as the model
+
+- **Builds:** the project `walk` of `frontend/vitest.config.ts`, selected only with
+  `RUN_WALK=1`, one file at a time; the helpers of section 5.2 (the page's selectors, the waits,
+  the keyboard, the requests, the texts by key, the people made in the stack, the mails, the
+  console, the modes); `dates.ts` with its unit tests (section 7.2); `scripts/check-walk.mjs` in
+  `npm run lint`, with a list of the sections not rewritten yet, which the next steps empty; the
+  lint rules for the folder. Section 2 rewritten on it, in English and in Italian, at both
+  widths; its old scripts deleted.
+- **Files:** `frontend/tests/walk/`, `frontend/vitest.config.ts`, `eslint.config.js`,
+  `scripts/check-walk.mjs`, `.claude/rules/walk.md` (new), `frontend/CLAUDE.md` and
+  `docs/FOLDER_STRUCTURE.md` (the folder).
+- **Check:** section 2 green three times in a row in its four modes, with no fixed sleep. **A
+  fault put in on purpose is found by the check that should find it**, three of them: a sentence
+  of the sign-in changed in the texts, the focus taken from the address in the forgotten
+  password, the sign-out's request removed; each undone. The time of the section in the note.
+
+### Steps k4, k5, k6 — Sections 3, 4, and 5 with 6.1 to 6.6
+
+One step a part of the document: **k4** section 3 (checks 5 to 91), **k5** section 4 (92 to
+202), **k6** sections 5 and 6.1 to 6.6 (203 to 260).
+
+- **Builds:** each section's file, each check as the document words it and its marks ask
+  (section 5.2); the checks never scripted (109 and 110, in k5); the checks reworded for the day
+  (section 7.2); the two new checks of decision D5 (k4 and k5). The old scripts of those
+  sections deleted. Section 6.6 stays a file run on its own, with the API restarted by the
+  operator or by the session with leave, as today.
+- **Documents:** `docs/FRONTEND_WALK.md`: the checks found wrong, the set-up lines of the
+  sections (section 7.1), its change log. The list of sections not rewritten in
+  `check-walk.mjs`, shorter.
+- **Check:** each file green alone, then all the part's files in an order other than the
+  document's, three runs; no fixed sleep, no click in a `[K]` check (the lint says so). For
+  each check of finding F3 in the part, the note says what its `it` now looks at. Whatever the
+  walk finds in the page is reported and not fixed in the step, unless it is a fault of one
+  line. The times in the note.
+
+### Step k7 — The languages and the widths
+
+- **Builds:** section 6.7 (261 to 283); the modes: the same files in Italian, at 390 × 844 and
+  padded; the checks written for a phone's width (12, 52, 111, 126, 176, 191, 198, 220, 229,
+  236, 275, 283) with every dialog they name; the look of every screen for a word not padded,
+  a text cut or over another, a sideways scroll, in the place of `s390.mjs` and
+  `s67sweep.mjs`. The last old scripts deleted; `frontend/walk/` is gone.
+- **Check:** as k4. And two faults put in on purpose and found: a word written straight in a
+  view (the padded look), a button pushed out of a dialog at 390 (the width's look).
+
+### Part C. Levels
+
+### Step k8 — The levels, the marks, the documents
+
+- **Builds:** the levels of section 6 as the runner's arguments (`-- screen <name>`,
+  `-- texts`, `-- english`, `-- release`, `-- --changed`), the table of screens as data that
+  `check-walk.mjs` checks. The mark `[T]` in `docs/FRONTEND_WALK.md` for each check of section
+  4.2 whose tests, read whole, prove it, with the document's table "The checks the tests prove"
+  and its check in `check-walk.mjs` (section 5.4); the note lists those that did not pass.
+- **Documents:** `docs/FRONTEND_WALK.md` (the row "What it is not", section 1 with the levels
+  and the marks, section 7 as section 8 of this plan says); `docs/COMMANDS.md`;
+  `docs/RUNBOOK.md` (the release's list); `CLAUDE.md`, `frontend/CLAUDE.md`,
+  `.claude/rules/walk.md` (section 10); `docs/FRONTEND_ARCHITECTURE.md` section 8, where it
+  points at the walk. `docs/FRONTEND_VIEW_PLAN.md` is a record and is not edited: the reversal
+  of its decision 6 is said in `docs/FRONTEND_WALK.md` and here.
+- **Check:** `--changed` asked for three commits of the history (one screen: step cal14's;
+  the texts: a commit of the languages; the style sheet: the fix of `v2.4.0`) picks what
+  section 6.1 says. **The release's walk whole, on a fresh stack and again after `verify` and a
+  reset: every check yes**, check 230 aside. The times of the four levels in the note, in the
+  place of the estimates of section 7.3.
+
+### Part D. Beside it
+
+### Step k9 — The journeys' cases (decision D6)
+
+- **Builds:** the cases of section 4.3 in the journeys of `backend/tests/integration/` (and
+  the forgotten password in `frontend/tests/integration/`), with their pages under
+  `docs/journeys/`. The checks that then have no browser part left take the mark `[T]` and
+  their row, by the rule of section 5.4.
+- **Check:** the journeys the step changes, run alone; their pages checked with the skill
+  `explain-journey`.
+
+---
+
+## 10. The changes to `CLAUDE.md`, the packages' and `.claude/rules/`
+
+Within "Changing these files" of the root `CLAUDE.md`: a fact has one home, the root file stays
+under 200 lines, nothing is said twice.
+
+- **Root `CLAUDE.md`** (steps k2 and k8), no line added in all:
+  - "Where the truth lives", the line of `docs/FRONTEND_WALK.md`: "every screen walked in a
+    browser, by hand or by `npm run walk -w frontend`; which walk for which change is its
+    section 1".
+  - "Working rhythm": "a look at the screens it changes" becomes "the walk of the screens it
+    changes (`npm run walk -w frontend -- --changed`)".
+  - "Everyday commands": one line for the walk. To make room, the bullet "The back end's
+    calendar journeys empty the local `calendar` table first…" loses its last sentence (the
+    restart before a walk), which is no longer true: the reset replaces it, and
+    `docs/COMMANDS.md` says how.
+- **`frontend/CLAUDE.md`**: the paragraph "After a change to the view layer…" says: walk the
+  screens it changes with the command; when a screen changes what a check says, the check and
+  its script change in the same commit. The folder map gains `tests/walk/` in one line; "Tests"
+  gains the project `walk` in one bullet.
+- **`.claude/rules/walk.md`**, new, with `paths:` `frontend/tests/walk/**` and
+  `docs/FRONTEND_WALK.md`: the rules of section 5.2 and 5.3 as instructions that can be checked
+  (one `it` a check, named by its number; no selector, sleep or swallowed wait in a section's
+  file; a `[K]` check holds no click; the words from the texts; the reset first), and the rule
+  of the mark `[T]` (section 5.4). They are the
+  home of these rules; `frontend/CLAUDE.md` points at the file and does not repeat them.
+- **`.claude/rules/frontend-views.md`**: its line that sends what a view's test cannot prove
+  to the walk stays, and names the command.
+- The step that changes them runs
+  `grep -rn "CLAUDE.md" README.md docs .claude scripts frontend/scripts eslint.config.js` for
+  whoever points at a changed section, and says in its report what moved where.
+
+---
+
+## 11. Out of this plan
+
+- The walk as part of `verify` or of the deploy gate (section 5.1).
+- A second stack on one machine (decision D7).
+- A fixed clock in the back end (section 7.2).
+- Pictures of the screens compared with kept ones: the scripts measure (a box inside its
+  dialog, a width, a scroll) and do not compare images; kept images would fail at every change
+  of a word.
+- The walk at the deployed page, which stays a person's, by `docs/RUNBOOK.md`.
+- Any change to a screen. What a rewritten check finds is reported and decided apart.
