@@ -125,12 +125,12 @@ describe('MeScreen', () => {
     it('a detail refused: no call, its refusal; typing it right takes it away; opening again starts clean', () => {
       const { screen, saveDetails, shown, last } = screenOf();
       shown(ADMIN);
-      screen.save({ ...FACTS, address: '' });
+      screen.save({ ...FACTS, familyName: '' });
       expect(saveDetails).not.toHaveBeenCalled();
-      expect(last().edit.refusals).toEqual({ ...NO_REFUSALS, address: profileRules(PAGE_TEXTS_EN.profile).address });
+      expect(last().edit.refusals).toEqual({ ...NO_REFUSALS, familyName: profileRules(PAGE_TEXTS_EN.profile).familyName });
       screen.editTyped(FACTS);
       expect(last().edit.refusals).toEqual(NO_REFUSALS);
-      screen.save({ ...FACTS, address: '' });
+      screen.save({ ...FACTS, familyName: '' });
       screen.editOpened();
       expect(last().edit).toEqual(NO_EDIT);
     });

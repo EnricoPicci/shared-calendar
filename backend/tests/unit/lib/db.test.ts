@@ -10,6 +10,7 @@ const item: MessageItem = {
   role: 'person',
   message: 'Hello World, I am Alice',
   createdAt: '2026-10-28T09:00:00.000Z',
+  expiresAt: 1793178000,
 };
 
 beforeEach(() => {

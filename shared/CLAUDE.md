@@ -19,7 +19,10 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
 - `src/user.ts`: the rules of a person's four facts: `PersonName`, `EmailAddress`,
   `PostalAddress` and their lengths, `PROFILE_LIMITS`.
 - `src/person.ts`: a person of several calendars: `PersonId`, `UpdateMeBody` (the three details
-  of `PUT /me`), `PersonResponse` with the person's calendars and invitations.
+  of `PUT /me`, the postal address a text or `null`), `PersonResponse` with the person's
+  calendars and invitations.
+- `src/retention.ts`: `RETENTION`, how long an appointment, a calendar event and a Hello World
+  message are kept; the code that deletes and the privacy notice both read it.
 - `src/password.ts`: the pool's password rule (`PASSWORD_POLICY`, `PASSWORD_SYMBOLS`,
   `passwordProblems`, `Password`); a unit test of the back end holds it to
   `backend/template.yaml`, so a change of the pool's policy is a change of both.

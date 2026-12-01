@@ -252,6 +252,8 @@ stays at the root.
     │   ├── roles.ts             # Role, the two roles inside a calendar
     │   ├── user.ts              # the rules of a person's four facts: PersonName, EmailAddress,
     │   │                        # PostalAddress, PROFILE_LIMITS (architecture section 4)
+    │   ├── retention.ts         # RETENTION: how long an appointment, a calendar event and a
+    │   │                        # Hello World message are kept (docs/GDPR_ANALYSIS.md section 6)
     │   ├── password.ts          # the pool's password rule: PASSWORD_POLICY, the 32 symbols,
     │   │                        # passwordProblems and the Password schema (architecture 6.9)
     │   ├── calendar/            # the shared calendar's contract (docs/SHARED_CALENDAR_SPEC.md 12):

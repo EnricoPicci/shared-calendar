@@ -41,7 +41,7 @@ export function userRows(texts: UsersTexts, users: readonly CalendarUser[]): Use
       userId: user.userId,
       name: accepted ? `${user.givenName} ${user.familyName}`.trim() : '',
       email: user.email,
-      address: accepted ? user.address : '',
+      address: accepted ? (user.address ?? '') : '',
       status: user.status,
       statusText: texts.status[user.status],
       resendLabel: user.status === 'pending' ? texts.resend(who) : null,

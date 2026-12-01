@@ -122,6 +122,18 @@ else
     --provisioned-throughput ReadCapacityUnits=1,WriteCapacityUnits=1 >/dev/null
   echo "table $TABLE_NAME: created"
 fi
+# A Hello World message carries the moment it expires in expiresAt, a week after it was written,
+# and the table is told so (time to live), as in template.yaml. DynamoDB Local may never delete an
+# expired item: nothing depends on it.
+TTL_STATUS=$(ddb describe-time-to-live --table-name "$TABLE_NAME" \
+  --query TimeToLiveDescription.TimeToLiveStatus --output text)
+if [[ "$TTL_STATUS" == "ENABLED" ]]; then
+  echo "table $TABLE_NAME: time to live on"
+else
+  ddb update-time-to-live --table-name "$TABLE_NAME" \
+    --time-to-live-specification Enabled=true,AttributeName=expiresAt >/dev/null
+  echo "table $TABLE_NAME: time to live switched on"
+fi
 
 if ddb describe-table --table-name "$CALENDAR_TABLE" >/dev/null 2>&1; then
   echo "table $CALENDAR_TABLE: exists"

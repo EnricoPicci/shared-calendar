@@ -508,7 +508,7 @@ describe('index.html', () => {
     expect(facts.map((field) => [field.name, field.tagName, field.closest('label')!.firstChild!.textContent!.trim(), field.value, field.closest('.field')!.className])).toEqual([
       ['givenName', 'INPUT', 'First name', '', 'field given-name-field'],
       ['familyName', 'INPUT', 'Last name', '', 'field family-name-field'],
-      ['address', 'TEXTAREA', 'Postal address', '', 'field address-field'],
+      ['address', 'TEXTAREA', 'Postal address (optional)', '', 'field address-field'],
     ]);
     // A person's own details are offered by the browser.
     expect(facts.map((field) => field.getAttribute('autocomplete'))).toEqual(['given-name', 'family-name', 'street-address']);
@@ -543,7 +543,7 @@ describe('index.html', () => {
     loadPage();
     const one = (selector: string) => document.querySelector<HTMLElement>(`#me ${selector}`)!;
     expect([one('.details').hidden, one('.ask-edit').hidden, one('.unread').hidden, one('.loading').hidden]).toEqual([true, true, true, true]);
-    expect([...one('.details').querySelectorAll('dt')].map((term) => term.textContent)).toEqual(['E-mail', 'First name', 'Last name', 'Postal address']);
+    expect([...one('.details').querySelectorAll('dt')].map((term) => term.textContent)).toEqual(['E-mail', 'First name', 'Last name', 'Postal address (optional)']);
     expect([...one('.details').querySelectorAll('dd')].map((value) => [value.className, value.textContent])).toEqual([
       ['email', ''],
       ['given-name', ''],

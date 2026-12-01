@@ -221,6 +221,9 @@ it('2. /hello without a token is 401, with a garbage token 403 (API Gateway answ
   expect(garbage.body).toEqual({ message: expect.any(String) });
 });
 
+// The moment a Hello World message expires: a week after it was written, in seconds since 1970.
+const weekAfter = (createdAt: unknown): number => Math.floor(new Date(createdAt as string).getTime() / 1000) + 7 * 24 * 60 * 60;
+
 it('3. /hello as alice stores the message of a person, said with their first name', async () => {
   const res = await api('POST', '/hello', aliceToken);
   expect(res.status).toBe(201);
@@ -230,15 +233,16 @@ it('3. /hello as alice stores the message of a person, said with their first nam
     message: 'Hello World, I am Alice',
     createdAt: expect.any(String),
   });
-  // The row is the answer and the person's identifier: no name of the account is stored.
-  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: subOf(aliceToken) });
+  // The row is the answer, the person's identifier and the moment a week later at which the table
+  // deletes it: no name of the account is stored.
+  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: subOf(aliceToken), expiresAt: weekAfter(res.body?.createdAt) });
 });
 
 it('4. /hello as the Administrator of a calendar is a person\'s message too: the route knows no calendar', async () => {
   const res = await api('POST', '/hello', adminToken);
   expect(res.status).toBe(201);
   expect(res.body).toMatchObject({ role: 'person', message: 'Hello World, I am Ada' });
-  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: subOf(adminToken) });
+  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: subOf(adminToken), expiresAt: weekAfter(res.body?.createdAt) });
 });
 
 it('5. /hello as the super-user stores a super-user message', async () => {
@@ -250,7 +254,7 @@ it('5. /hello as the super-user stores a super-user message', async () => {
     message: 'Hello World, the super-user is speaking',
     createdAt: expect.any(String),
   });
-  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: subOf(superuserToken) });
+  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: subOf(superuserToken), expiresAt: weekAfter(res.body?.createdAt) });
 });
 
 it('6. /hello as a person with no first name and no calendar says a new person', async () => {
@@ -262,7 +266,7 @@ it('6. /hello as a person with no first name and no calendar says a new person',
     message: 'Hello World, I am a new person',
     createdAt: expect.any(String),
   });
-  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: newPerson.id });
+  expect(await messageRow(res.body?.messageId as string)).toEqual({ ...res.body, userId: newPerson.id, expiresAt: weekAfter(res.body?.createdAt) });
 });
 
 // What a person reads about themself, GET /me: the account's address and three details, whether
@@ -481,7 +485,7 @@ describe('an invitation accepted, and one declined', () => {
   const declinesEmail = addressOf(DECLINES);
   const DETAILS = { givenName: 'Ines', familyName: 'Accetta', address: 'Via degli Inviti 4\n40100 Bologna' };
   const NO_DETAILS = { givenName: null, familyName: null, address: null };
-  const DETAILS_REQUIRED = { status: 409, body: { error: 'details_required', message: 'Type your first name, last name and postal address before accepting' } };
+  const DETAILS_REQUIRED = { status: 409, body: { error: 'details_required', message: 'Type your first name and last name before accepting' } };
   let acceptsId: string;
   let acceptsToken: string;
   let invitedAt: string;
@@ -586,7 +590,7 @@ describe('an invitation accepted, and one declined', () => {
       expect(await api('PUT', '/me', acceptsToken, body)).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
     }
     expect((await api('GET', '/me', acceptsToken)).body).toMatchObject({ email: acceptsEmail, ...NO_DETAILS });
-    // Without all three, accepting is still refused.
+    // Without the two names, accepting is still refused.
     expect(await api('POST', acceptPath(FIRST_CALENDAR.id), acceptsToken)).toEqual(DETAILS_REQUIRED);
 
     const stored = await api('PUT', '/me', acceptsToken, DETAILS);
@@ -665,7 +669,7 @@ describe('an invitation accepted, and one declined', () => {
     expect((await linkItems(FIRST_CALENDAR.id, id))[0]).toMatchObject({ state: 'declined', acceptedAt: null });
   });
 
-  it('the person who declined is invited again: 202 with the same userId, one more invitation counted, the link pending anew, the mailer\'s mail, the invitation back in GET /me; then they accept', async () => {
+  it('the person who declined is invited again: 202 with the same userId, one more invitation counted, the link pending anew, the mailer\'s mail, the invitation back in GET /me; then they accept, with their two names and no postal address', async () => {
     const id = declinesId;
     const token = declinesToken;
     const declinedLink = (await linkItems(FIRST_CALENDAR.id, id))[0];
@@ -714,9 +718,14 @@ describe('an invitation accepted, and one declined', () => {
     expect(await api('POST', invitePath(FIRST_CALENDAR.id), adminToken, { email: declinesEmail })).toEqual(ALREADY_INVITED);
     expect(await invitationsCounted(FIRST_CALENDAR.id)).toBe(counted + 1);
 
-    // The person holds their three details since they typed them, so accepting goes through.
+    // The postal address is optional: the person takes theirs away, and the two names are enough
+    // to accept. The Administrator's list then answers null in the address's place.
+    const { givenName, familyName } = DETAILS;
+    const noAddress = { ...waiting, address: null };
+    expect(await api('PUT', '/me', token, { givenName, familyName, address: null })).toEqual({ status: 200, body: noAddress });
     const accepted = await api('POST', acceptPath(FIRST_CALENDAR.id), token);
-    expect(accepted).toEqual({ status: 200, body: { ...waiting, calendars: [calendarAs(FIRST_CALENDAR, 'user')], invitations: [] } });
+    expect(accepted).toEqual({ status: 200, body: { ...noAddress, calendars: [calendarAs(FIRST_CALENDAR, 'user')], invitations: [] } });
+    expect(await listedRow(FIRST_CALENDAR.id, adminToken, declinesEmail)).toMatchObject({ status: 'accepted', givenName, familyName, address: null });
     expect((await api('GET', calendarPath('/settings'), token)).status).toBe(200);
     const acceptedLink = { state: 'accepted', invitedAt: invitedAgainAt, acceptedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown, declinedAt: null };
     const [calendarsItem, personsItem] = await linkItems(FIRST_CALENDAR.id, id);

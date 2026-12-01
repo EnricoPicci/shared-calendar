@@ -26,6 +26,12 @@ describe('UpdateMeBody', () => {
     expect(UpdateMeBody.parse({ ...DETAILS, givenName: '  Ada ' })).toEqual(DETAILS);
   });
 
+  it('takes no postal address, said with null: the address is optional', () => {
+    expect(UpdateMeBody.parse({ ...DETAILS, address: null })).toEqual({ ...DETAILS, address: null });
+    expect(UpdateMeBody.safeParse({ ...DETAILS, address: '' }).success).toBe(false);
+    expect(UpdateMeBody.safeParse({ givenName: null, familyName: 'Lovelace', address: null }).success).toBe(false);
+  });
+
   it.each(['givenName', 'familyName', 'address'] as const)('refuses a body without %s', (field) => {
     expect(UpdateMeBody.safeParse({ ...DETAILS, [field]: undefined }).success).toBe(false);
   });

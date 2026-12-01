@@ -11,6 +11,7 @@ const CALENDAR = '01M6DMBE00CA1ENDAR00000001';
 
 // The Users of the calendar as the route answers them, sorted by address: one who accepted, one
 // who declined and one whose invitation waits.
+const NO_ADDRESS = '00000000-0000-4000-8000-00000000000e';
 const ALICE = { userId: '00000000-0000-4000-8000-00000000000a', email: 'alice@example.com', invitedAt: '2026-11-01T09:00:00.000Z', status: 'accepted', givenName: 'Alice', familyName: 'Rossi', address: 'Via Po 1', acceptedAt: '2026-11-02T09:00:00.000Z' };
 const DECLINED = { userId: '00000000-0000-4000-8000-00000000000d', email: 'dario@example.com', invitedAt: '2026-11-03T09:00:00.000Z', status: 'declined' };
 const PENDING = { userId: '00000000-0000-4000-8000-00000000000f', email: 'fe-calendar@example.com', invitedAt: '2026-11-15T09:00:00.000Z', status: 'pending' };
@@ -24,8 +25,9 @@ const listUsers: MethodSpec<UsersService> = {
   pending: { status: 'pending' },
   request: { method: 'GET', path: `/calendars/${CALENDAR}/users` },
   // A field the contract does not have is not kept, for a person who accepted or for one who did not.
-  ok: () => json(200, { users: [{ ...ALICE, locale: 'not-kept' }, DECLINED, { ...PENDING, givenName: 'not-kept' }] }),
-  success: { status: 'success', users: [ALICE, DECLINED, PENDING] },
+  // A person who accepted and gave no postal address is answered with null in its place.
+  ok: () => json(200, { users: [{ ...ALICE, locale: 'not-kept' }, { ...ALICE, userId: NO_ADDRESS, address: null }, DECLINED, { ...PENDING, givenName: 'not-kept' }] }),
+  success: { status: 'success', users: [ALICE, { ...ALICE, userId: NO_ADDRESS, address: null }, DECLINED, PENDING] },
   wrong: [
     ['200 without users', () => json(200, {})],
     ['an element that is no object', () => json(200, { users: ['alice'] })],
@@ -34,6 +36,8 @@ const listUsers: MethodSpec<UsersService> = {
     ['an element without the day of its invitation', () => json(200, { users: [{ ...PENDING, invitedAt: undefined }] })],
     ['an element in a state that is none', () => json(200, { users: [{ ...PENDING, status: 'invited' }] })],
     ['an accepted element with a name that is no text', () => json(200, { users: [{ ...ALICE, familyName: 7 }] })],
+    ['an accepted element with a postal address that is neither a text nor null', () => json(200, { users: [{ ...ALICE, address: 7 }] })],
+    ['an accepted element without the field of its postal address', () => json(200, { users: [{ ...ALICE, address: undefined }] })],
     ['an accepted element without the day it accepted', () => json(200, { users: [{ ...ALICE, acceptedAt: undefined }] })],
     ['201', () => json(201, { users: [ALICE] })],
   ],

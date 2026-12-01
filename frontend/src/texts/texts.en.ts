@@ -79,7 +79,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
     },
     mail: { title: 'E-mail the appointments', send: 'Send' },
     appointments: { upcoming: 'Upcoming', history: 'History', show: 'Show' },
-    profile: { givenName: 'First name', familyName: 'Last name', email: 'E-mail', address: 'Postal address' },
+    profile: { givenName: 'First name', familyName: 'Last name', email: 'E-mail', address: 'Postal address (optional)' },
     calendars: {
       heading: 'Calendars',
       retryLabel: 'Try again to read your calendars',
@@ -106,7 +106,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
     },
     details: {
       heading: 'Your details',
-      about: 'Before you go on, type your first name, your last name and your postal address. The Administrators of your calendars see them.',
+      about: 'Before you go on, type your first name and your last name. A postal address is optional: it would only serve for an invoice. The Administrators of your calendars see what you type.',
     },
     users: {
       heading: 'Users',
@@ -243,7 +243,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
       invitation_not_found: 'This invitation is no longer waiting: it was withdrawn, or it has been answered already.',
       already_invited: 'This address has already been invited to this calendar.',
       not_pending: 'This invitation has been answered already, so it cannot be sent again.',
-      details_required: 'Your details are needed first: your first name, your last name and your postal address. Save them in "My details", then accept.',
+      details_required: 'Your details are needed first: your first name and your last name. Save them in "My details", then accept.',
       invitation_limit_reached: 'This calendar has sent as many invitations as a day allows. Please try again tomorrow.',
       // A calendar's life (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7 and 9.1): a name another
       // calendar has, whoever renames; the address of a super-user, who cannot accept an
@@ -397,7 +397,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
     givenName: (longest) => `A first name has 1 to ${longest} characters, on one line.`,
     familyName: (longest) => `A last name has 1 to ${longest} characters, on one line.`,
     email: (longest) => `An e-mail address, such as anna.rossi@example.com, of at most ${longest} characters.`,
-    address: (longest) => `A postal address has 1 to ${longest} characters, on one or more lines.`,
+    address: (longest) => `A postal address has at most ${longest} characters, on one or more lines. It may be left empty.`,
     notSet: 'Not set',
     languageNotSaved: (why) => `The language was not changed. ${why}`,
   },

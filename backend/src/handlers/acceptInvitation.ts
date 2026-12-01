@@ -21,8 +21,9 @@ import { validate } from '../lib/validation';
 // answer, and a person with no link to this calendar, or with one that is not pending, or to a
 // calendar that is gone or being deleted, has none either: 404 invitation_not_found, said before anything about the details, so that nobody learns
 // "details required" about a calendar that never invited them; the account, 404 user_not_found
-// when it is gone while its token lives; the three details, 409 details_required while one is
-// missing (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.2), checked before the link is touched, so
+// when it is gone while its token lives; the first and the last name, 409 details_required while
+// one is missing (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.2; the postal address is
+// optional and is not asked for), checked before the link is touched, so
 // that no Administrator ever sees a person without a name. Then the write, under the person's lock:
 // a link that is gone or answered in the meantime, or a calendar that is gone or being deleted, is
 // 404 invitation_not_found; a busy lock is 409 concurrent_update. The answer is the person as GET
@@ -65,8 +66,8 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
     if (link?.state !== 'pending' || calendar?.state !== 'active') return done('not_found', noInvitation(), caller);
 
     const person = await getPerson(userId);
-    if (person.givenName === null || person.familyName === null || person.address === null) {
-      return done('details_required', error(409, 'details_required', 'Type your first name, last name and postal address before accepting'), caller);
+    if (person.givenName === null || person.familyName === null) {
+      return done('details_required', error(409, 'details_required', 'Type your first name and last name before accepting'), caller);
     }
 
     const { result, attempts } = await acceptLink(calendarId, userId, now);

@@ -114,11 +114,12 @@ type CalendarUserLink = { userId: PersonId; email: string; invitedAt: string };
 /**
  * One User of GET /calendars/{calendarId}/users, by the state of their link. A person's details
  * are answered only once they have accepted: until then the Administrator sees the address they
- * typed and the state, nothing else (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K12).
+ * typed and the state, nothing else (docs/MULTI_CALENDAR_ARCHITECTURE.md decision K12). The
+ * postal address is null for a person who gave none.
  */
 export type CalendarUser =
   | (CalendarUserLink & { status: 'pending' | 'declined' })
-  | (CalendarUserLink & { status: 'accepted'; givenName: string; familyName: string; address: string; acceptedAt: string });
+  | (CalendarUserLink & { status: 'accepted'; givenName: string; familyName: string; address: string | null; acceptedAt: string });
 /** 200 of GET /calendars/{calendarId}/users, sorted by e-mail address. */
 export type ListCalendarUsersResponse = { users: CalendarUser[] };
 

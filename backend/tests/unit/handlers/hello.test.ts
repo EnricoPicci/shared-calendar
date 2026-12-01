@@ -61,8 +61,16 @@ describe('hello handler', () => {
     expect(calls).toHaveLength(1);
     expect(calls[0]!.args[0].input).toEqual({
       TableName: 'hello-messages-test',
-      Item: { messageId, userId: ADA, role: 'person', message: 'Hello World, I am Ada', createdAt },
+      Item: { messageId, userId: ADA, role: 'person', message: 'Hello World, I am Ada', createdAt, expiresAt: expect.any(Number) },
     });
+  });
+
+  it('stores with the message the moment a week after it was written, in seconds, at which the table deletes it', async () => {
+    const { createdAt } = body(await handler(person));
+    const stored = ddb.commandCalls(PutCommand)[0]!.args[0].input.Item!;
+    expect(stored.expiresAt).toBe(Math.floor(new Date(createdAt as string).getTime() / 1000) + 7 * 24 * 60 * 60);
+    // The answer says nothing of it.
+    expect(body(await handler(person))).not.toHaveProperty('expiresAt');
   });
 
   it('gives every message a new id', async () => {

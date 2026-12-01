@@ -12,10 +12,11 @@ export type PersonId = z.infer<typeof PersonId>;
 
 /**
  * PUT /me: the three details a person types about themself, all of them, which replace the stored
- * ones. No e-mail address, which is the sign-in name and is never changed, and no language, which
- * the person writes straight at Cognito: either is an unknown field, a 400.
+ * ones. The postal address is optional: `null` stores none, and takes away the one held. No e-mail
+ * address, which is the sign-in name and is never changed, and no language, which the person
+ * writes straight at Cognito: either is an unknown field, a 400.
  */
-export const UpdateMeBody = z.object({ givenName: PersonName, familyName: PersonName, address: PostalAddress }).strict();
+export const UpdateMeBody = z.object({ givenName: PersonName, familyName: PersonName, address: PostalAddress.nullable() }).strict();
 export type UpdateMeBody = z.infer<typeof UpdateMeBody>;
 
 /** A calendar the person holds an accepted link to, with their role in it. */
@@ -25,7 +26,8 @@ export type MyInvitation = { calendarId: CalendarId; name: string; role: LinkRol
 
 /**
  * The person as the routes under /me answer them: 200 of GET /me, of PUT /me, of accepting and
- * declining an invitation and of leaving a calendar. A detail not typed yet is null. `superuser`
+ * declining an invitation and of leaving a calendar. A detail not typed yet is null, and the
+ * postal address of a person who gave none stays null. `superuser`
  * says whether the account is in the group of that name; a super-user is linked to no calendar, so
  * both lists are empty for one.
  */

@@ -28,8 +28,8 @@ const ANSWER_CODES = ['invalid_request', 'invitation_not_found', 'user_not_found
 const LEAVE_CODES = ['invalid_request', 'calendar_not_found', 'forbidden', 'concurrent_update', 'internal_error'] as const satisfies readonly ApiErrorCode[];
 const DETAILS = ['givenName', 'familyName', 'address'] as const;
 
-/** What "Save" hands over: the three details, as the form holds them. */
-export type PersonDetails = { givenName: string; familyName: string; address: string };
+/** What "Save" hands over: the three details, as the form holds them; null for no postal address. */
+export type PersonDetails = { givenName: string; familyName: string; address: string | null };
 
 export class MeService {
   // Pair 1: the read.

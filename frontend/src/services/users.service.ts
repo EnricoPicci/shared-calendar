@@ -149,11 +149,13 @@ function notAPerson(): ApiFailure<'invalid_request'> {
 
 // Whether a value is one User as the route answers it (docs/ARCHITECTURE.md section 4, "The Users
 // of a calendar"): the identifier, the address, the state of the link and when it was made, and for a person who has
-// accepted the three details and when they accepted too.
+// accepted the three details and when they accepted too; the postal address is null for a person
+// who gave none.
 function isCalendarUser(value: unknown): value is CalendarUser {
   if (!hasString(value, 'userId') || !hasString(value, 'email') || !hasString(value, 'invitedAt')) return false;
   if (value['status'] === 'pending' || value['status'] === 'declined') return true;
-  return value['status'] === 'accepted' && (['givenName', 'familyName', 'address', 'acceptedAt'] as const).every((key) => hasString(value, key));
+  if (value['status'] !== 'accepted' || !(['givenName', 'familyName', 'acceptedAt'] as const).every((key) => hasString(value, key))) return false;
+  return value['address'] === null || hasString(value, 'address');
 }
 
 // One User with the fields of the contract and no other.

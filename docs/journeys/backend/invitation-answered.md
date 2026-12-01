@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/journeys.test.ts` |
 | `describe` | `an invitation accepted, and one declined` |
-| Tests | 1. "the Administrator invites an address that has no account: 202 pending, an account, a pending link, and a row of the list with the address only"<br>2. "who may not invite, and what is refused: a User 403, a person of the second calendar alone 404, a bad address 400, the same address again and the Administrator's own 409 already_invited"<br>3. "the invited person signs in: GET /me shows the invitation and no detail, the calendar answers 404, and accepting answers 409 details_required"<br>4. "PUT /me stores the three details: a missing or empty detail, an email or a language field is 400 and stores nothing; the Administrator still sees the address only"<br>5. "accepting answers 200 with the calendar among calendars; the calendar opens to the person as a User; the Administrator's list shows the details and acceptedAt"<br>6. "a second person declines: 200, the invitation gone from GET /me, the link declined, a row with declined and no detail, the calendar still 404; a second answer is 404 invitation_not_found"<br>7. "the person who declined is invited again: 202 with the same userId, one more invitation counted, the link pending anew, the mailer's mail, the invitation back in GET /me; then they accept"<br>8. "a calendar that never invited the person is 404 invitation_not_found, for accepting and for declining, whoever asks" |
+| Tests | 1. "the Administrator invites an address that has no account: 202 pending, an account, a pending link, and a row of the list with the address only"<br>2. "who may not invite, and what is refused: a User 403, a person of the second calendar alone 404, a bad address 400, the same address again and the Administrator's own 409 already_invited"<br>3. "the invited person signs in: GET /me shows the invitation and no detail, the calendar answers 404, and accepting answers 409 details_required"<br>4. "PUT /me stores the three details: a missing or empty detail, an email or a language field is 400 and stores nothing; the Administrator still sees the address only"<br>5. "accepting answers 200 with the calendar among calendars; the calendar opens to the person as a User; the Administrator's list shows the details and acceptedAt"<br>6. "a second person declines: 200, the invitation gone from GET /me, the link declined, a row with declined and no detail, the calendar still 404; a second answer is 404 invitation_not_found"<br>7. "the person who declined is invited again: 202 with the same userId, one more invitation counted, the link pending anew, the mailer's mail, the invitation back in GET /me; then they accept, with their two names and no postal address"<br>8. "a calendar that never invited the person is 404 invitation_not_found, for accepting and for declining, whoever asks" |
 | Runs against | the local stack: the API on port 3000 (`sam local start-api`), the functions' invoke on port 3001 (`npm run local:lambda`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025 (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
@@ -21,9 +21,11 @@ Ideas used here, explained once for all journeys:
 - An Administrator invites a person as a User by their e-mail address, and an address with no
   account gets one at once, with no detail (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5.1
   and 9.3).
-- The invited person accepts or declines. Accepting needs the three details, which the person
-  types themself through `PUT /me`: until then it answers `409 details_required`
-  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 4.2, 5.2 and 9.2).
+- The invited person accepts or declines. Accepting needs the first and the last name, which
+  the person types themself through `PUT /me`: until then it answers `409 details_required`.
+  The postal address is optional: a person who gives none accepts all the same, and the
+  Administrator reads `null` in its place (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 4.2,
+  5.2 and 9.2).
 - A `pending` or a `declined` link opens nothing, and shows the Administrator the address and the
   state only; the details appear once the person has accepted
   (`docs/MULTI_CALENDAR_ARCHITECTURE.md` decision K12 and section 8.1).
@@ -153,18 +155,19 @@ today's invitations is what it was when the test started, and, in the table, tha
 4. The test checks that `GET /calendars/{calendarId}/settings` and `GET /calendars/<first calendar>/users` are
    both exactly `404 calendar_not_found`: a pending link does not pass the gate.
 5. `POST /me/invitations/<first calendar>/accept`. The test checks that the answer is exactly
-   `409 { error: 'details_required', message: 'Type your first name, last name and postal address
-   before accepting' }`.
+   `409 { error: 'details_required', message: 'Type your first name and last name before
+   accepting' }`.
 
 In the table, the test checks that the link is still `pending`, with `acceptedAt` `null`.
 
 ## Test 4: the person types their details
 
 1. Five bodies of `PUT /me` are refused. The test checks that each answer is `400` with the code
-   `invalid_request`: the first and the last name without the postal address; the three details
-   with an empty postal address; the three details with an `email`; the three details with a
+   `invalid_request`: the first and the last name without the field of the postal address (no
+   address is said with `null`, never by leaving the field out); the three details with an
+   empty postal address; the three details with an `email`; the three details with a
    `language`; an empty body. The body is checked by `UpdateMeBody` of `shared/src/person.ts`:
-   exactly the three details, each by its rule.
+   exactly the three details, each by its rule, the postal address being a text or `null`.
 2. The test checks that `GET /me` still answers the address and `null` for the three details,
    and that accepting is still exactly `409 details_required`.
 3. `PUT /me` with `DETAILS` (Ines, Accetta, a postal address on two lines). The test checks that
@@ -258,13 +261,19 @@ and `declinedAt`; that the two items hold the same `invitedAt`; and that it is l
 
 3. `admin@example.com` invites the same address once more. The test checks that the answer is
    exactly `409 already_invited`, and that the count has not moved: the link is pending again.
-4. The person calls `POST /me/invitations/<first calendar>/accept`. Their account holds the
-   three details since test 6, so nothing more is asked.
+4. The person calls `PUT /me` with their two names and `address: null`: the postal address is
+   optional, and `null` takes away the one typed in test 6. The test checks that the answer is
+   `200` and exactly the person with the two names, `address` `null` and the invitation
+   waiting.
+5. The person calls `POST /me/invitations/<first calendar>/accept`. Their account holds the two
+   names, so nothing more is asked.
 
 The test checks that:
 
-- the answer is `200` and exactly the person with their details, `calendars` the first calendar
-  with the role `user`, and `invitations` empty;
+- the answer is `200` and exactly the person with their two names and `address` `null`,
+  `calendars` the first calendar with the role `user`, and `invitations` empty;
+- the row of the person in the Administrator's list has the status `accepted`, the two names
+  and `address` `null`;
 - `GET /calendars/{calendarId}/settings` with the same token is `200`;
 - one more invitation of the address is exactly `409 already_invited`, as for any accepted User.
 

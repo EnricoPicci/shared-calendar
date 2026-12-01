@@ -84,7 +84,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
     },
     mail: { title: 'Invia gli appuntamenti per e-mail', send: 'Invia' },
     appointments: { upcoming: 'Prossimi', history: 'Storico', show: 'Mostra' },
-    profile: { givenName: 'Nome', familyName: 'Cognome', email: 'E-mail', address: 'Indirizzo postale' },
+    profile: { givenName: 'Nome', familyName: 'Cognome', email: 'E-mail', address: 'Indirizzo postale (facoltativo)' },
     calendars: {
       heading: 'Calendari',
       retryLabel: 'Riprova a leggere i suoi calendari',
@@ -111,7 +111,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
     },
     details: {
       heading: 'I suoi dati',
-      about: 'Prima di continuare, scriva il suo nome, il suo cognome e il suo indirizzo postale. Li vedono gli Amministratori dei suoi calendari.',
+      about: 'Prima di continuare, scriva il suo nome e il suo cognome. L’indirizzo postale è facoltativo: servirebbe solo per una fattura. Gli Amministratori dei suoi calendari vedono ciò che scrive.',
     },
     users: {
       heading: 'Utenti',
@@ -239,7 +239,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
       invitation_not_found: 'Questo invito non è più in attesa: è stato ritirato, oppure ha già avuto risposta.',
       already_invited: 'Questo indirizzo è già stato invitato a questo calendario.',
       not_pending: 'Questo invito ha già avuto risposta, quindi non si può inviare di nuovo.',
-      details_required: 'Prima servono i suoi dati: nome, cognome e indirizzo postale. Li salvi in «I miei dati», poi accetti.',
+      details_required: 'Prima servono i suoi dati: nome e cognome. Li salvi in «I miei dati», poi accetti.',
       invitation_limit_reached: 'Questo calendario ha inviato tutti gli inviti che un giorno consente. Riprovi domani.',
       calendar_name_taken: 'Un altro calendario ha già questo nome. Scelga un altro nome.',
       administrator_not_allowed: 'Questo indirizzo è di un superutente, che non può essere l’Amministratore di un calendario. Scelga un altro indirizzo.',
@@ -347,7 +347,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
     givenName: (longest) => `Un nome ha da 1 a ${longest} caratteri, su una riga.`,
     familyName: (longest) => `Un cognome ha da 1 a ${longest} caratteri, su una riga.`,
     email: (longest) => `Un indirizzo e-mail, come anna.rossi@example.com, di al massimo ${longest} caratteri.`,
-    address: (longest) => `Un indirizzo postale ha da 1 a ${longest} caratteri, su una o più righe.`,
+    address: (longest) => `Un indirizzo postale ha al massimo ${longest} caratteri, su una o più righe. Può restare vuoto.`,
     notSet: 'Non indicato',
     languageNotSaved: (why) => `La lingua non è stata cambiata. ${why}`,
   },

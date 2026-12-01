@@ -21,7 +21,7 @@ const writes = () => people.cognito.commandCalls(AdminUpdateUserAttributesComman
 const attributesOf = (details: typeof DETAILS) => [
   { Name: 'given_name', Value: details.givenName },
   { Name: 'family_name', Value: details.familyName },
-  { Name: 'address', Value: details.address },
+  { Name: 'address', Value: details.address ?? '' },
 ];
 
 // The mocked Cognito stores what is written, so that the read after the write answers it.
@@ -76,6 +76,25 @@ describe('updateMe handler', () => {
     expect(response.statusCode).toBe(200);
     expect(writes()[0]!.UserAttributes).toEqual(attributesOf(DETAILS));
     expect(body(response)).toMatchObject(DETAILS);
+  });
+
+  it('stores no postal address when none is given, taking away the one held', async () => {
+    people.add(ADA, 'ada@example.com', { givenName: 'Ada', familyName: 'Verdi', address: 'Old street 1' });
+    const response = await put({ givenName: 'Ada', familyName: 'Verdi', address: null });
+    expect(response.statusCode).toBe(200);
+    expect(writes()[0]!.UserAttributes).toEqual([
+      { Name: 'given_name', Value: 'Ada' },
+      { Name: 'family_name', Value: 'Verdi' },
+      { Name: 'address', Value: '' },
+    ]);
+    expect(body(response)).toMatchObject({ givenName: 'Ada', familyName: 'Verdi', address: null });
+  });
+
+  it('refuses an empty postal address: none is said with null', async () => {
+    people.add(ADA, 'ada@example.com');
+    const response = await put({ givenName: 'Ada', familyName: 'Verdi', address: '  ' });
+    expect(response.statusCode).toBe(400);
+    expect(writes()).toEqual([]);
   });
 
   it('a super-user stores their details too, and no link is read', async () => {

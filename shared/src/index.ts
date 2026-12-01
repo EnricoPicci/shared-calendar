@@ -1,5 +1,6 @@
 // The public surface of the shared package: the API contract, the rules of a person's four
-// facts, the person and the calendars they are linked to, the password rule, the
+// facts, the person and the calendars they are linked to, the password rule, how long what is
+// stored is kept, the
 // calendar's contract, time model and rules, the list
 // of languages and their ways of writing a date, the assistant's contract and fixed texts, and
 // e-mail's contract and texts (docs/FOLDER_STRUCTURE.md section 6). Consumers import from
@@ -7,6 +8,7 @@
 export * from './api';
 export * from './password';
 export * from './person';
+export * from './retention';
 export * from './roles';
 export * from './user';
 export * from './assistant/limits';

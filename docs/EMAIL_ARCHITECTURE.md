@@ -212,7 +212,7 @@ functions in `shared/`).
 | First name | `given_name` | 1–100 characters after trimming |
 | Last name | `family_name` | 1–100 characters after trimming |
 | E-mail | `email`, with `email_verified` = `true` | a syntactically valid address, at most 254 characters, stored lower-cased; it is the name the person signs in with, so every account has one and no two accounts share it |
-| Postal address | `address` | free text, 1–300 characters, multi-line allowed, never checked |
+| Postal address | `address` | free text, 1–300 characters, multi-line allowed, never checked; optional: an account may hold none (`docs/GDPR_ANALYSIS.md` section 6, G4) |
 
 Cognito stays the only store of people (`docs/ARCHITECTURE.md` section 5.1): no "users" table
 to keep in step, and deleting an account deletes its personal data with it. These are Cognito's

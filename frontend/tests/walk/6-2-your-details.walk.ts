@@ -54,7 +54,9 @@ describe('6.2 The first sign-in: "Your details"', () => {
     await press(page, first.choose.submit);
     await shown(first.details.screen);
   };
-  const threeRefusals = [words.profile.givenName(PROFILE_LIMITS.nameLength), words.profile.familyName(PROFILE_LIMITS.nameLength), words.profile.address(PROFILE_LIMITS.addressLength)];
+  // What stands under the three fields after a save with nothing typed: a refusal under each
+  // name, none under the postal address, which is optional.
+  const emptyRefusals = [words.profile.givenName(PROFILE_LIMITS.nameLength), words.profile.familyName(PROFILE_LIMITS.nameLength), ''];
 
   check(231, async () => {
     const { page } = window;
@@ -91,9 +93,9 @@ describe('6.2 The first sign-in: "Your details"', () => {
     const { details } = firstSignIn(page);
     const from = mark(window);
     await press(page, details.save);
-    await becomes(() => details.refusals.allInnerTexts(), threeRefusals);
-    for (const refusal of await details.refusals.all()) expect(await inRed(refusal)).toBe(true);
-    await becomes(() => details.marked.count(), 3);
+    await becomes(() => details.refusals.allInnerTexts(), emptyRefusals);
+    for (const refusal of (await details.refusals.all()).slice(0, 2)) expect(await inRed(refusal)).toBe(true);
+    await becomes(() => details.marked.count(), 2);
     expect(since(window, from)).toEqual([]);
   });
 
@@ -101,9 +103,9 @@ describe('6.2 The first sign-in: "Your details"', () => {
     const { page } = window;
     const { details } = firstSignIn(page);
     await typeIn(page, details.givenName, 'W');
-    // Its refusal goes at the first key; the other two stay.
-    await becomes(() => details.refusals.allInnerTexts(), ['', threeRefusals[1], threeRefusals[2]]);
-    await becomes(() => details.marked.count(), 2);
+    // Its refusal goes at the first key; the last name's stays.
+    await becomes(() => details.refusals.allInnerTexts(), ['', emptyRefusals[1], '']);
+    await becomes(() => details.marked.count(), 1);
   });
 
   check(234, async () => {
@@ -139,14 +141,16 @@ describe('6.2 The first sign-in: "Your details"', () => {
   check(236, async () => {
     const { page } = window;
     const me = meScreen(page);
-    // "Your details" with its three refusals, in a window of a second person just invited.
+    // "Your details" with its three refusals, in a window of a second person just invited. An
+    // empty postal address is right, so one too long is typed to see the third refusal.
     const admin = await apiAs('admin');
     await admin('POST', `/calendars/${ADA}/users`, { email: other.email });
     const second = await openWindow();
     await comeAsFarAsDetails(second, other);
     const { details } = firstSignIn(second.page);
+    await details.address.fill('x'.repeat(PROFILE_LIMITS.addressLength + 1));
     await details.save.click();
-    await becomes(() => details.refusals.allInnerTexts(), threeRefusals);
+    await becomes(() => details.refusals.allInnerTexts(), [emptyRefusals[0], emptyRefusals[1], words.profile.address(PROFILE_LIMITS.addressLength)]);
     for (const thing of [details.screen, details.about, ...(await details.fields.all()), ...(await details.refusals.all()), details.save]) expect(await withinWidth(thing)).toBe(true);
     // Each refusal is under its own field.
     const [fields, refusals] = [await details.fields.all(), await details.refusals.all()];

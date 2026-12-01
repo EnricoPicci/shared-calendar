@@ -314,6 +314,13 @@ describe('updatePersonDetails', () => {
     expect(cognito.calls()).toHaveLength(1);
   });
 
+  it('writes no postal address as an empty value, which takes the attribute away at Cognito', async () => {
+    const { AdminUpdateUserAttributesCommand, updatePersonDetails } = await load();
+    cognito.on(AdminUpdateUserAttributesCommand).resolves({});
+    await updatePersonDetails(ADA, { ...DETAILS, address: null });
+    expect(cognito.commandCalls(AdminUpdateUserAttributesCommand)[0]!.args[0].input.UserAttributes).toContainEqual({ Name: 'address', Value: '' });
+  });
+
   it('throws PersonNotFoundError when no account has the identifier', async () => {
     const { AdminUpdateUserAttributesCommand, updatePersonDetails, PersonNotFoundError: NotFound } = await load();
     cognito.on(AdminUpdateUserAttributesCommand).rejects(notFound());

@@ -1,4 +1,4 @@
-import type { HelloResponse } from '@shared-calendar/shared';
+import { RETENTION, type HelloResponse } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { ulid } from 'ulid';
 import { isSuperuser } from '../lib/access';
@@ -12,8 +12,9 @@ import { log } from '../lib/logger';
 // authorizer, Lambda, DynamoDB works. It names no calendar and is open to every valid token, so it
 // asks no gate. A super-user is answered as the super-user; any other person by their first name,
 // read in Cognito, or as a new person while the account holds none. The message is in English for
-// everyone. An account that is gone while its token lives is 404 user_not_found, and nothing is
-// stored. The authorizer logs nothing when it allows a request, so this handler writes the one log
+// everyone. The stored message carries the moment after which the table deletes it, a week after
+// it was written (docs/ARCHITECTURE.md section 5.2). An account that is gone while its token lives
+// is 404 user_not_found, and nothing is stored. The authorizer logs nothing when it allows a request, so this handler writes the one log
 // line per request (docs/ARCHITECTURE.md section 11): the caller's identifier, never the name.
 export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpResponse> => {
   const started = Date.now();
@@ -42,9 +43,11 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
   }
 
   const messageId = ulid();
-  const createdAt = new Date().toISOString();
+  const written = new Date();
+  const createdAt = written.toISOString();
+  const expiresAt = Math.floor(written.getTime() / 1000) + RETENTION.helloDays * 24 * 60 * 60;
   try {
-    await putMessage({ messageId, userId: claims.value.sub, role, message, createdAt });
+    await putMessage({ messageId, userId: claims.value.sub, role, message, createdAt, expiresAt });
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not store the message'), { ...caller, reason: err });
   }

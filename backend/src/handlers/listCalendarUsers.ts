@@ -63,9 +63,10 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
         if (!person) return [];
         const base = { userId: link.personId, email: person.email, invitedAt: link.invitedAt };
         if (link.state !== 'accepted') return [{ ...base, status: link.state }];
-        // A person accepts only after typing the three details, and an accepted link holds the
-        // moment it was accepted: the empty text stands for what should never be missing.
-        return [{ ...base, status: 'accepted', givenName: person.givenName ?? '', familyName: person.familyName ?? '', address: person.address ?? '', acceptedAt: link.acceptedAt ?? '' }];
+        // A person accepts only after typing their two names, and an accepted link holds the
+        // moment it was accepted: the empty text stands for what should never be missing. The
+        // postal address is optional, and null for a person who gave none.
+        return [{ ...base, status: 'accepted', givenName: person.givenName ?? '', familyName: person.familyName ?? '', address: person.address, acceptedAt: link.acceptedAt ?? '' }];
       })
       .sort((a, b) => (a.email < b.email ? -1 : a.email > b.email ? 1 : 0));
     return done('ok', ok(200, { users } satisfies ListCalendarUsersResponse), { ...caller, userCount: users.length });

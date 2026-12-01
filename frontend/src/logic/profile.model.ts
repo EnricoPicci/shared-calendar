@@ -3,7 +3,8 @@ import type { ProfileTexts } from '../texts/texts';
 
 // The three details a person types about themself (docs/MULTI_CALENDAR_ARCHITECTURE.md section
 // 4.2) as the forms of "Your details" and of "My details" hold them, checked by the shared rules
-// before anything is sent, with the words of each refusal, from the page texts handed in. Pure.
+// before anything is sent, with the words of each refusal, from the page texts handed in. The
+// postal address is optional: its field left empty is right, and is sent as no address. Pure.
 
 /** The three fields as typed. */
 export type ProfileFields = { givenName: string; familyName: string; address: string };
@@ -36,8 +37,14 @@ export function profileRules(texts: ProfileTexts): Record<keyof ProfileFields, s
 
 const SCHEMAS = { givenName: PersonName, familyName: PersonName, address: PostalAddress };
 
-// Why one field is refused, or null.
+// Whether the field of the postal address holds none: nothing, or only spaces and line ends.
+function noAddress(text: string): boolean {
+  return text.trim() === '';
+}
+
+// Why one field is refused, or null. No postal address is right.
 function refusalOf(rules: Record<keyof ProfileFields, string>, fact: keyof ProfileFields, text: string): string | null {
+  if (fact === 'address' && noAddress(text)) return null;
   return SCHEMAS[fact].safeParse(text).success ? null : rules[fact];
 }
 
@@ -65,11 +72,11 @@ export function anyRefused(refusals: ProfileRefusals): boolean {
   return FACTS.some((fact) => refusals[fact] !== null);
 }
 
-/** The details to send, as the shared rules make them (trimmed), or the refusals. */
+/** The details to send, as the shared rules make them (trimmed; null for no postal address), or the refusals. */
 export function profileFor(texts: ProfileTexts, fields: ProfileFields): { profile: UpdateMeBody } | { refusals: ProfileRefusals } {
   const refusals = profileRefusals(texts, fields);
   if (anyRefused(refusals)) return { refusals };
-  return { profile: { givenName: PersonName.parse(fields.givenName), familyName: PersonName.parse(fields.familyName), address: PostalAddress.parse(fields.address) } };
+  return { profile: { givenName: PersonName.parse(fields.givenName), familyName: PersonName.parse(fields.familyName), address: noAddress(fields.address) ? null : PostalAddress.parse(fields.address) } };
 }
 
 /** The fields filled with the details held, a detail not typed yet empty. */
@@ -77,7 +84,7 @@ export function fieldsOf(facts: { [Fact in keyof ProfileFields]: string | null }
   return { givenName: facts.givenName ?? '', familyName: facts.familyName ?? '', address: facts.address ?? '' };
 }
 
-/** Whether a person still lacks one of the three details. */
+/** Whether a person still lacks their first or their last name; the postal address is optional. */
 export function lacksDetails(facts: { [Fact in keyof ProfileFields]: string | null }): boolean {
-  return FACTS.some((fact) => facts[fact] === null);
+  return facts.givenName === null || facts.familyName === null;
 }

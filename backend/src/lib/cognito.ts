@@ -187,13 +187,15 @@ export async function isSuperuserAccount(id: string): Promise<boolean> {
   }
 }
 
-/** The three details a person types about themself. */
-export type PersonDetails = { givenName: string; familyName: string; address: string };
+/** The three details a person types about themself; the postal address is null when they give none. */
+export type PersonDetails = { givenName: string; familyName: string; address: string | null };
 
 /**
  * Stores a person's three details, replacing the stored ones
  * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.2). The caller has checked each by the rules of
- * `shared/`: Cognito checks nothing. PersonNotFoundError when no account has the identifier.
+ * `shared/`: Cognito checks nothing. No postal address is written as an empty value, which is how
+ * Cognito is told to take an attribute away, and which every read here answers as null.
+ * PersonNotFoundError when no account has the identifier.
  */
 export async function updatePersonDetails(id: string, details: PersonDetails): Promise<void> {
   try {
@@ -204,7 +206,7 @@ export async function updatePersonDetails(id: string, details: PersonDetails): P
         UserAttributes: [
           { Name: 'given_name', Value: details.givenName },
           { Name: 'family_name', Value: details.familyName },
-          { Name: 'address', Value: details.address },
+          { Name: 'address', Value: details.address ?? '' },
         ],
       }),
     );

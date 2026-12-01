@@ -4386,8 +4386,13 @@ describe('the calendar on screen', () => {
       expect([loginRoot.hidden, frame.hidden, find('#details').hidden]).toEqual([false, true, true]);
     });
 
-    it('one detail missing is enough; a super-user is asked for none', () => {
-      const one = mounted(ALICE, undefined, undefined, lacking({ givenName: 'Alice', familyName: 'Liddell' }));
+    it('a person with both names and no postal address is not asked: the address is optional', () => {
+      mounted(ALICE, undefined, undefined, lacking({ givenName: 'Alice', familyName: 'Liddell' }));
+      expect(find('#details').hidden).toBe(true);
+    });
+
+    it('one name missing is enough; a super-user is asked for none', () => {
+      const one = mounted(ALICE, undefined, undefined, lacking({ givenName: 'Alice' }));
       expect(find('#details').hidden).toBe(false);
       one.store.clear();
       shell!.unsubscribe();

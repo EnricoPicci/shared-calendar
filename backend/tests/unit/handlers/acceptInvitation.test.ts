@@ -73,14 +73,21 @@ describe('acceptInvitation handler', () => {
     ['no detail', {}],
     ['no first name', { familyName: 'Verdi', address: 'Piazza Duomo 1' }],
     ['no last name', { givenName: 'Ada', address: 'Piazza Duomo 1' }],
-    ['no postal address', { givenName: 'Ada', familyName: 'Verdi' }],
   ])('answers 409 details_required with %s, the link left pending and no transaction sent', async (_name, details) => {
     people.add(ADA, 'ada@example.com', details);
     const response = await answer();
     expect(response.statusCode).toBe(409);
-    expect(body(response)).toEqual({ error: 'details_required', message: 'Type your first name, last name and postal address before accepting' });
+    expect(body(response)).toEqual({ error: 'details_required', message: 'Type your first name and last name before accepting' });
     expect(stored(STUDIO, ADA).map((item) => item?.state)).toEqual(['pending', 'pending']);
     expect(table.transactions()).toEqual([]);
+  });
+
+  it('accepts with the two names alone: the postal address is optional', async () => {
+    people.add(ADA, 'ada@example.com', { givenName: 'Ada', familyName: 'Verdi' });
+    const response = await answer();
+    expect(response.statusCode).toBe(200);
+    expect(body(response)).toMatchObject({ givenName: 'Ada', familyName: 'Verdi', address: null });
+    expect(stored(STUDIO, ADA).map((item) => item?.state)).toEqual(['accepted', 'accepted']);
   });
 
   it('a person without details learns nothing about a calendar that never invited them: 404, the account not even read', async () => {

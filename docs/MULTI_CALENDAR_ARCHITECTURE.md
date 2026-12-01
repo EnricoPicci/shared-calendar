@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v9, built and deployed as `v4.0.0` on 2026-11-30 (`docs/RUNBOOK.md` section 5.13); agreed in its decisions; its facts tried (v9, 2026-11-30: the release, the facts of section 14.1 read on the real pool and the old items deleted, section 10.7. v8, 2026-11-29: no migration, decided by the Product Owner while step cal16 of `docs/MULTI_CALENDAR_PLAN.md` was built: the release starts clean, section 10.7 and decision K11. v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
+| Status | v10 (2026-12-01, `docs/GDPR_PLAN.md` step y1): the postal address is optional and accepting an invitation needs the two names only (sections 4.2 and 5.2). v9, built and deployed as `v4.0.0` on 2026-11-30 (`docs/RUNBOOK.md` section 5.13); agreed in its decisions; its facts tried (v9, 2026-11-30: the release, the facts of section 14.1 read on the real pool and the old items deleted, section 10.7. v8, 2026-11-29: no migration, decided by the Product Owner while step cal16 of `docs/MULTI_CALENDAR_PLAN.md` was built: the release starts clean, section 10.7 and decision K11. v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
 | Date | 2026-11-27, corrected on 2026-11-28, its facts tried on 2026-11-29 |
 | Brief | `prompts/15-multi-calendar/cal-c01-plan-multiple-calendars.md`, with the answers of the clarification round (section 2.2); `prompts/15-multi-calendar/cal-c02-revise-design-and-plan.md` for v4 |
 | Designed against | `main` at commit `491ca3c`, tag `v3.1.0`: e-mail at the stage `on` in SES's sandbox (part A of step m10 of `docs/EMAIL_PLAN.md`, released as `v3.0.0`) and the two languages (`docs/MULTILANGUAGE_PLAN.md`, released as `v3.1.0`), both deployed. Part B of step m10 is still to come |
@@ -294,7 +294,7 @@ at it, as a new account.
 |---|---|---|---|
 | E-mail | Cognito, the sign-in name | whoever invites first (it creates the account); nobody changes it | the person; the Administrators of the calendars the person accepted; the super-user |
 | First name, last name | Cognito, `given_name`, `family_name` | the person, through `PUT /me` | the same |
-| Postal address | Cognito, `address` | the person, through `PUT /me` | the same |
+| Postal address (optional: an account may hold none) | Cognito, `address` | the person, through `PUT /me` | the same |
 | Language | Cognito, `locale` | the person, straight at Cognito (`docs/MULTILANGUAGE_ARCHITECTURE.md` section 4) | the person; the mailer and the invitation function, for the mail they write to that person. No Administrator, not even the super-user |
 
 The rules of each fact stay those of `shared/src/user.ts`, and of
@@ -321,9 +321,11 @@ around them is that the other fields of "My details" become editable (section 13
 challenge, as built in step m7 of `docs/EMAIL_PLAN.md`), 2. "Your details" (the three facts).
 Between the two the page stores its own language as the person's, as it does on `main` for an
 account that holds none, so "Your details" is already shown in it.
-The second step is the page's, backed by the server: until the three facts exist, accepting an
-invitation answers `409 details_required` (section 9.2), so no Administrator ever sees a person
-without a name. The future consent step of the GDPR work plugs in at the same place
+The second step is the page's, backed by the server: until the first and the last name exist,
+accepting an invitation answers `409 details_required` (section 9.2), so no Administrator ever
+sees a person without a name. **The postal address is optional** (`docs/GDPR_ANALYSIS.md`
+section 6, G4): "Your details" accepts it empty, `PUT /me` then carries `address: null`, and
+the Administrator's list answers `null` for a person who gave none. The future consent step of the GDPR work plugs in at the same place
 (`docs/EMAIL_ARCHITECTURE.md` section 5.2).
 
 ### 4.3 The super-user
@@ -411,7 +413,7 @@ After the sign-in the page shows the invitations waiting: the calendar's name, t
 two buttons. **Accept** makes the link `accepted`; **Decline** makes it `declined`. A person
 who has no accepted link sees only this list.
 
-Accepting needs the three details (section 4.2). A person who already has them accepts with one
+Accepting needs the first and the last name (section 4.2). A person who already has them accepts with one
 button.
 
 ### 5.3 Sending an invitation again, and withdrawing it

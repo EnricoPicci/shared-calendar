@@ -283,6 +283,12 @@ Resources:
       ProvisionedThroughput:
         ReadCapacityUnits: 1
         WriteCapacityUnits: 1
+      # A message is kept a week: each carries the moment of its end in expiresAt, and DynamoDB
+      # deletes it by itself some time after that moment, at no cost (docs/ARCHITECTURE.md
+      # section 5.2).
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
       DeletionProtectionEnabled: true
 
   # The shared calendar (docs/SHARED_CALENDAR_SPEC.md section 13.1). One table holds every kind of

@@ -5,7 +5,7 @@ import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
 const SCRIPT = '<script>window.hacked = true</script>';
 const AT = '2026-11-01T10:00:00.000Z';
-const DETAILS = { givenName: 'Anna', familyName: 'Rossi', address: 'Via Po 2\n10100 Torino' };
+const DETAILS: { givenName: string; familyName: string; address: string | null } = { givenName: 'Anna', familyName: 'Rossi', address: 'Via Po 2\n10100 Torino' };
 const accepted = (name: string, details = DETAILS): CalendarUser => ({ userId: `id-${name}`, email: `${name}@example.com`, invitedAt: AT, status: 'accepted', ...details, acceptedAt: AT });
 const waiting = (name: string, status: 'pending' | 'declined' = 'pending'): CalendarUser => ({ userId: `id-${name}`, email: `${name}@example.com`, invitedAt: AT, status });
 const TEXTS = PAGE_TEXTS_EN.users;
@@ -14,6 +14,10 @@ describe('the users screen\'s model', () => {
   useFarBrowserZone();
 
   describe('userRows', () => {
+    it('a person who accepted and gave no postal address: the row shows none', () => {
+      expect(userRows(TEXTS, [accepted('anna', { ...DETAILS, address: null })])[0]).toMatchObject({ name: 'Anna Rossi', address: '' });
+    });
+
     it('a person who accepted: the name, the e-mail and the postal address, the state in words, no "Send again", and a removal that says the appointments are cancelled', () => {
       expect(userRows(TEXTS, [accepted('anna')])).toEqual([
         {
