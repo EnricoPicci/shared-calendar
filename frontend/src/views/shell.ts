@@ -6,6 +6,9 @@ import { AppointmentsScreen } from '../logic/appointments.screen';
 import { AssistantScreen } from '../logic/assistant.screen';
 import { AvailabilityScreen } from '../logic/availability.screen';
 import { CalendarNameScreen } from '../logic/calendar-name.screen';
+import { CalendarPrivacyScreen } from '../logic/calendar-privacy.screen';
+import { PrivacyNoticeScreen } from '../logic/privacy-notice.screen';
+import { CalendarPrivacyService } from '../services/calendar-privacy.service';
 import { CalendarsScreen } from '../logic/calendars.screen';
 import { ChoosePasswordScreen } from '../logic/choose-password.screen';
 import { ForgotPasswordScreen } from '../logic/forgot-password.screen';
@@ -47,6 +50,7 @@ import { mountAppointments } from './appointments.view';
 import { mountAssistant } from './assistant.view';
 import { mountConfirm } from './availability.parts';
 import { mountAvailability } from './availability.view';
+import { mountCalendarPrivacy } from './calendar-privacy.view';
 import { mountCalendars } from './calendars.view';
 import { mountChoosePassword, type ChoosePasswordDeps } from './choose-password.view';
 import { mountForgotPassword, type ForgotPasswordDeps } from './forgot-password.view';
@@ -56,7 +60,7 @@ import { mountLogin, type LoginDeps, type LoginForgot } from './login.view';
 import { mountMe } from './me.view';
 import { fillPage } from './page-texts';
 import { mountPassword } from './password.view';
-import { mountCalendarName, mountDailyMail, mountSettings } from './settings.view';
+import { mountCalendarName, mountDailyMail, mountPrivacyNotice, mountSettings } from './settings.view';
 import { mountUsers } from './users.view';
 import { mountWeek } from './week.view';
 
@@ -184,7 +188,9 @@ export type AccountLanguage = Pick<LanguageService, 'read' | 'readResult$' | 'wr
 // whichever screen is on show. `mail` is the logic object of the week's "E-mail…" dialog. `me`
 // is the logic object of "My details", which is also a screen outside a calendar. `daily` is the logic object of the settings' "Daily e-mail".
 // `naming` is the logic object of the settings' "Calendar name", and `renames` the service it
-// uses, whose success the shell also hears, for the header.
+// uses, whose success the shell also hears, for the header. `notice` is the logic object of the
+// settings' "Privacy notice of this calendar", and `privacy` the one of the dialog that shows a
+// calendar's own privacy notice, which is no screen.
 // `password` is the
 // logic object of the password screen, and `changes` the service it uses, whose success the
 // shell also hears.
@@ -201,6 +207,8 @@ export type SessionObjects = {
   daily: DailyMailScreen;
   naming: CalendarNameScreen;
   renames: CalendarsService;
+  notice: PrivacyNoticeScreen;
+  privacy: CalendarPrivacyScreen;
   accounts: UsersScreen;
   availability: AvailabilityScreen;
   date: DateScreen;
@@ -248,6 +256,10 @@ function sessionObjects(config: ShellConfig, store: SessionStore, chosen: Chosen
   // call of a calendar's life that its Administrator may make.
   const renames = new CalendarsService(config, store);
   const naming = new CalendarNameScreen(renames, chosen, texts);
+  // The calendar's own privacy notice: the settings' part that writes it and the dialog that
+  // shows it, each with a service of its own, so that neither hears the other's read.
+  const notice = new PrivacyNoticeScreen(new CalendarPrivacyService(config, store), calendarId, texts);
+  const privacy = new CalendarPrivacyScreen(new CalendarPrivacyService(config, store), texts);
   const accounts = new UsersScreen(users, again$, texts);
   const types = new AvailabilityTypesService(config, store, calendarId);
   const rules = new AvailabilityRulesService(config, store, calendarId);
@@ -267,7 +279,7 @@ function sessionObjects(config: ShellConfig, store: SessionStore, chosen: Chosen
   // section 22).
   const changes = new ChangePasswordService({ cognitoUrl: config.cognitoUrl, skipGlobalSignOut: config.skipGlobalSignOut === true }, store);
   const password = new PasswordScreen(changes, texts);
-  return { calendar: chosen, role, texts, account, week, list, settings, daily, naming, renames, accounts, availability, date, appointments, users, types, rules, assistant, mail, me, password, changes };
+  return { calendar: chosen, role, texts, account, week, list, settings, daily, naming, renames, notice, privacy, accounts, availability, date, appointments, users, types, rules, assistant, mail, me, password, changes };
 }
 
 // A screen of a calendar: the ending of its address (the URL's hash, after the calendar), its
@@ -341,14 +353,17 @@ export const SCREENS: readonly Screen[] = [
     // with what the server holds, and values typed and not saved are gone, as on leaving. Its part
     // "Daily e-mail" is mounted and started beside it, after it, so that it hears the time zone
     // the settings read; the assistant changes nothing of the mail, so the part is not restarted.
-    // The part "Calendar name" is mounted and started beside them, and reads nothing.
-    show: (root, { settings, daily, naming, assistant, texts }) => {
+    // The part "Calendar name" is mounted and started beside them, and reads nothing; the part
+    // "Privacy notice of this calendar" after it, and reads the notice.
+    show: (root, { settings, daily, naming, notice, assistant, texts }) => {
       const subscription = mountSettings(root, settings, texts);
       subscription.add(mountDailyMail(root, daily, texts));
       subscription.add(mountCalendarName(root, naming));
       let started = settings.start();
       subscription.add(daily.start());
       subscription.add(naming.start());
+      subscription.add(mountPrivacyNotice(root, notice));
+      subscription.add(notice.start());
       subscription.add(
         assistant.changed$.subscribe(() => {
           started.unsubscribe();
@@ -424,9 +439,12 @@ export const SCREENS: readonly Screen[] = [
 // `me` and `password` are those of "My details" and "Password", as inside a calendar, and
 // `changes` the service of the change of password, whose success the shell also hears.
 // `assistant` is the logic object of the assistant's panel, mounted outside a calendar too.
+// `privacy` is the logic object of the dialog that shows a calendar's own privacy notice, which
+// an invitation of "Calendars" opens.
 export type PersonObjects = {
   texts: PageTexts;
   calendars: CalendarsScreen;
+  privacy: CalendarPrivacyScreen;
   all: AllCalendarsScreen;
   assistant: AssistantScreen;
   me: MeScreen;
@@ -459,7 +477,8 @@ function personObjects(
   const me = new MeScreen(new MeService(config, store), again$, account, texts);
   const changes = new ChangePasswordService({ cognitoUrl: config.cognitoUrl, skipGlobalSignOut: config.skipGlobalSignOut === true }, store);
   const password = new PasswordScreen(changes, texts);
-  return { texts, calendars, all, assistant, me, password, changes };
+  const privacy = new CalendarPrivacyScreen(new CalendarPrivacyService(config, store), texts);
+  return { texts, calendars, privacy, all, assistant, me, password, changes };
 }
 
 // A screen outside every calendar: its whole address, its name in the navigation, who may see it,
@@ -483,8 +502,12 @@ export const PERSON_SCREENS: readonly PersonScreen[] = [
     label: (frame) => frame.nav.calendars,
     offered: (known) => known?.superuser !== true,
     element: '#calendars',
-    show: (root, { calendars }) => {
-      const subscription = mountCalendars(root, { screen: calendars, addressOf: (calendarId) => screenHash(calendarId, '') });
+    show: (root, { calendars, privacy }) => {
+      const subscription = mountCalendars(root, {
+        screen: calendars,
+        addressOf: (calendarId) => screenHash(calendarId, ''),
+        privacy: (calendarId, name) => privacy.open(calendarId, name),
+      });
       subscription.add(calendars.start());
       return subscription;
     },
@@ -580,6 +603,15 @@ export function mountShell(
   const username = find('#app .username');
   const role = find('#app .role');
   const calendarName = find('#app .calendar-name');
+  // A calendar's own privacy notice: its dialog, and the button under a calendar's screens.
+  const privacyDialog = find<HTMLDialogElement>('#calendar-privacy');
+  const ownNotice = find('#app .legal .calendar-privacy');
+  // View first, then its logic object (docs/FRONTEND_ARCHITECTURE.md section 3, rule 8).
+  const showPrivacy = (screen: CalendarPrivacyScreen): Subscription => {
+    const mounted = mountCalendarPrivacy(privacyDialog, screen);
+    mounted.add(screen.start());
+    return mounted;
+  };
   const nav = find('#app .nav');
   const linkTemplate = find<HTMLTemplateElement>('#tpl-nav-link');
   const panel = find('#assistant');
@@ -701,10 +733,21 @@ export function mountShell(
 
     const changed = hearChange(objects.changes);
 
+    // The dialog of the calendar's own privacy notice, mounted as the panel is, and the button
+    // under every screen that opens it for the calendar on screen, by the name the header shows.
+    const privacy = showPrivacy(objects.privacy);
+    ownNotice.hidden = false;
+    ownNotice.onclick = () => objects.privacy.open(chosen.calendarId, calendarName.textContent);
+    privacy.add(() => {
+      ownNotice.hidden = true;
+      ownNotice.onclick = null;
+    });
+
     const leave = () => {
       shown.end();
       changed.unsubscribe();
       naming.unsubscribe();
+      privacy.unsubscribe();
       assistant.unsubscribe();
       panel.hidden = true;
       calendarName.textContent = '';
@@ -730,9 +773,11 @@ export function mountShell(
     const assistant = mountAssistant(panel, objects.assistant);
     assistant.add(objects.assistant.start());
     const changed = hearChange(objects.changes);
+    const privacy = showPrivacy(objects.privacy);
     const leave = () => {
       shown.end();
       changed.unsubscribe();
+      privacy.unsubscribe();
       assistant.unsubscribe();
       panel.hidden = true;
     };

@@ -1,15 +1,16 @@
 import type { Locator, Page } from 'playwright';
 
 // The screen "Settings" of frontend/index.html (`#settings`): the calendar's settings, the daily
-// e-mail and the calendar's name, each a form of its own.
+// e-mail, the calendar's name and the calendar's own privacy notice, each a form of its own.
 export const SETTINGS = ['cancellationNoticeHours', 'minBookingNoticeHours', 'bookingHorizonDays', 'maxFutureAppointmentsPerUser'] as const;
 export type Setting = (typeof SETTINGS)[number];
 
 export function settingsScreen(page: Page) {
   const root = page.locator('#settings');
-  const form = root.locator('form.settings:not(.daily):not(.naming)');
+  const form = root.locator('form.settings:not(.daily):not(.naming):not(.noticing)');
   const daily = root.locator('form.settings.daily');
   const naming = root.locator('form.settings.naming');
+  const noticing = root.locator('form.settings.noticing');
   const marked = async (field: Locator): Promise<boolean> => (await field.getAttribute('aria-invalid')) === 'true';
   return {
     root,
@@ -52,6 +53,18 @@ export function settingsScreen(page: Page) {
       failure: naming.locator('p.failure'),
       saved: naming.locator('p.saved'),
       save: naming.locator('button.submit'),
+    },
+    // The part "Privacy notice of this calendar".
+    noticing: {
+      about: root.locator('section.privacy-notice-part p.about'),
+      form: noticing,
+      text: noticing.locator('textarea[name=privacyNotice]'),
+      label: noticing.locator('label span'),
+      count: noticing.locator('p.count'),
+      refusal: noticing.locator('p.refusal'),
+      failure: noticing.locator('p.failure'),
+      saved: noticing.locator('p.saved'),
+      save: noticing.locator('button.submit'),
     },
     form,
     // A setting's field, by its name in the API.

@@ -93,8 +93,9 @@ describe('index.html', () => {
       // The choices of language of the sign-in screen and of "My details" are two of them. Five
       // hold a calendar's name or its Administrator's address: the form and the two dialogs of
       // "All calendars", and the settings' "Calendar name". Four are the forgotten password's:
-      // the address, the code and the new password twice.
-      expect(fields).toHaveLength(75);
+      // the address, the code and the new password twice. One is the text of the calendar's own
+      // privacy notice, in the settings.
+      expect(fields).toHaveLength(76);
       for (const field of fields) {
         const label = field.closest('label');
         expect(label, field.getAttribute('name')!).not.toBeNull();
@@ -135,13 +136,14 @@ describe('index.html', () => {
         ['›', 'Next week'],
         ['Try again', 'Try again to read the settings'],
         ["Try again", "Try again to read the daily e-mail's settings"],
+        ['Try again', "Try again to read the calendar's privacy notice"],
         ['Try again', 'Try again to read the users'],
         ['Try again', 'Try again to read the types'],
         ['Try again', 'Try again to read the weekly patterns'],
         ['Try again', 'Try again to read this date'],
         ['Try again', 'Try again to read your details'],
       ]);
-      expect(everywhere('.retry')).toHaveLength(9);
+      expect(everywhere('.retry')).toHaveLength(10);
     });
 
     it('a dialog that asks before an action is described by its question, which a screen reader says when it opens', () => {
@@ -155,18 +157,18 @@ describe('index.html', () => {
       const place = (element: Element) => [...element.classList].join('.');
       const alerts = everywhere('[role="alert"]');
       const failures = everywhere('.error');
-      expect(failures).toHaveLength(82);
+      expect(failures).toHaveLength(86);
       expect(alerts).toEqual(failures);
       for (const alert of alerts) expect(['P', alert.textContent], place(alert)).toEqual(['P', '']);
       const loading = everywhere('.loading');
-      expect(loading.map((element) => [element.getAttribute('role'), element.textContent, element.hidden])).toEqual(Array.from({ length: 10 }, () => ['status', 'Loading…', true]));
+      expect(loading.map((element) => [element.getAttribute('role'), element.textContent, element.hidden])).toEqual(Array.from({ length: 12 }, () => ['status', 'Loading…', true]));
       // What else is news: "Password changed" at the login, that a code was asked for a forgotten
       // password, the appointment being moved, the
       // list of Users being read for the book dialog, where a mail asked for goes,
-      // "Settings saved.", "E-mail is not available yet", "Daily e-mail saved.", "Name saved.",
+      // "Settings saved.", "E-mail is not available yet", "Daily e-mail saved.", "Name saved.", "Notice saved.",
       // where an invitation went, of a calendar's Administrator or of a User, and what the
       // assistant answers.
-      expect(everywhere('[role="status"]:not(.loading)').map((element) => place(element) || place(element.parentElement!))).toEqual(['notice', 'sent', 'answer', 'moving', 'users-message', 'mail-sent', 'saved', 'unavailable', 'saved', 'saved', 'answer', 'news']);
+      expect(everywhere('[role="status"]:not(.loading)').map((element) => place(element) || place(element.parentElement!))).toEqual(['notice', 'sent', 'answer', 'moving', 'users-message', 'mail-sent', 'saved', 'unavailable', 'saved', 'saved', 'saved', 'answer', 'news']);
     });
   });
 
@@ -190,15 +192,15 @@ describe('index.html', () => {
     for (const template of templates) expect(template.content.querySelectorAll('input, select, textarea'), template.id).toHaveLength(0);
   });
 
-  it('the page has fourteen dialogs, closed, each named by its heading: one is of "Calendars", three of "All calendars"; the book dialog, the mail\'s and the list of a group are the week\'s, two are the users\', three the availability\'s and one is "My details", outside the regions that are redrawn; the detail belongs to no screen', () => {
+  it('the page has fifteen dialogs, closed, each named by its heading: one is of "Calendars", three of "All calendars"; the book dialog, the mail\'s and the list of a group are the week\'s, two are the users\', three the availability\'s and one is "My details", outside the regions that are redrawn; the detail belongs to no screen', () => {
     loadPage();
     const dialogs = [...document.querySelectorAll<HTMLDialogElement>('dialog')];
-    expect(dialogs.map((dialog) => dialog.className)).toEqual(['leave', 'look', 'rename', 'delete', 'book', 'mail', 'group', 'invite', 'delete', 'rename', 'change', 'delete', 'edit', 'detail']);
+    expect(dialogs.map((dialog) => dialog.className)).toEqual(['leave', 'look', 'rename', 'delete', 'book', 'mail', 'group', 'invite', 'delete', 'rename', 'change', 'delete', 'edit', 'calendar-privacy-dialog', 'detail']);
     for (const dialog of dialogs) {
       expect(dialog.open, dialog.className).toBe(false);
       expect(document.getElementById(dialog.getAttribute('aria-labelledby')!)!.tagName, dialog.className).toBe('H3');
     }
-    const [leave, look, renameCalendar, removeCalendar, book, mail, group, invite, remove, rename, change, removeAvailability, editMe, detail] = dialogs as HTMLDialogElement[] as [HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement];
+    const [leave, look, renameCalendar, removeCalendar, book, mail, group, invite, remove, rename, change, removeAvailability, editMe, ownNotice, detail] = dialogs as HTMLDialogElement[] as [HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement, HTMLDialogElement];
     for (const dialog of [book, group, mail]) {
       expect(dialog.parentElement!.id, dialog.className).toBe('week');
       expect(dialog.closest('.week'), dialog.className).toBeNull();
@@ -221,6 +223,9 @@ describe('index.html', () => {
     // The detail is opened from two screens: it is in the frame, after the screens, with an id
     // of its own for the views that mount it.
     expect(detail.id).toBe('detail');
+    // So is a calendar's own privacy notice, opened from under a calendar's screens and from an
+    // invitation of "Calendars".
+    expect([ownNotice.id, ownNotice.parentElement!.id, ownNotice.closest('main')]).toEqual(['calendar-privacy', 'app', null]);
     expect(detail.parentElement!.id).toBe('app');
     expect(detail.closest('main')).toBeNull();
   });
@@ -468,7 +473,7 @@ describe('index.html', () => {
     expect(row.querySelectorAll('input, select, textarea, a')).toHaveLength(0);
   });
 
-  it('the rows of "Calendars": a calendar is its name, its role, the way in, a link, and "Leave this calendar" (hidden); an invitation its name, its role, "Accept" and "Decline"; the lists and the two parts start empty and hidden', () => {
+  it('the rows of "Calendars": a calendar is its name, its role, the way in, a link, and "Leave this calendar" (hidden); an invitation its name, its role, "Privacy of this calendar", "Accept" and "Decline"; the lists and the two parts start empty and hidden', () => {
     const first = (id: string) => pageAside().querySelector<HTMLTemplateElement>(`#${id}`)!.content.firstElementChild!;
     const parts = (row: Element) => [...row.querySelector('.row-buttons')!.children].map((part) => [part.tagName, part.className, part.textContent, part.getAttribute('type'), part.hasAttribute('hidden')]);
     for (const id of ['tpl-calendar-row', 'tpl-invitation-row']) {
@@ -482,6 +487,7 @@ describe('index.html', () => {
     // Where the link leads, and which calendar each names, is the script's to say.
     expect(first('tpl-calendar-row').querySelector('a')!.hasAttribute('href')).toBe(false);
     expect(parts(first('tpl-invitation-row'))).toEqual([
+      ['BUTTON', 'own-notice', 'Privacy of this calendar', 'button', false],
       ['BUTTON', 'primary accept', 'Accept', 'button', false],
       ['BUTTON', 'decline', 'Decline', 'button', false],
     ]);

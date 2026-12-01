@@ -233,6 +233,8 @@ export type CalendarsTexts = {
   openLabel: (name: string) => string;
   acceptLabel: (name: string) => string;
   declineLabel: (name: string) => string;
+  // The button of an invitation that opens the calendar's own privacy notice.
+  privacyLabel: (name: string) => string;
   leaveLabel: (name: string) => string;
   leaveQuestion: (name: string) => string;
   accountEnded: string;
@@ -278,6 +280,9 @@ export type SettingsTexts = {
   ranges: Record<SettingKeys, (min: number, max: number) => string>;
   refusals: Record<SettingKeys, (min: number, max: number) => string>;
   daily: { range: string; rangeIn: (timeZone: string) => string; refusal: string };
+  // The calendar's own privacy notice: how many characters the text holds of those it may, and
+  // why a text was not sent.
+  privacy: { count: (used: number, most: number) => string; refusal: (most: number) => string };
 };
 
 // "Availability": the types, the weekly patterns and the refusals of a window's fields, which a
@@ -504,7 +509,18 @@ export type HtmlTexts = {
     // The part that renames the calendar.
     saveName: string;
     nameSaved: string;
+    // The part that holds the calendar's own privacy notice.
+    privacyHeading: string;
+    privacyRetryLabel: string;
+    privacyAbout: string;
+    privacyLabel: string;
+    savePrivacy: string;
+    privacySaved: string;
   };
+  // A calendar's own privacy notice as its people read it: the button that opens it, under a
+  // screen of the calendar and on an invitation, which is also the dialog's title, and what the
+  // dialog says of a calendar that has none.
+  calendarPrivacy: { open: string; none: string };
   daily: { heading: string; retryLabel: string; enabled: string; hour: string; about: string; saved: string; submit: string };
   availability: {
     heading: string;

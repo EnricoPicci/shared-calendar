@@ -45,11 +45,12 @@ export function firstSignIn(page: Page) {
       failure: invitations.locator('p.failure'),
       rows: invitations.locator('li.calendar-row'),
       names: invitations.locator('li.calendar-row .name'),
-      buttons: invitations.locator('li.calendar-row button'),
+      // The buttons that answer an invitation: "Accept" and "Decline" of every row.
+      buttons: invitations.locator('li.calendar-row button:not(.own-notice)'),
       // The invitation to a calendar, by its name.
       row: (name: string) => {
         const row = invitations.locator('li.calendar-row').filter({ hasText: name });
-        return Object.assign(row, { name: row.locator('.name'), role: row.locator('.role'), accept: row.locator('button.accept'), decline: row.locator('button.decline') });
+        return Object.assign(row, { name: row.locator('.name'), role: row.locator('.role'), privacy: row.locator('button.own-notice'), accept: row.locator('button.accept'), decline: row.locator('button.decline') });
       },
     },
   };

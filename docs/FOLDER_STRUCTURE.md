@@ -161,7 +161,8 @@ stays at the root.
 │   │   │                        # change of one's own password (change-password.service.ts,
 │   │   │                        # .types.ts), me and mail (each .service.ts, .types.ts);
 │   │   │                        # calendars.service.ts and .types.ts, a calendar's life, for a
-│   │   │                        # super-user; the
+│   │   │                        # super-user; calendar-privacy.service.ts and .types.ts, a
+│   │   │                        # calendar's own privacy notice; the
 │   │   │                        # person's language in their account (language.service.ts,
 │   │   │                        # .types.ts, straight at Cognito) and in this browser
 │   │   │                        # (language-memory.ts); the forgotten password
@@ -189,7 +190,9 @@ stays at the root.
 │   │   │                        # details.screen.ts ("Your details"),
 │   │   │                        # all-calendars.model.ts, all-calendars.screen.ts ("All
 │   │   │                        # calendars", a super-user's), calendar-name.screen.ts (the
-│   │   │                        # settings' "Calendar name"),
+│   │   │                        # settings' "Calendar name"), privacy-notice.screen.ts (the
+│   │   │                        # settings' "Privacy notice of this calendar"),
+│   │   │                        # calendar-privacy.screen.ts (the dialog of a calendar's notice),
 │   │   │                        # choose-password.screen.ts, forgot-password.screen.ts,
 │   │   │                        # times.ts (a time as
 │   │   │                        # two lists, an hour and a minute)
@@ -198,7 +201,8 @@ stays at the root.
 │   │                            # settings.view.ts, users.view.ts, availability.view.ts and
 │   │                            # date.view.ts (two views of one screen, with what they share
 │   │                            # in availability.parts.ts); detail.view.ts, the appointment's
-│   │                            # dialog that two views mount; assistant.view.ts, the
+│   │                            # dialog that two views mount; calendar-privacy.view.ts, the
+│   │                            # dialog of a calendar's own privacy notice; assistant.view.ts, the
 │   │                            # assistant's panel, at the bottom of every screen;
 │   │                            # password.view.ts, the change of one's own password;
 │   │                            # choose-password.view.ts, the first sign-in's new password;
@@ -253,7 +257,8 @@ stays at the root.
     │   ├── roles.ts             # Role, the two roles inside a calendar
     │   ├── user.ts              # the rules of a person's four facts: PersonName, EmailAddress,
     │   │                        # PostalAddress, PROFILE_LIMITS (architecture section 4)
-    │   ├── privacy.ts           # the privacy notice's address: PRIVACY_HASH, privacyAddress
+    │   ├── privacy.ts           # the privacy notice's address: PRIVACY_HASH, privacyAddress;
+    │   │                        # a calendar's own notice: PrivacyNotice, CalendarPrivacyBody
     │   ├── retention.ts         # RETENTION: how long an appointment, a calendar event and a
     │   │                        # Hello World message are kept (docs/GDPR_ANALYSIS.md section 6)
     │   ├── password.ts          # the pool's password rule: PASSWORD_POLICY, the 32 symbols,

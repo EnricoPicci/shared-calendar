@@ -7,9 +7,10 @@ import { handler as getCalendar } from '../handlers/getCalendar';
 import { handler as listAppointments } from '../handlers/listAppointments';
 import { handler as listCalendarUsers } from '../handlers/listCalendarUsers';
 import { handler as getMailSettings } from '../handlers/getMailSettings';
+import { handler as getCalendarPrivacy } from '../handlers/getCalendarPrivacy';
 import { byRoute } from '../lib/routes';
 
-// The function "read": the nine routes that only read, whose role can write and delete nothing,
+// The function "read": the ten routes that only read, whose role can write and delete nothing,
 // anywhere (docs/ARCHITECTURE.md section 7.1). Each route is answered by its own handler.
 export const handler = byRoute({
   'GET /me': getMe,
@@ -21,4 +22,5 @@ export const handler = byRoute({
   'GET /calendars/{calendarId}/appointments': listAppointments,
   'GET /calendars/{calendarId}/users': listCalendarUsers,
   'GET /calendars/{calendarId}/mail/settings': getMailSettings,
+  'GET /calendars/{calendarId}/privacy': getCalendarPrivacy,
 });

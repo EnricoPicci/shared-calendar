@@ -170,6 +170,16 @@ export const PAGE_TEXTS_IT: PageTexts = {
       saved: 'Impostazioni salvate.',
       saveName: 'Salva il nome',
       nameSaved: 'Nome salvato.',
+      privacyHeading: 'Informativa sulla privacy di questo calendario',
+      privacyRetryLabel: 'Riprova a leggere l’informativa sulla privacy del calendario',
+      privacyAbout: 'Un suo testo sui dati che conserva delle persone di questo calendario. Lo leggono sotto ogni pagina del calendario, e chi riceve un suo invito lo legge prima di accettare, accanto all’informativa della piattaforma. Lo lasci vuoto per non averne.',
+      privacyLabel: 'Testo',
+      savePrivacy: 'Salva l’informativa',
+      privacySaved: 'Informativa salvata.',
+    },
+    calendarPrivacy: {
+      open: 'Privacy di questo calendario',
+      none: 'Questo calendario non ha una propria informativa: l’informativa sulla privacy della piattaforma dice come sono trattati i suoi dati.',
     },
     daily: {
       heading: 'E-mail giornaliera',
@@ -395,6 +405,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
     openLabel: (name) => `Apri ${name}`,
     acceptLabel: (name) => `Accetta l’invito a ${name}`,
     declineLabel: (name) => `Rifiuta l’invito a ${name}`,
+    privacyLabel: (name) => `Privacy di ${name}`,
     leaveLabel: (name) => `Lascia ${name}`,
     leaveQuestion: (name) => `Lasciare ${name}? I suoi appuntamenti futuri in questo calendario saranno annullati. L’operazione non si può annullare.`,
     accountEnded: 'Ha lasciato il suo ultimo calendario, quindi il suo account è stato chiuso. Per tornare, chieda un nuovo invito a un Amministratore.',
@@ -438,6 +449,10 @@ export const PAGE_TEXTS_IT: PageTexts = {
       range: 'Un’ora intera, dalle 00:00 alle 23:00, nel fuso orario del calendario.',
       rangeIn: (timeZone) => `Un’ora intera, dalle 00:00 alle 23:00, nel fuso orario del calendario, ${timeZone}.`,
       refusal: 'L’ora deve essere un’ora intera dalle 00:00 alle 23:00, come 07:00.',
+    },
+    privacy: {
+      count: (used, most) => `${used} di ${most} caratteri`,
+      refusal: (most) => `L’informativa ha al massimo ${most} caratteri, senza tabulazioni o altri caratteri speciali. La lasci vuota per non averne.`,
     },
   },
   availability: {

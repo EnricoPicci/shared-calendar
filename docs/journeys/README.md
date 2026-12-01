@@ -106,6 +106,7 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`frontend/profiles.md`](frontend/profiles.md) | `frontend/tests/integration/profiles.test.ts`, `profiles` |
 | [`frontend/mail.md`](frontend/mail.md) | `frontend/tests/integration/mail.test.ts`, `the mail of the calendar` |
 | [`frontend/mail-settings.md`](frontend/mail-settings.md) | `frontend/tests/integration/mail-settings.test.ts`, `the daily mail settings` |
+| [`frontend/calendar-privacy.md`](frontend/calendar-privacy.md) | `frontend/tests/integration/calendar-privacy.test.ts`, `the privacy notice of a calendar` |
 | [`frontend/forgot-password.md`](frontend/forgot-password.md) | `frontend/tests/integration/forgot-password.test.ts`, `forgotten password` |
 | [`frontend/first-sign-in.md`](frontend/first-sign-in.md) | `frontend/tests/integration/login.service.test.ts`, `first sign-in with a temporary password` |
 | [`frontend/invitation.md`](frontend/invitation.md) | `frontend/tests/integration/login.service.test.ts`, `the invitation` |

@@ -2040,11 +2040,14 @@ describe('the navigation', () => {
       ...over,
     });
     const MAIL_SETTINGS_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/mail/settings';
+    const PRIVACY_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/privacy';
     // The requests of the calendar's settings and the screens around them: the daily e-mail's
-    // part reads its own settings beside them, said in its own tests.
+    // part and the part of the calendar's privacy notice each read beside them, said in their
+    // own tests.
     const ofMail = (url: string) => url === MAIL_SETTINGS_URL;
-    const calls = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url.startsWith(CONFIG.apiUrl) && !ofMail(url));
-    const settingsCalls = () => apiCalls().filter(([url]) => !ofMail(url!));
+    const beside = (url: string) => ofMail(url) || url === PRIVACY_URL;
+    const calls = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url.startsWith(CONFIG.apiUrl) && !beside(url));
+    const settingsCalls = () => apiCalls().filter(([url]) => !beside(url!));
     const at = (hash: string) => window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
     const field = (name: string) => find<HTMLInputElement>(`#settings [name="${name}"]`);
     const form = () => find<HTMLFormElement>('#settings form.settings');
@@ -2059,7 +2062,7 @@ describe('the navigation', () => {
       return made;
     };
 
-    it('the Administrator on #/settings: the address stays, its link is the one marked, the two requests are the settings and the daily e-mail\'s with the person\'s token, and the form holds them', async () => {
+    it('the Administrator on #/settings: the address stays, its link is the one marked, the three requests are the settings, the daily e-mail\'s and the privacy notice\'s with the person\'s token, and the form holds them', async () => {
       at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       fetchMock.mockResolvedValueOnce(json(200, stored()));
       mounted(ADMIN);
@@ -2071,7 +2074,7 @@ describe('the navigation', () => {
       expect(form().hidden).toBe(true);
 
       await shown();
-      expect(apiCalls()).toEqual([[SETTINGS_URL, BEARER], [MAIL_SETTINGS_URL, BEARER]]);
+      expect(apiCalls()).toEqual([[SETTINGS_URL, BEARER], [MAIL_SETTINGS_URL, BEARER], [PRIVACY_URL, BEARER]]);
       expect(calls()[0]![1].method).toBe('GET');
       expect(['cancellationNoticeHours', 'minBookingNoticeHours', 'bookingHorizonDays', 'maxFutureAppointmentsPerUser'].map((name) => field(name).value)).toEqual(['24', '0', '56', '']);
       expect([field('noLimit').checked, field('maxFutureAppointmentsPerUser').disabled]).toEqual([true, true]);
@@ -4000,7 +4003,7 @@ describe('the calendar on screen', () => {
     const { calendarName, role } = mounted(ALICE, undefined, undefined, inTwo);
     expect([calendarName.textContent, role.textContent, window.location.hash, find('#settings').hidden]).toEqual(['Studio Bruno', 'Administrator', `#/calendars/${BRUNO}/settings`, false]);
     expect(links().map((a) => a.textContent)).toEqual(['Week', 'Settings', 'Users', 'Availability', 'My details', 'Password']);
-    expect(viewsAsked()).toEqual([`/calendars/${BRUNO}/settings`, `/calendars/${BRUNO}/mail/settings`]);
+    expect(viewsAsked()).toEqual([`/calendars/${BRUNO}/settings`, `/calendars/${BRUNO}/mail/settings`, `/calendars/${BRUNO}/privacy`]);
   });
 
   it('a screen of the other role in the address of a calendar: the first screen of the person\'s role there', () => {
@@ -4248,6 +4251,44 @@ describe('the calendar on screen', () => {
     store.set(ADMIN);
     expect(standIn()).toEqual([false, '', '', ['Studio Ada'], []]);
     expect(html()).not.toContain('Studio Bruno');
+  });
+
+  it('a calendar\'s own privacy notice, inside the calendar: the button under the screens opens the dialog with the calendar\'s name, the notice is read with the person\'s token and shown as text; signing out leaves nothing of it', async () => {
+    const NOTICE = 'Studio Ada keeps your appointments.\n<b>Write</b> to the desk.';
+    const { signOut } = mounted(ALICE);
+    const button = find<HTMLButtonElement>('#app .legal .calendar-privacy');
+    const dialog = find<HTMLDialogElement>('#calendar-privacy');
+    expect([button.hidden, button.textContent, dialog.open]).toEqual([false, 'Privacy of this calendar', false]);
+    const before = apiCalls().length;
+    fetchMock.mockResolvedValueOnce(json(200, { calendarId: CALENDAR, privacyNotice: NOTICE }));
+    button.click();
+    expect([dialog.open, find('#calendar-privacy .name').textContent, find('#calendar-privacy .loading').hidden]).toEqual([true, 'Studio Ada', false]);
+    await vi.waitFor(() => expect(find('#calendar-privacy .notice').hidden).toBe(false));
+    expect([find('#calendar-privacy .notice').textContent, find('#calendar-privacy .notice').children.length]).toEqual([NOTICE, 0]);
+    expect(apiCalls().slice(before)).toEqual([[`http://api.test/calendars/${CALENDAR}/privacy`, 'Bearer access-token-alice']]);
+    find('#calendar-privacy .close').click();
+    expect(dialog.open).toBe(false);
+    button.click();
+    expect(dialog.open).toBe(true);
+    signOut.click();
+    expect([dialog.open, button.hidden]).toEqual([false, true]);
+    expect(html()).not.toContain('keeps your appointments');
+    button.click(); // nobody is there to open it for
+    expect(dialog.open).toBe(false);
+  });
+
+  it('a calendar\'s own privacy notice, from an invitation: no button under the screens outside a calendar; the invitation\'s opens the dialog for its calendar, which says when the calendar has none', async () => {
+    mounted(ALICE, undefined, undefined, inNone);
+    const dialog = find<HTMLDialogElement>('#calendar-privacy');
+    expect(find('#app .legal .calendar-privacy').hidden).toBe(true);
+    fetchMock.mockResolvedValueOnce(json(200, { calendarId: BRUNO, privacyNotice: null }));
+    find('#calendars .invitations .own-notice').click();
+    expect([dialog.open, find('#calendar-privacy .name').textContent]).toEqual([true, 'Studio Bruno']);
+    await vi.waitFor(() => expect(find('#calendar-privacy .none').hidden).toBe(false));
+    expect(apiCalls()).toEqual([[`http://api.test/calendars/${BRUNO}/privacy`, 'Bearer access-token-alice']]);
+    expect(desk.answerInvitation).not.toHaveBeenCalled();
+    dialog.dispatchEvent(new Event('cancel'));
+    expect([dialog.open, find('#calendar-privacy .name').textContent]).toEqual([false, '']);
   });
 
   it('"Accept" on an invitation: the answer is sent; once it is given, the calendar is among the person\'s and can be entered', () => {

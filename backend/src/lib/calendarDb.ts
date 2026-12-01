@@ -1547,6 +1547,8 @@ export type CalendarRecord = {
   administratorId: string;
   createdAt: string;
   createdBy: LinkActor;
+  /** The calendar's own privacy notice, a text its Administrator typed; absent while it has none. */
+  privacyNotice?: string;
   /** When the closing mail of a calendar being deleted was handed to SES for every recipient; absent until then. */
   closingMailAt?: string;
   /**
@@ -1590,6 +1592,7 @@ function toCalendar(item: Item): CalendarRecord {
     administratorId: item.administratorId as string,
     createdAt: item.createdAt as string,
     createdBy: linkActor(item.createdBy),
+    ...(typeof item.privacyNotice === 'string' && { privacyNotice: item.privacyNotice }),
     ...(typeof item.closingMailAt === 'string' && { closingMailAt: item.closingMailAt }),
     // Stored as a set of strings, which holds each identifier once.
     ...(item.closingMailedTo instanceof Set && { closingMailedTo: [...(item.closingMailedTo as Set<string>)].sort() }),
@@ -1834,6 +1837,31 @@ export async function renameCalendar(calendarId: string, name: string): Promise<
     throw err;
   }
   return { ok: true, value: { ...calendar, name, nameKey } };
+}
+
+/**
+ * Writes a calendar's own privacy notice, or takes it away with null
+ * (docs/GDPR_ANALYSIS.md section 6, G1): one conditional write of the calendar's item, only while
+ * it is `active`. Answers false when no calendar has the identifier or it is being deleted.
+ */
+export async function setPrivacyNotice(calendarId: string, notice: string | null): Promise<boolean> {
+  const update: TransactItem = {
+    Update: {
+      TableName: calendarConfig().table,
+      Key: calendarKey(calendarId),
+      UpdateExpression: notice === null ? 'REMOVE #notice' : 'SET #notice = :notice',
+      ConditionExpression: '#state = :active',
+      ExpressionAttributeNames: { '#notice': 'privacyNotice', '#state': 'state' },
+      ExpressionAttributeValues: { ':active': 'active' satisfies CalendarLifeState, ...(notice !== null && { ':notice': notice }) },
+    },
+  };
+  try {
+    await documentClient.send(new TransactWriteCommand({ TransactItems: [update] }));
+  } catch (err) {
+    if (conditionFailedAt(err, 0)) return false;
+    throw err;
+  }
+  return true;
 }
 
 /**

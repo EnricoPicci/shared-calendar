@@ -10,6 +10,7 @@ import { handler as deleteOverride } from '../handlers/deleteOverride';
 import { handler as createOneOffWindow } from '../handlers/createOneOffWindow';
 import { handler as deleteOneOffWindow } from '../handlers/deleteOneOffWindow';
 import { handler as renameCalendar } from '../handlers/renameCalendar';
+import { handler as setCalendarPrivacy } from '../handlers/setCalendarPrivacy';
 import { handler as bookAppointment } from '../handlers/bookAppointment';
 import { handler as updateAppointmentNote } from '../handlers/updateAppointmentNote';
 import { handler as cancelAppointment } from '../handlers/cancelAppointment';
@@ -35,6 +36,7 @@ export const handler = byRoute({
   'POST /calendars/{calendarId}/windows': createOneOffWindow,
   'DELETE /calendars/{calendarId}/windows/{windowId}': deleteOneOffWindow,
   'PUT /calendars/{calendarId}': renameCalendar,
+  'PUT /calendars/{calendarId}/privacy': setCalendarPrivacy,
   'POST /calendars/{calendarId}/appointments': bookAppointment,
   'PATCH /calendars/{calendarId}/appointments/{appointmentId}': updateAppointmentNote,
   'POST /calendars/{calendarId}/appointments/{appointmentId}/cancel': cancelAppointment,

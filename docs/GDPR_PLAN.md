@@ -1,6 +1,9 @@
 # Shared calendars: the GDPR changes (implementation plan)
 
-**Version:** v2 (2026-12-01): the five proposals decided by the Product Owner (section 2); a
+**Version:** v3 (2026-12-01): steps y1 to y3 built. Step y3 was built simpler than v2 planned
+it, for the Product Owner to accept or refuse (finding F5 and step y3 say how): two routes of
+the notice's own, and a button that is always there, in place of a field in three answers of
+the API and a change to the rename. v2 (2026-12-01): the five proposals decided by the Product Owner (section 2); a
 calendar's own notice is a text typed in the application, not a web address, which changes
 finding F5 and step y3. v1 (2026-12-01): the plan, from the decisions of
 `docs/GDPR_ANALYSIS.md` section 9.
@@ -108,14 +111,22 @@ carries the platform's notice only.
 the invitations a person sees come from `GET /me` (`MyInvitation` and `MyCalendar` in
 `shared/src/person.ts`: the calendar's identifier, name and role). A text of up to 5 000
 characters per calendar does not belong in that answer, which is read after every sign-in:
-each of the two lists gains only `hasPrivacyNotice`, and the text is read when asked, by a
-new route, `GET /calendars/{calendarId}/privacy`. Like accepting and declining, that route
+the text is read when asked, by a new route, `GET /calendars/{calendarId}/privacy`. (v2 also
+gave the two lists, and the super-user's, a field `hasPrivacyNotice`, so that the page would
+show the link only for a calendar that has a notice. **As built, no answer gains a field**: the
+button "Privacy of this calendar" is always there, and the dialog it opens says when the
+calendar has no notice of its own and the platform's applies. The three answers are built and
+checked in some forty files of the three packages; the field would have changed them all to
+hide one button.) Like accepting and declining, that route
 cannot ask the gate, since an invited person is nothing on the calendar yet: it answers a
 super-user and a person whose link to the calendar is `accepted` or `pending`, and `404` to
 anybody else, as for a calendar that does not exist. It joins the function `read` in
 `FUNCTION_ROUTES`, whose role already reads the table `calendar`. The text is an attribute of
-the calendar's item, written by `PUT /calendars/{calendarId}` (`renameCalendar`, the
-Administrator or a super-user), whose body gains the optional field; `null` takes it away. It
+the calendar's item, written by a route of its own, `PUT /calendars/{calendarId}/privacy`
+(the Administrator or a super-user, in the function `calendarWrite`, whose role already
+writes that item); `null` takes it away. (v2 had the rename, `PUT /calendars/{calendarId}`,
+take it as an optional field. **As built the rename is untouched**: a write of its own needs
+no lock on the calendar's name and cannot fail for a name that is taken.) It
 is a calendar's data, like its name, not one of the page's texts: the rule of the root
 `CLAUDE.md` on texts does not apply to it, and the page shows it as text, never as HTML. The
 eraser deletes it with the calendar's item. The assistant has no tool for it and never reads
@@ -223,23 +234,26 @@ deployed before step y6.
 
 ### Step y3 — A calendar's own notice
 
+Built as finding F5 says, simpler than v2 planned.
+
 - `shared/`: `PrivacyNotice` (plain text, 1 to 5 000 characters after trimming, line feeds
-  kept, no other control character, as the postal address); the body of
-  `PUT /calendars/{calendarId}` gains it, optional, `null` to take it away; `MyCalendar`,
-  `MyInvitation` and the super-user's list gain `hasPrivacyNotice`; the answer of the new
-  route.
-- Back end: the calendar's item keeps `privacyNotice`; `renameCalendar` writes the name, the
-  notice or both; the handler of `GET /calendars/{calendarId}/privacy`, in the function
-  `read`, with its lint entry (F5).
-- Page: the Administrator's field, with its count of characters, beside the calendar's name;
-  the link "Privacy of this calendar", in the frame when the calendar has a notice and on the
-  invitation before Accept and Decline, which opens the text in a dialog.
+  kept, no other control character, as the postal address); `CalendarPrivacyBody`, the
+  notice or `null` to take it away; `CalendarPrivacyResponse`, the answer of both routes.
+- Back end: the calendar's item keeps `privacyNotice` (`setPrivacyNotice`); the handlers of
+  `GET /calendars/{calendarId}/privacy`, in the function `read`, and of `PUT` on the same
+  path, in `calendarWrite`, each with its lint entry (F5). No new function, role or policy.
+- Page: the Administrator's field, with its count of characters, in the settings after the
+  calendar's name; the button "Privacy of this calendar", under every screen of a calendar
+  and on the invitation before Accept and Decline, which opens a dialog with the text, or
+  with the sentence that the calendar has none.
 - Documents: `docs/ARCHITECTURE.md` sections 4, 5.3 and 7.1, `docs/MULTI_CALENDAR_ARCHITECTURE.md`
   sections 7.1, 9.1 and 12.1, `docs/FRONTEND_SERVICES.md` and `docs/FRONTEND_ARCHITECTURE.md`,
   `docs/CONVERSATIONAL_ARCHITECTURE.md` section 3.1.
-- **Acceptance:** `typecheck`, `lint`, `test:unit`; the journeys of a calendar's life and of
-  the two Administrators (a calendar's notice is `404` to the other calendar's people, read
-  by an invited person, gone for a person whose invitation was withdrawn), with their pages;
+- **Acceptance:** `typecheck`, `lint`, `test:unit`; the journey of the two Administrators
+  (a calendar's notice is `404` to the other calendar's people, read by an invited person,
+  gone for a person whose invitation was withdrawn) and the page's own journey of the
+  notice, with their pages (the journey of a calendar's life is unchanged: the notice goes
+  with the calendar's item, which it already sees deleted);
   the walk of "Calendars" with an invitation, of the frame's link and of the Administrator's
   field.
 

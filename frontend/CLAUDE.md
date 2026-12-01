@@ -32,7 +32,7 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   blocks; then one `<name>.service.ts` + `<name>.types.ts` per service: `login`, `refresh`,
   `logout`, `hello`, `users`, `calendar-settings`, `availability-types`, `availability-rules`,
   `calendar`, `appointments`, `assistant`, `change-password` (straight at Cognito, no route), `me`,
-  `calendars` (a calendar's life, built with no calendar), `mail`, `mail-settings`, `language` (the person's `locale`, straight at Cognito), `forgot-password` (a code asked for and a new password set, straight at Cognito, with no token); and
+  `calendars` (a calendar's life, built with no calendar), `calendar-privacy` (a calendar's own privacy notice, the calendar an argument of each method), `mail`, `mail-settings`, `language` (the person's `locale`, straight at Cognito), `forgot-password` (a code asked for and a new password set, straight at Cognito, with no token); and
   `language-memory.ts`, the one entry of the browser's storage.
   One result/state pair per method, except `assistant`: one stream, `outcome$`, for its six
   calls. Input checked with the shared schemas before sending. Tokens live only in the
@@ -58,7 +58,7 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   once for the screens outside a calendar, and in no row of `SCREENS`; the address `#/calendars/<calendarId>/<screen>`, the person's
   calendars and the role in each from `GET /me`, a super-user's from `GET /calendars`; who lands where:
   `docs/FRONTEND_ARCHITECTURE.md` section 6); one `<name>.view.ts` per view, `mount<Name>(root, deps): Subscription`: `login`,
-  `week`, `appointments`, `settings` (with the parts "Daily e-mail" and "Calendar name"), `users`, `availability` and `date` (two views of one
+  `week`, `appointments`, `settings` (with the parts "Daily e-mail", "Calendar name" and "Privacy notice of this calendar"), `calendar-privacy` (the dialog of a calendar's own notice, no screen: mounted by the shell as the assistant's panel is, opened from under a calendar's screens and from an invitation), `users`, `availability` and `date` (two views of one
   screen), `assistant`, `me`, `calendars`, `all-calendars` (a super-user's), `details` ("Your details", asked while a detail is
   missing), `password`, `choose-password` and `forgot-password` (both beside the login, on `#login`); `detail.view.ts`, the dialog two views mount; `availability.parts.ts`, the
   helpers the availability's two views share, with `mountConfirm`; `profile.parts.ts`, the three
@@ -79,7 +79,9 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   `choose-password.screen.ts`, the first sign-in's new password, and `forgot-password.screen.ts`,
   the forgotten password's two steps, both page-wide; `mail.screen.ts`,
   the week's "E-mail…" dialog; `daily-mail.screen.ts`, the settings' "Daily e-mail";
-  `calendar-name.screen.ts`, the settings' "Calendar name").
+  `calendar-name.screen.ts`, the settings' "Calendar name"; `privacy-notice.screen.ts`, the
+  settings' "Privacy notice of this calendar"; `calendar-privacy.screen.ts`, the dialog that
+  shows a calendar's own notice).
 - `scripts/` (Node, outside the browser's lint rules): `bundle.mjs`, `build.mjs`, `dev.mjs`,
   `seed-local.mjs`, `walk-reset.mjs` (the walk's state with no restart, `npm run walk:reset`) with
   `walk-state.mjs`, its deciding part, and `walk-seed.mjs`, the back end's seed as data, both
@@ -94,7 +96,7 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   `tests/unit/walk/walk.test.ts` for its dates, its report and its levels; `tests/integration/` (`local.ts`,
   `login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
   `change-password.test.ts`, `forgot-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
-  `invitations.test.ts`, `mail.test.ts` and `calendars.test.ts` (both with `local:lambda`), `mail-settings.test.ts`; `assistant.test.ts`, against the fake Claude only: `claude.ts`,
+  `invitations.test.ts`, `mail.test.ts` and `calendars.test.ts` (both with `local:lambda`), `mail-settings.test.ts`, `calendar-privacy.test.ts`; `assistant.test.ts`, against the fake Claude only: `claude.ts`,
   tested in `tests/unit/integration/`) runs the services against the local stack.
 - Generated, git-ignored: `coverage/`, `dist/`.
 

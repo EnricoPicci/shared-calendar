@@ -1,6 +1,7 @@
 import { waitingInvitationMailText } from '@shared-calendar/shared';
 import { calendarsScreen } from './page/calendars';
 import { firstSignIn } from './page/first';
+import { calendarPrivacy } from './page/privacy';
 import { addressOf, frame } from './page/frame';
 import { usersScreen } from './page/users';
 import { personOfTheRun } from './support/api';
@@ -11,7 +12,7 @@ import { press } from './support/keyboard';
 import { inRed } from './support/layout';
 import { mailsTo } from './support/mail';
 import { MODE } from './support/mode';
-import { becomes, gone, outOfUse, says, shown } from './support/see';
+import { becomes, gone, keyboardOn, outOfUse, says, shown } from './support/see';
 import { windowOf } from './support/session';
 import { useReset } from './support/stack';
 import { backToTheTab, hold, inWords, mark, openWindow, since, useBrowser, type Window } from './support/window';
@@ -78,11 +79,33 @@ describe('6.3 An invitation accepted, declined, withdrawn', () => {
     for (const name of ['Studio Ada', 'Studio Bruno']) {
       const row = invitations.row(name);
       await says(row.role, words.frame.roles.user);
+      await says(row.privacy, words.html.calendarPrivacy.open);
       await says(row.accept, words.html.calendars.accept);
       await says(row.decline, words.html.calendars.decline);
     }
     await says(calendars.yoursHeading, words.html.calendars.yours);
     await says(calendars.none, words.calendars.none);
+  });
+
+  check('240a', async () => {
+    const { page } = person;
+    const { invitations } = firstSignIn(page);
+    const own = calendarPrivacy(page);
+    const from = mark(person);
+    await press(page, invitations.row('Studio Bruno').privacy);
+    await shown(own.dialog);
+    await says(own.name, 'Studio Bruno');
+    await says(own.none, words.html.calendarPrivacy.none);
+    await becomes(() => api(from), [`GET /api/calendars/${BRUNO}/privacy 200`]);
+    await press(page, own.close);
+    await gone(own.dialog);
+    await keyboardOn(invitations.row('Studio Bruno').privacy);
+    // The two answers are drawn beside the button, in both rows.
+    for (const name of ['Studio Ada', 'Studio Bruno']) {
+      await shown(invitations.row(name).accept);
+      await shown(invitations.row(name).decline);
+    }
+    await becomes(() => invitations.names.allInnerTexts(), ['Studio Ada', 'Studio Bruno']);
   });
 
   check(241, async () => {

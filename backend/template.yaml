@@ -884,6 +884,12 @@ Resources:
             ApiId: !Ref HttpApi
             Method: GET
             Path: /calendars/{calendarId}/mail/settings
+        GetCalendarPrivacy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars/{calendarId}/privacy
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1436,6 +1442,12 @@ Resources:
             ApiId: !Ref HttpApi
             Method: PUT
             Path: /calendars/{calendarId}
+        SetCalendarPrivacy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /calendars/{calendarId}/privacy
         BookAppointment:
           Type: HttpApi
           Properties:

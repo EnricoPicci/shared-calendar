@@ -1,5 +1,6 @@
 import { calendarsScreen } from './page/calendars';
 import { frame } from './page/frame';
+import { calendarPrivacy } from './page/privacy';
 import { SETTINGS, settingsScreen } from './page/settings';
 import { weekScreen } from './page/week';
 import { startDailyMail } from './support/api';
@@ -9,14 +10,14 @@ import { readSettings, showWeekOf, type Settings } from './support/flows';
 import { press, tabTo, typeIn } from './support/keyboard';
 import { inRed, pageScrollsSideways, withinWidth } from './support/layout';
 import { mailsTo, sheetOf, mailWords } from './support/mail';
-import { becomes, gone, holds, outOfUse, says, saysLike, shaped, shown, usable } from './support/see';
+import { becomes, gone, holds, keyboardOn, outOfUse, says, saysLike, shaped, shown, usable } from './support/see';
 import { signIn, windowOf } from './support/session';
 import { addressOf as mailOf, useReset } from './support/stack';
 import { inWords, mark, offline, since, useBrowser, type Window } from './support/window';
 import { words } from './support/words';
 
-// "Settings" of docs/FRONTEND_WALK.md section 4.3, checks 99 to 112, as `admin`: the calendar's
-// settings, the daily e-mail and the calendar's name. `alice` looks at her weeks in a second
+// "Settings" of docs/FRONTEND_WALK.md section 4.3, checks 99 to 112c, as `admin`: the calendar's
+// settings, the daily e-mail, the calendar's name and the calendar's own privacy notice. `alice` looks at her weeks in a second
 // window at check 104. It leaves the settings as found, the daily mail's hour as saved, and
 // the daily mails in the fake mail.
 // Test names: the section's number is that of docs/FRONTEND_WALK.md.
@@ -62,7 +63,7 @@ describe('4.3 "Settings": the calendar\'s settings, the daily e-mail, the calend
     await says(settings.zone, `${html.zoneBefore} ${ZONE}${html.zoneAfter}`);
     // Nobody has saved them on a stack as seeded.
     await says(settings.lastSaved, words.settings.defaults);
-    await becomes(() => settings.parts.allInnerTexts(), [words.html.daily.heading, words.html.all.name]);
+    await becomes(() => settings.parts.allInnerTexts(), [words.html.daily.heading, words.html.all.name, words.html.settings.privacyHeading]);
     found = await readSettings(admin);
   });
 
@@ -331,6 +332,66 @@ describe('4.3 "Settings": the calendar\'s settings, the daily e-mail, the calend
     await says(frame(page).calendarName, 'Studio Ada');
     await typeIn(page, naming.name, 'Studio Ada');
     await gone(naming.saved);
+  });
+
+  // The two lines the Administrator types as the calendar's notice, and the request of a save.
+  const NOTICE = ['Studio Ada keeps your appointments.', 'Write to the desk.'];
+  const count = (used: number): string => words.settings.privacy.count(used, 5000);
+
+  check('112a', async () => {
+    const { page } = admin;
+    const { noticing } = settingsScreen(page);
+    await says(noticing.about, words.html.settings.privacyAbout);
+    await says(noticing.label, words.html.settings.privacyLabel);
+    await holds(noticing.text, '');
+    await says(noticing.count, count(0));
+    await says(noticing.save, words.html.settings.savePrivacy);
+    const from = mark(admin);
+    await typeIn(page, noticing.text, NOTICE.join('\n'));
+    await says(noticing.count, count(54));
+    await press(page, noticing.save);
+    await says(noticing.saved, words.html.settings.privacySaved);
+    await becomes(() => since(admin, from).map(inWords), [`PUT /api/calendars/${ADA}/privacy 200`]);
+    await holds(noticing.text, NOTICE.join('\n'));
+    await tabTo(page, noticing.text);
+    await page.keyboard.press('End');
+    await page.keyboard.type('x');
+    await gone(noticing.saved);
+    await page.keyboard.press('Backspace');
+  });
+
+  check('112b', async () => {
+    const { page } = admin;
+    const own = calendarPrivacy(page);
+    const from = mark(admin);
+    await says(own.fromFrame, words.html.calendarPrivacy.open);
+    await press(page, own.fromFrame);
+    await shown(own.dialog);
+    await says(own.title, words.html.calendarPrivacy.open);
+    await says(own.name, 'Studio Ada');
+    await says(own.notice, NOTICE.join('\n'));
+    await becomes(() => since(admin, from).map(inWords), [`GET /api/calendars/${ADA}/privacy 200`]);
+    await keyboardOn(own.close);
+    await page.keyboard.press('Escape');
+    await gone(own.dialog);
+    await keyboardOn(own.fromFrame);
+  });
+
+  check('112c', async () => {
+    const { page } = admin;
+    const { noticing } = settingsScreen(page);
+    const own = calendarPrivacy(page);
+    const from = mark(admin);
+    await typeIn(page, noticing.text, '');
+    await press(page, noticing.save);
+    await says(noticing.saved, words.html.settings.privacySaved);
+    await becomes(() => since(admin, from).map(inWords), [`PUT /api/calendars/${ADA}/privacy 200`]);
+    await says(noticing.count, count(0));
+    await press(page, own.fromFrame);
+    await says(own.none, words.html.calendarPrivacy.none);
+    await gone(own.notice);
+    await press(page, own.close);
+    await gone(own.dialog);
   });
 
   // The browser's own lines: the save that found no network and the reading of the settings

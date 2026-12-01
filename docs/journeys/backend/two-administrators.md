@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/two-administrators.test.ts` |
 | `describe` | `two Administrators who must not see each other` |
-| Tests | 1. "1. the template names at least 30 routes under /calendars/{calendarId} and three under /me that name a calendar, and this file can build a request for each"<br>2. "1. every route that names a calendar, called on B by A’s Administrator, by A’s User and by a person with a pending invitation to B, answers the 404 of a calendar that does not exist, and B is as it was"<br>3. "1. the same routes with a query no route accepts and a body that is not JSON answer the same 404: the gate answers before the request is read"<br>4. "1. the routes under /me that name a calendar, called for B by A’s Administrator and A’s User, answer their own not-found and change no link"<br>5. "2. inviting an address that has an account and one that has none: the same status, the same headers, the same body but for the two values"<br>6. "3. A’s list of Users holds nothing of B, and the row of the person of two calendars has the fields of the row of the person of one"<br>7. "4. an identifier of B (an appointment, a type, a pattern, a window, a User) in a route of A answers that route’s own 404, the very answer of an identifier that exists nowhere"<br>8. "5. alice is booked in B: in A alice’s view holds the time in busyElsewhere as a start and an end, the Administrator’s view holds nothing of it and still offers that hour, and the Administrator’s booking of alice at that time is 409 user_busy with the very body of a User busy in A"<br>9. "6. two bookings of alice at the same time, one in A and one in B, sent together, six times at six hours, then four times as a booking in A and a change in B: each time exactly one is 201 and one appointment exists"<br>10. "7. GET /calendars and POST /calendars answer both Administrators 403 forbidden, the handler’s own answer; the super-user’s routes of a calendar are closed to a stranger and to the calendar’s own Administrator, and B is as it was" |
+| Tests | 1. "1. the template names at least 30 routes under /calendars/{calendarId} and three under /me that name a calendar, and this file can build a request for each"<br>2. "1. every route that names a calendar, called on B by A’s Administrator, by A’s User and by a person with a pending invitation to B, answers the 404 of a calendar that does not exist, and B is as it was"<br>3. "1. the same routes with a query no route accepts and a body that is not JSON answer the same 404: the gate answers before the request is read"<br>4. "1. the routes under /me that name a calendar, called for B by A’s Administrator and A’s User, answer their own not-found and change no link"<br>5. "2. inviting an address that has an account and one that has none: the same status, the same headers, the same body but for the two values"<br>6. "3. A’s list of Users holds nothing of B, and the row of the person of two calendars has the fields of the row of the person of one"<br>7. "4. an identifier of B (an appointment, a type, a pattern, a window, a User) in a route of A answers that route’s own 404, the very answer of an identifier that exists nowhere"<br>8. "5. alice is booked in B: in A alice’s view holds the time in busyElsewhere as a start and an end, the Administrator’s view holds nothing of it and still offers that hour, and the Administrator’s booking of alice at that time is 409 user_busy with the very body of a User busy in A"<br>9. "6. two bookings of alice at the same time, one in A and one in B, sent together, six times at six hours, then four times as a booking in A and a change in B: each time exactly one is 201 and one appointment exists"<br>10. "7. GET /calendars and POST /calendars answer both Administrators 403 forbidden, the handler’s own answer; the super-user’s routes of a calendar are closed to a stranger and to the calendar’s own Administrator, and B is as it was"<br>11. "8. B’s own privacy notice: its Administrator writes it, its User and the person with a pending invitation read it, neither may write it, and to A’s people and to a person whose invitation was withdrawn it is the 404 of a calendar that does not exist; taken away, B is as it was" |
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025 and the functions' invoke on port 3001 (`RUN_INTEGRATION=1`) |
 
 The number at the start of a test's name is the check of
@@ -29,7 +29,7 @@ Ideas used here, explained once for all journeys:
 The rule between Administrators (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 12.1, decision
 K2): no Administrator can read or change anything of a calendar that is not theirs, nor learn
 that it exists, nor learn that a person of their calendar has another. The block plays the
-seven checks of `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 12.3:
+eight checks of `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 12.3:
 
 - checks 1 to 4: a stranger to a calendar gets the answer of a calendar that does not exist from
   every route, an invitation answers the same whether the address had an account, a list of
@@ -41,7 +41,11 @@ seven checks of `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 12.3:
 - check 7: the list of the calendars, and the making of one, are a super-user's. An
   Administrator is refused both by the route itself, and the three routes a super-user has on
   one calendar are closed to a stranger as every other route is
-  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.1).
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 9.1);
+- check 8: the one thing of a calendar that a person not yet in it may read, its own privacy
+  notice, by a person whose invitation waits (`docs/ARCHITECTURE.md` section 4, "A calendar's
+  own privacy notice"). A person of another calendar is answered as for a calendar that does
+  not exist.
 
 One limit of what the local stack can show is said where it applies: test 9 (the local API
 answers two requests of one route one after the other).
@@ -73,8 +77,9 @@ is the file's and not the block's:
 1. signs in the two Administrators, alice and carla;
 2. takes away what an interrupted run of this file left (`cleanUp()`): in each calendar, as its
    Administrator, the booked appointments, the one-off windows and the weekly patterns of the
-   file's type, then the type (`removeTypesAndTheirs()`); the four throw-away people and their
-   mails in the fake mail; and the count of today's invitations of both calendars;
+   file's type, then the type (`removeTypesAndTheirs()`); the five throw-away people and their
+   mails in the fake mail; the count of today's invitations of both calendars; and B's privacy
+   notice, with a `null`;
 3. makes `twoadm-pending` (signed in) and `twoadm-b-user`;
 4. has each Administrator create their type and open a window 16:00–20:00 under it on three
    dates: `DAY`, 40 days after today, and the two `RACE_DAYS`, 41 and 42 days after today;
@@ -112,7 +117,8 @@ Nothing is sent. The test reads `backend/template.yaml` as text (`routesOfTempla
 Among the routes are the three of a calendar's life: `PUT /calendars/{calendarId}` (rename),
 `DELETE /calendars/{calendarId}` and `POST /calendars/{calendarId}/administrator/invitation`
 ([the life of a calendar](../concepts.md#the-life-of-a-calendar)). Tests 2 and 3 send them to B
-as every other route.
+as every other route. So are the two of the calendar's privacy notice, `GET` and `PUT
+/calendars/{calendarId}/privacy`; the write has its line in `BODIES`.
 
 ## Test 2 (check 1): every route of B, asked by a stranger
 
@@ -127,6 +133,10 @@ For each route under `/calendars/{calendarId}` (`everyRouteAnswersNotFound(plaus
    let a stranger in would have something to answer or to change.
 3. The test checks that each answer has the status, the body's text and the content type of the
    reference (`shape()`), and the same `content-length` header.
+
+One request is left out: the read of B's privacy notice (`NOTICE_READ`) by the person with the
+pending invitation. That person may read it, and test 11 checks what they are answered. A's
+Administrator and A's User send that route as every other.
 
 In the table, the test checks that B is as it was before the requests: its lock, settings,
 links, types, patterns, overrides, windows, appointments and events, its own item in the list
@@ -380,6 +390,39 @@ and states included; that no calendar named `Two administrators C` exists; and t
 
 A super-user's own use of these routes is the journey [the life of a calendar](calendar-life.md).
 
+## Test 11 (check 8): B's own privacy notice
+
+The test first reads everything stored in B (`stored()`). The path is `GET` or `PUT
+/calendars/{calendarId}/privacy` with B's identifier.
+
+1. **No notice yet.** B's Administrator and the person with the pending invitation each read:
+   the test checks `200 { calendarId, privacyNotice: null }`.
+2. **Written.** B's Administrator sends `NOTICE_B` with two spaces before it and one after: the
+   test checks `200` with the text trimmed. Three texts are then refused with `400`: 5 001
+   letters, a text with a tab, and three spaces (an empty notice is said with `null`).
+3. **Read by B's people.** B's Administrator, alice (a User of B) and the person with the pending
+   invitation each read: the test checks all three get `200` with `NOTICE_B`.
+4. **Not theirs to write.** alice's write is `403 { error: 'forbidden', … }`: a User is in the
+   calendar, and the write is the Administrator's. The invited person's write is `404
+   calendar_not_found`: the write asks [the gate](../concepts.md#the-gate-of-a-calendar), and
+   they are not in the calendar.
+5. **A's people.** A's Administrator reads the notice of a calendar that does not exist (a new
+   `ulid()`): `404 calendar_not_found`, the reference. A's Administrator and carla each read B's:
+   the test checks the status, the text and the content type of the reference, and that the
+   text does not hold `NOTICE_B`. B's Administrator still reads the notice.
+6. **Taken away.** B's Administrator sends `null`: `200` with `privacyNotice: null`, and the
+   invited person reads `null` again.
+
+In the table, the test checks that B is as it was before the test: the notice is an attribute
+of the calendar's own item, absent again.
+
+7. **An invitation withdrawn.** Last, the test makes the throw-away person `twoadm-withdrawn`
+   with a pending invitation to B (`createPerson()`), who reads the notice: `200`, with `null`.
+   B's Administrator removes them (`DELETE /calendars/{calendarId}/users/{userId}`, `204`), and
+   the same read is then answered with the status, the text and the content type of the
+   reference: the person has no link to B any more. This step comes after the comparison of B,
+   because a removal writes B's lock.
+
 ## What the block leaves
 
 The file's `afterAll` runs the same `cleanUp()` as its `beforeAll`. What stays is history:
@@ -391,13 +434,14 @@ The file's `afterAll` runs the same `cleanUp()` as its `beforeAll`. What stays i
 | Links | as seeded: the links of `twoadm-known` and `twoadm-fresh` are removed with the people | as seeded |
 | Settings | never touched | never touched |
 
-The four throw-away people are removed straight in the local stack
+The five throw-away people are removed straight in the local stack
 (`removePersonIfPresent()`), their mails forgotten, and the count of today's invitations of
-both calendars deleted from the table `mail`.
+both calendars deleted from the table `mail`. B has no privacy notice: test 11 takes its own away,
+and `cleanUp()` sends the `null` again, for a run that was killed in between.
 
 ## If the block fails halfway
 
-- **Later tests still run.** Tests 6 to 9 need what the `beforeAll` made, not an earlier test,
+- **Later tests still run.** Tests 6 to 11 need what the `beforeAll` made, not an earlier test,
   with one exception: test 6 expects `twoadm-known` in A's list, which test 5 invites.
 - **A failure in the `beforeAll`** skips every test; the `afterAll` still cleans.
 - **Test 8 or 9 stopped halfway** leaves booked appointments of alice or carla on the file's
@@ -418,11 +462,12 @@ both calendars deleted from the table `mail`.
 | The routes | `backend/template.yaml`, read by the file's `routesOfTemplate()` |
 | The routes under `/me` | `backend/src/handlers/acceptInvitation.ts`, `declineInvitation.ts`, `leaveCalendar.ts` |
 | The invitation | `backend/src/handlers/inviteUser.ts`; the list: `listCalendarUsers.ts` |
+| The privacy notice | `backend/src/handlers/getCalendarPrivacy.ts` (`resolveNoticeReader()` of `backend/src/lib/access.ts`, in place of the gate) and `setCalendarPrivacy.ts` (through the gate); `setPrivacyNotice()` of `backend/src/lib/calendarDb.ts`; the rule, `PrivacyNotice` of `shared/src/privacy.ts` |
 | The super-user's routes | `backend/src/handlers/listCalendars.ts` and `createCalendar.ts` (`isSuperuser()` of `backend/src/lib/access.ts`, no gate); `renameCalendar.ts`, `deleteCalendar.ts` and `inviteAdministrator.ts` (through the gate) |
 | Busy elsewhere | `backend/src/handlers/getCalendar.ts` (`readPersonBusy()` of `backend/src/lib/calendarDb.ts`, for a User only; `calendarView()` of `backend/src/lib/calendarRules.ts`) |
 | `user_busy` | `checkBooking()` and `checkChange()` in `backend/src/lib/calendarRules.ts`, on the person's booked times of every calendar; `bookAppointment()` and `changeAppointment()` in `backend/src/lib/calendarDb.ts` take the two locks |
 | Test helpers | in the file: `raw()`, `shape()`, `routesOfTemplate()`, `fill()`, `plausible()`, `invalid()`, `stored()`, `invitationsCounted()`, `wordsOfB()`, `open()`, `book()`, `cleanUp()`; in the block: `strangers()`, `valuesOfB()`, `everyRouteAnswersNotFound()`; in `backend/tests/integration/setup.ts`: `calendarPath()`, `api()`, `signIn()`, `subOf()`, `idOf()`, `createPerson()`, `removePersonIfPresent()`, `removeTypesAndTheirs()`, `queryCalendarPartition()`, `getCalendarItem()`, `getMailItem()`, `deleteMailItem()`, `waitForMails()`, `forgetMailsTo()` |
-| Constants | `FIRST_CALENDAR`, `SECOND_CALENDAR`, `ADMIN`, `BRUNO`, `ALICE`, `CARLA`, `DARIO` of `backend/tests/integration/setup.ts`; `DAY`, `RACE_DAYS`, `PATTERN_DAY`, `TYPE_A`, `TYPE_B`, `NOTE_B`, `PENDING`, `B_USER`, `KNOWN`, `FRESH`, `NOBODY`, `BODIES`, `QUERIES`, `CALENDAR_PREFIX` of the file |
+| Constants | `FIRST_CALENDAR`, `SECOND_CALENDAR`, `ADMIN`, `BRUNO`, `ALICE`, `CARLA`, `DARIO` of `backend/tests/integration/setup.ts`; `DAY`, `RACE_DAYS`, `PATTERN_DAY`, `TYPE_A`, `TYPE_B`, `NOTE_B`, `NOTICE_B`, `NOTICE_READ`, `PENDING`, `B_USER`, `WITHDRAWN`, `KNOWN`, `FRESH`, `NOBODY`, `BODIES`, `QUERIES`, `CALENDAR_PREFIX` of the file |
 
 ## Background: which test plays which check
 
@@ -435,3 +480,4 @@ both calendars deleted from the table `mail`.
 | 5. busy in B, seen from A | 8 | no |
 | 6. two bookings sent together | 9 | the pairs of one route are answered one after the other by the local API |
 | 7. `GET /calendars` | 10 | no; the test adds `POST /calendars` and the three routes of one calendar |
+| 8. B's own privacy notice | 11 | no |

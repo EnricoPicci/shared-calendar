@@ -254,6 +254,7 @@ conversation's language.
 | **Removing a User** | The most destructive act inside a calendar (it cancels every appointment of the person there, and may end their account). It keeps its own page and its own dialog |
 | **Accepting an invitation, leaving a calendar** | A person's own acts on their link to a calendar, each with its own screen |
 | **Creating or deleting a calendar** | The super-user's, with an address to invite and, for a deletion, the calendar's name typed |
+| **A calendar's own privacy notice** | A legal text its Administrator writes and its people read as written (`docs/ARCHITECTURE.md` section 4, "A calendar's own privacy notice"): no tool reads it or writes it, so it is never summarised, and never travels to Anthropic |
 | **Hello World** | A technical check, not a calendar function |
 | **Signing in and out** | The conversation starts after the sign-in and belongs to it |
 

@@ -37,8 +37,8 @@ describe('the model of "Calendars"', () => {
     const lists = calendarLists(PAGE_TEXTS_EN, me);
     expect(lists.calendars.map((row) => row.name)).toEqual(['Zeta', 'Alfa']);
     expect(lists.invitations).toEqual([
-      { calendarId: 'calendar-3', name: 'Sala', roleText: 'User', acceptLabel: WORDS.acceptLabel('Sala'), declineLabel: WORDS.declineLabel('Sala') },
-      { calendarId: 'calendar-4', name: 'Aula', roleText: 'Administrator', acceptLabel: WORDS.acceptLabel('Aula'), declineLabel: WORDS.declineLabel('Aula') },
+      { calendarId: 'calendar-3', name: 'Sala', roleText: 'User', acceptLabel: WORDS.acceptLabel('Sala'), declineLabel: WORDS.declineLabel('Sala'), privacyLabel: WORDS.privacyLabel('Sala') },
+      { calendarId: 'calendar-4', name: 'Aula', roleText: 'Administrator', acceptLabel: WORDS.acceptLabel('Aula'), declineLabel: WORDS.declineLabel('Aula'), privacyLabel: WORDS.privacyLabel('Aula') },
     ]);
     expect(JSON.stringify(lists)).not.toContain('2026');
   });

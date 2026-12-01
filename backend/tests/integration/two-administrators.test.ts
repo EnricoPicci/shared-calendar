@@ -64,6 +64,8 @@ const TYPE_B = 'Two administrators B';
 const NOTE_B = 'two administrators: typed in B';
 const PENDING = 'twoadm-pending';
 const B_USER = 'twoadm-b-user';
+// A person invited to B whose invitation B's Administrator then withdraws.
+const WITHDRAWN = 'twoadm-withdrawn';
 // Two addresses of the same length, so that the two answers of an invitation can be compared to
 // the byte count: the first has an account, the second has none.
 const KNOWN = 'twoadm-known';
@@ -153,7 +155,12 @@ const BODIES: Record<string, ((values: PathValues) => unknown) | null> = {
   'POST /calendars/{calendarId}/users/{userId}/invitation': null,
   'PUT /calendars/{calendarId}': () => ({ name: 'Taken over' }),
   'POST /calendars/{calendarId}/administrator/invitation': null,
+  'PUT /calendars/{calendarId}/privacy': () => ({ privacyNotice: 'Written from outside' }),
 };
+// The one route of a calendar that a person with a pending invitation is let into: the calendar's
+// own privacy notice, which they read before they answer (docs/GDPR_ANALYSIS.md section 6, G1).
+const NOTICE_READ = 'GET /calendars/{calendarId}/privacy';
+const NOTICE_B = 'two administrators: the notice of B';
 // The query of the routes that need one to answer their own caller.
 const QUERIES: Record<string, (values: PathValues) => string> = {
   'GET /calendars/{calendarId}/view': (v) => `?from=${v.date}&to=${v.date}`,
@@ -229,6 +236,7 @@ const wordsOfB = async () => [
   bUser.id,
   TYPE_B,
   NOTE_B,
+  NOTICE_B,
   b.typeId,
   b.windowId,
   b.patternId,
@@ -239,11 +247,13 @@ async function cleanUp(): Promise<void> {
   const [from, to] = [DAY(), PATTERN_DAY()];
   await removeTypesAndTheirs(FIRST_CALENDAR, adminToken, [TYPE_A], from, to);
   await removeTypesAndTheirs(SECOND_CALENDAR, brunoToken, [TYPE_B], from, to);
-  for (const name of [PENDING, B_USER, KNOWN, FRESH]) {
+  for (const name of [PENDING, B_USER, KNOWN, FRESH, WITHDRAWN]) {
     await removePersonIfPresent(name);
     await forgetMailsTo(addressOf(name));
   }
   for (const calendar of [FIRST_CALENDAR, SECOND_CALENDAR]) await deleteMailItem(`INVITES#${calendar.id}`, today());
+  // The notice the last test gives B, when a run was interrupted before it took it away.
+  await api('PUT', calendarPath('/privacy', SECOND_CALENDAR), brunoToken, { privacyNotice: null });
 }
 
 // One type and its windows 16:00–20:00 on the given dates, made by the calendar's Administrator.
@@ -319,6 +329,8 @@ describe('two Administrators who must not see each other', () => {
       expect(JSON.parse(reference.text), `${key(route)} on a calendar that does not exist`).toEqual(CALENDAR_NOT_FOUND);
       const onB = build(route, SECOND_CALENDAR.id, valuesOfB());
       for (const [who, token] of strangers()) {
+        // The invited person may read B's notice: the last test says what they are answered.
+        if (key(route) === NOTICE_READ && token === pendingToken) continue;
         const res = await raw(onB.method, onB.path, token, onB.body);
         expect(shape(res), `${key(route)} on B as ${who}`).toEqual(shape(reference));
         expect(res.headers['content-length'], `${key(route)} on B as ${who}`).toBe(reference.headers['content-length']);
@@ -682,5 +694,50 @@ describe('two Administrators who must not see each other', () => {
     expect([await stored(FIRST_CALENDAR), await stored(SECOND_CALENDAR)]).toEqual(before);
     expect((await queryCalendarPartition('CALENDARS')).filter((calendar) => calendar.name === 'Two administrators C')).toEqual([]);
     expect(await idOf(addressOf('twoadm-outside'))).toBeUndefined();
+  });
+
+  it('8. B’s own privacy notice: its Administrator writes it, its User and the person with a pending invitation read it, neither may write it, and to A’s people and to a person whose invitation was withdrawn it is the 404 of a calendar that does not exist; taken away, B is as it was', async () => {
+    const before = await stored(SECOND_CALENDAR);
+    const path = calendarPath('/privacy', SECOND_CALENDAR);
+    const none = { status: 200, body: { calendarId: SECOND_CALENDAR.id, privacyNotice: null } };
+    const written = { status: 200, body: { calendarId: SECOND_CALENDAR.id, privacyNotice: NOTICE_B } };
+    expect(await api('GET', path, brunoToken)).toEqual(none);
+    expect(await api('GET', path, pendingToken)).toEqual(none);
+
+    // Written with spaces around it and a Windows line end inside a longer text, it is stored
+    // trimmed; a text over the limit, and one with a tab, are refused.
+    expect(await api('PUT', path, brunoToken, { privacyNotice: `  ${NOTICE_B} ` })).toEqual(written);
+    for (const wrong of ['x'.repeat(5001), 'a\tb', '   ']) expect((await api('PUT', path, brunoToken, { privacyNotice: wrong })).status).toBe(400);
+    for (const [who, token] of [["B's Administrator", brunoToken], ["B's User", aliceToken], ['the person with a pending invitation to B', pendingToken]] as const) {
+      expect(await api('GET', path, token), `GET as ${who}`).toEqual(written);
+    }
+
+    // Neither reader may write it: a User is refused, the invited person is not in the calendar.
+    expect(await api('PUT', path, aliceToken, { privacyNotice: 'Taken over' })).toEqual({ status: 403, body: { error: 'forbidden', message: 'Not allowed for this account' } });
+    expect(await api('PUT', path, pendingToken, { privacyNotice: 'Taken over' })).toEqual({ status: 404, body: CALENDAR_NOT_FOUND });
+
+    // A's people are answered what a calendar that does not exist answers, to the byte, and
+    // nothing of the notice.
+    const reference = await raw('GET', calendarPath('/privacy', ulid()), adminToken);
+    expect(JSON.parse(reference.text)).toEqual(CALENDAR_NOT_FOUND);
+    for (const [who, token] of [["A's Administrator", adminToken], ["A's User", carlaToken]] as const) {
+      const res = await raw('GET', path, token);
+      expect(shape(res), `GET as ${who}`).toEqual(shape(reference));
+      expect(res.text).not.toContain(NOTICE_B);
+    }
+    expect(await api('GET', path, brunoToken)).toEqual(written);
+
+    // Taken away with null, by B's Administrator.
+    expect(await api('PUT', path, brunoToken, { privacyNotice: null })).toEqual(none);
+    expect(await api('GET', path, pendingToken)).toEqual(none);
+    expect(await stored(SECOND_CALENDAR)).toEqual(before);
+
+    // A person whose invitation B's Administrator withdraws is answered until then, and from
+    // then on as A's people are. (The removal moves B's lock: B was compared before it.)
+    const withdrawn = await createPerson(WITHDRAWN, { calendarId: SECOND_CALENDAR.id, link: { state: 'pending' } });
+    const withdrawnToken = await signIn(withdrawn.email, withdrawn.password);
+    expect(await api('GET', path, withdrawnToken)).toEqual(none);
+    expect((await api('DELETE', calendarPath(`/users/${withdrawn.id}`, SECOND_CALENDAR), brunoToken)).status).toBe(204);
+    expect(shape(await raw('GET', path, withdrawnToken))).toEqual(shape(reference));
   });
 });

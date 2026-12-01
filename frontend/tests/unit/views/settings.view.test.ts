@@ -3,7 +3,8 @@ import { SETTING_FIELDS, settingsFor, type SettingsFields } from '../../../src/l
 import type { DailyMailState } from '../../../src/logic/daily-mail.screen';
 import type { SettingsState } from '../../../src/logic/settings.screen';
 import type { CalendarNameState } from '../../../src/logic/calendar-name.screen';
-import { mountCalendarName, mountDailyMail, mountSettings, type CalendarNameDeps, type DailyMailDeps, type SettingsDeps } from '../../../src/views/settings.view';
+import type { PrivacyNoticeState } from '../../../src/logic/privacy-notice.screen';
+import { mountCalendarName, mountDailyMail, mountPrivacyNotice, mountSettings, type CalendarNameDeps, type DailyMailDeps, type PrivacyNoticeDeps, type SettingsDeps } from '../../../src/views/settings.view';
 import { find, submit, useRealPage } from './page';
 import { PAGE_TEXTS_EN } from '../../../src/texts/texts.en';
 
@@ -417,9 +418,9 @@ describe('mountCalendarName', () => {
     return { name$, screen, subscription };
   }
 
-  it('the part is the last of the settings, under its heading "Calendar name", with one field, "Name", and "Save name"', () => {
+  it('the part comes before the last of the settings, under its heading "Calendar name", with one field, "Name", and "Save name"', () => {
     mountedName();
-    expect(find('#settings').lastElementChild).toBe(find('#settings .calendar-name-part'));
+    expect(find('#settings').lastElementChild!.previousElementSibling).toBe(find('#settings .calendar-name-part'));
     expect([part('h3').textContent, part('label span').textContent, part('.submit').textContent, part<HTMLFormElement>('form').noValidate]).toEqual(['Calendar name', 'Name', 'Save name', true]);
   });
 
@@ -459,6 +460,87 @@ describe('mountCalendarName', () => {
     expect(document.documentElement.outerHTML).not.toBe(before);
     subscription.unsubscribe();
     expect([nameField().value, name$.observed]).toEqual(['', false]);
+    expect(document.documentElement.outerHTML).toBe(before);
+  });
+});
+
+describe('mountPrivacyNotice', () => {
+  useRealPage();
+
+  const NOTICE = 'Studio Ada keeps your appointments.\nWrite to the desk.';
+  const COUNT = '54 of 5000 characters';
+  const noticed = (over: Partial<PrivacyNoticeState> = {}): PrivacyNoticeState => ({ field: { notice: NOTICE }, loading: false, unread: null, count: COUNT, saving: false, refusal: null, failure: null, saved: false, ...over });
+  const part = <T extends HTMLElement = HTMLElement>(selector: string) => find<T>(`#settings .privacy-notice-part ${selector}`);
+  const text = () => part<HTMLTextAreaElement>('[name="privacyNotice"]');
+  function mountedNotice(first: PrivacyNoticeState = noticed()) {
+    const notice$ = new BehaviorSubject<PrivacyNoticeState>(first);
+    const screen = { notice$: notice$.asObservable(), retry: vi.fn<PrivacyNoticeDeps['retry']>(), save: vi.fn<PrivacyNoticeDeps['save']>(), edited: vi.fn<PrivacyNoticeDeps['edited']>() };
+    const subscription = mountPrivacyNotice(find('#settings'), screen);
+    return { notice$, screen, subscription };
+  }
+
+  it('the part is the last of the settings, under its heading, with what it is for, one field, "Text", its count beside it, and "Save notice"', () => {
+    mountedNotice();
+    expect(find('#settings').lastElementChild).toBe(find('#settings .privacy-notice-part'));
+    expect([part('h3').textContent, part('.about').textContent, part('label span').textContent, part('.submit').textContent, part<HTMLFormElement>('form').noValidate]).toEqual([
+      'Privacy notice of this calendar',
+      PAGE_TEXTS_EN.html.settings.privacyAbout,
+      'Text',
+      'Save notice',
+      true,
+    ]);
+    expect([text().getAttribute('aria-describedby'), part('.count').id, part('.count').textContent]).toEqual(['privacy-notice-count', 'privacy-notice-count', COUNT]);
+  });
+
+  it('while the notice is read: "Loading…" and no form; a read that failed: why, and "Try again", which says what it reads', () => {
+    const { notice$, screen } = mountedNotice(noticed({ loading: true }));
+    expect([part('.loading').hidden, part('.unread').hidden, part('form').hidden]).toEqual([false, true, true]);
+    notice$.next(noticed({ unread: FAILURE }));
+    expect([part('.loading').hidden, part('.unread').hidden, part('.unread .error').textContent, part('form').hidden]).toEqual([true, false, FAILURE, true]);
+    expect(part('.retry').getAttribute('aria-label')).toBe("Try again to read the calendar's privacy notice");
+    part('.retry').click();
+    expect(screen.retry).toHaveBeenCalledTimes(1);
+    notice$.next(noticed());
+    expect([part('.unread').hidden, part('form').hidden]).toEqual([true, false]);
+  });
+
+  it('the field is filled with the notice, shown as text, and filled again only when the stream brings another object', () => {
+    const { notice$ } = mountedNotice(noticed({ field: { notice: SCRIPT } }));
+    expect(text().value).toBe(SCRIPT);
+    text().value = 'Being typed';
+    notice$.next(noticed({ field: notice$.getValue().field, count: '11 of 5000 characters' }));
+    expect([text().value, part('.count').textContent]).toEqual(['Being typed', '11 of 5000 characters']);
+    notice$.next(noticed({ field: { notice: NOTICE } }));
+    expect(text().value).toBe(NOTICE);
+  });
+
+  it('"Save notice" sends what the field holds, as text, and the page is not loaded again; an edit is told with the text', () => {
+    const { screen } = mountedNotice();
+    text().value = ' A new notice ';
+    part<HTMLFormElement>('form').dispatchEvent(new Event('input', { bubbles: true }));
+    expect(screen.edited.mock.calls).toEqual([[' A new notice ']]);
+    expect(submit(part<HTMLFormElement>('form')).prevented).toBe(true);
+    expect(screen.save.mock.calls).toEqual([[' A new notice ']]);
+  });
+
+  it('refused, under way, failed and saved: the refusal under the field, announced, "Save notice" off, the failure, then "Notice saved."', () => {
+    const { notice$ } = mountedNotice(noticed({ refusal: 'Too long.' }));
+    expect([part('.refusal').textContent, part('.refusal').getAttribute('role'), text().getAttribute('aria-invalid')]).toEqual(['Too long.', 'alert', 'true']);
+    notice$.next(noticed({ saving: true }));
+    expect([part('.refusal').textContent, text().hasAttribute('aria-invalid'), part<HTMLButtonElement>('.submit').disabled, part('.saved').hidden]).toEqual(['', false, true, true]);
+    notice$.next(noticed({ failure: FAILURE }));
+    expect([part('.failure').textContent, part<HTMLButtonElement>('.submit').disabled]).toEqual([FAILURE, false]);
+    notice$.next(noticed({ saved: true }));
+    expect([part('.failure').textContent, part('.saved').hidden, part('.saved').textContent, part('.saved').getAttribute('role')]).toEqual(['', false, 'Notice saved.', 'status']);
+  });
+
+  it('leaving the view leaves nothing: the page as index.html has it, and the stream not heard', () => {
+    const before = document.documentElement.outerHTML;
+    const { notice$, subscription } = mountedNotice(noticed({ saving: true, refusal: 'Refused.', failure: FAILURE, saved: true }));
+    notice$.next(noticed({ loading: true, unread: FAILURE }));
+    expect(document.documentElement.outerHTML).not.toBe(before);
+    subscription.unsubscribe();
+    expect([text().value, notice$.observed]).toEqual(['', false]);
     expect(document.documentElement.outerHTML).toBe(before);
   });
 });

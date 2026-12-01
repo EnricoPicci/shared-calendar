@@ -35,8 +35,9 @@ function mounted(first: CalendarsState = state()) {
     closeLeave: vi.fn<CalendarsDeps['screen']['closeLeave']>(),
   };
   const root = find('#calendars');
-  const subscription = mountCalendars(root, { screen, addressOf: (calendarId) => `#/calendars/${calendarId}` });
-  return { calendars$, screen, root, subscription };
+  const privacy = vi.fn<CalendarsDeps['privacy']>();
+  const subscription = mountCalendars(root, { screen, addressOf: (calendarId) => `#/calendars/${calendarId}`, privacy });
+  return { calendars$, screen, root, subscription, privacy };
 }
 
 const one = <T extends HTMLElement = HTMLElement>(selector: string) => find<T>(`#calendars ${selector}`);
@@ -85,6 +86,15 @@ describe('mountCalendars', () => {
       ]);
     });
 
+    it('an invitation\'s "Privacy of this calendar" says which calendar, and opens that calendar\'s notice by its identifier and name', () => {
+      const { privacy, screen } = mounted(listed());
+      const button = part(waiting()[0]!, '.own-notice');
+      expect([button.textContent, button.getAttribute('aria-label')]).toEqual(['Privacy of this calendar', PAGE_TEXTS_EN.calendars.privacyLabel('Sala')]);
+      button.click();
+      expect(privacy.mock.calls).toEqual([['calendar-3', 'Sala']]);
+      expect(screen.answer).not.toHaveBeenCalled();
+    });
+
     it('the invitations: one row each, with the calendar, the role offered, and "Accept" and "Decline", which say which calendar', () => {
       mounted(listed());
       expect(one('.invitations').hidden).toBe(false);
@@ -103,9 +113,10 @@ describe('mountCalendars', () => {
     it('an answer under way: the invitations\' buttons are off; a failure of an answer is said in their part, also once none waits', () => {
       const { calendars$ } = mounted(listed({ answering: true }));
       const buttons = () => [...document.querySelectorAll<HTMLButtonElement>('#calendars .invitations .list button')].map((button) => button.disabled);
-      expect(buttons()).toEqual([true, true]);
+      // The button of the calendar's privacy notice stays on: it answers nothing.
+      expect(buttons()).toEqual([false, true, true]);
       calendars$.next(listed({ failure: FAILURE }));
-      expect(buttons()).toEqual([false, false]);
+      expect(buttons()).toEqual([false, false, false]);
       expect([one('.invitations .failure').textContent, one('.invitations .failure').getAttribute('role')]).toEqual([FAILURE, 'alert']);
       calendars$.next(listed({ invitations: [], failure: FAILURE }));
       expect([one('.invitations').hidden, waiting().length]).toEqual([false, 0]);

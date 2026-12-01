@@ -4,18 +4,21 @@ import type { CalendarsScreen } from '../logic/calendars.screen';
 
 // What the "Calendars" view uses: of the CalendarsScreen its stream, the new try after a read that
 // failed, the answer to an invitation and the three actions of the dialog that asks before a
-// leaving; and `addressOf`, the address of a calendar's screens, which the shell knows.
+// leaving; `addressOf`, the address of a calendar's screens, which the shell knows; and `privacy`,
+// which opens the dialog of a calendar's own privacy notice, for an invitation's calendar.
 export type CalendarsDeps = {
   screen: Pick<CalendarsScreen, 'calendars$' | 'retry' | 'answer' | 'askLeave' | 'confirmLeave' | 'closeLeave'>;
   addressOf: (calendarId: string) => string;
+  privacy: (calendarId: string, name: string) => void;
 };
 
 // The "Calendars" view (docs/FRONTEND_ARCHITECTURE.md sections 3 and 4): wires the element
-// #calendars of index.html. It draws the invitations that wait, each with "Accept" and "Decline",
-// and the person's calendars, each with the role in it, the link that leads into it and, for a
-// User, "Leave this calendar", which opens the dialog the logic layer describes
+// #calendars of index.html. It draws the invitations that wait, each with the button of its
+// calendar's privacy notice, "Accept" and "Decline", and the person's calendars, each with the
+// role in it, the link that leads into it and, for a User, "Leave this calendar", which opens
+// the dialog the logic layer describes
 // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 13).
-export function mountCalendars(root: HTMLElement, { screen, addressOf }: CalendarsDeps): Subscription {
+export function mountCalendars(root: HTMLElement, { screen, addressOf, privacy }: CalendarsDeps): Subscription {
   // 1. Find the elements, once.
   const find = <T extends HTMLElement = HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
   const loading = find('.loading');
@@ -63,6 +66,10 @@ export function mountCalendars(root: HTMLElement, { screen, addressOf }: Calenda
     const item = invitationTemplate.content.firstElementChild!.cloneNode(true) as HTMLElement;
     item.querySelector('.name')!.textContent = row.name;
     item.querySelector('.role')!.textContent = row.roleText;
+    // The calendar's own privacy notice, to read before answering.
+    const notice = item.querySelector<HTMLElement>('.own-notice')!;
+    notice.setAttribute('aria-label', row.privacyLabel);
+    notice.onclick = () => privacy(row.calendarId, row.name);
     const accept = item.querySelector<HTMLElement>('.accept')!;
     accept.setAttribute('aria-label', row.acceptLabel);
     accept.onclick = () => screen.answer(row.calendarId, 'accept');
@@ -94,7 +101,7 @@ export function mountCalendars(root: HTMLElement, { screen, addressOf }: Calenda
     const waiting = (state.invitations ?? []).length > 0;
     invitations.hidden = !waiting && state.failure === null;
     failure.textContent = state.failure ?? '';
-    for (const button of invitationList.querySelectorAll<HTMLButtonElement>('button')) button.disabled = state.answering;
+    for (const button of invitationList.querySelectorAll<HTMLButtonElement>('button:not(.own-notice)')) button.disabled = state.answering;
     none.hidden = state.none === null;
     none.textContent = state.none ?? '';
     yours.hidden = (state.calendars ?? []).length === 0 && state.none === null;

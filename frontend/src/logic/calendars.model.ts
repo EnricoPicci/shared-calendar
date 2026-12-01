@@ -13,7 +13,7 @@ export type CalendarRow = { calendarId: string; name: string; role: Role; roleTe
 
 // An invitation that waits: the calendar's identifier and name, the role the person is invited
 // with, in words, and the names a screen reader says for its two buttons.
-export type InvitationRow = { calendarId: string; name: string; roleText: string; acceptLabel: string; declineLabel: string };
+export type InvitationRow = { calendarId: string; name: string; roleText: string; acceptLabel: string; declineLabel: string; privacyLabel: string };
 
 // The two lists, each in the order the server gives: by the calendar's name.
 export type CalendarLists = { calendars: CalendarRow[]; invitations: InvitationRow[] };
@@ -35,6 +35,7 @@ export function calendarLists(texts: PageTexts, me: PersonResponse): CalendarLis
       roleText: texts.frame.roles[role],
       acceptLabel: words.acceptLabel(name),
       declineLabel: words.declineLabel(name),
+      privacyLabel: words.privacyLabel(name),
     })),
   };
 }

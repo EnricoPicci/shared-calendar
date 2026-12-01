@@ -365,6 +365,13 @@ parameters → body →
   calendar that is `deleting` holds in both tables, ends the accounts left with no link, and
   deletes the calendar's own item last. It throws when it fails or runs out of time, and the
   next run goes on where it stopped; one log line a run, the counts by kind.
+- A calendar's own privacy notice (`docs/ARCHITECTURE.md` section 4, "A calendar's own privacy
+  notice"): `setCalendarPrivacy.ts` (`PUT …/privacy`, admin, through the gate;
+  `calendarDb.setPrivacyNotice`, a text or `null`) and `getCalendarPrivacy.ts` (`GET …/privacy`).
+  **The read asks `resolveNoticeReader` of `access.ts`, not `enterCalendar`**: a person whose
+  invitation waits may read it, and nobody else outside the calendar. It answers the
+  identifier and the notice alone, and calls nothing of `calendarDb.ts` but `calendarConfig`.
+  Neither logs the text.
 - `GATED_HANDLERS` of `eslint.config.js` lists every handler whose path names its calendar and
   that asks the gate: the calendar's, the three of e-mail, the four of the Users, and
   `renameCalendar`, `deleteCalendar` and `inviteAdministrator`. A new one is added there.

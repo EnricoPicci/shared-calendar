@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v10 (2026-12-01, `docs/GDPR_PLAN.md` steps y1 and y2): the postal address is optional and accepting an invitation needs the two names only (sections 4.2 and 5.2); no consent step, and both invitations link the privacy notice (sections 4.2 and 5.5). v9, built and deployed as `v4.0.0` on 2026-11-30 (`docs/RUNBOOK.md` section 5.13); agreed in its decisions; its facts tried (v9, 2026-11-30: the release, the facts of section 14.1 read on the real pool and the old items deleted, section 10.7. v8, 2026-11-29: no migration, decided by the Product Owner while step cal16 of `docs/MULTI_CALENDAR_PLAN.md` was built: the release starts clean, section 10.7 and decision K11. v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
+| Status | v11 (2026-12-01, `docs/GDPR_PLAN.md` step y3): a calendar's own privacy notice, which a person whose invitation waits may read (sections 9.1, 12.1 and 12.3, check 8). v10 (2026-12-01, `docs/GDPR_PLAN.md` steps y1 and y2): the postal address is optional and accepting an invitation needs the two names only (sections 4.2 and 5.2); no consent step, and both invitations link the privacy notice (sections 4.2 and 5.5). v9, built and deployed as `v4.0.0` on 2026-11-30 (`docs/RUNBOOK.md` section 5.13); agreed in its decisions; its facts tried (v9, 2026-11-30: the release, the facts of section 14.1 read on the real pool and the old items deleted, section 10.7. v8, 2026-11-29: no migration, decided by the Product Owner while step cal16 of `docs/MULTI_CALENDAR_PLAN.md` was built: the release starts clean, section 10.7 and decision K11. v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
 | Date | 2026-11-27, corrected on 2026-11-28, its facts tried on 2026-11-29 |
 | Brief | `prompts/15-multi-calendar/cal-c01-plan-multiple-calendars.md`, with the answers of the clarification round (section 2.2); `prompts/15-multi-calendar/cal-c02-revise-design-and-plan.md` for v4 |
 | Designed against | `main` at commit `491ca3c`, tag `v3.1.0`: e-mail at the stage `on` in SES's sandbox (part A of step m10 of `docs/EMAIL_PLAN.md`, released as `v3.0.0`) and the two languages (`docs/MULTILANGUAGE_PLAN.md`, released as `v3.1.0`), both deployed. Part B of step m10 is still to come |
@@ -682,6 +682,8 @@ calendar's link.
 | `PUT /calendars/{calendarId}` | super-user, Administrator | `{ name }` | `200` | 404 `calendar_not_found` · 403 · 400 · 409 `calendar_name_taken` |
 | `DELETE /calendars/{calendarId}` | super-user | `{ name }` | `202 { state: "deleting" }` | 404 · 403 · 503 `mail_unavailable` · 409 `name_mismatch` |
 | `POST /calendars/{calendarId}/administrator/invitation` | super-user | | `202` | 404 · 403 · 503 · 409 `not_pending` · 429 `invitation_limit_reached` |
+| `GET /calendars/{calendarId}/privacy` | whoever is in the calendar, a person whose invitation to it waits, super-user | | `200 { calendarId, privacyNotice }`, the calendar's own privacy notice or `null` | 404 `calendar_not_found` |
+| `PUT /calendars/{calendarId}/privacy` | super-user, Administrator | `{ privacyNotice }`, a text or `null` | `200`, as the read | 404 · 403 · 400 |
 
 `409 calendar_name_taken` is answered to an Administrator who renames, which tells them that
 another calendar has that name. Accepted: a name is not a secret, and the alternative, names
@@ -1080,6 +1082,12 @@ name a text by its English words or its key; the local stack's default language 
 that it exists, nor learn that a person of their calendar has another** (decision K2, with the
 one exception of decision K4).
 
+One thing of a calendar is read by a person who is not in it yet: its own privacy notice, by a
+person whose invitation to it waits, who already knows the calendar's name from that invitation
+and must be able to read the notice before accepting (`docs/ARCHITECTURE.md` section 4, "A
+calendar's own privacy notice"). An Administrator of another calendar is not such a person, and
+is answered the `404` of a calendar that does not exist.
+
 How it is kept:
 
 | Layer | Control |
@@ -1132,7 +1140,9 @@ holds `AdminAddUserToGroup` any more.
   1. **every route that names a calendar**, called on B with the token of A's Administrator, of
      A's User and of a person with a pending invitation to B, answers `404 calendar_not_found`
      with the body of a calendar that does not exist. The list of routes is read from
-     `backend/template.yaml`, so a route added later is tested without anybody remembering;
+     `backend/template.yaml`, so a route added later is tested without anybody remembering. The
+     one exception is the read of the calendar's privacy notice by the person with the pending
+     invitation, which check 8 plays;
   2. inviting an address that has an account and one that has none answer the same status and
      the same body;
   3. A's list of Users holds nothing that B's Administrator typed or that came from B, and no
@@ -1144,7 +1154,10 @@ holds `AdminAddUserToGroup` any more.
      that time answers `user_busy` with the very body of a User busy in A;
   6. two bookings of the shared User at the same time in A and B, sent together: exactly one
      succeeds;
-  7. `GET /calendars` answers `403` to both Administrators.
+  7. `GET /calendars` answers `403` to both Administrators;
+  8. B's own privacy notice, written by B's Administrator, is read by B's User and by the person
+     with a pending invitation to B, neither of whom may write it, and is the `404` of a
+     calendar that does not exist to A's Administrator and A's User.
 - **Unit tests** of `access.ts`: every row of section 8.1's table, the state `deleting`, a link
   of each state.
 - **The lint rule** of section 12.1, with its own test.

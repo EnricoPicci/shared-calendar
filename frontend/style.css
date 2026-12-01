@@ -67,10 +67,18 @@ fieldset.clock label { min-width: 0; }
 .privacy p { margin: 0.5rem 0 0; }
 .privacy .back { color: #1d5fd1; }
 .privacy .updated { margin-top: 1.5rem; font-size: 0.85rem; color: #52606d; }
-.privacy:not([hidden]) ~ * { display: none; }
+main.privacy:not([hidden]) ~ * { display: none; }
 /* The link to the privacy notice, under the login and under every screen */
 .legal { margin: 1.5rem 0 0; font-size: 0.85rem; }
 .legal a { color: #52606d; }
+.legal .calendar-privacy, .calendar-row .own-notice { margin-left: 0.75rem; padding: 0; border: 0; background: none; color: #52606d; text-decoration: underline; font-size: inherit; }
+.calendar-row .own-notice { margin-left: 0; font-size: 0.85rem; }
+/* A calendar's own privacy notice: the text as typed, its lines kept, a long one scrolling */
+.calendar-privacy-dialog { max-width: 36rem; }
+.calendar-privacy-dialog .name { margin: 0.25rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+.calendar-privacy-dialog .notice { margin: 0.75rem 0 0; max-height: 50dvh; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.calendar-privacy-dialog .none { margin: 0.75rem 0 0; }
+.calendar-privacy-dialog .error:empty { display: none; }
 
 /* The frame: the header with who is signed in, the navigation, the screen */
 .bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 1rem; background: #1f2933; color: #fff; }
@@ -211,8 +219,10 @@ label.check { display: flex; align-items: center; gap: 0.4rem; }
 .settings .saved { color: #1b6e3c; }
 .settings .actions { justify-content: flex-start; }
 /* The calendar's name and the daily e-mail: each a part of its own under the calendar's settings */
-.calendar-name-part, .daily-mail { margin-top: 2rem; max-width: 26rem; }
-.calendar-name-part h3, .daily-mail h3 { font-size: 1rem; }
+.calendar-name-part, .daily-mail, .privacy-notice-part { margin-top: 2rem; max-width: 26rem; }
+.calendar-name-part h3, .daily-mail h3, .privacy-notice-part h3 { font-size: 1rem; }
+.privacy-notice-part .about { margin: 0.5rem 0 0; font-size: 0.85rem; color: #52606d; }
+.privacy-notice-part textarea { resize: vertical; }
 .daily-mail .unavailable { margin: 0.75rem 0 0; color: #52606d; }
 
 /* The users: the form that invites one, then the list, a row with its buttons */

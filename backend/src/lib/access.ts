@@ -49,6 +49,21 @@ export async function resolveAccess(calendarId: string, caller: Caller, options:
 }
 
 /**
+ * The calendar, for a caller who may read its privacy notice, or null: a super-user, and a person
+ * whose link to it is accepted or pending, since an invited person reads the notice before they
+ * answer (docs/GDPR_ANALYSIS.md section 6, G1). Null for a calendar that does not exist or is
+ * being deleted, and for a person whose link is declined or who has none: the handler answers
+ * null as `404 calendar_not_found`, as the gate does.
+ */
+export async function resolveNoticeReader(calendarId: string, caller: Caller): Promise<CalendarRecord | null> {
+  const calendar = await readCalendar(calendarId);
+  if (!calendar || calendar.state !== 'active') return null;
+  if (isSuperuser(caller)) return calendar;
+  const link = await readLink(calendarId, caller.sub);
+  return link?.state === 'accepted' || link?.state === 'pending' ? calendar : null;
+}
+
+/**
  * What a handler holds once the caller is through the gate: what they are on the calendar
  * (`access`), the role the calendar's rules check them by (`role`: a super-user as the
  * Administrator), and the actor a write stores (`actor`: the identifier and the role as it is, a

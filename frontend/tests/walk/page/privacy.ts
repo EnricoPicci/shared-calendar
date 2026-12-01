@@ -17,3 +17,20 @@ export function privacyNotice(page: Page) {
     fromFrame: page.locator('#app .legal a'),
   };
 }
+
+// A calendar's own privacy notice in frontend/index.html: the dialog that shows it
+// (`#calendar-privacy`) and the button under a calendar's screens that opens it. The button of
+// an invitation is the invitation's row's, in first.ts.
+export function calendarPrivacy(page: Page) {
+  const dialog = page.locator('#calendar-privacy');
+  return {
+    dialog,
+    title: dialog.locator('h3'),
+    name: dialog.locator('p.name'),
+    notice: dialog.locator('p.notice'),
+    none: dialog.locator('p.none'),
+    failure: dialog.locator('p.error'),
+    close: dialog.locator('button.close'),
+    fromFrame: page.locator('#app .legal button.calendar-privacy'),
+  };
+}

@@ -67,6 +67,7 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
   finishDailyMark: (c) => mailDb.finishDailyMark(c, TODAY, NOW, { state: 'failed' }, NOW),
   countInvitation: (c) => mailDb.countInvitation(c, TODAY, NOW),
   renameCalendar: (c) => calendarDb.renameCalendar(c, 'Nuovo'),
+  setPrivacyNotice: (c) => calendarDb.setPrivacyNotice(c, 'A notice'),
   markCalendarDeleting: (c) => calendarDb.markCalendarDeleting(c),
   markClosingMailSent: (c) => calendarDb.markClosingMailSent(c, NOW),
   markClosingMailRecipient: (c) => calendarDb.markClosingMailRecipient(c, PERSON),

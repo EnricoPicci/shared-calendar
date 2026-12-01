@@ -1,5 +1,6 @@
 import type { Subscription } from 'rxjs';
 import type { CalendarNameScreen, NameField } from '../logic/calendar-name.screen';
+import type { NoticeField, PrivacyNoticeScreen } from '../logic/privacy-notice.screen';
 import { dailyRange, type DailyFields } from '../logic/daily-mail.model';
 import type { DailyMailScreen } from '../logic/daily-mail.screen';
 import { SETTING_FIELDS, settingRange, type SettingsFields } from '../logic/settings.model';
@@ -250,6 +251,75 @@ export function mountCalendarName(root: HTMLElement, screen: CalendarNameDeps): 
     submit.disabled = false;
     name.removeAttribute('aria-invalid');
     for (const text of [refusal, failure]) text.textContent = '';
+  });
+  return subscription;
+}
+
+// What the part of the calendar's privacy notice uses of the PrivacyNoticeScreen: its stream, the
+// new try after a read that failed, the save and the notice of an edit.
+export type PrivacyNoticeDeps = Pick<PrivacyNoticeScreen, 'notice$' | 'retry' | 'save' | 'edited'>;
+
+// The settings' "Privacy notice of this calendar" (docs/FRONTEND_ARCHITECTURE.md sections 3 and
+// 4): wires the element .privacy-notice-part inside #settings, a part of its own with its own
+// form, mounted beside the settings view. It fills the field with the notice the logic layer
+// hands over, says how many characters the text holds, sends the text back as typed at "Save
+// notice", and says under the field why it was refused.
+export function mountPrivacyNotice(root: HTMLElement, screen: PrivacyNoticeDeps): Subscription {
+  // 1. Find the elements, once, inside the part only: the forms above have elements of the same
+  // classes.
+  const part = root.querySelector<HTMLElement>('.privacy-notice-part')!;
+  const find = <T extends HTMLElement = HTMLElement>(selector: string) => part.querySelector<T>(selector)!;
+  const loading = find('.loading');
+  const unread = find('.unread');
+  const unreadWhy = find('.unread .error');
+  const form = find<HTMLFormElement>('form.noticing');
+  const notice = find<HTMLTextAreaElement>('[name="privacyNotice"]');
+  const count = find('.count');
+  const refusal = find('.refusal');
+  const failure = find('.failure');
+  const saved = find('.saved');
+  const submit = find<HTMLButtonElement>('.submit');
+
+  // 2. The user's actions become calls. Without preventDefault the browser would send the form
+  // itself and load the page again. The text goes as typed: the logic layer checks it.
+  find('.retry').onclick = () => screen.retry();
+  form.onsubmit = (event) => {
+    event.preventDefault();
+    screen.save(notice.value);
+  };
+  form.oninput = () => screen.edited(notice.value);
+
+  // What the field was last filled with: filled again only when the stream brings another object,
+  // so that a text being typed is left alone by a notification that arrives meanwhile.
+  let filled: NoticeField | null = null;
+
+  // 3. The stream's notifications fill the elements. The form is on show once the notice is read.
+  const subscription = screen.notice$.subscribe((state) => {
+    loading.hidden = !state.loading;
+    unread.hidden = state.unread === null;
+    unreadWhy.textContent = state.unread ?? '';
+    form.hidden = state.loading || state.unread !== null;
+    if (state.field !== filled) {
+      filled = state.field;
+      notice.value = filled.notice;
+    }
+    count.textContent = state.count;
+    refusal.textContent = state.refusal ?? '';
+    if (state.refusal === null) notice.removeAttribute('aria-invalid');
+    else notice.setAttribute('aria-invalid', 'true');
+    failure.textContent = state.failure ?? '';
+    saved.hidden = !state.saved;
+    submit.disabled = state.saving;
+  });
+
+  // 4. Leaving the view: the element stays in the page, only hidden, so the text read or typed is
+  // removed before the next person signs in (docs/FRONTEND_ARCHITECTURE.md section 3, rule 9).
+  subscription.add(() => {
+    form.reset();
+    for (const hidden of [loading, unread, form, saved]) hidden.hidden = true;
+    submit.disabled = false;
+    notice.removeAttribute('aria-invalid');
+    for (const text of [unreadWhy, count, refusal, failure]) text.textContent = '';
   });
   return subscription;
 }

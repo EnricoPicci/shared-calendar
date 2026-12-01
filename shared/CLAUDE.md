@@ -22,7 +22,9 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
   of `PUT /me`, the postal address a text or `null`), `PersonResponse` with the person's
   calendars and invitations.
 - `src/privacy.ts`: `PRIVACY_HASH` and `privacyAddress`, where the page shows the privacy notice
-  and what a mail's link to it holds.
+  and what a mail's link to it holds; and a calendar's own notice: `PRIVACY_LIMITS`,
+  `PrivacyNotice` (plain text, trimmed, line ends as line feeds), `CalendarPrivacyBody` and
+  `CalendarPrivacyResponse`.
 - `src/retention.ts`: `RETENTION`, how long an appointment, a calendar event and a Hello World
   message are kept; the code that deletes and the privacy notice both read it.
 - `src/password.ts`: the pool's password rule (`PASSWORD_POLICY`, `PASSWORD_SYMBOLS`,

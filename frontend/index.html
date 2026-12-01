@@ -189,11 +189,12 @@
               <span class="row-buttons"><a class="open" data-text="calendars.open"></a> <button type="button" class="danger ask-leave" data-text="calendars.leave" hidden></button></span>
             </li>
           </template>
-          <!-- An invitation that waits: the calendar's name, the role offered, and its two buttons -->
+          <!-- An invitation that waits: the calendar's name, the role offered, the button that
+               opens the calendar's own privacy notice, and its two answers -->
           <template id="tpl-invitation-row">
             <li class="calendar-row">
               <span class="name"></span> <span class="role"></span>
-              <span class="row-buttons"><button type="button" class="primary accept" data-text="calendars.accept"></button> <button type="button" class="decline" data-text="calendars.decline"></button></span>
+              <span class="row-buttons"><button type="button" class="own-notice" data-text="calendarPrivacy.open"></button> <button type="button" class="primary accept" data-text="calendars.accept"></button> <button type="button" class="decline" data-text="calendars.decline"></button></span>
             </li>
           </template>
 
@@ -598,6 +599,32 @@
               <p class="saved" role="status" data-text="settings.nameSaved" hidden></p>
               <div class="actions">
                 <button class="primary submit" data-text="settings.saveName"></button>
+              </div>
+            </form>
+          </section>
+          <!-- The calendar's own privacy notice (src/views/settings.view.ts, mountPrivacyNotice):
+               a plain text the Administrator or a super-user types, read by the calendar's people
+               and by whoever is invited to it; an empty field takes it away. Its form is hidden
+               until the notice is read. novalidate: a text that does not follow its rule is
+               refused by the script, in words, under the field. -->
+          <section class="privacy-notice-part">
+            <h3 data-text="settings.privacyHeading"></h3>
+            <p class="about" data-text="settings.privacyAbout"></p>
+            <span class="loading" role="status" data-text="common.loading" hidden></span>
+            <div class="unread" hidden>
+              <p class="error" role="alert"></p>
+              <button type="button" class="retry" data-label="settings.privacyRetryLabel" data-text="common.retry"></button>
+            </div>
+            <form class="settings noticing" novalidate hidden>
+              <div class="field">
+                <label><span data-text="settings.privacyLabel"></span> <textarea name="privacyNotice" rows="8" aria-describedby="privacy-notice-count"></textarea></label>
+                <p class="hint count" id="privacy-notice-count"></p>
+                <p class="error refusal" role="alert"></p>
+              </div>
+              <p class="error failure" role="alert"></p>
+              <p class="saved" role="status" data-text="settings.privacySaved" hidden></p>
+              <div class="actions">
+                <button class="primary submit" data-text="settings.savePrivacy"></button>
               </div>
             </form>
           </section>
@@ -1124,9 +1151,29 @@
             </form>
           </dialog>
         </section>
-        <!-- Under every screen: the way to the privacy notice -->
-        <footer class="legal"><a href="#/privacy" data-text="frame.privacy"></a></footer>
+        <!-- Under every screen: the way to the privacy notice of the platform and, while a
+             calendar is on screen, the button that opens that calendar's own notice -->
+        <footer class="legal">
+          <a href="#/privacy" data-text="frame.privacy"></a>
+          <button type="button" class="calendar-privacy" data-text="calendarPrivacy.open" hidden></button>
+        </footer>
       </main>
+
+      <!-- A calendar's own privacy notice (src/views/calendar-privacy.view.ts), as its people
+           and a person invited to it read it. It belongs to no screen: the button under a
+           calendar's screens and the one of an invitation both open it. The notice is a text a
+           person typed, set as plain text, its lines kept. -->
+      <dialog id="calendar-privacy" class="calendar-privacy-dialog" aria-labelledby="calendar-privacy-title">
+        <h3 id="calendar-privacy-title" data-text="calendarPrivacy.open"></h3>
+        <p class="name"></p>
+        <span class="loading" role="status" data-text="common.loading" hidden></span>
+        <p class="notice" hidden></p>
+        <p class="none" data-text="calendarPrivacy.none" hidden></p>
+        <p class="error" role="alert"></p>
+        <div class="actions">
+          <button type="button" class="close" data-text="common.close"></button>
+        </div>
+      </dialog>
 
       <!-- The detail of one appointment, with what can be done to it
            (src/views/detail.view.ts). It belongs to no screen: the week and "My appointments"

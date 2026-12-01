@@ -7,7 +7,7 @@ import { detailDialog } from './page/detail';
 import { frame, headerPieces } from './page/frame';
 import { meScreen } from './page/me';
 import { passwordScreen } from './page/password';
-import { privacyNotice } from './page/privacy';
+import { calendarPrivacy, privacyNotice } from './page/privacy';
 import { settingsScreen } from './page/settings';
 import { usersScreen } from './page/users';
 import { weekScreen } from './page/week';
@@ -352,6 +352,13 @@ describe('6.7 Every screen, in the language and at the width of the run', () => 
     await app.link(words.frame.nav.settings).click();
     await says(settingsScreen(page).naming.save, words.html.settings.saveName);
     await seen.at('the settings inside a calendar');
+    // The dialog of the calendar's own privacy notice, for a calendar that has none.
+    const own = calendarPrivacy(page);
+    await own.fromFrame.click();
+    await says(own.none, words.html.calendarPrivacy.none);
+    await seen.at("the dialog of a calendar's privacy notice");
+    await own.close.click();
+    await gone(own.dialog);
     expect(seen.found).toEqual([]);
   });
 

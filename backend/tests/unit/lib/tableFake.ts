@@ -5,7 +5,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 // A table in memory for the tests of the items that are written in several places at once
 // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2): it answers the three commands the module
 // sends, and a transaction is all or nothing, as DynamoDB's is. It knows the conditions, the
-// updates (`SET #name = :value, …`, and `ADD #name :value` of a set to a set) and the key conditions of a query (a whole partition, from a
+// updates (`SET #name = :value, …`, `REMOVE #name`, and `ADD #name :value` of a set to a set) and the key conditions of a query (a whole partition, from a
 // sort key on, between two, with or without a limit) that the module writes and no other: an
 // unknown one fails the test.
 //
@@ -73,6 +73,14 @@ export function tableFake() {
         const stored = items.get(id(Key as Item)) ?? (Key as Item);
         const name = names[added[1]!]!;
         items.set(id(Key as Item), { ...stored, [name]: new Set([...((stored[name] as Set<unknown> | undefined) ?? []), ...(values[added[2]!] as Set<unknown>)]) });
+        return;
+      }
+      // One attribute taken away.
+      const removed = /^REMOVE (#\w+)$/.exec(UpdateExpression ?? '');
+      if (removed && removed[1]! in names) {
+        const kept = { ...(items.get(id(Key as Item)) ?? (Key as Item)) };
+        delete kept[names[removed[1]!]!];
+        items.set(id(Key as Item), kept);
         return;
       }
       if (!UpdateExpression?.startsWith('SET ')) throw new Error(`tableFake: unknown update ${UpdateExpression}`);

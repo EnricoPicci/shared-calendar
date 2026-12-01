@@ -167,6 +167,16 @@ export const PAGE_TEXTS_EN: PageTexts = {
       saved: 'Settings saved.',
       saveName: 'Save name',
       nameSaved: 'Name saved.',
+      privacyHeading: 'Privacy notice of this calendar',
+      privacyRetryLabel: "Try again to read the calendar's privacy notice",
+      privacyAbout: 'A text of your own about the data you keep of the people of this calendar. They read it under every screen of the calendar, and a person you invite reads it before accepting, beside the notice of the platform. Leave it empty to have none.',
+      privacyLabel: 'Text',
+      savePrivacy: 'Save notice',
+      privacySaved: 'Notice saved.',
+    },
+    calendarPrivacy: {
+      open: 'Privacy of this calendar',
+      none: 'This calendar has no notice of its own: the privacy notice of the platform says how your data is handled.',
     },
     daily: {
       heading: 'Daily e-mail',
@@ -454,6 +464,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
     openLabel: (name) => `Open ${name}`,
     acceptLabel: (name) => `Accept the invitation to ${name}`,
     declineLabel: (name) => `Decline the invitation to ${name}`,
+    privacyLabel: (name) => `Privacy of ${name}`,
     leaveLabel: (name) => `Leave ${name}`,
     leaveQuestion: (name) => `Leave ${name}? Your appointments still to come in it will be cancelled. This cannot be undone.`,
     // An account with no calendar left is ended (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4):
@@ -507,6 +518,10 @@ export const PAGE_TEXTS_EN: PageTexts = {
       range: "A whole hour, from 00:00 to 23:00, in the calendar's time zone.",
       rangeIn: (timeZone) => `A whole hour, from 00:00 to 23:00, in the calendar's time zone, ${timeZone}.`,
       refusal: 'The hour must be a whole hour from 00:00 to 23:00, such as 07:00.',
+    },
+    privacy: {
+      count: (used, most) => `${used} of ${most} characters`,
+      refusal: (most) => `The notice has at most ${most} characters, and no tab or other special character. Leave it empty to have none.`,
     },
   },
   availability: {
