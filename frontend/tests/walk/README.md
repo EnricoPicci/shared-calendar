@@ -15,7 +15,7 @@ is reported "not run".
 
 What it does not say:
 
-- **Check 230** is walked at the deployed page only, and never here. So is whatever only the
+- **Checks 230 and 230a** are walked at the deployed page only, and never here. So is whatever only the
   deployed page has: Cognito itself, SES, the real Claude.
 - **A sentence reworded in the texts** is not found: a file reads the page's words by their key,
   so it follows the texts. That the document still quotes the sentence is a person's reading.
