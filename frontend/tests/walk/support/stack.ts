@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { openSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 
 // What a file of the walk asks of the local stack itself, not of the page.
@@ -52,4 +53,33 @@ export function confirmationCodeOf(email: string): string | undefined {
     }
   }
   return undefined;
+}
+
+const API_ROOT = 'http://127.0.0.1:3000/';
+const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
+// Whether the API answers at all, whatever it answers.
+const apiAnswers = (): Promise<boolean> =>
+  fetch(API_ROOT, { signal: AbortSignal.timeout(3000) }).then(
+    () => true,
+    () => false,
+  );
+
+// E-mail's stage as backend/env.local.json has it.
+const ENV_FILE = resolve(REPO, 'backend', 'env.local.json');
+export const mailStage = (): 'on' | 'off' => (/"MAIL_STAGE": "off"/.test(readFileSync(ENV_FILE, 'utf8')) ? 'off' : 'on');
+
+// Restarts the local API with e-mail switched off, or on again (docs/COMMANDS.md section 3.5):
+// stops whatever listens on port 3000, sets `MAIL_STAGE` in backend/env.local.json, starts
+// `npm run local:api -w backend` in the background and waits until it answers. The API's output
+// goes to a file of the machine's temporary folder.
+export async function restartApiWithMail(stage: 'on' | 'off'): Promise<void> {
+  const pids = spawnSync('lsof', ['-ti', 'tcp:3000', '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean);
+  for (const pid of pids) process.kill(Number(pid), 'SIGINT');
+  for (let second = 0; second < 60 && (await apiAnswers()); second += 1) await sleep(1000);
+  writeFileSync(ENV_FILE, readFileSync(ENV_FILE, 'utf8').replace(/("MAIL_STAGE": )"(on|off)"/g, `$1"${stage}"`));
+  const log = resolve(tmpdir(), `shared-calendar-walk-api-${stage}.log`);
+  const out = openSync(log, 'w');
+  spawn('npm', ['run', 'local:api', '-w', 'backend'], { cwd: REPO, detached: true, stdio: ['ignore', out, out] }).unref();
+  for (let second = 0; second < 300 && !(await apiAnswers()); second += 1) await sleep(1000);
+  if (!(await apiAnswers())) throw new Error(`The API did not start again: see ${log}`);
 }

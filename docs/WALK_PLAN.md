@@ -1,6 +1,6 @@
 # Shared Calendar: a faster walk, as safe as today's (plan)
 
-**Version:** v9 (2026-12-01): step k5 done, its note under the steps k4 to k6: section 4 walked by ten files, 112 checks in about a minute and a half. v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+**Version:** v10 (2026-12-01): step k6 done, its note under the steps k4 to k6: sections 5 and 6.1 to 6.6 walked by seven files, 57 checks in about 50 seconds, section 6.6 with its restarts 40 seconds more. v9 (2026-12-01): step k5 done, its note under the steps k4 to k6: section 4 walked by ten files, 112 checks in about a minute and a half. v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
 standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
 (section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
 written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
@@ -880,6 +880,65 @@ deleted; section 4 has left the list of `scripts/check-walk.mjs`.
   `support/keyboard.ts`, on a second try only. The old script of section 6.5 (`s65.mjs`) lost
   what a deleted script left it, the booking check 250 looks at: it now books that
   appointment itself and cancels it, until step k6 rewrites the section.
+
+**As done, step k6 (2026-12-01).** Sections 5 and 6.1 to 6.6 are seven files
+(`5-super-user.walk.ts`, `6-1-choose-password.walk.ts` to `6-6-mail-off.walk.ts`), 57 checks:
+the 58 of the document less check 230, walked at the deployed page only. `s5.mjs`, `s6a.mjs`,
+`s65.mjs` and `s66.mjs` are deleted; the list of `scripts/check-walk.mjs` holds section 6.7
+alone, and the lint now takes a part of a section in that list.
+
+- **The time:** the six files of every run one after the other, each after its own reset,
+  **about 50 seconds** (3 to 14 s a file); section 6.6 with its two restarts of the API **about
+  40 seconds** more. Green three times in a row in three orders other than the document's,
+  after one fault of a file was found by those runs and corrected (below); section 6.6 was in
+  one of the three and was walked five times in all. No click in a `[K]` check, in the file or
+  behind a helper (32 of the 57 checks are `[K]`). The whole walk with the remaining scripts took **11 min 40 s** and was green: 353
+  lines yes, none no, check 230 alone not recorded.
+- **What each file needs it makes itself**, after its reset. Section 6.1: its two Users, by the
+  operator's command `npm run test-user`. Section 6.4: a person with two calendars, straight in
+  the stack. Section 6.5: "Walk <tag>" straight in the stack, and their appointment of
+  Wednesday through the page. Section 6.6: one invitation that waits, through the API, before
+  e-mail is switched off. The temporary password of an invited person is the walk's own, set
+  at cognito-local as an invitation sets one (as in step k5), in sections 5, 6.2 and 6.3.
+- **Section 6.6 restarts the API itself.** The restart moved from the runner into
+  `support/stack.ts`: the file stops what serves port 3000, starts `local:api` with
+  `MAIL_STAGE` `off`, walks checks 257 and 258, starts it with `on`, walks 259 and 260, and
+  leaves e-mail on whatever happened. After each restart the routes it uses are called once,
+  since a function's first call can take longer than a check waits. It runs only with
+  `-- --mail-off`; checks 259 and 260, which the old runner walked in every run, now run with
+  it too.
+- **The checks of finding F3 in this part, and what each now looks at.** Check 215: the row is
+  still there when it is looked at (the deletion takes some seconds), so the question of
+  "Delete again" is always read, and check 217 counts one mail a person afterwards. Check 219:
+  the sentences of "All calendars", of its three dialogs, of the header and of "Calendar name"
+  are those of the other language of the two, by their keys, and nothing is sent that is not
+  a reading; padded, it is walked in step k7. Check 220: the three dialogs, each with its
+  fields and buttons inside the window, the form, each part of a row, the buttons at the row's
+  right end; the header's two rows at 390 are left to check 283 in step k7. Check 236: "Your
+  details" with its three refusals, each under its own field, in a window of a second person,
+  then "My details" and its dialog. Check 241: the two requests in their order with their
+  answers, and both rows' buttons out of use while the answer is held. Check 243: "declined"
+  in red, "Remove" and no "Send again" are in the condition.
+- **`docs/FRONTEND_WALK.md` v26.** Reworded, the meaning kept: checks 215, 222, 249, 250, 258
+  and 260. Changed: check 253 (what the page shows with no network) and check 256 (it no
+  longer cleans what earlier sections left, which a file that starts from the reset never
+  finds). The set-up lines of 6.3 to 6.6.
+- **The page:** no fault found by these 57 checks. Two things seen, for the review. With no
+  network, "›" leaves the days that were on screen and the failure above them, **under a label
+  that already names the week asked for**: the old script looked at the days only, and check
+  253 now says what is shown. And the box of "this day only" hides "Not available on this
+  day", so the dialog of check 249 is a type's.
+- **cognito-local** keeps no record of the session it gives when a password is chosen (its
+  `RespondToAuthChallenge` stores no refresh token, read in its code): the "Sign out" that
+  follows is answered 400 when the page revokes the session, and the page signs out all the
+  same. The files expect that line of the console where it comes (sections 5, 6.1, 6.2).
+  Whether the deployed page revokes that session is a look for the deployed walk.
+- **One fault of a file, found by the shuffled runs and corrected.** Check 237 loaded the
+  page's address right after "Sign out", so that the browser's line for that 400 came three
+  times in ten and not the others: the check now waits for the answer.
+- **Not as planned.** Twice in the session macOS refused the folder to the program that runs
+  the walk (its privacy settings, nothing of the repository); the step went on when the
+  operator gave it back.
 
 ### Step k7 — The languages and the widths
 

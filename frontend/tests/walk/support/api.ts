@@ -68,9 +68,9 @@ export async function setTemporaryPassword(email: string, password: string): Pro
 }
 
 // Makes a person of the run straight in the stack, as the journeys make theirs: the account
-// with its three details and its password, and the accepted link of a User in a calendar. Not
-// for a check that walks the invitation or the first sign-in.
-export async function makePerson(letter: string, calendarId: string): Promise<Person> {
+// with its three details and its password, and the accepted link of a User in a calendar, or in
+// several. Not for a check that walks the invitation or the first sign-in.
+export async function makePerson(letter: string, calendarId: string, ...otherCalendars: string[]): Promise<Person> {
   const person = personOfTheRun(letter);
   const made = await cognito('AdminCreateUser', {
     UserPoolId: env().USER_POOL_ID,
@@ -80,7 +80,7 @@ export async function makePerson(letter: string, calendarId: string): Promise<Pe
       { Name: 'email', Value: person.email },
       { Name: 'email_verified', Value: 'true' },
       { Name: 'given_name', Value: 'Walk' },
-      { Name: 'family_name', Value: `${TAG}-${letter}` },
+      { Name: 'family_name', Value: letter === '' ? TAG : `${TAG}-${letter}` },
       { Name: 'address', Value: 'Via di Prova 1\n00100 Roma' },
     ],
   });
@@ -89,7 +89,7 @@ export async function makePerson(letter: string, calendarId: string): Promise<Pe
   await cognito('AdminSetUserPassword', { UserPoolId: env().USER_POOL_ID, Username: id, Password: person.password, Permanent: true });
   // The link is written as the journeys write theirs, by their own helper.
   const { putLink } = await import('../../integration/local');
-  await putLink(calendarId, id);
+  for (const calendar of [calendarId, ...otherCalendars]) await putLink(calendar, id);
   return { ...person, id };
 }
 
@@ -158,4 +158,20 @@ export function startDailyMail(): string {
   const run = spawnSync('npm', ['run', 'mail:daily', '-w', 'backend'], { cwd: REPO, encoding: 'utf8' });
   if (run.status !== 0) throw new Error(`npm run mail:daily -w backend ended in failure: ${run.stderr.trim().split('\n').at(-1) ?? ''}`);
   return run.stdout;
+}
+
+// The operator's command that makes a User with a temporary password, `npm run test-user -w
+// backend -- local <address> <calendar>` (docs/COMMANDS.md section 6): the name "Test User", the
+// link to the calendar accepted already, the temporary password typed twice as the command asks.
+export function makeTestUser(email: string, calendarId: string, temporary: string): void {
+  const run = spawnSync('npm', ['run', 'test-user', '-w', 'backend', '--', 'local', email, calendarId], { cwd: REPO, encoding: 'utf8', input: `${temporary}\n${temporary}\n` });
+  if (run.status !== 0) throw new Error(`npm run test-user -w backend ended in failure: ${run.stderr.trim().split('\n').at(-1) ?? ''}`);
+}
+
+// After a restart of the API each route's function starts anew at its first call, which can
+// take longer than a check waits: the routes a file is about to use are called once here,
+// whatever they answer, and each is given the time it needs.
+export async function wakeRoutes(who: Who, routes: [method: string, path: string, body?: unknown][]): Promise<void> {
+  const call = await apiAs(who);
+  for (const [method, path, body] of routes) await call(method, path, body).then(() => undefined, () => undefined);
 }

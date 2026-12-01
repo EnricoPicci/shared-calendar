@@ -9,6 +9,8 @@ export function usersScreen(page: Page) {
   const invite = root.locator('dialog.invite');
   const remove = root.locator('dialog.delete');
   return {
+    // What the screen says in the place of an empty list.
+    empty: root.locator('p.empty'),
     root,
     loading: root.locator('.toolbar .loading'),
     form,

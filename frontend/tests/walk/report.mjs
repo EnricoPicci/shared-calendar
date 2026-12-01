@@ -19,7 +19,7 @@ export function checkOf(name) {
 // The checks written for a phone's width that the scripts walk at the desktop's only.
 export const PHONE_AT_DESKTOP = ['12', '52', '176', '191', '198'];
 // The checks of docs/FRONTEND_WALK.md section 6.6, walked only when the run restarts the API.
-export const MAIL_OFF_CHECKS = ['257', '258'];
+export const MAIL_OFF_CHECKS = ['257', '258', '259', '260'];
 
 // A line's result in a word: yes, no, not walked today by its text (null), or not run because an
 // earlier check of its file failed.

@@ -75,7 +75,7 @@ describe('the report of a run of the walk', () => {
     const lines = [line('1', true), line('2', true), line('390 en', true, '390 en')];
     const out = report(lines, DOCUMENT);
     expect(out.text).toContain('no script recorded: 4a, 12, 275.');
-    expect(out.text).toContain('(--mail-off): 257, 258.');
+    expect(out.text).toContain('(--mail-off): 257, 258, 259, 260.');
     expect(out.missing).toBe(3);
     const asked = report(lines, DOCUMENT, { mailOff: true });
     expect(asked.text).toContain('no script recorded: 4a, 12, 257, 258, 275.');

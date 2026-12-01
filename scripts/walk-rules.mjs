@@ -3,18 +3,20 @@
 // the files and prints what these find. The rules in words are in .claude/rules/walk.md.
 
 // The checks of the document, in its order: the number, the marks at its start (`[K]`, `[N]`),
-// the top-level section it is in ("2", "6"), and whether its own text says it is not walked
-// locally (the deployed page only), so that no file has to hold it.
+// the top-level section it is in ("2", "6") and the part of it, named by the number of its own
+// heading (the section itself where it has no parts), and whether its own text says it is not
+// walked locally (the deployed page only), so that no file has to hold it.
 export function documentChecks(markdown) {
   const checks = [];
   let section = '';
+  let part = '';
   for (const line of markdown.split('\n')) {
-    const heading = /^##+ (\d+)(?:\.\d+)*\.? /.exec(line);
-    if (heading) section = heading[1];
+    const heading = /^##+ ((\d+)(?:\.\d+)*)\.? /.exec(line);
+    if (heading) [, part, section] = heading;
     const check = /^(\d+[a-z]?)\. (.*)$/.exec(line);
     if (!check) continue;
     const marks = [...check[2].matchAll(/`\[([A-Z0-9=])\]`/g)].map((m) => m[1]);
-    checks.push({ number: check[1], marks, section, notLocal: /\*\*Not locally\*\*/.test(check[2]) });
+    checks.push({ number: check[1], marks, section, part, notLocal: /\*\*Not locally\*\*/.test(check[2]) });
   }
   return checks;
 }
@@ -39,8 +41,8 @@ const FORBIDDEN = [
 ];
 
 // Every breach of the rules, one sentence each. `files`: the walk's files by name with their
-// text. `notRewritten`: the top-level sections of the document whose checks are still walked by
-// the scripts of the release, and so need no file yet.
+// text. `notRewritten`: the sections of the document, or the parts of one, whose checks
+// are still walked by the scripts of the release, and so need no file yet.
 export function problems(markdown, files, notRewritten) {
   const out = [];
   const checks = documentChecks(markdown);
@@ -59,9 +61,10 @@ export function problems(markdown, files, notRewritten) {
   }
   for (const check of checks) {
     const held = holders.get(check.number) ?? [];
+    const listed = notRewritten.find((name) => name === check.section || name === check.part);
     if (held.length > 1) out.push(`Check ${check.number} is in more than one place: ${held.join(', ')}.`);
-    if (held.length === 0 && !check.notLocal && !notRewritten.includes(check.section)) out.push(`Check ${check.number} of docs/FRONTEND_WALK.md is in no file of frontend/tests/walk.`);
-    if (held.length > 0 && notRewritten.includes(check.section)) out.push(`Check ${check.number} has its file, and its section ${check.section} is still listed as not rewritten in scripts/check-walk.mjs.`);
+    if (held.length === 0 && !check.notLocal && listed === undefined) out.push(`Check ${check.number} of docs/FRONTEND_WALK.md is in no file of frontend/tests/walk.`);
+    if (held.length > 0 && listed !== undefined) out.push(`Check ${check.number} has its file, and its section ${listed} is still listed as not rewritten in scripts/check-walk.mjs.`);
   }
   return out;
 }

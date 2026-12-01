@@ -6,11 +6,11 @@
 // script and after the last (README.md of this folder).
 //
 // `--mail-off` also walks docs/FRONTEND_WALK.md section 6.6, which needs the API restarted with
-// e-mail switched off and restarted again afterwards: the runner stops whatever serves port 3000
-// and starts `npm run local:api -w backend` itself, in the background, twice.
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+// e-mail switched off and restarted again afterwards: its file (`6-6-mail-off.walk.ts`) stops
+// whatever serves port 3000 and starts `npm run local:api -w backend` itself, in the background,
+// twice.
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { report } from './report.mjs';
 
@@ -53,14 +53,17 @@ const FILES = [
   { file: '4-8-mail', modes: ['1280 en'] },
   { file: '4-9-assistant-tools', modes: ['1280 en'] },
   { file: '4-10-details-password', modes: ['1280 en'] },
+  { file: '5-super-user', modes: ['1280 en'] },
+  { file: '6-1-choose-password', modes: ['1280 en'] },
+  { file: '6-2-your-details', modes: ['1280 en'] },
+  { file: '6-3-invitations', modes: ['1280 en'] },
+  { file: '6-4-leave', modes: ['1280 en'] },
+  { file: '6-5-one-after-another', modes: ['1280 en'] },
+  // Walked only with `--mail-off`: the file restarts the API itself, twice.
+  { file: '6-6-mail-off', modes: ['1280 en'], mailOff: true },
 ];
 const PARTS = [
-  ...FILES.flatMap(({ file, modes }) => modes.map((mode) => ({ file, mode, tag: TAG }))),
-  { script: 's5', mode: '1280 en', ...DESK },
-  { script: 's6a', mode: '1280 en', ...DESK },
-  { script: 's65', mode: '1280 en', ...DESK },
-  { script: 's66', mode: '1280 en', ...DESK, env: { STAGE: 'off' }, mailOff: true },
-  { script: 's66', mode: '1280 en', ...DESK, env: { STAGE: 'on' } },
+  ...FILES.flatMap(({ file, modes, mailOff }) => modes.map((mode) => ({ file, mode, tag: TAG, mailOff }))),
   { script: 's67a', mode: '1280 en', ...DESK },
   { script: 's67sweep', mode: '1280 en', ...DESK },
   { script: 's67sweep', mode: '1280 en', ...DESK, env: { PADDED: '1' } },
@@ -73,29 +76,10 @@ const PARTS = [
 ];
 
 const seconds = (ms) => `${Math.round(ms / 1000)} s`;
-const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // Whether an address of this machine answers at all, whatever it answers.
 async function answers(url) {
   try { await fetch(url, { signal: AbortSignal.timeout(3000) }); return true; } catch { return false; }
-}
-
-// Stops whatever listens on port 3000, sets e-mail's stage in backend/env.local.json, starts the
-// API again in the background and waits until it answers. Its output goes to a file of the
-// machine's temporary folder.
-async function restartApi(stage) {
-  const began = Date.now();
-  const pids = spawnSync('lsof', ['-ti', 'tcp:3000', '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean);
-  for (const pid of pids) process.kill(Number(pid), 'SIGINT');
-  for (let i = 0; i < 60 && (await answers('http://127.0.0.1:3000/')); i++) await sleep(1000);
-  const file = resolve(REPO, 'backend', 'env.local.json');
-  writeFileSync(file, readFileSync(file, 'utf8').replace(/("MAIL_STAGE": )"(on|off)"/g, `$1"${stage}"`));
-  const log = resolve(tmpdir(), `shared-calendar-walk-api-${stage}.log`);
-  const out = openSync(log, 'w');
-  spawn('npm', ['run', 'local:api', '-w', 'backend'], { cwd: REPO, detached: true, stdio: ['ignore', out, out] }).unref();
-  for (let i = 0; i < 300 && !(await answers('http://127.0.0.1:3000/')); i++) await sleep(1000);
-  if (!(await answers('http://127.0.0.1:3000/'))) throw new Error(`The API did not start again: see ${log}`);
-  console.log(`The API restarted with e-mail ${stage} in ${seconds(Date.now() - began)}; its output: ${log}`);
 }
 
 // What the run needs, asked once before the first script.
@@ -135,7 +119,6 @@ for (const part of PARTS) {
   }
   const name = part.file ?? `${part.script}${part.env ? ` (${Object.entries(part.env).map(([k, v]) => `${k}=${v}`).join(' ')})` : ''}`;
   console.log(`\n=== ${name}, ${part.mode}`);
-  if (part.mailOff) await restartApi('off');
   const at = Date.now();
   const run = part.file
     ? spawnSync('npx', ['vitest', 'run', '--project', 'walk', `tests/walk/${part.file}.walk.ts`], {
@@ -148,7 +131,6 @@ for (const part of PARTS) {
       stdio: 'inherit',
       env: { ...process.env, TAG: part.tag, WIDTH: String(part.width), MODE: part.mode, ...part.env },
     });
-  if (part.mailOff) await restartApi('on');
   const took = Date.now() - at;
   times[part.mode] = (times[part.mode] ?? 0) + took;
   console.log(`=== ${name}: ${seconds(took)}${run.status === 0 ? '' : `, STOPPED (exit ${run.status ?? run.signal})`}`);

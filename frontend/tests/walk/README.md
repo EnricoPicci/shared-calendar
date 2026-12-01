@@ -10,7 +10,8 @@ of the release (`s*.mjs`), kept as the release walked them, for the sections not
 Section 2, the sign-in screen (`2-sign-in.walk.ts`), in `1280 en`, `1280 it`, `390 en` and
 `390 it`; section 3, a User of two calendars, and section 4, an Administrator, one file a subsection
 (`3-1-calendars.walk.ts` to `3-8-password.walk.ts`, `4-1-calendar.walk.ts` to
-`4-10-details-password.walk.ts`), in `1280 en`. For these a green run does say that every check was done as the document writes it:
+`4-10-details-password.walk.ts`), section 5, a super-user (`5-super-user.walk.ts`), and
+sections 6.1 to 6.6 (`6-1-choose-password.walk.ts` to `6-6-mail-off.walk.ts`), in `1280 en`. For these a green run does say that every check was done as the document writes it:
 one test a check, the keyboard where the check is marked `[K]`, the page's own sentences read
 from `frontend/src/texts/` in the language of the run, the requests in the condition where the
 check names them, the console read at the file's end. After a check that fails, the rest of its
@@ -34,18 +35,19 @@ ways (`docs/WALK_PLAN.md` section 3, finding F3):
 
 - **The keyboard.** 161 checks are marked `[K]`, done by keyboard only. The scripts click:
   almost no `[K]` check is done by keyboard.
-- **Never recorded:** check 230. The runner lists it at the end of every run.
-- **Recorded as yes whatever happened:** check 215 when the row was gone, and the English frame
-  of check 265, compared with a constant.
-- **Half of the condition not looked at**, through the order of `||` and `&&`: check 241.
-- **What the check asks to see is written in the note only, not in the condition:** check 243.
-- **Weaker than the text:** 220 (one dialog of three), 236, 271 to 273 and 219 (the Italian words the check names are not looked for: the
-  script looks for a short list of English words that must be absent).
+- **Never recorded:** check 230, walked at the deployed page only. The runner lists it at the
+  end of every run.
+- **Recorded as yes whatever happened:** the English frame of check 265, compared with a
+  constant.
+- **Weaker than the text:** at 390, 220 (one dialog of three) and 236; 271 to 273 (the Italian
+  words the check names are not looked for: the script looks for a short list of English words
+  that must be absent).
 - **The console**, asked at the end of every screen, is in a condition at four checks only.
 - **Waits whose failure is swallowed** (`.catch(() => {})`), among them the wait for the week to
   load, used by every check of the week.
 - **The phone.** Checks 12, 52, 176, 191 and 198 of the rewritten sections 3 and 4 are written
-  for a phone's width too and are walked at 1280 only, until their files run at 390. At 390 the scripts look at every screen once (no sideways scroll, every
+  for a phone's width too and are walked at 1280 only, until their files run at 390; checks 220,
+  229 and 236 are walked as written at 1280, and at 390 by the scripts only. At 390 the scripts look at every screen once (no sideways scroll, every
   dialog and button in the window, no cut text) and walk checks 111, 126, 220, 229, 236, 275
   and 283.
 
@@ -64,13 +66,13 @@ times. It ends in failure when a check is no or a script stopped.
 
 | Mode | Scripts, in order |
 |---|---|
-| `1280 en` | `s5`, `s6a`, `s65`, `s66`, `s67a`, `s67sweep` (and with `?padded`), `s67c` |
+| `1280 en` | `s67a`, `s67sweep` (and with `?padded`), `s67c` |
 | `390 en`, `390 it`, `390 padded` | `s390`, then `s390b` in English and in Italian |
 
 The scripts of section 6.7 (`s67a`, `s67sweep`, `s67c`) change the language themselves and are
-counted in `1280 en`. Section 6.6 with e-mail switched off (`s66` with `STAGE=off`, checks 257
-and 258) runs only with `-- --mail-off`: the runner then stops the API, starts it with e-mail
-off, and starts it again with e-mail on.
+counted in `1280 en`. Section 6.6 (`6-6-mail-off.walk.ts`, checks 257 to 260) runs only with
+`-- --mail-off`: the file itself stops the API, starts it with e-mail off, and starts it again
+with e-mail on.
 
 **The order matters.** A script needs what an earlier one left: `s67a` and `s67sweep` leave accounts in Italian that `s67c` puts back. A
 script run alone after a reset may fail for that reason only: the reset is once a run, not

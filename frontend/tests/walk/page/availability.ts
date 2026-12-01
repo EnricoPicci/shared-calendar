@@ -69,6 +69,8 @@ export function availabilityScreen(page: Page) {
     parts: root.locator('section > h3'),
     types: {
       rows: types.locator('ul.list li.type-row'),
+      // What the part says in the place of an empty list.
+      empty: types.locator('p.empty'),
       names: types.locator('ul.list li.type-row .name'),
       // A type's row, by its name.
       row: (name: string) => {

@@ -1,7 +1,7 @@
 // The rules that keep docs/FRONTEND_WALK.md and the walk's files together
 // (scripts/walk-rules.mjs, run by scripts/check-walk.mjs in `npm run lint`).
 
-type DocumentCheck = { number: string; marks: string[]; section: string; notLocal: boolean };
+type DocumentCheck = { number: string; marks: string[]; section: string; part: string; notLocal: boolean };
 type Module = {
   documentChecks: (markdown: string) => DocumentCheck[];
   fileChecks: (source: string) => { number: string; body: string }[];
@@ -43,11 +43,11 @@ const SIGN_IN = [
 describe('the rules of the walk\'s files', () => {
   it('reads the checks of the document with their marks, their section and the ones not walked locally', () => {
     expect(documentChecks(DOCUMENT)).toEqual([
-      { number: '1', marks: ['K'], section: '2', notLocal: false },
-      { number: '2', marks: ['='], section: '2', notLocal: false },
-      { number: '4a', marks: ['K', 'N'], section: '2', notLocal: false },
-      { number: '5', marks: ['K'], section: '3', notLocal: false },
-      { number: '230', marks: [], section: '6', notLocal: true },
+      { number: '1', marks: ['K'], section: '2', part: '2', notLocal: false },
+      { number: '2', marks: ['='], section: '2', part: '2', notLocal: false },
+      { number: '4a', marks: ['K', 'N'], section: '2', part: '2', notLocal: false },
+      { number: '5', marks: ['K'], section: '3', part: '3.1', notLocal: false },
+      { number: '230', marks: [], section: '6', part: '6.1', notLocal: true },
     ]);
   });
 
@@ -73,6 +73,14 @@ describe('the rules of the walk\'s files', () => {
       '3-1.walk.ts holds check 99, which docs/FRONTEND_WALK.md does not have.',
       'Check 1 is in more than one place: 2-sign-in.walk.ts, 3-1.walk.ts.',
       'Check 5 has its file, and its section 3 is still listed as not rewritten in scripts/check-walk.mjs.',
+    ]);
+  });
+
+  it('takes a part of a section as not rewritten, by its own number', () => {
+    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN }, ['3.1'])).toEqual([]);
+    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN }, ['3.2'])).toEqual(['Check 5 of docs/FRONTEND_WALK.md is in no file of frontend/tests/walk.']);
+    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN, '3-1.walk.ts': 'check(5, async () => {\n});\n' }, ['3.1'])).toEqual([
+      'Check 5 has its file, and its section 3.1 is still listed as not rewritten in scripts/check-walk.mjs.',
     ]);
   });
 

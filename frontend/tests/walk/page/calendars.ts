@@ -11,6 +11,9 @@ export function calendarsScreen(page: Page) {
     heading: root.locator('h2'),
     invitations: root.locator('section.invitations'),
     yoursHeading: root.locator('section.yours h3'),
+    // What the screen says when the person has no calendar.
+    none: root.locator('section.yours p.empty'),
+    names: rows.locator('.name'),
     rows,
     // The row of a calendar, by its name.
     row: (name: string) => {
@@ -21,7 +24,9 @@ export function calendarsScreen(page: Page) {
       dialog: leave,
       title: leave.locator('h3'),
       question: leave.locator('.question'),
+      failure: leave.locator('p.error'),
       stay: leave.locator('button.keep'),
+      leave: leave.locator('button.submit'),
     },
   };
 }

@@ -111,3 +111,10 @@ export async function hold(window: Window, address: string, only?: string): Prom
 
 // Takes the window off the network, or puts it back: what "go offline" asks of a browser.
 export const offline = (window: Window, off: boolean): Promise<void> => window.page.context().setOffline(off);
+
+// The person comes back to the tab: a headless browser never hides its page, so the page is
+// sent the event of a tab shown again, which is what it listens to.
+export const backToTheTab = (window: Window): Promise<void> =>
+  window.page.evaluate(() => {
+    document.dispatchEvent(new Event('visibilitychange'));
+  });

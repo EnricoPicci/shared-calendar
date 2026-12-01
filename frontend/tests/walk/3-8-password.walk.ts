@@ -1,4 +1,4 @@
-import { PASSWORD_POLICY, PASSWORD_SYMBOLS, passwordProblems } from '@shared-calendar/shared';
+import { PASSWORD_SYMBOLS } from '@shared-calendar/shared';
 import { calendarsScreen } from './page/calendars';
 import { addressOf, frame } from './page/frame';
 import { loginScreen } from './page/login';
@@ -7,6 +7,7 @@ import { weekScreen } from './page/week';
 import { check, consoleIsClean } from './support/check';
 import { ADA, TAG } from './support/days';
 import { press, typeIn } from './support/keyboard';
+import { needsOf } from './support/password';
 import { becomes, gone, holds, outOfUse, says, shown, usable } from './support/see';
 import { signIn, signOut, windowOf } from './support/session';
 import { PASSWORDS, addressOf as mailOf, useReset } from './support/stack';
@@ -31,15 +32,6 @@ describe('3.8 "Password"', () => {
   });
 
   const toCognito = (from: number): string[] => since(alice, from).filter((request) => request.path.startsWith('/cognito')).map(inWords);
-  // The conditions a text still misses, in the words of the list under "New password".
-  const needsOf = (text: string): string[] =>
-    passwordProblems(text).map((problem) => {
-      const sentence = words.password.problems[problem];
-      if (problem === 'too_short') return words.password.problems.too_short(PASSWORD_POLICY.minimumLength);
-      if (problem === 'too_long') return words.password.problems.too_long(PASSWORD_POLICY.maximumLength);
-      if (problem === 'no_symbol') return words.password.problems.no_symbol([...PASSWORD_SYMBOLS].join(' '));
-      return sentence as string;
-    });
   // The form as it is before anything is typed: three empty fields, their hints, the button out of use.
   const isEmptyWithItsHints = async (): Promise<void> => {
     const password = passwordScreen(alice.page);

@@ -119,3 +119,14 @@ export const endsInDots = (element: Locator): Promise<boolean> => element.evalua
 
 // A list shows its whole value: nothing of it is cut at its right.
 export const showsItsValue = (list: Locator): Promise<boolean> => list.evaluate((e) => e.scrollWidth <= e.clientWidth + 1);
+
+// An element's words are green.
+export const inGreen = (element: Locator): Promise<boolean> =>
+  element.evaluate((e) => {
+    const [red = 0, green = 0, blue = 0] = (getComputedStyle(e).color.match(/\d+/g) ?? []).map(Number);
+    return green > 80 && green > 1.5 * red && green > 1.2 * blue;
+  });
+
+// At a phone's width a card takes the width of the window (nine tenths of it at least); at a
+// wider window there is nothing to ask of it.
+export const takesTheWidth = (element: Locator): Promise<boolean> => element.evaluate((e, phone) => !phone || e.getBoundingClientRect().width >= 0.9 * window.innerWidth, PHONE);

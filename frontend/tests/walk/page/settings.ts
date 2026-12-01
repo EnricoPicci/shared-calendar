@@ -29,6 +29,9 @@ export function settingsScreen(page: Page) {
     daily: {
       part: root.locator('section.daily-mail'),
       form: daily,
+      // What the part says in place of its fields when e-mail is switched off, and the button of a reading that failed.
+      unavailable: root.locator('section.daily-mail p.unavailable'),
+      retry: root.locator('section.daily-mail button.retry'),
       enabled: daily.locator('input[name=dailyEnabled]'),
       enabledLabel: daily.locator('label.check span'),
       hour: daily.locator('input[name=dailyHour]'),

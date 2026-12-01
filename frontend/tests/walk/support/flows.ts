@@ -1,12 +1,17 @@
 import { availabilityScreen } from '../page/availability';
+import { calendarsScreen } from '../page/calendars';
 import { detailDialog } from '../page/detail';
+import { firstSignIn } from '../page/first';
+import { loginScreen } from '../page/login';
+import { usersScreen } from '../page/users';
 import { frame } from '../page/frame';
 import { settingsScreen, SETTINGS, type Setting } from '../page/settings';
 import type { Locator } from 'playwright';
 import { weekScreen } from '../page/week';
 import { DATES, TODAY, addDays } from './days';
-import { press, typeDate } from './keyboard';
+import { press, typeDate, typeIn } from './keyboard';
 import { becomes, gone, holds, says, shown } from './see';
+import { setTemporaryPassword, type Person } from './api';
 import { mark, since, type Window } from './window';
 import { words } from './words';
 
@@ -144,4 +149,46 @@ export async function showDate(window: Window, date: string, by: 'pointer' | 'ke
     await part.show.click();
   }
   await says(part.inWords, words.dates.fullDate(date));
+}
+
+// The postal address the walk types for a person of the run.
+export const POSTAL = 'Via di Prova 1\n00100 Roma';
+
+// A person just invited comes in, in a window on the sign-in screen: the sign-in with a
+// temporary password (the walk's own, set at cognito-local as an invitation sets one), the
+// password chosen, the three details saved, by pointer or by keyboard. It ends on "Calendars",
+// with the invitation waiting. Not for a check that walks one of these screens.
+export async function comeIn(window: Window, person: Omit<Person, 'id'>, familyName: string, by: 'pointer' | 'keyboard' = 'pointer'): Promise<void> {
+  const { page } = window;
+  const login = loginScreen(page);
+  const first = firstSignIn(page);
+  const temporary = `${person.password.slice(0, -1)}#`;
+  const type = (field: Locator, text: string): Promise<void> => (by === 'keyboard' ? typeIn(page, field, text) : field.fill(text));
+  const go = (button: Locator): Promise<void> => (by === 'keyboard' ? press(page, button) : button.click());
+  await setTemporaryPassword(person.email, temporary);
+  await type(login.email, person.email);
+  await type(login.password, temporary);
+  await go(login.signIn);
+  await shown(first.choose.section);
+  await type(first.choose.next, person.password);
+  await type(first.choose.again, person.password);
+  await go(first.choose.submit);
+  await shown(first.details.screen);
+  await type(first.details.givenName, 'Walk');
+  await type(first.details.familyName, familyName);
+  await type(first.details.address, POSTAL);
+  await go(first.details.save);
+  await shown(calendarsScreen(page).root);
+}
+
+// As an Administrator on "Users": an address typed, "Invite", "Confirm", the dialog closed, by
+// pointer. Not for a check that walks the invitation.
+export async function invite(admin: Window, email: string): Promise<void> {
+  const users = usersScreen(admin.page);
+  await users.email.fill(email);
+  await users.invite.click();
+  await users.inviting.confirm.click();
+  await shown(users.inviting.answer);
+  await users.inviting.close.click();
+  await gone(users.inviting.dialog);
 }

@@ -6,10 +6,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { problems } from './walk-rules.mjs';
 
-// The sections of the document still walked by the scripts of the release
-// (frontend/tests/walk/s*.mjs): their checks need no file yet. The list empties as each section
-// is rewritten.
-const NOT_REWRITTEN = ['5', '6'];
+// The sections of the document, or the parts of one, still walked by the scripts of the release
+// (frontend/tests/walk/s*.mjs): their checks need no file yet. The list empties as each is
+// rewritten.
+const NOT_REWRITTEN = ['6.7'];
 
 const FOLDER = 'frontend/tests/walk';
 const files = Object.fromEntries(

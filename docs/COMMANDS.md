@@ -590,9 +590,9 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   - `-- --file <name>` (`-- --file 2-sign-in`) runs one rewritten file alone, in its modes:
     15 s for section 2 in its four. `TAG=<tag>` names what the run creates (`walk-<tag>-a`, "Walk <tag>"); a
     run without it makes its own.
-  - `-- --mail-off` also walks section 6.6 (checks 257 and 258): the runner **stops whatever
+  - `-- --mail-off` also walks section 6.6 (checks 257 to 260): its file **stops whatever
     serves port 3000**, starts `local:api` in the background with `MAIL_STAGE` `off`, and after
-    the two checks starts it again with `on`. A `local:api` running in a terminal is ended by
+    two checks starts it again with `on`, about 45 s in all. A `local:api` running in a terminal is ended by
     it, and the one it leaves writes to a file of the temporary folder, whose path it prints.
   - **What a green run proves and what it does not**, the order of the scripts and how to run
     one alone: `frontend/tests/walk/README.md`. It writes `results-<tag>.jsonl` and `shots/`
