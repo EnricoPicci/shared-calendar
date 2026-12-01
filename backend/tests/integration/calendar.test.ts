@@ -334,6 +334,40 @@ describe('weekly patterns (routes 7–10)', () => {
     expect(await getCalendarItem('CAL#00000000000000000000000000#PATTERN', created.touching!)).toMatchObject({ start: '12:00', end: '14:00', validUntil: '2026-12-31' });
   });
 
+  it('a pattern may end at 24:00: created (201), changed to it (200), stored, listed and shown in the view as written; then deleted', async () => {
+    // Thursday, which no other pattern of these journeys touches. The end of the day is written
+    // 24:00, the one time past 23:55 that a window may name.
+    const evening = { ...ac04(), weekday: 4, start: '20:00', end: '24:00' };
+    const res = await api('POST', calendarPath('/patterns'), adminToken, evening);
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ start: '20:00', end: '24:00' });
+    const id = res.body?.patternId as string;
+    expect(await getCalendarItem('CAL#00000000000000000000000000#PATTERN', id)).toMatchObject({ start: '20:00', end: '24:00' });
+    expect((await listed()).find((p) => p.patternId === id)).toMatchObject({ weekday: 4, start: '20:00', end: '24:00' });
+
+    // The view of the next Thursday after today: the window ends where the next day starts, and
+    // its last slot is 23:00.
+    let thursday = addDays(localDateOf(new Date().toISOString(), 'Europe/Rome'), 1);
+    while (weekdayOf(thursday) !== 4) thursday = addDays(thursday, 1);
+    const view = await api('GET', calendarPath(`/view?from=${thursday}&to=${thursday}`), adminToken);
+    const day = (view.body?.days as { windows: { start: string; end: string }[]; slots: { start: string; end: string }[] }[])[0]!;
+    const midnight = toInstant(addDays(thursday, 1), '00:00', 'Europe/Rome');
+    expect(day.windows).toMatchObject([{ start: toInstant(thursday, '20:00', 'Europe/Rome'), end: midnight }]);
+    expect(day.slots.map((s) => s.start)).toEqual(['20:00', '21:00', '22:00', '23:00'].map((t) => toInstant(thursday, t, 'Europe/Rome')));
+    expect(day.slots.at(-1)?.end).toBe(midnight);
+
+    // A change away from the end of the day and back to it, as the page's "Change" does.
+    const shorter = await api('PUT', calendarPath(`/patterns/${id}`), adminToken, { ...evening, end: '22:00' });
+    expect(shorter.status).toBe(200);
+    const back = await api('PUT', calendarPath(`/patterns/${id}`), adminToken, evening);
+    expect(back.status).toBe(200);
+    expect(back.body).toMatchObject({ start: '20:00', end: '24:00' });
+    expect(await getCalendarItem('CAL#00000000000000000000000000#PATTERN', id)).toMatchObject({ start: '20:00', end: '24:00' });
+
+    expect((await api('DELETE', calendarPath(`/patterns/${id}`), adminToken)).status).toBe(204);
+    expect((await listed()).map((p) => p.patternId)).not.toContain(id);
+  });
+
   it('an unknown pattern id is 404 pattern_not_found; a malformed one is 400', async () => {
     const unknown = ulid();
     for (const res of [
@@ -1024,6 +1058,75 @@ describe('booking (route 17)', () => {
     expect((await api('GET', calendarPath('/settings'), daveToken)).status).toBe(200);
   });
 
+  it('the Administrator is refused too: for dave over a part of dave’s own hour 409 user_busy, and before or after the window 409 outside_availability; nothing is written', async () => {
+    const before = (await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length;
+    // dave holds W 09:00–10:00. The Administrator's 09:30–10:30 lies half in that hour and half in
+    // the slot after it: refused for dave's own time, whichever slot it started from.
+    const busy = await book(adminToken, { userId: subOf(daveToken), start: at(W(), '09:30'), end: at(W(), '10:30') });
+    expect(busy.status).toBe(409);
+    expect(busy.body).toEqual({ error: 'user_busy', message: 'The User already has an appointment at this time' });
+    // The window is 07:00–12:00: a time that starts before it, one that ends after it and one
+    // wholly outside are refused to the Administrator as to a User.
+    for (const [start, end] of [['06:30', '07:30'], ['11:30', '12:30'], ['13:00', '14:00']] as const) {
+      const outside = await book(adminToken, { userId: subOf(erinToken), start: at(W(), start), end: at(W(), end) });
+      expect(outside.status).toBe(409);
+      expect(outside.body).toEqual({ error: 'outside_availability', message: 'The time is not inside the availability' });
+    }
+    expect(await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).toHaveLength(before);
+  });
+
+  it('what the view offers follows the settings: with a notice of 720 h erin is offered no slot, with a horizon of 7 days none later than that; the Administrator is offered them all', async () => {
+    type Day = { date: string; slots: { start: string }[] };
+    const range = `from=${today()}&to=${W2()}`;
+    const slotDates = async (token: string) => {
+      const res = await api('GET', calendarPath(`/view?${range}`), token);
+      expect(res.status).toBe(200);
+      return (res.body?.days as Day[]).filter((d) => d.slots.length > 0).map((d) => d.date);
+    };
+    // The Wednesday before W lies one to seven days ahead, and nobody has booked on it.
+    const near = addDays(W(), -7);
+    expect(await slotDates(erinToken)).toEqual(expect.arrayContaining([near, W()]));
+    const forAdmin = await slotDates(adminToken);
+
+    await setSettings({ minBookingNoticeHours: 720 });
+    try {
+      // 720 hours are 30 days, and W2 is at most 21 days ahead: nothing is left to offer.
+      expect(await slotDates(erinToken)).toEqual([]);
+      expect(await slotDates(adminToken)).toEqual(forAdmin);
+    } finally {
+      await setSettings({});
+    }
+
+    await setSettings({ bookingHorizonDays: 7 });
+    try {
+      const dates = await slotDates(erinToken);
+      expect(dates).toContain(near);
+      expect(dates.every((date) => date <= addDays(today(), 7))).toBe(true);
+      expect(await slotDates(adminToken)).toEqual(forAdmin);
+    } finally {
+      await setSettings({});
+    }
+    expect(await slotDates(erinToken)).toEqual(expect.arrayContaining([near, W()]));
+  });
+
+  it('the pattern’s hours changed to start at 10:00, and the pattern deleted, are each 409 availability_conflict naming dave’s W 09:00; the pattern stays', async () => {
+    for (const res of [
+      await api('PUT', calendarPath(`/patterns/${patternId}`), adminToken, pattern({ start: '10:00' })),
+      await api('DELETE', calendarPath(`/patterns/${patternId}`), adminToken),
+    ]) {
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ error: 'availability_conflict' });
+      const conflicts = res.body?.conflicts as { appointmentId: string; userId: string; start: string; end: string }[];
+      expect(conflicts).toContainEqual({ appointmentId: booked.ac10!.appointmentId, userId: subOf(daveToken), start: at(W(), '09:00'), end: at(W(), '10:00') });
+    }
+    // The later start leaves dave's 11:00 inside the hours, so the change does not name it; the
+    // deletion would leave it outside, and names it.
+    const named = (res: { body?: Record<string, unknown> }) => (res.body?.conflicts as { appointmentId: string }[]).map((c) => c.appointmentId);
+    expect(named(await api('PUT', calendarPath(`/patterns/${patternId}`), adminToken, pattern({ start: '10:00' })))).not.toContain(booked.ac17!.appointmentId);
+    expect(named(await api('DELETE', calendarPath(`/patterns/${patternId}`), adminToken))).toContain(booked.ac17!.appointmentId);
+    expect(await getCalendarItem('CAL#00000000000000000000000000#PATTERN', patternId)).toMatchObject({ start: '07:00', end: '12:00', typeId: room.main });
+  });
+
   it('every booking wrote exactly one event; the settings are restored to what the earlier journeys left', async () => {
     const appointments = await queryCalendarPartition('CAL#00000000000000000000000000#APPT');
     const events = await queryCalendarPartition('CAL#00000000000000000000000000#EVENT');
@@ -1182,6 +1285,36 @@ describe('listing, note and cancel (routes 16, 18, 19)', () => {
       await setSettings({});
     }
   });
+
+  it('until when dave may cancel follows the setting: with a notice of 720 h his view answers an instant already past for T2 09:00, and the note’s route still answers him 200; back at 24 h, the day before', async () => {
+    const start = at(T2(), '09:00');
+    const untilInView = async () => {
+      const res = await api('GET', calendarPath(`/view?from=${T2()}&to=${T2()}`), daveToken);
+      expect(res.status).toBe(200);
+      const own = res.body?.appointments as { appointmentId: string; cancellableUntil: string }[];
+      expect(own.map((a) => a.appointmentId)).toEqual([ids.t2]);
+      return own[0]!.cancellableUntil;
+    };
+    expect(await untilInView()).toBe(new Date(Date.parse(start) - 24 * HOUR_MS).toISOString());
+    await setSettings({ cancellationNoticeHours: 720 });
+    try {
+      // The appointment is at most three weeks ahead and the notice is 30 days: the last moment
+      // to cancel or change it has passed, and the view says so by the instant alone.
+      const until = await untilInView();
+      expect(until).toBe(new Date(Date.parse(start) - 720 * HOUR_MS).toISOString());
+      expect(Date.parse(until)).toBeLessThan(Date.now());
+      // The note has no notice (docs/SHARED_CALENDAR_SPEC.md R-NOTE-01): the same note again is
+      // answered 200 and writes nothing, so the appointment stays as the next journeys expect it.
+      const same = await note(daveToken, ids.t2!, null);
+      expect(same.status).toBe(200);
+      expect(same.body).toMatchObject({ note: null, cancellableUntil: until });
+    } finally {
+      await setSettings({});
+    }
+    expect(await untilInView()).toBe(new Date(Date.parse(start) - 24 * HOUR_MS).toISOString());
+    expect(await getCalendarItem('CAL#00000000000000000000000000#APPT', sk(appts.t2!))).toMatchObject({ status: 'booked', note: null, version: 1 });
+  });
+
 
   it('AC-30: erin cancelling or editing dave’s appointment is 404 appointment_not_found; an unknown id too; a malformed one 400', async () => {
     for (const res of [await cancel(erinToken, ids.t2!), await note(erinToken, ids.t2!, 'mine now')]) {
@@ -1519,6 +1652,40 @@ describe('change (route 20)', () => {
       const events = await changedEvents(appts[from]!.appointmentId as string);
       expect(events.map((e) => (e.appointment as { appointmentId: string }).appointmentId)).toEqual([appts[to]!.appointmentId]);
     }
+  });
+
+  it('dave’s own change is refused as a booking would be: onto an hour the Administrator booked for him 409 user_busy, with a booking notice of 720 h 409 booking_notice_too_short, with a limit of 1 while he holds two 409 appointment_limit_reached; nothing is written', async () => {
+    // dave holds F 10:00 (c5). The Administrator books him F 08:00 as well, a free slot.
+    const second = await api('POST', calendarPath('/appointments'), adminToken, { userId: subOf(daveToken), start: at('08:00') });
+    expect(second.status).toBe(201);
+    const counts = async () => [(await queryCalendarPartition('CAL#00000000000000000000000000#APPT')).length, (await queryCalendarPartition('CAL#00000000000000000000000000#EVENT')).length];
+    const before = await counts();
+    const refused = async (start: string, error: string) => {
+      const res = await changeOf(daveToken, appts.c5!.appointmentId as string, { start: at(start) });
+      expect(res.status).toBe(409);
+      expect(res.body).toMatchObject({ error });
+    };
+    try {
+      // The hour of his other appointment: his own time, not a full slot.
+      await refused('08:00', 'user_busy');
+      // A free slot, too soon by the notice: F is at most two weeks ahead, 720 hours are 30 days.
+      await setSettings({ minBookingNoticeHours: 720 });
+      await refused('09:00', 'booking_notice_too_short');
+      // A free slot, with one upcoming appointment allowed: the one being moved is not counted,
+      // the other is, and that is already as many as the limit.
+      await setSettings({ maxFutureAppointmentsPerUser: 1 });
+      await refused('09:00', 'appointment_limit_reached');
+    } finally {
+      await setSettings({});
+    }
+    expect(await counts()).toEqual(before);
+    expect(await stored(appts.c5!)).toMatchObject({ status: 'booked', start: at('10:00'), replacedBy: null, version: 1 });
+    expect(await changedEvents(appts.c5!.appointmentId as string)).toEqual([]);
+    // With the settings back the same change goes through, and is undone by the Administrator
+    // cancelling the second appointment: dave is left with one, at 09:00.
+    const moved = await changeOf(daveToken, appts.c5!.appointmentId as string, { start: at('09:00') });
+    expect(moved.status).toBe(201);
+    expect((await api('POST', calendarPath(`/appointments/${second.body?.appointmentId}/cancel`), adminToken)).status).toBe(200);
   });
 
   it('the settings are restored to what the earlier journeys left', async () => {
@@ -2024,15 +2191,17 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
     expect(await getCalendarItem('CAL#00000000000000000000000000#PATTERN', patternId)).toMatchObject({ start: '08:05', end: '12:05' });
   });
 
-  it('AC-45: step-alice sees the window 08:05–12:05 and the slots 08:05, 09:05, 10:05 and 11:05, counted from its start', async () => {
-    const day = await dayOf(userToken);
-    expect(day.windows).toMatchObject([{ start: at('08:05'), end: at('12:05') }]);
-    expect(day.slots.map((s) => [s.start, s.end])).toEqual([
-      [at('08:05'), at('09:05')],
-      [at('09:05'), at('10:05')],
-      [at('10:05'), at('11:05')],
-      [at('11:05'), at('12:05')],
-    ]);
+  it('AC-45: step-alice and the Administrator see the window 08:05–12:05 and the slots 08:05, 09:05, 10:05 and 11:05, counted from its start', async () => {
+    for (const token of [userToken, adminToken]) {
+      const day = await dayOf(token);
+      expect(day.windows).toMatchObject([{ start: at('08:05'), end: at('12:05') }]);
+      expect(day.slots.map((s) => [s.start, s.end])).toEqual([
+        [at('08:05'), at('09:05')],
+        [at('09:05'), at('10:05')],
+        [at('10:05'), at('11:05')],
+        [at('11:05'), at('12:05')],
+      ]);
+    }
   });
 
   it('AC-49: a one-off window 13:05–14:10 and a day’s own hours 08:05–10:30 are 400, nothing stored; times off the step are 400 too', async () => {
@@ -2139,6 +2308,134 @@ describe('times on 5-minute steps and windows of whole hours (AC-45 to AC-52)', 
   });
 });
 
+// Explained in simple words in docs/journeys/backend/calendar-in-the-way.md.
+// Test names: AC-… scenarios are those of docs/SHARED_CALENDAR_SPEC.md (in its section 18.3).
+describe('an appointment in the way of a change to one date (AC-25 on the other routes of a date)', () => {
+  // The Administrator may not change the hours of one date so that a booked appointment falls
+  // outside them (docs/SHARED_CALENDAR_SPEC.md AC-25 plays the day closed whole). These journeys
+  // play the other three ways: the day's own hours saved shorter, the day's own hours given up
+  // for the weekly patterns, and an extra window deleted. They save their own settings first
+  // (restoring the leftover ones at the end), create a User and a type of their own, and work on
+  // S, the next Saturday at least 8 days ahead, which the journeys before left empty; the pattern
+  // is valid on S alone. At the end S is empty again.
+  const ZONE = 'Europe/Rome';
+  const today = () => localDateOf(new Date().toISOString(), ZONE);
+  const S = () => {
+    let d = addDays(today(), 8);
+    while (weekdayOf(d) !== 6) d = addDays(d, 1);
+    return d;
+  };
+  const at = (time: string) => toInstant(S(), time, ZONE);
+  const SETTINGS = { cancellationNoticeHours: 24, minBookingNoticeHours: 0, bookingHorizonDays: 56, maxFutureAppointmentsPerUser: null };
+  const USER = 'way-alice';
+  type Conflict = { appointmentId: string; userId: string; start: string; end: string };
+
+  let userToken: string;
+  let typeId: string;
+  let patternId: string;
+  let windowId: string;
+  let leftover: Record<string, unknown>;
+  // The three appointments, by the hours that hold them: the pattern's, the day's own, the extra window's.
+  const held: Record<'pattern' | 'own' | 'extra', Conflict> = {} as never;
+
+  const window = (start: string, end: string) => ({ start, end, typeId });
+  const OWN_HOURS = () => [window('09:00', '13:00'), window('14:00', '15:00')];
+  const windowsOfS = async () => {
+    const res = await api('GET', calendarPath(`/view?from=${S()}&to=${S()}`), adminToken);
+    expect(res.status).toBe(200);
+    const day = (res.body?.days as { windows: { start: string; end: string; source: string }[]; hasOverride: boolean }[])[0]!;
+    return { hasOverride: day.hasOverride, windows: day.windows.map((w) => [w.source, w.start, w.end]) };
+  };
+  const refusedFor = (res: { status: number; body?: Record<string, unknown> }, conflicts: Conflict[]) => {
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      error: 'availability_conflict',
+      message: conflicts.length === 1 ? '1 appointment would fall outside the availability' : `${conflicts.length} appointments would fall outside the availability`,
+      conflicts,
+    });
+  };
+
+  beforeAll(async () => {
+    userToken = await freshUser(USER);
+  });
+
+  afterAll(async () => {
+    await removePersonIfPresent(USER);
+  });
+
+  it('prepares the settings, a type, the pattern 09:00–13:00 on S, the day’s own hours 09:00–13:00 and 14:00–15:00, an extra window 16:00–17:00, and an appointment of way-alice in each: 09:00, 14:00 and 16:00', async () => {
+    leftover = (await api('GET', calendarPath('/settings'), adminToken)).body!;
+    expect((await api('PUT', calendarPath('/settings'), adminToken, SETTINGS)).status).toBe(200);
+    const type = await api('POST', calendarPath('/types'), adminToken, { name: 'Way studio' });
+    expect(type.status).toBe(201);
+    typeId = type.body?.typeId as string;
+    const pattern = await api('POST', calendarPath('/patterns'), adminToken, { weekday: 6, start: '09:00', end: '13:00', typeId, validFrom: S(), validUntil: S() });
+    expect(pattern.status).toBe(201);
+    patternId = pattern.body?.patternId as string;
+    expect((await api('PUT', calendarPath(`/overrides/${S()}`), adminToken, { windows: OWN_HOURS() })).status).toBe(200);
+    const extra = await api('POST', calendarPath('/windows'), adminToken, { date: S(), ...window('16:00', '17:00') });
+    expect(extra.status).toBe(201);
+    windowId = extra.body?.windowId as string;
+
+    for (const [key, time] of [['pattern', '09:00'], ['own', '14:00'], ['extra', '16:00']] as const) {
+      const res = await api('POST', calendarPath('/appointments'), userToken, { start: at(time) });
+      expect(res.status).toBe(201);
+      held[key] = { appointmentId: res.body?.appointmentId as string, userId: subOf(userToken), start: res.body?.start as string, end: res.body?.end as string };
+    }
+    expect(await windowsOfS()).toEqual({
+      hasOverride: true,
+      windows: [['override', at('09:00'), at('13:00')], ['override', at('14:00'), at('15:00')], ['one_off', at('16:00'), at('17:00')]],
+    });
+  });
+
+  it('the day’s own hours saved without 14:00–15:00 are 409 availability_conflict naming the appointment of 14:00 alone; saved from 10:00, the one of 09:00 too; the stored hours stay', async () => {
+    const withoutRow = await api('PUT', calendarPath(`/overrides/${S()}`), adminToken, { windows: [window('09:00', '13:00')] });
+    refusedFor(withoutRow, [held.own]);
+    const later = await api('PUT', calendarPath(`/overrides/${S()}`), adminToken, { windows: [window('10:00', '13:00')] });
+    refusedFor(later, [held.pattern, held.own]);
+    expect(await getCalendarItem('CAL#00000000000000000000000000#OVERRIDE', S())).toMatchObject({ windows: OWN_HOURS() });
+  });
+
+  it('giving the day back to the weekly patterns (DELETE of its own hours) is 409 availability_conflict naming the appointment of 14:00, which the pattern does not hold; the day keeps its own hours', async () => {
+    refusedFor(await api('DELETE', calendarPath(`/overrides/${S()}`), adminToken), [held.own]);
+    expect((await windowsOfS()).hasOverride).toBe(true);
+  });
+
+  it('deleting the extra window is 409 availability_conflict naming the appointment of 16:00; the window stays, and a User is answered 403 with no list', async () => {
+    refusedFor(await api('DELETE', calendarPath(`/windows/${windowId}`), adminToken), [held.extra]);
+    expect(await getCalendarItem('CAL#00000000000000000000000000#WINDOW', `${S()}#${windowId}`)).toBeDefined();
+    for (const res of [
+      await api('DELETE', calendarPath(`/windows/${windowId}`), userToken),
+      await api('DELETE', calendarPath(`/overrides/${S()}`), userToken),
+    ]) {
+      expect(res.status).toBe(403);
+      expect(res.body).not.toHaveProperty('conflicts');
+    }
+  });
+
+  it('once the appointments of 14:00 and 16:00 are cancelled the same two deletions are 204, and the day has the pattern’s hours alone', async () => {
+    for (const key of ['own', 'extra'] as const) {
+      expect((await api('POST', calendarPath(`/appointments/${held[key].appointmentId}/cancel`), adminToken)).status).toBe(200);
+    }
+    expect((await api('DELETE', calendarPath(`/windows/${windowId}`), adminToken)).status).toBe(204);
+    expect((await api('DELETE', calendarPath(`/overrides/${S()}`), adminToken)).status).toBe(204);
+    expect(await windowsOfS()).toEqual({ hasOverride: false, windows: [['pattern', at('09:00'), at('13:00')]] });
+  });
+
+  it('leaves S empty: the last appointment cancelled, the pattern and the type deleted, the settings restored', async () => {
+    expect((await api('POST', calendarPath(`/appointments/${held.pattern.appointmentId}/cancel`), adminToken)).status).toBe(200);
+    expect((await api('DELETE', calendarPath(`/patterns/${patternId}`), adminToken)).status).toBe(204);
+    expect((await api('DELETE', calendarPath(`/types/${typeId}`), adminToken)).status).toBe(204);
+    expect(await windowsOfS()).toEqual({ hasOverride: false, windows: [] });
+
+    const { cancellationNoticeHours, minBookingNoticeHours, bookingHorizonDays, maxFutureAppointmentsPerUser } = leftover;
+    const values = { cancellationNoticeHours, minBookingNoticeHours, bookingHorizonDays, maxFutureAppointmentsPerUser };
+    const res = await api('PUT', calendarPath('/settings'), adminToken, values);
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject(values);
+  });
+});
+
 // Explained in simple words in docs/journeys/backend/calendar-two-calendars.md.
 describe('two calendars, each with its own data (the calendar in the path)', () => {
   // A route of the calendar works on the calendar its path names, and on no other
@@ -2225,7 +2522,7 @@ describe('two calendars, each with its own data (the calendar in the path)', () 
     }
   });
 
-  it('the settings, the types and the view of a path are that calendar’s own, for its Administrator and for alice, a User of both', async () => {
+  it('the settings, the types and the view of a path are that calendar’s own, for its Administrator and for alice, a User of both; a horizon of 7 days saved in the first takes alice’s slots of X there and leaves the second’s', async () => {
     for (const [s, other] of [[first, second], [second, first]] as const) {
       const admin = administratorOf(s);
       const settings = await api('GET', calendarPath('/settings', s.calendar), admin);
@@ -2259,6 +2556,19 @@ describe('two calendars, each with its own data (the calendar in the path)', () 
     // The second calendar holds nothing but what this block made in it.
     expect(await typeNamesOf(second, brunoToken)).toEqual([second.typeName]);
     expect(((await viewOf(second, brunoToken)).days as ViewDay[])[0]!.windows).toHaveLength(1);
+
+    // The horizon cuts a User's slots in the calendar it was saved in alone: with 7 days in the
+    // first, X, 50 days ahead, offers alice nothing there and still its two hours in the second.
+    const offered = async (s: Side) =>
+      ((await viewOf(s, aliceToken)).days as ViewDay[])[0]!.slots.filter((slot) => slot.typeId === s.typeId).map((slot) => slot.start);
+    try {
+      expect((await api('PUT', calendarPath('/settings', first.calendar), adminToken, { ...first.settings, bookingHorizonDays: 7 })).status).toBe(200);
+      expect(await offered(first)).toEqual([]);
+      expect(await offered(second)).toEqual([at('20:00'), at('21:00')]);
+    } finally {
+      expect((await api('PUT', calendarPath('/settings', first.calendar), adminToken, first.settings)).status).toBe(200);
+    }
+    expect(await offered(first)).toEqual([at('20:00'), at('21:00')]);
   });
 
   it('alice books 20:00 in the first calendar and 21:00 in the second: each list and each view holds that calendar’s appointment only', async () => {

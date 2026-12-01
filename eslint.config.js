@@ -120,7 +120,10 @@ const NODE_GLOBALS = ['process', 'Buffer', 'global', 'require', '__dirname', '__
 
 export default tseslint.config(
   // '**/' so that the patterns apply inside every package (backend/, shared/), not only at the root.
-  { ignores: ['**/node_modules/', '**/.aws-sam/', '**/dist/', '**/coverage/'] },
+  // The .mjs files of frontend/tests/walk/ are the walk's runner and its report: plain scripts
+  // run by node, kept out of the lint (frontend/tests/walk/README.md). The folder's .ts files
+  // are linted.
+  { ignores: ['**/node_modules/', '**/.aws-sam/', '**/dist/', '**/coverage/', 'frontend/tests/walk/*.mjs'] },
   ...tseslint.configs.recommended,
   {
     rules: {

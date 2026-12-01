@@ -78,7 +78,16 @@ both fit into its 30 minutes; otherwise run it again before the second.
    They need Docker running. `DYNAMODB_PORT=8002` is for a machine where another project holds
    port 8000; drop it when the port is free, and use the same value in step 3.
 
-3. `DYNAMODB_PORT=8002 npm run verify -w backend`: must end with `verify PASSED … (clean tree)`.
+3. **Before a release, the release's walk first**, on the same stack, with the page running
+   too (`npm run dev -w frontend`): `DYNAMODB_PORT=8002 npm run walk -w frontend -- release`
+   walks `docs/FRONTEND_WALK.md` whole, in every language and at both widths, and must end
+   with `Green`, check 230 and 230a alone not recorded (they are the deployed page's). It
+   needs no fresh stack and restarts `local:api` itself, twice, for the walk's section 6.6:
+   the `local:api` of step 2 is ended by it and the one it leaves runs in the background
+   (`docs/COMMANDS.md` section 5). Then section 7 of the walk, by a person. A change that is
+   not a release walks what its files ask for (`-- --changed`), before its commit.
+
+   Then `DYNAMODB_PORT=8002 npm run verify -w backend`: must end with `verify PASSED … (clean tree)`.
    From now on there are **30 minutes** to deploy, and no tracked file may change.
 4. `npm run deploy -w backend` (no `--guided`, no `AlertEmail`: the other answers are in
    `backend/samconfig.toml`,
@@ -463,7 +472,9 @@ tests and looks stays inside both, but count them (the release of `v4.0.0` staye
 - `docs/FRONTEND_WALK.md` whole, in English and in Italian, at 1280 × 800 and at a real
   phone's width, 390 × 844 (the phone's width was looked at for real only for the header so
   far). Before the walk: `local:down`, `local:up`, `local:api`, `local:lambda`, then
-  `npm run seed:local -w frontend`, since the journeys empty the calendar table;
+  `npm run seed:local -w frontend`, since the journeys empty the calendar table (so it was at
+  this release; since then `npm run walk -w frontend -- release` walks it with no fresh stack,
+  section 2, step 3);
 - the smoke test locally: `DYNAMODB_PORT=8002 npm run smoke -w backend -- local` (section
   2.1), every line PASS, 2 SKIP.
 

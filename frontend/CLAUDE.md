@@ -14,16 +14,17 @@ per file); the sizes in its section 7.1. The layout: `docs/FOLDER_STRUCTURE.md` 
 commands in full (`dev`, `seed:local`, `build`, the integration tests, `deploy`):
 `docs/COMMANDS.md` sections 4, 5 and 6.
 
-After a change to the view layer, walk the screens it changes (`docs/FRONTEND_WALK.md`, by
-hand in a browser); the whole walk belongs to the full regression (root `CLAUDE.md`, "Working
-rhythm"). When a screen changes what one of its checks says, the check changes in the same
-commit. The rules for the views' tests, the page and the style sheet load on their own
+After a change to the view layer, walk the screens it changes: `npm run walk -w frontend --
+--changed` chooses from the files changed (`docs/FRONTEND_WALK.md` section 1); the whole walk
+(`-- release`) belongs to the full regression (root `CLAUDE.md`, "Working rhythm"). When a
+screen changes what one of its checks says, the check and its file of `tests/walk/` change in
+the same commit. The rules for the views' tests, the page and the style sheet load on their own
 when those files are touched (`.claude/rules/frontend-views.md`).
 
 ## Folder map
 
-- `package.json` (deps `rxjs`, `@shared-calendar/shared`; dev dep `happy-dom`; scripts `dev`,
-  `build`, `seed:local`, `typecheck`, `lint`, `test:unit`, `test:integration`, `verify`,
+- `package.json` (deps `rxjs`, `@shared-calendar/shared`; dev deps `happy-dom` and `playwright`,
+  pinned to one version; scripts `dev`, `build`, `seed:local`, `walk`, `walk:reset`, `typecheck`, `lint`, `test:unit`, `test:integration`, `verify`,
   `deploy`), `tsconfig.json` (ES2022 + DOM + DOM.Iterable, no node types), `vitest.config.ts`.
   `template.yaml` (the hosting: a private bucket behind a CloudFront distribution) and
   `samconfig.toml` (its stack's name and region).
@@ -78,13 +79,19 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   the week's "E-mail…" dialog; `daily-mail.screen.ts`, the settings' "Daily e-mail";
   `calendar-name.screen.ts`, the settings' "Calendar name").
 - `scripts/` (Node, outside the browser's lint rules): `bundle.mjs`, `build.mjs`, `dev.mjs`,
-  `seed-local.mjs`; and `deploy.sh`, the release of the page (`npm run deploy -w frontend`).
+  `seed-local.mjs`, `walk-reset.mjs` (the walk's state with no restart, `npm run walk:reset`) with
+  `walk-state.mjs`, its deciding part, and `walk-seed.mjs`, the back end's seed as data, both
+  tested in `tests/unit/scripts/`; and `deploy.sh`, the release of the page (`npm run deploy -w frontend`).
 - `tests/unit/services/`, `tests/unit/logic/` (project `unit`, in node; `zone.ts`,
   `fixtures.ts`) and `tests/unit/views/` (project `views`, `happy-dom`; `page.ts`,
   `page.test.ts`, `shell.test.ts`) mirror `src/`; `tests/unit/scripts/bundle.test.ts` (project
-  `unit`) holds the bundle's constants; `tests/integration/` (`local.ts`,
+  `unit`) holds the bundle's constants, with the tests of the walk's reset and of
+  `scripts/check-walk.mjs`; `tests/walk/` walks `docs/FRONTEND_WALK.md` in a browser
+  (`npm run walk -w frontend`; `.claude/rules/walk.md` loads with its files, and its `README.md`
+  says what a green run proves; `levels.mjs` holds which walk a change asks for), with
+  `tests/unit/walk/walk.test.ts` for its dates, its report and its levels; `tests/integration/` (`local.ts`,
   `login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
-  `change-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
+  `change-password.test.ts`, `forgot-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
   `invitations.test.ts`, `mail.test.ts` and `calendars.test.ts` (both with `local:lambda`), `mail-settings.test.ts`; `assistant.test.ts`, against the fake Claude only: `claude.ts`,
   tested in `tests/unit/integration/`) runs the services against the local stack.
 - Generated, git-ignored: `coverage/`, `dist/`.
@@ -116,7 +123,8 @@ when those files are touched (`.claude/rules/frontend-views.md`).
 ## Tests
 
 - `vitest.config.ts`: projects `unit` and `integration` like the back end (integration selects
-  files only with `RUN_INTEGRATION=1`), and `views` (`tests/unit/views/**`, environment
+  files only with `RUN_INTEGRATION=1`), `walk` (`tests/walk/*.walk.ts`, only with `RUN_WALK=1`,
+  which `npm run walk -w frontend` sets; one file at a time, each after a reset), and `views` (`tests/unit/views/**`, environment
   `happy-dom`; `unit` stays in node and does not select that folder). `test:unit` runs `unit`
   and `views` with 100 % line coverage on `src/` (`src/main.ts` left out by name);
   `test:integration` runs `integration`.

@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/calendar.test.ts` |
 | `describe` | `two calendars, each with its own data (the calendar in the path)` |
-| Tests | 1. "prepares each calendar: its Administrator saves the settings, creates a type and opens the window 20:00–22:00 on X"<br>2. "the settings, the types and the view of a path are that calendar’s own, for its Administrator and for alice, a User of both"<br>3. "alice books 20:00 in the first calendar and 21:00 in the second: each list and each view holds that calendar’s appointment only"<br>4. "an identifier of one calendar in the path of the other is the route’s plain not-found, the very answer of an identifier nobody has"<br>5. "the people of one calendar alone are 404 calendar_not_found on the other’s paths, whatever identifier the rest of the path names"<br>6. "a calendar identifier that is malformed is 400 invalid_request, and a well-formed one no calendar has is 404 calendar_not_found, for every caller"<br>7. "a path that names no calendar is no route: the local API answers 403 "Missing Authentication Token" before any function runs"<br>8. "leaves nothing of its own on X in either calendar: the appointments cancelled, the windows and the types deleted, the values of the settings put back" |
+| Tests | 1. "prepares each calendar: its Administrator saves the settings, creates a type and opens the window 20:00–22:00 on X"<br>2. "the settings, the types and the view of a path are that calendar’s own, for its Administrator and for alice, a User of both; a horizon of 7 days saved in the first takes alice’s slots of X there and leaves the second’s"<br>3. "alice books 20:00 in the first calendar and 21:00 in the second: each list and each view holds that calendar’s appointment only"<br>4. "an identifier of one calendar in the path of the other is the route’s plain not-found, the very answer of an identifier nobody has"<br>5. "the people of one calendar alone are 404 calendar_not_found on the other’s paths, whatever identifier the rest of the path names"<br>6. "a calendar identifier that is malformed is 400 invalid_request, and a well-formed one no calendar has is 404 calendar_not_found, for every caller"<br>7. "a path that names no calendar is no route: the local API answers 403 "Missing Authentication Token" before any function runs"<br>8. "leaves nothing of its own on X in either calendar: the appointments cancelled, the windows and the types deleted, the values of the settings put back" |
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT` (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys:
@@ -100,6 +100,13 @@ In the table, the test checks that:
 
 Last, for the second calendar, which nothing else wrote to: its Administrator's list of types is
 exactly `['Bruno evening']`, and their view of `X` has exactly one window.
+
+Then the horizon. The first calendar's Administrator saves a booking horizon of 7 days
+(`PUT …/settings`, `200`). The test checks that alice's view of `X` in the first calendar now
+offers no slot of its type, since `X` is 50 days ahead, and that her view of `X` in the second
+still offers 20:00 and 21:00: a view cuts a User's slots by its own calendar's horizon
+(`docs/SHARED_CALENDAR_SPEC.md` R-SLOT-03). The first side's settings are saved again in a
+`finally`, and the test checks that the first calendar offers alice its two slots again.
 
 ## Test 3: alice books in both calendars
 

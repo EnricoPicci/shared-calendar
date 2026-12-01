@@ -515,7 +515,7 @@ describe('two Administrators who must not see each other', () => {
     expect(await idOf(bUser.email)).toBe(bUser.id);
   });
 
-  it('5. alice is booked in B: in A alice’s view holds the time in busyElsewhere as a start and an end, the Administrator’s view holds nothing of it, and the Administrator’s booking of alice at that time is 409 user_busy with the very body of a User busy in A', async () => {
+  it('5. alice is booked in B: in A alice’s view holds the time in busyElsewhere as a start and an end, the Administrator’s view holds nothing of it and still offers that hour, and the Administrator’s booking of alice at that time is 409 user_busy with the very body of a User busy in A', async () => {
     const view = `/view?from=${DAY()}&to=${DAY()}`;
     type View = { busyElsewhere: Record<string, unknown>[]; appointments: { start: string; user?: { userId: string } }[]; days: { slots: { start: string }[]; busy?: { start: string }[] }[] };
 
@@ -538,6 +538,9 @@ describe('two Administrators who must not see each other', () => {
       expect(other.appointments).toEqual([]);
       expect(other.days[0]!.busy ?? []).toEqual([]);
       for (const word of await wordsOfB()) expect(res.text).not.toContain(word);
+      // The Administrator is offered the hour as a free slot like any other: a slot left out
+      // would say that somebody of A is busy somewhere else.
+      if (token === adminToken) expect(other.days[0]!.slots.map((slot) => slot.start)).toContain(BUSY_START());
     }
     // Nor does A's list of appointments of that day, of every status, hold anything of alice or of
     // B. What it may hold is carla's appointment of an earlier run of this file, cancelled.

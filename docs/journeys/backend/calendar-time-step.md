@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/calendar.test.ts` |
 | `describe` | `times on 5-minute steps and windows of whole hours (AC-45 to AC-52)` |
-| Tests | 1. "prepares the settings and the type; a pattern off the step (08:07) or not whole hours (08:05–12:00) is 400, the pattern 08:05–12:05 on S is 201"<br>2. "AC-45: step-alice sees the window 08:05–12:05 and the slots 08:05, 09:05, 10:05 and 11:05, counted from its start"<br>3. "AC-49: a one-off window 13:05–14:10 and a day’s own hours 08:05–10:30 are 400, nothing stored; times off the step are 400 too"<br>4. "AC-50: a one-off window 12:05–13:05 joins the pattern, and a second one 14:05–15:05 stands apart: slots 08:05 to 12:05, then 14:05"<br>5. "AC-46: the Administrator books step-alice 10:10–10:35: 201; the slot 10:05 has no place left, and step-alice is not offered it"<br>6. "AC-47: five minutes are enough, 11:00–11:05: 201, touching the slot 11:05 without taking it"<br>7. "AC-51: step-alice books 09:05, a slot: 201, one hour; 09:10 inside the window is 409 outside_availability"<br>8. "AC-48: the Administrator at 09:07, or until 09:52, is 400; step-alice at 10:10 is 409 outside_availability, not a slot; nothing is stored"<br>9. "leaves S empty: every appointment cancelled, the windows, the pattern and the type deleted, the settings restored" |
+| Tests | 1. "prepares the settings and the type; a pattern off the step (08:07) or not whole hours (08:05–12:00) is 400, the pattern 08:05–12:05 on S is 201"<br>2. "AC-45: step-alice and the Administrator see the window 08:05–12:05 and the slots 08:05, 09:05, 10:05 and 11:05, counted from its start"<br>3. "AC-49: a one-off window 13:05–14:10 and a day’s own hours 08:05–10:30 are 400, nothing stored; times off the step are 400 too"<br>4. "AC-50: a one-off window 12:05–13:05 joins the pattern, and a second one 14:05–15:05 stands apart: slots 08:05 to 12:05, then 14:05"<br>5. "AC-46: the Administrator books step-alice 10:10–10:35: 201; the slot 10:05 has no place left, and step-alice is not offered it"<br>6. "AC-47: five minutes are enough, 11:00–11:05: 201, touching the slot 11:05 without taking it"<br>7. "AC-51: step-alice books 09:05, a slot: 201, one hour; 09:10 inside the window is 409 outside_availability"<br>8. "AC-48: the Administrator at 09:07, or until 09:52, is 400; step-alice at 10:10 is 409 outside_availability, not a slot; nothing is stored"<br>9. "leaves S empty: every appointment cancelled, the windows, the pattern and the type deleted, the settings restored" |
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT` (`RUN_INTEGRATION=1`) |
 
 Ideas used here, explained once for all journeys: [the settings](../concepts.md#the-settings),
@@ -82,13 +82,16 @@ Then it asks three times for a Saturday pattern of that type, valid on `S` only:
 
 ## Test 2 (AC-45): the slots counted from 08:05
 
-`step-alice` asks for the day `S` (`GET /calendars/{calendarId}/view`). The test checks that:
+`step-alice`, then the Administrator, ask for the day `S` (`GET /calendars/{calendarId}/view`).
+For each of the two, the test checks that:
 
 - the day has one window, from 08:05 to 12:05, as instants;
 - the slots are exactly 08:05–09:05, 09:05–10:05, 10:05–11:05 and 11:05–12:05.
 
 A slot starts at the window's start or a whole number of hours after it
-(`docs/SHARED_CALENDAR_SPEC.md` R-SLOT-01), so the four hours of the window are four slots.
+(`docs/SHARED_CALENDAR_SPEC.md` R-SLOT-01), so the four hours of the window are four slots. The
+Administrator's view holds the same four: nobody has booked yet, and the slots do not depend on
+the role.
 
 ## Test 3 (AC-49): windows not whole hours, and times off the step
 
@@ -193,8 +196,8 @@ table, the test checks that `step-alice` still has three booked appointments.
 appointments of `step-alice` and their events. The settings are what the blocks above left. The
 `afterAll` removes `step-alice`, with its link, straight in the table and in cognito-local. The assistant's journeys use
 Saturdays of their own and need them empty of windows; this block leaves its Saturday so.
-[The block after](calendar-two-calendars.md) needs nothing of it: it works in the evening of a
-date 50 days ahead, in both seeded calendars, and looks only for its own types.
+[The block after](calendar-in-the-way.md) works on the same Saturday and needs it as this block
+leaves it: with no window and no booked appointment.
 
 ## If the block fails halfway
 

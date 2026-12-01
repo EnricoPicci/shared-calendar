@@ -10,6 +10,8 @@
     "dev": "node scripts/dev.mjs",
     "build": "node scripts/build.mjs",
     "seed:local": "node scripts/seed-local.mjs",
+    "walk": "node tests/walk/run.mjs",
+    "walk:reset": "node scripts/walk-reset.mjs",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test:unit": "vitest run --project unit --project views --coverage",
@@ -22,6 +24,7 @@
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
-    "happy-dom": "^21.0.4"
+    "happy-dom": "^21.0.4",
+    "playwright": "1.64.1"
   }
 }

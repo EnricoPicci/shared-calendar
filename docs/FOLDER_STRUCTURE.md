@@ -147,7 +147,10 @@ stays at the root.
 │   │                            # (docs/FRONTEND_ARCHITECTURE.md)
 │   ├── style.css                # the one style sheet
 │   ├── scripts/                 # Node scripts: bundle.mjs (shared esbuild options), build.mjs, dev.mjs,
-│   │                            # seed-local.mjs (a week to look at, in the local calendar); and
+│   │                            # seed-local.mjs (a week to look at, in the local calendar),
+│   │                            # walk-reset.mjs (the walk's state with no restart) with
+│   │                            # walk-state.mjs, the part of it that decides, and
+│   │                            # walk-seed.mjs, the back end's seed as data; and
 │   │                            # deploy.sh, the release of the page (npm run deploy -w frontend)
 │   ├── src/
 │   │   ├── main.ts              # the entry file of the bundle: the configuration, then the shell
@@ -210,7 +213,20 @@ stays at the root.
 │   │   ├── unit/                # mirrors src/ (plus services/fixtures.ts, logic/zone.ts and
 │   │   │                        # logic/fixtures.ts, views/page.ts); integration/claude.test.ts,
 │   │   │                        # the test of the journeys' check of which Claude is wired;
-│   │   │                        # scripts/bundle.test.ts, the bundle's constants
+│   │   │                        # scripts/bundle.test.ts, the bundle's constants, and
+│   │   │                        # scripts/walk-state.test.ts and walk-seed.test.ts, the reset's decisions and data,
+│   │   │                        # scripts/walk-rules.test.ts, the lint's rules of the walk; walk/walk.test.ts,
+│   │   │                        # the dates, the report and the levels of the walk
+│   │   ├── walk/                # the walk of docs/FRONTEND_WALK.md in a browser (Playwright),
+│   │   │                        # run by npm run walk -w frontend (run.mjs, report.mjs, and
+│   │   │                        # levels.mjs: which walk a change asks for). One
+│   │   │                        # <section>-<name>.walk.ts per section (vitest's
+│   │   │                        # project walk), on support/ (the modes, the words by key, the
+│   │   │                        # windows, the keyboard, the waits, a check, the stack, what a
+│   │   │                        # file sets up through the page or straight in the stack) and
+│   │   │                        # page/ (each screen's selectors, named once); 0-reset.walk.ts
+│   │   │                        # holds the reset and the back end's seed together; dates.ts.
+│   │   │                        # README.md says what a green run proves
 │   │   └── integration/         # login, logout and the services' journeys against the local stack;
 │   │                            # local.ts, their helpers: the sign-in by address, the two
 │   │                            # seeded calendars, the throw-away people made straight in the
@@ -220,7 +236,9 @@ stays at the root.
 │   │                            # super-user (with local:lambda);
 │   │                            # assistant.test.ts against the fake Claude, with claude.ts,
 │   │                            # the check that refuses the real one; change-password.test.ts,
-│   │                            # the change of one's own password at cognito-local
+│   │                            # the change of one's own password at cognito-local;
+│   │                            # forgot-password.test.ts, a code asked for and a new
+│   │                            # password set with it
 │   └── (generated, git-ignored) coverage/  dist/
 │
 └── shared/                      # ── what both import ─────────────────────────────────────
@@ -602,8 +620,8 @@ of that plan's section 3 exists, and the plan is done. The folder holds nothing 
 that came before the choice: its two prototypes were in a folder `prototypes/` at the root,
 outside the workspaces, and were deleted at that step (they are in git history; commit
 `f2ade74` is the last that holds them). The walk through every screen in a browser, the check
-to repeat after a later change, is `docs/FRONTEND_WALK.md`; the script that ran it in a
-headless browser is not in the repository, and no end-to-end test tool is.
+to repeat after a later change, is `docs/FRONTEND_WALK.md`, walked by hand or by the files of
+`frontend/tests/walk/` (`npm run walk -w frontend`).
 
 - **The hosting's template and the deploy command, since 2026-11-21**
   (`docs/FRONTEND_DEPLOY_PLAN.md` step 70, design `docs/FRONTEND_ARCHITECTURE.md` section 13):

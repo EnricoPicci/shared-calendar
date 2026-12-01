@@ -25,7 +25,8 @@ sections 8 and 12.3). Paths are relative to `frontend/`.
   the fields and the places of a failure: a new field or a new failure line changes a number
   there, on purpose.
 - What a screen reader says aloud, and where the keyboard is after a dialog closes (the table
-  of `docs/FRONTEND_ARCHITECTURE.md` section 8), are for the walk (`docs/FRONTEND_WALK.md`).
+  of `docs/FRONTEND_ARCHITECTURE.md` section 8), are for the walk (`docs/FRONTEND_WALK.md`,
+  `npm run walk -w frontend -- --changed`).
 
 ## Every view's test
 

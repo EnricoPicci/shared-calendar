@@ -51,7 +51,11 @@ the scripts themselves win, and this document is fixed.
   seeds them (tables `hello-messages`, `calendar`, `assistant` and `mail`, the first and the last
   two empty; the pool of people, its app client, the group `superuser`; the six people and the
   two calendars of "The local accounts" below, with their links in `calendar`) and writes
-  `env.local.json`. Idempotent; rerun it after a change to `local-seed.sh`. Its last line but one says which Claude it wired: the fake, or the real one
+  `env.local.json`. Idempotent; rerun it after a change to `local-seed.sh`. The seed alone,
+  `DYNAMODB_PORT=… bash backend/scripts/local-seed.sh`, runs on a stack that is up without
+  touching a container (about 28 s): it keeps a table it finds, with what is in it, writes the
+  six people and the two calendars again, and writes `env.local.json` again with the same
+  content, so `local:api` needs no restart. `npm run walk:reset -w frontend` (section 5) uses it. Its last line but one says which Claude it wired: the fake, or the real one
   when `ANTHROPIC_API_KEY` is set in the shell (section 3.4). The line before it says the daily
   limit, the model and the effort.
 - `npm run local:api -w backend`: builds and serves the API on http://127.0.0.1:3000
@@ -199,6 +203,10 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   container starts on its first request (a second or two) and stays warm after. With every
   function started at once (`EAGER`), sam's start-up stalled now and then at about 37 functions,
   with nothing in its log.
+- **The API stops answering on a function's first request**, now and then, also with `LAZY`:
+  the log's last line is "Invoking <function>.handler" for a function with no container yet
+  (`docker ps` shows none for it), and every later request waits. The cause is not found.
+  Restart `local:api`; the journeys or the walk that were running are run again.
 - **Leftover Lambda containers.** `sam local` (warm containers) starts extra Lambda
   containers besides its warm ones and leaves them running when it stops. `local-api.sh` removes
   every container labelled `sam.cli.container.type=lambda` on the `shared-calendar-local`
@@ -420,7 +428,7 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   journeys write the two seeded calendars and their links again after emptying the table.
 - `DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w frontend`: runs `frontend/tests/integration`
   (`login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
-  `change-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
+  `change-password.test.ts`, `forgot-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
   `invitations.test.ts`, `calendars.test.ts`, `mail.test.ts`, `mail-settings.test.ts` and `assistant.test.ts`: the services against cognito-local on 9229
   and the API on 3000, `docs/FRONTEND_SERVICES.md` section 14; the sign-out's is its section
   20.9: `alice` only, no table touched, every session it opens signed out at its end; the mail's needs
@@ -437,8 +445,10 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   appointments and ends an account left in no calendar), first
   too, so a run can follow a failed one. The people made that way: `fe-calendar`,
   `fe-calendar-b`, `fe-password`, `fe-mail`, the assistant's three, `fe-two` (a User of both
-  seeded calendars), and three in no calendar, `fe-first` (the first sign-in, given a temporary
-  password by `setTemporaryPassword`), `fe-language` and `fe-answer`.
+  seeded calendars), and four in no calendar, `fe-first` (the first sign-in, given a temporary
+  password by `setTemporaryPassword`), `fe-language`, `fe-answer` and `fe-forgot` (the forgotten
+  password: `forgot-password.test.ts` reads its code in cognito-local's data file under
+  `backend/.cognito/db`, so it runs on the machine of the stack).
   `change-password.test.ts` changes the password of `fe-password` only, never
   of `admin` or `alice`. **Four blocks invite, since an invitation is their story**
   (`docs/FRONTEND_SERVICES.md` section 14.13): `the invitation` of `login.service.test.ts`
@@ -556,11 +566,79 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     it created, never a token or a password. Appointments cannot be deleted through the API.
   - **After the back end's calendar journeys the seed adds to what they left**: they empty the
     table and then leave their own data in it, and the seed keeps a type of its names and
-    leaves out a pattern that would overlap. The seed's calendars as it alone makes them come back with a new stack (`local:down`, `local:up`, `local:api`: the
-    table is in memory) and then `seed:local`; so the root `verify` and a walk through the pages
-    (`docs/FRONTEND_WALK.md`) need a restart between them.
+    leaves out a pattern that would overlap. The seed's calendars as it alone makes them come back with
+    `npm run walk:reset -w frontend` (below), with no restart; `npm run walk -w frontend` runs
+    it by itself, so the root `verify` and a walk can follow each other.
   - Its date arithmetic imports `shared/src/calendar/time.ts` in node (Node ≥ 22.18, type
     stripping), like the smoke test's.
+- `npm run walk -w frontend` (`frontend/tests/walk/run.mjs`): walks `docs/FRONTEND_WALK.md` in
+  a browser without a window, by the files of `frontend/tests/walk/`, and reports each check.
+  - **Once per machine**, after `npm ci`: `npx playwright install chromium` fetches the browser
+    of the pinned Playwright (about 570 MB, kept outside the repository, in the user's cache).
+    After a change of Playwright's version, the same command again.
+  - Needs the stack running and the page: `local:up`, `local:api`, `local:lambda` (once
+    `local:api` has built), `dev`; and `DYNAMODB_PORT` as for every command. It says which of
+    them does not answer and stops. **It needs no fresh stack and no seed**: every file runs
+    `walk:reset` (below) before its first check and the runner once more after the last file,
+    so it can follow another walk or the root `verify`, and it leaves the stack as seeded.
+    **Whatever was in the three tables is lost.**
+  - One file a section (`*.walk.ts`, vitest's project `walk`), each in the modes `run.mjs`
+    lists for it: every section in English at 1280 × 800; section 2 in Italian and at
+    390 × 844 too; the files whose section holds a check written for a phone's width at
+    390 × 844 too; the languages themselves in Italian; the look of every screen in English, in
+    Italian and in the padded test language at both widths. The whole of it takes about seven minutes; the whole English walk about six and a half, the texts' walk a minute and a half, a screen's walk from 40 seconds to two minutes. At the end: one
+    line per check and mode, the checks of the document no file recorded, the time of each
+    mode; it exits 1 when a check is no or not run, or a file failed.
+  - **Less than the whole walk**, by what follows `--` (which walk for which change:
+    `docs/FRONTEND_WALK.md` section 1; the tables are `frontend/tests/walk/levels.mjs`):
+    - `-- --changed` walks what the files changed since the last commit ask for, the ones git
+      does not know yet included, and first says what each file asks for; `-- --changed
+      <commit>` compares with another commit, `-- --changed <a>..<b>` asks for the files
+      changed between two. A change that asks for nothing walks nothing and needs no stack.
+      The back end's files choose no walk: when a change alters a route's answer that a screen
+      shows, name the screen.
+    - `-- screen <name> [<name>…]` walks the sections of those screens (`login`, `calendars`,
+      `week`, `appointments`, `mail`, `me`, `assistant`, `password`, `settings`, `users`,
+      `availability`, `all-calendars`, `language`) and the look of every screen at 390 × 844.
+    - `-- texts` walks section 2 and section 6.7 in all their modes.
+    - `-- english` walks every section in English, section 6.7 as it is written.
+    - `-- release` walks every file in every mode, section 6.6 included (as `--mail-off`).
+    - `--plan` beside any of these says what would be walked and walks nothing.
+    - A walk shorter than the document prints its own checks alone, not the ones it left.
+  - `-- --file <name>` (`-- --file 2-sign-in`) runs one file alone, in its modes: 15 s for
+    section 2 in its four. `TAG=<tag>` names what the run creates (`walk-<tag>-a`,
+    "Walk <tag>"); a run without it makes its own.
+  - `-- --mail-off` also walks section 6.6 (checks 257 to 260): its file **stops whatever
+    serves port 3000**, starts `local:api` in the background with `MAIL_STAGE` `off`, and after
+    two checks starts it again with `on`, about 45 s in all. A `local:api` running in a terminal is ended by
+    it, and the one it leaves writes to a file of the temporary folder, whose path it prints.
+  - **What a green run proves and what it does not**, and each file's modes:
+    `frontend/tests/walk/README.md`. It writes `results-<tag>.jsonl` and `shots/`
+    in that folder, both git-ignored.
+  - Never while the integration tests of either package run: they share the one local stack.
+- `npm run walk:reset -w frontend` (`frontend/scripts/walk-reset.mjs`): puts the local stack in
+  the state `docs/FRONTEND_WALK.md` section 1 asks for, with no restart, in about 2 s.
+  - It empties the tables `calendar`, `assistant` and `mail` (so the calendars' data, the
+    conversations and the day's counts of messages, mails and invitations start again), ends
+    every account of cognito-local but the six seeded ones, writes what
+    `backend/scripts/local-seed.sh` writes (the six people with their passwords and details and
+    no language, the two calendars and their links; from `frontend/scripts/walk-seed.mjs`,
+    since the seed itself takes half a minute), forgets the fake mail's mails, runs `seed:local`, then reads the state back
+    and says it is the walk's, or exits 1 naming what differs.
+  - `-- --seed` runs the back end's seed itself in the place of the reset's own writing
+    (about 27 s). The walk's file `0-reset.walk.ts` compares the two results item by item, so
+    a change to the seed that the reset lacks fails the walk.
+  - **Whatever was in the three tables is lost**, a calendar made by hand included. It refuses
+    any address that is not on this machine, and it stops and starts no container.
+  - **What it does not reset:** the table `hello-messages`; what a running `local:api` was
+    started with (after a hand-made change of `MAIL_STAGE`, `env.local.json` says `on` again
+    while the API still runs with `off` until its restart); the sessions of a browser that is
+    signed in (the page of a person whose account was ended, or whose password was put back,
+    must be reloaded) and what the browser itself remembers, the language of the sign-in
+    screen; cognito-local's log, where the codes and temporary passwords of earlier runs stay;
+    the files a walk wrote (`results-<tag>.jsonl`, `shots/`); a stalled `sam local` (section
+    3.3), which only a restart of `local:api` cures.
+  - Never while the integration tests of either package or a walk run.
 - `API_URL=… COGNITO_URL=… CLIENT_ID=… [DEFAULT_LANGUAGE=it] npm run build -w frontend` (`frontend/scripts/build.mjs`):
   writes `frontend/dist/` (git-ignored, emptied first): `index.html`, `style.css`, `app.js`
   (minified) and `app.js.map`, and prints their sizes. The three values come from the

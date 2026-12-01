@@ -40,7 +40,7 @@ one that is fixed:
 
 - `README.md` (the newcomer's entry point), `docs/COMMANDS.md` (every command with its notes,
   the local stack's quirks), `docs/RUNBOOK.md` and `docs/CUSTOM_DOMAIN.md` (the operator's steps).
-- `docs/FRONTEND_WALK.md`: every screen walked by hand in a browser (the full regression).
+- `docs/FRONTEND_WALK.md`: every screen walked in a browser; which walk for which change: section 1.
 - `docs/journeys/`: the integration journeys in simple words, one page per `describe` block,
   written and checked with the project skill `explain-journey`. When a journey changes, its
   page changes in the same commit.
@@ -50,7 +50,7 @@ one that is fixed:
 ## Working rhythm
 
 - One plan step at a time. Its acceptance check: `typecheck`, `lint`, `test:unit`, the journeys
-  the step adds or changes, a look at the screens it changes; the full regression (`verify`,
+  the step adds or changes, the walk of the screens it changes; the full regression (`verify`,
   every journey, `docs/FRONTEND_WALK.md`, `smoke`) only before a deploy and after the last step.
   Report honestly (failures too), stop for review before the next step. Commit only when asked.
 - End every task with one or two simple sentences on what was done, then say plainly what the
@@ -149,6 +149,7 @@ DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w frontend
 
 npm run dev -w frontend                             # the page on http://localhost:5173, foreground
 npm run seed:local -w frontend                      # a week to look at, in the local calendar
+npm run walk -w frontend -- --changed               # the walk the uncommitted change asks for
 ```
 
 - One package: add `-w backend`, `-w frontend` or `-w @shared-calendar/shared`. A script's own
@@ -162,11 +163,10 @@ npm run seed:local -w frontend                      # a week to look at, in the 
 What goes wrong most often:
 
 - **The back end's calendar journeys empty the local `calendar` table first**, and `verify`
-  runs them: calendar data made by hand is lost, and afterwards `seed:local` does nothing.
-  Before a walk through the pages, restart the stack (`local:down`, `local:up`, `local:api`),
-  then `seed:local`.
-- Never run the back end's and the front end's integration tests at the same time: they share
-  one local stack and nothing prevents it.
+  runs them: calendar data made by hand is lost. `npm run walk:reset -w frontend` puts the
+  seed's state back with no restart, **emptying the local tables**; the walk runs it itself.
+- Never run the back end's integration tests, the front end's or the walk at the same time:
+  they share one local stack and nothing prevents it.
 - After `npm run build -w backend`, restart `local:api`. Always build through npm, never a raw
   `sam build`.
 - In a Codespace, and for the shell's own quirks: `docs/COMMANDS.md` sections 1 and 3.3.

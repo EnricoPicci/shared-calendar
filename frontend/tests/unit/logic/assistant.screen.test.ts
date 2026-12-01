@@ -674,6 +674,27 @@ describe('AssistantScreen', () => {
       expect(last()).toMatchObject({ proposal: null, news: 'Nothing was changed.\nWhat then?' });
     });
 
+    it('a message while it waits answered with a new proposal: the block is the new one with its buttons offered, no notice is added, nothing was confirmed, and "Confirm" then names the new one', () => {
+      const { screen, service, opened, answered, calls, last } = screenOf();
+      opened(waiting({ messages: [message(1, 'person', 'book it')] }));
+      // A typed "yes" is a message like any other: it is sent, and confirms nothing.
+      screen.send('yes');
+      expect(calls()).toEqual({ ...NO_CALLS, load: 1, send: 1 });
+      const NEXT_ID = '01ARZ3NDEKTSV4RRFFQ69G5FAW';
+      const next = { ...proposal(null), proposalId: NEXT_ID, actions: [{ summary: 'the same change, asked again', outcome: null, error: null }] };
+      answered('send', waiting({ proposal: next, remainingToday: 7, messages: [message(2, 'person', 'yes')] }));
+      expect(last().proposal).toEqual({ question: 'Shall I make this change?', confirmLabel: 'Confirm', declineLabel: "Don't", actions: [{ summary: 'the same change, asked again', outcome: '' }], buttons: 'offered' });
+      expect(last()).toMatchObject({ canSend: true, progress: null, failure: null, remaining: '7 messages left today' });
+      // The proposal it took the place of was dropped in silence: the conversation holds the two
+      // messages of the person and no notice.
+      expect(last().messages.map((m) => [m.from, m.text])).toEqual([['person', 'book it'], ['person', 'yes']]);
+      expect(calls()).toEqual({ ...NO_CALLS, load: 1, send: 1 });
+
+      screen.decline();
+      expect(service.decline).toHaveBeenCalledWith(NEXT_ID);
+      expect(service.confirm).not.toHaveBeenCalled();
+    });
+
     it('with no proposal, or one that no longer waits, confirm() and decline() do nothing', () => {
       const { screen, opened, calls } = screenOf();
       opened(working({ proposal: proposal(null) })); // a confirmation is under way elsewhere

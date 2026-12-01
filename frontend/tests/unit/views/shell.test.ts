@@ -863,6 +863,31 @@ describe('the navigation', () => {
     expect(find('#week .zone-name').textContent).toBe('Europe/Rome');
   });
 
+  it('a window that starts at five past the hour: the Administrator\'s week draws it with its four slots, each from five past to five past', async () => {
+    // Sunday 22 November, Studio 08:05 to 12:05 on Rome's clock, as the server answers it: the
+    // slots are the hours counted from the window's start.
+    const at = (time: string) => `2026-11-22T${time}:00.000Z`;
+    const slots = [['07:05', '08:05'], ['08:05', '09:05'], ['09:05', '10:05'], ['10:05', '11:05']].map(([start, end]) => ({ start: at(start!), end: at(end!), typeId: STUDIO, capacity: 1, placesLeft: 1 }));
+    const sunday = { date: '2026-11-22', windows: [{ start: at('07:05'), end: at('11:05'), typeId: STUDIO, typeName: 'Studio', source: 'pattern' as const, sourceId: '01M6DMBE00PATTERN000000001' }], slots, hasOverride: false };
+    fetchMock.mockResolvedValueOnce(json(200, view('2026-11-16', { generatedAt: '2026-11-17T09:00:00.000Z' }, [sunday])));
+    mounted(ADMIN);
+    await weekDrawn();
+    const day = days()[6]!;
+    expect(day.querySelector('h3')!.textContent).toBe('Sun 22 Nov');
+    expect([...day.querySelectorAll('.window')].map((block) => block.textContent)).toEqual(['Studio']);
+    expect([...day.querySelectorAll('.slot')].map((block) => block.textContent)).toEqual(['08:05–09:05 free', '09:05–10:05 free', '10:05–11:05 free', '11:05–12:05 free']);
+    // The window is drawn from its own start, five minutes under the hour's line, and each slot
+    // is one hour tall and starts where the one before ends.
+    const placed = (block: Element) => [(block as HTMLElement).style.top, (block as HTMLElement).style.height];
+    const tops = [...day.querySelectorAll('.slot')].map((block) => parseFloat(placed(block)[0]!));
+    const heights = [...day.querySelectorAll('.slot')].map((block) => parseFloat(placed(block)[1]!));
+    expect(new Set(heights).size).toBe(1);
+    expect(tops.map((top) => Math.round((top - tops[0]!) / heights[0]!))).toEqual([0, 1, 2, 3]);
+    expect(placed(day.querySelector('.window')!)[0]).toBe(placed(day.querySelector('.slot')!)[0]);
+    // No other day has anything.
+    expect(days().slice(0, 6).every((other) => other.querySelectorAll('.block').length === 0)).toBe(true);
+  });
+
   it('the Administrator sees names, a User sees "You"', async () => {
     fetchMock.mockResolvedValueOnce(json(200, adminWeek()));
     mounted(ADMIN);
@@ -1040,6 +1065,34 @@ describe('the navigation', () => {
       expect(apiCalls()[2]).toEqual([WEEK_URL, 'Bearer access-token-alice']);
       expect(book().open).toBe(true);
       expect(html()).not.toContain('overlaps');
+    });
+
+    it('a booking refused because the person already holds that time, by an appointment the page did not have: the plain sentence with no "Book anyway", and behind the open dialog the week read again, the slot gone and the appointment there', async () => {
+      // The page's week has the slot free and no appointment: the Administrator booked it for
+      // her a moment ago, in another window.
+      fetchMock.mockResolvedValueOnce(json(200, { ...winterWeek(), appointments: [] }));
+      mounted(ALICE);
+      await weekDrawn();
+      expect([document.querySelectorAll('#week .slot').length, document.querySelectorAll('#week .appointment').length]).toEqual([2, 0]);
+
+      const hers = { ...OWN, start: '2026-11-16T07:00:00.000Z', end: '2026-11-16T08:00:00.000Z', note: 'elsewhere', cancellableUntil: null };
+      const after = winterWeek();
+      after.appointments = [hers];
+      after.days[0]!.slots = after.days[0]!.slots.slice(1);
+      fetchMock.mockResolvedValueOnce(json(409, { error: 'user_busy', message: 'The User already has an appointment at this time' }));
+      fetchMock.mockResolvedValueOnce(json(200, after));
+      find('#week .slot').click();
+      submit(find<HTMLFormElement>('#week dialog.book form'));
+
+      await vi.waitFor(() => expect(find('#week dialog.book .error').textContent).toBe('You already have an appointment at this time. To move it, change that appointment instead.'));
+      expect([book().open, find('#week dialog.book .anyway').hidden]).toEqual([true, true]);
+      // The week is read again all the same, and drawn behind the dialog, which stays as it is.
+      await vi.waitFor(() => expect(document.querySelectorAll('#week .appointment')).toHaveLength(1));
+      expect(apiCalls()[2]).toEqual([WEEK_URL, 'Bearer access-token-alice']);
+      expect([find('#week .appointment .time').textContent, find('#week .appointment .who').textContent, find('#week .appointment .note').textContent]).toEqual(['08:00–09:00', 'You', 'elsewhere']);
+      expect([...document.querySelectorAll('#week .slot')].map((slot) => slot.textContent)).toEqual(['14:00–15:00 free']);
+      expect([book().open, find('#week dialog.book .error').textContent, find('#week dialog.book .anyway').hidden]).toEqual([true, 'You already have an appointment at this time. To move it, change that appointment instead.', true]);
+      expect(html()).not.toContain('The User already');
     });
 
     it('a User cancels an appointment from its detail: the call, the dialog closed, the week loaded again', async () => {
@@ -2957,6 +3010,27 @@ describe('the navigation', () => {
         expect([part('form.choose .refusal').textContent, part('.shown').hidden, sent()]).toEqual(['A date before today cannot be changed. The week shows what a past day had.', true, READS]);
       });
 
+      it('with a day on show, an empty date and then a date before today are each refused under the field with no request, and the day stays as it was shown', async () => {
+        await onDate();
+        const shownDay = () => [part('.shown').hidden, part('.date-words').textContent, lines('given-rows'), part('.which').textContent];
+        const before = shownDay();
+        expect(before).toEqual([false, 'Monday 23 November 2026', ['09:00 – 13:00 Studio'], APPLY]);
+        for (const [typed, sentence] of [
+          ['', 'Choose a date.'],
+          ['2026-11-18', 'A date before today cannot be changed. The week shows what a past day had.'],
+        ] as const) {
+          field('.one-date form.choose', 'date').value = typed;
+          submit(part<HTMLFormElement>('form.choose'));
+          expect([part('form.choose .refusal').textContent, sent(), shownDay()]).toEqual([sentence, [...READS, GET_DAY], before]);
+        }
+        // The date shown again: the refusal goes, and the day is asked for once more.
+        field('.one-date form.choose', 'date').value = DATE;
+        fetchMock.mockResolvedValueOnce(dayOf());
+        submit(part<HTMLFormElement>('form.choose'));
+        await vi.waitFor(() => expect(sent()).toEqual([...READS, GET_DAY, GET_DAY]));
+        expect([part('form.choose .refusal').textContent, shownDay()]).toEqual(['', before]);
+      });
+
       it('while the settings could not be read, "Show" is refused with that failure and no request; after "Try again" it goes', async () => {
         at('#/calendars/01M6DMBE00CA1ENDAR00000001/availability');
         fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValueOnce(typesOf()).mockResolvedValueOnce(patternsOf());
@@ -3617,6 +3691,44 @@ describe('the password, the last screen of both roles', () => {
     expect(['current', 'next', 'again'].map((name) => one<HTMLInputElement>(`[name="${name}"]`).value)).toEqual(['', '', '']);
     expect(document.querySelectorAll('#password .needs li')).toHaveLength(0);
     for (const selector of ['.current-field .hint', '.again-field .hint', 'form.change-password .failure']) expect(one(selector).textContent, selector).toBe('');
+    for (const secret of [CURRENT, NEXT]) expect(html()).not.toContain(secret);
+  });
+
+  it('back on the screen after the week, and then at #/password outside a calendar: the three fields empty, the hints of a first visit, the button out of use, and nothing asked of Cognito', async () => {
+    shown(ALICE);
+    // The form as a person finds it: what is under each field, the conditions still to meet, the button.
+    const form = () => ({
+      fields: ['current', 'next', 'again'].map((name) => one<HTMLInputElement>(`[name="${name}"]`).value),
+      hints: [one('.current-field .hint').textContent, one('.again-field .hint').textContent],
+      needs: [...document.querySelectorAll('#password .needs li')].map((li) => li.textContent),
+      refused: [one('.current-field .refusal').textContent, one('form.change-password .failure').textContent],
+      disabled: one<HTMLButtonElement>('.submit').disabled,
+    });
+    const first = form();
+    expect(first).toEqual({
+      fields: ['', '', ''],
+      hints: ['Type the password you use now.', 'Type the new password once more.'],
+      needs: ['At least 12 characters.', 'An upper-case letter, A to Z.', 'A lower-case letter, a to z.', 'A digit, 0 to 9.', expect.stringMatching(/^One of these symbols:/)],
+      refused: ['', ''],
+      disabled: true,
+    });
+
+    fill(CURRENT, NEXT, 'Next-Password-2');
+    expect(form()).not.toEqual(first);
+    links()[0]!.click();
+    await vi.waitFor(() => expect(find('#password').hidden).toBe(true));
+    links().at(-1)!.click();
+    await vi.waitFor(() => expect(find('#password').hidden).toBe(false));
+    expect([window.location.hash, form()]).toEqual(['#/calendars/01M6DMBE00CA1ENDAR00000001/password', first]);
+
+    // The same screen outside a calendar.
+    fill();
+    window.location.hash = '#/password';
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await vi.waitFor(() => expect(window.location.hash).toBe('#/password'));
+    expect([find('#password').hidden, find('#week').hidden, form()]).toEqual([false, true, first]);
+    expect(links().at(-1)!.getAttribute('aria-current')).toBe('page');
+    expect(cognitoCalls()).toHaveLength(0);
     for (const secret of [CURRENT, NEXT]) expect(html()).not.toContain(secret);
   });
 
