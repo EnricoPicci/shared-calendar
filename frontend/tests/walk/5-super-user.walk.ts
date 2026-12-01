@@ -304,7 +304,9 @@ describe('5 A super-user', () => {
     await says(app.calendarName, NAME);
     await becomes(() => api(from), [`PUT /api/calendars/${calendarId} 200`, 'GET /api/calendars 200']);
     await tabTo(page, naming.name);
-    await page.keyboard.press('End');
+    // The keyboard arrives with the whole name selected. The right arrow puts the caret after
+    // it; the End key would not where the page has more below the field to scroll to.
+    await page.keyboard.press('ArrowRight');
     await page.keyboard.type('x');
     await gone(naming.saved);
     await page.keyboard.press('Backspace');

@@ -6,7 +6,7 @@ key and alarm, the one-time
 setup done during plan step 11 that is easy to forget, what to tell a person about their
 password (section 6), and the day-to-day of several calendars: a super-user made and removed, a
 deletion that is stuck, an account left over, a daily mail that did not start, the daily deletion of old appointments (section 7). What to do when personal data may have been exposed is section 8. The
-release of several calendars, `v4.0.0`, is section 2.5. The tools a machine needs, with their
+release of several calendars, `v4.0.0`, is section 2.5, that of the GDPR changes, `v4.2.0`, section 2.6. The tools a machine needs, with their
 versions, are in `README.md`, "Prerequisites". The why behind each rule is in `docs/ARCHITECTURE.md` and `CLAUDE.md`. Which AWS
 identity to sign in with (Identity Center user, root, Builder ID) is in `docs/AWS_ACCOUNTS.md`.
 
@@ -718,6 +718,76 @@ the only copy of the old appointments.
 - The branches `gdpr` and `whatsapp` merge the new `main` in their own sessions.
 
 ---
+
+### 2.6 The release of the GDPR changes, `v4.2.0`
+
+The release of `docs/GDPR_PLAN.md` step y6, from the branch `gdpr`: the API, then the page.
+**Each step is taken on the Product Owner's word, one at a time.** Its record is section 5.15.
+
+**What the release is, in plain words.** Nothing is migrated and nothing a person stored is
+changed by the deploy itself. The API gains two routes (a calendar's own privacy notice), one
+function with no route (the retention, with its role, its daily timer, the timer's role, its
+log group and its alarm), and the table of the Hello World messages starts to delete each
+message a week after it was written. The page gains the privacy notice at `#/privacy`, its
+links, the optional postal address and the calendar's own notice. **The page is released
+right after the API**: the old page asks for an address that the new API no longer needs, and
+works meanwhile.
+
+**Y1. `main` merged into the branch, if it moved.** `git fetch`, then `git merge origin/main`.
+
+**Y2. The full regression**, on the commit to be deployed, clean tree, with `local:up`,
+`local:api`, `local:lambda` and `npm run dev -w frontend` running:
+
+- `DYNAMODB_PORT=8002 npm run walk -w frontend -- release`: `Green`;
+- `docs/FRONTEND_WALK.md` section 7, by a person, for the screens this release changes: the
+  notice at `#/privacy` in both languages, "Settings" with the calendar's notice, an
+  invitation's "Privacy of this calendar";
+- `DYNAMODB_PORT=8002 npm run smoke -w backend -- local`;
+- the root `DYNAMODB_PORT=8002 npm run verify`, last: it stamps the 30 minutes of the deploy.
+
+**Y3. The API's change set, read before it is executed** (section 2, step 4). Expected:
+
+| Change | Resources |
+|---|---|
+| **Add** | `RetentionFunction`, `RetentionRole`, `RetentionLogGroup`, `RetentionSchedule`, `RetentionScheduleRole`, `RetentionErrorsAlarm` |
+| **Modify** | `MessagesTable` (its time to live switched on: a change in place, never a replacement); every function (new code); the HTTP API and its stage (two routes); the permissions of the two new routes are **Add** |
+| **Remove**, **Replace** | none. One on `PeoplePool`, `PeoplePoolClient` or a table: answer N |
+
+**Y4. `npm run deploy -w backend`**, then **Y5. the smoke test against the cloud**, by the
+operator in their own terminal (section 2, step 5): every line PASS.
+
+**Y6. `npm run deploy -w frontend`** (section 2, step 6), inside the 30 minutes of Y2's
+`verify`, or after a new `verify`.
+
+**Y7. A look at the deployed page**, by the operator: `#/privacy` with nobody signed in, in
+English and in Italian, naming who runs the platform; the link "Privacy" under the sign-in
+and under a screen; signed in as an Administrator, "Settings", a notice of the calendar saved
+and read again with "Privacy of this calendar"; "My details" saved with the address emptied.
+
+**Y8. The Hello World messages written before this release are deleted, once.** They carry no
+`expiresAt`, so the table's time to live never deletes them. In a terminal set up as in
+section 1, the count first, then the deletion:
+
+```bash
+T=shared-calendar-api-hello-messages
+aws dynamodb scan --table-name "$T" --filter-expression "attribute_not_exists(expiresAt)" --select COUNT --query Count --region eu-north-1
+aws dynamodb scan --table-name "$T" --filter-expression "attribute_not_exists(expiresAt)" \
+  --projection-expression messageId --query 'Items[].messageId.S' --output text --region eu-north-1 \
+  | tr '\t' '\n' | while read -r id; do
+      [ -n "$id" ] && [ "$id" != None ] && aws dynamodb delete-item --table-name "$T" \
+        --key "{\"messageId\":{\"S\":\"$id\"}}" --region eu-north-1
+    done
+```
+
+The first command again must answer `0`. The messages the smoke test of Y5 wrote carry an
+expiry and are not touched; the smoke test deletes its own.
+
+**Y9. The first run of the retention**, the morning after (03:15 UTC): its lines in the log
+group `/aws/lambda/shared-calendar-api-retention` (section 7.6), one a calendar and one for
+the run, `outcome` `done`. On a platform this young it deletes nothing.
+
+**Y10. The record** (section 5.15), `README.md` "Versions", the tag `v4.2.0` on the record's
+commit, `gdpr` merged into `main`, both pushed with the tag.
 
 ## 3. Deploying from scratch (new stack, new account or after deleting it)
 
