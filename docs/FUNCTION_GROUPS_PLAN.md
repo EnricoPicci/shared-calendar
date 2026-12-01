@@ -1,8 +1,11 @@
 # Back end: the 44 routes in eight functions (implementation plan)
 
-**Version:** v1 (2026-12-01): the plan, after the Product Owner's answers to two questions
-(section 2). No step done.
-**Brief:** `prompts/perm-p02-plan-the-seven-functions.md`.
+**Version:** v2 (2026-12-01): step g1 done, the mechanism and the two checks, nothing grouped;
+the trial of `sam local` answered (section 7). The rhythm agreed for the rest: g2 to g5 in one
+run, a commit a step, then g6 alone. v1 (2026-12-01): the plan, after the Product Owner's
+answers to two questions (section 2).
+**Brief:** `prompts/perm-p02-plan-the-seven-functions.md`; step g1,
+`prompts/perm-p03-step-g1-the-mechanism-and-the-two-checks.md`.
 **Governed by:** `docs/ARCHITECTURE.md`, `docs/CONVERSATIONAL_ARCHITECTURE.md`,
 `docs/FOLDER_STRUCTURE.md`; the choice and its reasons are `docs/FUNCTION_COUNT_OPTIONS.md`
 (option D, its section 4.4, with `deleteCalendar` kept alone). On any conflict the governing
@@ -115,7 +118,7 @@ so in its v4.
   for each of the eight functions, its route keys and the handler file of each. It is "its own
   list" of the lint rule, and the test ties three things to it: the template's events, the
   entries' tables, and each table's handler. A new route is then one line there, one event
-  in the template and one line in an entry.
+  in the template and one line in an entry. **Built as proposed in step g1.**
 - **F9. The limit of a function's resource policy is 20 KB and cannot be raised**: AWS Lambda
   Developer Guide, "Lambda quotas", table "Function configuration, deployment, and
   execution", row "Function resource-based policy", and the re:Post article "How do I resolve
@@ -375,6 +378,37 @@ Does not: group a function, change `backend/template.yaml` or `local-seed.sh`, t
 
 **Check:** the short one; the trial's answer in the report.
 
+**As done (2026-12-01).** Changes under `backend/src/lib`, `backend/tests/unit`,
+`backend/vitest.config.ts`, `eslint.config.js`, `scripts/` and the documents; nothing in
+`backend/template.yaml`, in a handler or in a script of the local stack. The check: typecheck,
+lint and the unit tests of the three packages green, 100 % line coverage held.
+
+- `byRoute` passes the Lambda context on with the event: `sendAssistantMessage` and
+  `confirmProposal` take it. Its error line holds `requestId`, `route`, `outcome` and `status`.
+- The readers and the comparison of the test of the routes are a file of their own,
+  `backend/tests/unit/lint/functionRoutes.ts`, beside the test. An entry's table is **read from
+  the entry's text**, so an entry file has one shape: each handler imported as
+  `import { handler as getMe } from '../handlers/getMe'`, and one line a route,
+  `'GET /me': getMe,`, inside `byRoute({ … })`. A line that names something else is reported
+  as a handler the entry does not import.
+- The lint rule refuses more than the plan lists: an import of types only, `export … from`
+  and `import x = require()`, beside a handler of another function, a module of
+  `src/assistant` or of `src/lib`, a package, `import()` and `require()`. A file of
+  `backend/src/functions` that is no function of `FUNCTION_ROUTES` may import no handler at all.
+  Tried on two throw-away entries: lint refused the foreign handler, the test of the routes
+  refused both files as entries of no grouped function.
+- **The trial.** `GetMeFunction` given a second event, `GET /me-trial`, built and served by a
+  second `sam local start-api` on port 3010, beside the stack another worktree was running,
+  against the same emulators. `sam local` mounted the function at both paths; four calls,
+  two a path, answered `200`; the handler's log lines say `route` `GET /me` twice and
+  `GET /me-trial` twice, so **each event carries its own route key**; and **one container**
+  served both routes (two were started in all, the authorizer's and this one; the first call
+  took 1.1 s, the next three 30 to 75 ms). The change was thrown away and the two containers
+  removed. `sam local` serves a function of several events: the plan goes on.
+- Not done: the optional read of a function's policy in the cloud (the operator's). The root
+  `CLAUDE.md` still lists the folders under 100 % line coverage without `backend/src/functions`,
+  which is empty: it is added in step g2, with the rule on roles.
+
 ### Step g2 — `read`
 
 Builds `src/functions/read.ts`; in the template `ReadFunction`, `ReadRole` and
@@ -556,7 +590,7 @@ the operator's look; the searches of D clean.
 
 | What | Where it is answered |
 |---|---|
-| What `sam local start-api` does with a function of several `HttpApi` events | The trial of step g1 |
+| What `sam local start-api` does with a function of several `HttpApi` events | **Answered in step g1**: one container, the right route key in each event |
 | Whether `EAGER` holds with nine containers, and whether the `LAZY` stall is gone | Step g5 |
 | The real size of a route's statement in a function's policy | Step g1 (optional read), step g6 part D |
 | Whether callers see a `500` while the routes move, and for how long | Step g6 part C; the access log says |

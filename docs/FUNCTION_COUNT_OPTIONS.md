@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v4 — **planned** (2026-12-01): the plan is `docs/FUNCTION_GROUPS_PLAN.md`, whose sections 3 and 4 correct this document where planning found it wrong or incomplete (the change log's v4 row, and the notes marked "Planning found" below). v3 — **recommendation accepted** (2026-12-01): option D, with `deleteCalendar` kept alone (the first of the "two knobs" of section 4.4): eight functions for the 44 routes. The plan is asked by the brief `prompts/perm-p02-plan-the-seven-functions.md`; until its steps merge it into `docs/ARCHITECTURE.md`, nothing is changed: no code, no template, no test. v1 — proposal (2026-12-01, brief `prompts/perm-p01-explore-ways-to-reduce-the-functions.md`) |
+| Status | v5 (2026-12-01): step g1 of the plan done, a note in section 7. v4 — **planned** (2026-12-01): the plan is `docs/FUNCTION_GROUPS_PLAN.md`, whose sections 3 and 4 correct this document where planning found it wrong or incomplete (the change log's v4 row, and the notes marked "Planning found" below). v3 — **recommendation accepted** (2026-12-01): option D, with `deleteCalendar` kept alone (the first of the "two knobs" of section 4.4): eight functions for the 44 routes. The plan is asked by the brief `prompts/perm-p02-plan-the-seven-functions.md`; until its steps merge it into `docs/ARCHITECTURE.md`, nothing is changed: no code, no template, no test. v1 — proposal (2026-12-01, brief `prompts/perm-p01-explore-ways-to-reduce-the-functions.md`) |
 | Scope | How many Lambda functions the back end has, how its routes are shared among them, and what that does to the template, the local stack, the cold starts, the build and the deploy, and to the security claims that rest on IAM |
 | Not in scope | The API contract (same paths, same answers), `frontend/` and `shared/`, the tables, the pool of people, the mailer's wildcard (`docs/EMAIL_PLAN.md` step m10). The one measure taken in the cloud is a read of the functions' logs (section 2.6) |
 | Depends on | `backend/template.yaml` and `docs/ARCHITECTURE.md` sections 4, 7 and 11 as they are at commit `6317c39`; `eslint.config.js`; `docs/COMMANDS.md` section 3 |
@@ -11,6 +11,7 @@
 
 | Version | Date | Change |
 |---|---|---|
+| v5 | 2026-12-01 | Section 7: what `sam local` does with a function of several routes, tried in step g1 of `docs/FUNCTION_GROUPS_PLAN.md`. |
 | v4 | 2026-12-01 | Corrections found while planning (`docs/FUNCTION_GROUPS_PLAN.md` section 3), each as a note "Planning found" where it applies; the text around them is still v2's. Section 4.4: `mailStart` without `deleteCalendar` holds no write of the calendar, and `AdminCreateUser` is then held by eight routes, not nine; the test of `GATED_HANDLERS` reads the template and must be rewritten, though the list and the rule are unchanged; three routes of `assistant` get the heavier bundle of the two that ask Claude. Section 7: the limit of a function's resource policy read (20 KB, not adjustable); a route may answer `500` for some seconds during the deploy; nothing local proves a role. The route sets of section 2.1 and the other gains of section 4.4 were checked against the template again and hold. |
 | v3 | 2026-12-01 | A note on the status line only: the Product Owner's decisions for the plan (`deleteCalendar` alone, so eight functions for the routes, 13 functions and 14 roles in all, and `mailStart` with four routes and no write of the calendar; the names of section 4.4; one deploy at the end; no local server of our own). They are in the brief `prompts/perm-p02-plan-the-seven-functions.md`; the text below is v2's and still describes `deleteCalendar` inside `mailStart`. |
 | v2 | 2026-12-01 | Option D accepted by the Product Owner. Added: the same small server side by side with `sam local` (section 4.5), after the review of v1; the cold start as the cloud's logs give it (section 2.6), read once the choice was made, which confirms what section 6 assumed. Sections 2.3, 6 and 7 point at it. The rest is v1's text. |
@@ -624,6 +625,9 @@ the one around the accounts.
 - The cold start in the cloud after the change: today's is in section 2.6; the plan's last step reads it again.
 - The deploy's time, today and after: not measured.
 - Whether the local stack's stall goes away at 8 containers or at 26: believed, not tried.
+- What `sam local start-api` does with a function of several `HttpApi` events: **tried** (v5).
+  One container serves all its routes and each event carries its own route key
+  (`docs/FUNCTION_GROUPS_PLAN.md` step g1, "As done").
 - The limit of a function's resource policy with 18 routes: **read** (v4). 20 KB, not
   adjustable: AWS Lambda Developer Guide, "Lambda quotas", table "Function configuration,
   deployment, and execution", and the re:Post article of section 2.4, which names the number.

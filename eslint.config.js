@@ -1,6 +1,7 @@
 import tseslint from 'typescript-eslint';
 import calendarGate from './scripts/eslint-calendar-gate.mjs';
 import docReferences from './scripts/eslint-doc-references.mjs';
+import functionEntry from './scripts/eslint-function-entry.mjs';
 
 // The handlers of the routes that name a calendar in their path (the rule local/calendar-gate below).
 export const GATED_HANDLERS = [
@@ -36,6 +37,82 @@ export const GATED_HANDLERS = [
   'updatePattern',
 ].map((name) => `backend/src/handlers/${name}.ts`);
 
+// The Lambda functions that serve the routes of the API: for each function its routes, and for
+// each route (the method and the path as backend/template.yaml writes them) the file of
+// backend/src/handlers that answers it. A function holds the routes that may share one role; a
+// new route is one line here, one event in the template and, in a function of several routes,
+// one line in its entry file backend/src/functions/<name>.ts. The test
+// backend/tests/unit/lint/functionRoutes.test.ts holds the template and the entry files to this
+// list, and the rule local/function-entry below lets an entry import the handlers of its own
+// function alone.
+export const FUNCTION_ROUTES = {
+  read: {
+    'GET /me': 'getMe',
+    'GET /calendars': 'listCalendars',
+    'GET /calendars/{calendarId}/settings': 'getCalendarSettings',
+    'GET /calendars/{calendarId}/types': 'listAvailabilityTypes',
+    'GET /calendars/{calendarId}/patterns': 'listPatterns',
+    'GET /calendars/{calendarId}/view': 'getCalendar',
+    'GET /calendars/{calendarId}/appointments': 'listAppointments',
+    'GET /calendars/{calendarId}/users': 'listCalendarUsers',
+    'GET /calendars/{calendarId}/mail/settings': 'getMailSettings',
+  },
+  calendarWrite: {
+    'PUT /calendars/{calendarId}/settings': 'updateCalendarSettings',
+    'POST /calendars/{calendarId}/types': 'createAvailabilityType',
+    'PUT /calendars/{calendarId}/types/{typeId}': 'renameAvailabilityType',
+    'DELETE /calendars/{calendarId}/types/{typeId}': 'deleteAvailabilityType',
+    'POST /calendars/{calendarId}/patterns': 'createPattern',
+    'PUT /calendars/{calendarId}/patterns/{patternId}': 'updatePattern',
+    'DELETE /calendars/{calendarId}/patterns/{patternId}': 'deletePattern',
+    'PUT /calendars/{calendarId}/overrides/{date}': 'setOverride',
+    'DELETE /calendars/{calendarId}/overrides/{date}': 'deleteOverride',
+    'POST /calendars/{calendarId}/windows': 'createOneOffWindow',
+    'DELETE /calendars/{calendarId}/windows/{windowId}': 'deleteOneOffWindow',
+    'PUT /calendars/{calendarId}': 'renameCalendar',
+    'POST /calendars/{calendarId}/appointments': 'bookAppointment',
+    'PATCH /calendars/{calendarId}/appointments/{appointmentId}': 'updateAppointmentNote',
+    'POST /calendars/{calendarId}/appointments/{appointmentId}/cancel': 'cancelAppointment',
+    'POST /calendars/{calendarId}/appointments/{appointmentId}/change': 'changeAppointment',
+    'POST /me/invitations/{calendarId}/accept': 'acceptInvitation',
+    'POST /me/invitations/{calendarId}/decline': 'declineInvitation',
+  },
+  mailStart: {
+    'POST /calendars/{calendarId}/users/{userId}/invitation': 'resendInvitation',
+    'POST /calendars/{calendarId}/administrator/invitation': 'inviteAdministrator',
+    'POST /calendars/{calendarId}/mail': 'sendCalendarMail',
+    'PUT /calendars/{calendarId}/mail/settings': 'updateMailSettings',
+  },
+  accounts: {
+    'POST /calendars': 'createCalendar',
+    'POST /calendars/{calendarId}/users': 'inviteUser',
+    'DELETE /calendars/{calendarId}/users/{userId}': 'removeUser',
+    'DELETE /me/calendars/{calendarId}': 'leaveCalendar',
+  },
+  me: {
+    'PUT /me': 'updateMe',
+    'POST /hello': 'hello',
+  },
+  assistant: {
+    'POST /assistant/messages': 'sendAssistantMessage',
+    'POST /assistant/continue': 'continueAssistant',
+    'GET /assistant/conversation': 'getConversation',
+    'DELETE /assistant/conversation': 'endConversation',
+    'POST /assistant/proposals/{proposalId}/decline': 'declineProposal',
+  },
+  deleteCalendar: {
+    'DELETE /calendars/{calendarId}': 'deleteCalendar',
+  },
+  confirmProposal: {
+    'POST /assistant/proposals/{proposalId}/confirm': 'confirmProposal',
+  },
+};
+
+// The functions of FUNCTION_ROUTES that the template already holds as one function with an entry
+// file. Every route of a function that is not named here has a function of its own, whose entry
+// is its handler's file.
+export const GROUPED = [];
+
 const NODE_GLOBALS = ['process', 'Buffer', 'global', 'require', '__dirname', '__filename'].map((name) => ({
   name,
   message: 'Node global: frontend/src runs in the browser.',
@@ -53,7 +130,7 @@ export default tseslint.config(
   },
   {
     // The comment rule of CLAUDE.md ("Comments"): a reference names its document; no history tags.
-    plugins: { local: { rules: { ...docReferences.rules, 'calendar-gate': calendarGate } } },
+    plugins: { local: { rules: { ...docReferences.rules, 'calendar-gate': calendarGate, 'function-entry': functionEntry } } },
     rules: { 'local/doc-references': 'error' },
   },
   {
@@ -65,6 +142,19 @@ export default tseslint.config(
     files: GATED_HANDLERS.length > 0 ? GATED_HANDLERS : ['backend/src/handlers/no-such-handler.ts'],
     rules: { 'local/calendar-gate': ['error', { open: ['calendarConfig', 'mailConfig'] }] },
   },
+  {
+    // An entry file of a function (backend/src/functions/<name>.ts) is the whole of what its
+    // function bundles: it imports the module that picks a handler by the route and the handlers
+    // of its own routes in FUNCTION_ROUTES, nothing else (scripts/eslint-function-entry.mjs, checked
+    // by backend/tests/unit/lint/functionEntry.test.ts). This first block refuses every handler to
+    // a file of that folder; the blocks after it give each function its own list.
+    files: ['backend/src/functions/*.ts'],
+    rules: { 'local/function-entry': ['error', { handlers: [] }] },
+  },
+  ...Object.entries(FUNCTION_ROUTES).map(([name, routes]) => ({
+    files: [`backend/src/functions/${name}.ts`],
+    rules: { 'local/function-entry': ['error', { handlers: Object.values(routes) }] },
+  })),
   {
     // The Anthropic SDK is imported by one module only, backend/src/lib/anthropic.ts, the one door
     // to Claude (docs/CONVERSATIONAL_ARCHITECTURE.md section 7.2), and by that module's unit test,

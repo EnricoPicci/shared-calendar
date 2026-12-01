@@ -12,6 +12,7 @@ Paths in this file are relative to `backend/`.
 - `package.json` (name `backend`, scripts), `template.yaml`, `samconfig.toml`,
   `docker-compose.yml`, `tsconfig.json`, `vitest.config.ts`.
 - `src/handlers/`: one Lambda entry point per file.
+- `src/functions/`: the entry file of each function that serves several routes (none yet; `routes.ts` below).
 - `src/assistant/`: the assistant's core, which the assistant's handlers call.
 - `src/lib/`: back-end modules; the only place that touches the AWS SDK.
 - `tests/unit/`: vitest unit tests, mirroring `src/` (e.g. `tests/unit/lib/http.test.ts`).
@@ -225,6 +226,18 @@ Paths in this file are relative to `backend/`.
   `STARTS_AT_ONCE` (10) at a time, passing on a `now` where `MAIL_ALLOW_NOW` is `true`; it
   reads no person, settings or mark and sends no mail; it throws once every calendar was tried
   when a start failed; one log line a run, `kind: daily_start`, counts only.
+- `routes.ts`: `byRoute(table)`, the Lambda handler of a function that serves several routes:
+  it calls the handler its table names for `event.routeKey`, with the event untouched, and
+  answers `500` with the error line `unknown_route` for a key the table lacks. An entry file,
+  `src/functions/<name>.ts`, is its imports and one `byRoute({ 'GET /me': getMe, … })`, each
+  handler imported as `import { handler as getMe } from '../handlers/getMe'`.
+  **A new route** is one line in `FUNCTION_ROUTES` of `eslint.config.js` (its function, its
+  route key, its handler's file), one event in `template.yaml` and, when its function is in
+  `GROUPED`, one line in that function's entry. `tests/unit/lint/functionRoutes.test.ts` (its
+  readers and its comparison: `functionRoutes.ts` beside it) fails until the three agree; the
+  lint rule `local/function-entry` (`scripts/eslint-function-entry.mjs`, its test
+  `tests/unit/lint/functionEntry.test.ts`) refuses an entry any import but `../lib/routes` and
+  the handlers of its own routes.
 - `http.ts`: `parseJsonBody` for bodies, `parseQuery` for query strings (the object a
   `.strict()` query schema checks).
 
@@ -386,7 +399,7 @@ parameters → body →
   (`tests/integration/**/*.test.ts`). The integration project only selects files when
   `RUN_INTEGRATION=1`; otherwise it runs nothing and exits 0.
 - Unit tests mock AWS with `aws-sdk-client-mock`, never real endpoints. `test:unit` fails below
-  100 % line coverage on `src/lib` and `src/assistant`.
+  100 % line coverage on `src/lib`, `src/assistant` and `src/functions`.
 - A handler's test puts what the gate reads in the mocked table with
   `tests/unit/handlers/accessFixtures.ts` (`stubAccess`, the calendar and the links of `LINKS`;
   call it again after a stub for every `GetCommand` or `QueryCommand`), and the accounts in the

@@ -9,10 +9,11 @@ export default defineConfig({
     // Without RUN_INTEGRATION the integration project selects no files; that is not a failure.
     passWithNoTests: !runIntegration,
     // The shared libraries must stay at 100 % line coverage (docs/IMPLEMENTATION_PLAN.md step 4),
-    // and so must the assistant's core (docs/CONVERSATIONAL_ARCHITECTURE.md section 12.2).
+    // and so must the assistant's core (docs/CONVERSATIONAL_ARCHITECTURE.md section 12.2) and the
+    // entry files of the functions that serve several routes.
     coverage: {
       provider: 'v8',
-      include: ['src/lib/**/*.ts', 'src/assistant/**/*.ts'],
+      include: ['src/lib/**/*.ts', 'src/assistant/**/*.ts', 'src/functions/**/*.ts'],
       reporter: ['text', 'html'],
       thresholds: { lines: 100 },
     },

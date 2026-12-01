@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v4 (2026-11-29) — the files of the super-user's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal15) added to the tree and to section 7. v3 (2026-11-29) — the files of the person's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal14) added to the tree and to section 7. v2 (2026-11-27) — the files of the languages (`docs/MULTILANGUAGE_PLAN.md` finding F14) added to the tree and to section 3. v1 — applied on 2026-11-04 (plan step 20) |
+| Status | v5 (2026-12-01) — the folder of the entry files, `backend/src/functions/`, and the list and the two checks that go with it (`docs/FUNCTION_GROUPS_PLAN.md` step g1) added to the tree and to section 3. v4 (2026-11-29) — the files of the super-user's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal15) added to the tree and to section 7. v3 (2026-11-29) — the files of the person's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal14) added to the tree and to section 7. v2 (2026-11-27) — the files of the languages (`docs/MULTILANGUAGE_PLAN.md` finding F14) added to the tree and to section 3. v1 — applied on 2026-11-04 (plan step 20) |
 | Date | 2026-11-04 |
 | Supersedes | `docs/ARCHITECTURE.md` section 12 ("Proposed repository layout") |
 | Brief | `prompts/20-org-folders-for-client-and-server.md` (decision), `prompts/21-step-20-implementation.md` (move) |
@@ -43,8 +43,10 @@ stays at the root.
 ├── package-lock.json            # the ONE lock file of the repository
 ├── tsconfig.base.json           # TypeScript strictness shared by every package (each extends it)
 ├── eslint.config.js             # lint rules for every package, with the list of the handlers held to the gate
+│                                # and FUNCTION_ROUTES, which function serves which route with which handler
 ├── scripts/                     # repository-wide: the comment rule of CLAUDE.md ("Comments"),
-│                                # eslint-calendar-gate.mjs, the lint rule of the gate, and
+│                                # eslint-calendar-gate.mjs, the lint rule of the gate,
+│                                # eslint-function-entry.mjs, the lint rule of the entry files, and
 │                                # deploy-gate.sh, the deploy gate's check both deploy scripts source
 ├── .nvmrc  .editorconfig  .gitignore
 ├── CLAUDE.md                    # guidance for Claude Code (repository-wide, kept short; each
@@ -66,8 +68,8 @@ stays at the root.
 │   │                            # fake-claude.mjs: the script of the fake Claude, plain Node;
 │   │                            # fake-mail.mjs: the fake mail, a stand-in for SES, plain Node)
 │   ├── tsconfig.json            # extends ../tsconfig.base.json; lib ES2022, node types
-│   ├── vitest.config.ts         # projects unit + integration; 100 % line coverage on src/lib
-│   │                            # and src/assistant
+│   ├── vitest.config.ts         # projects unit + integration; 100 % line coverage on src/lib,
+│   │                            # src/assistant and src/functions
 │   ├── src/
 │   │   ├── handlers/            # one Lambda entry point per file; inviteMessage.ts is the
 │   │   │                        # invitation function, Cognito's "custom message" trigger, on
@@ -76,6 +78,9 @@ stays at the root.
 │   │   │                        # the mailer once for each calendar every hour, and eraser.ts
 │   │   │                        # deletes what a calendar being deleted holds, all three on
 │   │   │                        # no route either
+│   │   ├── functions/           # the entry file of each function that serves several routes:
+│   │   │                        # a table from the route to its handler (docs/ARCHITECTURE.md
+│   │   │                        # section 12); none yet
 │   │   ├── assistant/           # the assistant's core (docs/ARCHITECTURE.md section 12): takes an
 │   │   │   │                    # identity and a text, never an HTTP request; reaches the table and
 │   │   │   │                    # Claude through lib/ only, and the calendar through a handler only;
@@ -113,9 +118,13 @@ stays at the root.
 │   │                            # file that imports write-excel-file; ses.ts: one mail through
 │   │                            # SES; lambdaInvoke.ts: a function started in the background;
 │   │                            # mailerEvent.ts: the events of the mailer, of the starter of
-│   │                            # the daily mail and of the eraser, checked)
+│   │                            # the daily mail and of the eraser, checked; routes.ts: the
+│   │                            # handler of a function of several routes, which picks the
+│   │                            # route's handler)
 │   ├── tests/
-│   │   ├── unit/                # mirrors src/; unit/eval/ tests the pure parts of tests/eval/
+│   │   ├── unit/                # mirrors src/; unit/eval/ tests the pure parts of tests/eval/;
+│   │   │                        # unit/lint/ tests the lint rules of scripts/ and holds the
+│   │   │                        # template's routes to FUNCTION_ROUTES
 │   │   ├── eval/                # the evaluation with the real model (npm run assistant:eval):
 │   │   │                        # the list, its checks, the known week, the prices; no part of the gate
 │   │   └── integration/         # journeys against the local Docker stack; fake-claude/answers.json:
@@ -259,6 +268,7 @@ three folders the extra level would add nesting without adding information.
 | You are adding… | Put it in | Because |
 |---|---|---|
 | A Lambda handler, a module it uses, its unit test | `backend/src/handlers`, `backend/src/lib`, `backend/tests/unit` | Runs in Lambda only |
+| A route of the API | its line in `FUNCTION_ROUTES` of `eslint.config.js`, its event in `backend/template.yaml`, its handler in `backend/src/handlers`, and a line in its function's entry `backend/src/functions/<name>.ts` once that function is grouped | `backend/tests/unit/lint/functionRoutes.test.ts` fails until they agree (`docs/ARCHITECTURE.md` section 12) |
 | An AWS resource, an IAM statement, an alarm | `backend/template.yaml` | The back end's infrastructure is one file |
 | A script that deploys, seeds, verifies or inspects the API | `backend/scripts` | It reads `samconfig.toml`, `env.local.json` or the stack outputs, all of which live in `backend/` |
 | A screen, a component, a browser-side store | `frontend/src` | Runs in the browser only |

@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { RuleTester } from 'eslint';
 import tseslint from 'typescript-eslint';
 
@@ -86,27 +85,26 @@ tester.run('calendar-gate', rule as never, {
   ],
 });
 
-// The list the rule is switched on for (eslint.config.js) against the routes of the template: the
-// handler of every route whose path names a calendar is in the list, and nothing else is. The
-// routes under /me that name a calendar, a person's answer to an invitation and their leaving,
-// ask no gate: they act only on the caller's own link
-// (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
+// The list the rule is switched on for (GATED_HANDLERS of eslint.config.js) against the routes of
+// the API, as FUNCTION_ROUTES of the same file lists them with their handlers: the handler of
+// every route whose path names a calendar is in the list, and nothing else is. That those routes
+// are the template's is the matter of functionRoutes.test.ts. The routes under /me that name a
+// calendar, a person's answer to an invitation and their leaving, ask no gate: they act only on
+// the caller's own link (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
 describe('the handlers the rule is switched on for', () => {
-  it('are the handlers of every route of the template under /calendars/{calendarId}', async () => {
+  it('are the handlers of every route under /calendars/{calendarId}', async () => {
     const root = new URL('../../../../', import.meta.url);
-    const { GATED_HANDLERS } = (await import(/* @vite-ignore */ new URL('eslint.config.js', root).href)) as { GATED_HANDLERS: string[] };
-    const template = readFileSync(new URL('backend/template.yaml', root), 'utf8');
-    const named: string[] = [];
-    // A function's block runs from its "Handler:" to the next one; its route is the "Path:" inside.
-    for (const block of template.split(/\n {6}Handler: /).slice(1)) {
-      const handler = block.slice(0, block.indexOf('.handler'));
-      const path = /\n {12}Path: (\S+)/.exec(block)?.[1];
-      if (path?.startsWith('/calendars/{calendarId}')) named.push(`backend/src/handlers/${handler}.ts`);
-    }
+    const { GATED_HANDLERS, FUNCTION_ROUTES } = (await import(/* @vite-ignore */ new URL('eslint.config.js', root).href)) as {
+      GATED_HANDLERS: string[];
+      FUNCTION_ROUTES: Record<string, Record<string, string>>;
+    };
+    // Each route as its path and its handler's file.
+    const routes = Object.values(FUNCTION_ROUTES).flatMap((of) => Object.entries(of).map(([route, handler]) => ({ path: route.split(' ')[1]!, handler })));
+    const named = routes.filter(({ path }) => path.startsWith('/calendars/{calendarId}')).map(({ handler }) => `backend/src/handlers/${handler}.ts`);
     expect(named.length).toBeGreaterThan(20);
     expect([...GATED_HANDLERS].sort()).toEqual(named.sort());
     // No route names a calendar anywhere else in its path but those of a person's own link.
-    const others = [...template.matchAll(/\n {12}Path: (\S+)/g)].map((m) => m[1]!).filter((p) => p.includes('{calendarId}') && !p.startsWith('/calendars/{calendarId}'));
+    const others = routes.map(({ path }) => path).filter((path) => path.includes('{calendarId}') && !path.startsWith('/calendars/{calendarId}'));
     expect(others.sort()).toEqual(['/me/calendars/{calendarId}', '/me/invitations/{calendarId}/accept', '/me/invitations/{calendarId}/decline']);
   });
 });
