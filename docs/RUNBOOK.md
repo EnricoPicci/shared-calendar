@@ -261,7 +261,8 @@ Calendar B gets the same type and window (`calendar B: …`), for section 2.3's 
   the group `superuser` (then `GET /me` says so). Nothing was made.
 - `calendars: POST /calendars … -> 503 mail_unavailable`: the stack is not at `MailStage`
   `on`. `-> 500`: Cognito could not make the Administrator's account or send its invitation;
-  the function's log line (`/aws/lambda/<stack>-createCalendar`) has the reason.
+  the function's log line (`/aws/lambda/<stack>-accounts`, `route` `POST /calendars`) has the
+  reason.
 - `check 1` or `check 2` fails: **stop, and release nothing.** A route answers something of a
   calendar to a person who is not in it, or tells an address with an account from one
   without. It is never worked around; the line names the route and the caller.
@@ -283,8 +284,8 @@ run twice in a row.
 **The note that must never reach a log** (`docs/SHARED_CALENDAR_SPEC.md` AC-36, by hand, in
 the cloud). The User's booking carries the note `smoke-test note <epoch>, must never reach a
 log`. After the smoke test, CloudWatch → Logs Insights over the log groups
-`/aws/lambda/shared-calendar-api-bookAppointment`, `…-listAppointments`, `…-changeAppointment`
-and `…-cancelAppointment`, the last hour:
+`/aws/lambda/shared-calendar-api-calendarWrite` (the booking, the change, the cancellation) and
+`…-read` (the list), the last hour:
 
 ```
 fields @timestamp, @message | filter @message like /must never reach a log/
@@ -360,7 +361,7 @@ link`: an Administrator removes a User, and the account, left with no calendar, 
 - `overbook: true as … -> 201`, `-> 409 slot_taken` expected but `201`, or the views not as
   said: the capacity is not deployed as built. Stop and investigate before releasing the page.
 - `removal: … -> 204` but the account still there: the function's log
-  (`/aws/lambda/<stack>-removeUser`) has the warning `account_not_ended` (section 7.3). The
+  (`/aws/lambda/<stack>-accounts`) has the warning `account_not_ended` (section 7.3). The
   clean-up deletes the account straight in Cognito.
 - Nothing is cancelled or deleted one by one at the end: the deletion of the two calendars
   takes the appointments, the windows and the types with it.
@@ -897,8 +898,9 @@ the gate, and a second deployment with its own go; then the smoke test.
 **When the 5xx alarm arrives for the assistant.** The alarm counts every 5xx of the API, and the
 assistant answers `503` on purpose when it cannot ask Claude
 (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 15). The log line's `outcome` and `reason` say
-why. CloudWatch, Logs Insights, the log groups `/aws/lambda/shared-calendar-api-sendAssistantMessage`,
-`…-continueAssistant` and `…-confirmProposal`, the hour of the e-mail:
+why. CloudWatch, Logs Insights, the log groups `/aws/lambda/shared-calendar-api-assistant` (all
+the assistant's routes but the confirmation, `route` says which) and `…-confirmProposal`, the
+hour of the e-mail:
 
 ```
 fields @timestamp, route, userId, superuser, offered, conversationId, outcome, reason, status, model, steps, durationMs
@@ -2154,6 +2156,59 @@ read-only `aws` commands and the recordings by line, and saw no password, token 
   **86 PASS**, no FAIL, no SKIP, in 119 s. After it, no line of level `error` or `warn` in the
   49 log groups, no 5xx in the access log, the five alarms `OK`.
 
+### 5.14 The routes in eight functions, `v4.1.0` (`docs/FUNCTION_GROUPS_PLAN.md` step g6, 2026-12-01)
+
+The API at `5b81b7e`, on the branch `lambda-permission-groups`; the cloud before it at
+`v4.0.0` (section 5.13), `main` unmoved since the branch began. The page was not released: the
+contract is the same, and the deployed page kept working unchanged. Released as `v4.1.0`: the
+tag on this record's commit (`README.md` "Versions"). Who did what: the operator said yes to
+each part, ran the smoke test in their own terminal (it asks for a super-user's password) and
+looked at the page; the session ran the local checks, read the logs, made the change set
+without executing it, checked it, executed it on the operator's yes, and saw no password,
+token or address.
+
+- **Part A, local** (step g6 part A of the plan): the 14 roles of the new template compared,
+  by a throw-away script, with the unions of the roles of `v4.0.0`: exactly the same actions
+  on the same resources. The full regression green: the root `verify` with every journey of
+  both packages, the front end's 140, the whole walk of `docs/FRONTEND_WALK.md` but its
+  section 6.6 (515 yes), `npm run smoke -w backend -- local`. The measures:
+  `docs/FUNCTION_COUNT_OPTIONS.md` section 2.3.
+- **Part B, before, read-only**, the 49 log groups and their 14 days, lost with the 42
+  functions: no `account_not_ended` (section 7.3); 11 lines of level `error`, all before
+  `v4.0.0` (8 `mail_unavailable`, 1 `language_unavailable` with `key_missing`, the mailer's 3
+  `AccessDeniedException` of 2026-11-28 at SES), none since; the two queries of the cold start
+  once more, `docs/FUNCTION_COUNT_OPTIONS.md` section 2.6.
+- **The gate:** `DYNAMODB_PORT=8002 npm run verify -w backend` PASSED at `5b81b7e` on a clean
+  tree: 3151 back-end unit tests, 694 shared, 363 in the journeys `verify` runs.
+- **The change set**, made with `npm run deploy -w backend -- --no-execute-changeset` (the
+  gate, the build and the change set in 41 s) and checked by a script against the plan's
+  list: **60 Add** (6 functions, 6 roles, 6 log groups, 42 route permissions), **1 Modify**
+  (`HttpApi`, replacement `False`), **168 Remove** (42 functions with their roles, log groups
+  and permissions, none of `DeleteCalendar`, `ConfirmProposal`, `Authorizer`,
+  `InviteMessage`, `Mailer`, `DailyStarter` or `Eraser`). No table, nothing of the pool, of
+  SES, of the schedule or of the alarms listed. Executed with `aws cloudformation
+  execute-change-set` on the operator's yes.
+- **The deploy**, 16:43:16 to 16:45:32 UTC, **2 min 16 s**: the six functions made by
+  16:44:04, `HttpApi` updated 16:44:06 to 16:44:10, the 42 permissions made 16:44:12 to
+  16:44:21, the clean-up 16:44:25 to 16:45:31. So the routes pointed at their new functions
+  **about 11 s before those could be invoked**, as `docs/FUNCTION_GROUPS_PLAN.md` finding F10
+  foresaw; no request reached the API from 16:40 until 16:47:52, so nobody saw a `500`. After
+  it: 114 resources, 13 functions, 14 roles, 14 log groups, 46 permissions.
+- **The policy of `calendarWrite`** (`aws lambda get-policy`): 7 943 bytes for its 18
+  statements, about 40 % of the limit of 20 KB; `read` 3 752 bytes for 9.
+- **The operator's look** at the deployed page, then **the smoke test in the cloud: PASSED.**
+  It first stopped at once with `cannot read stack`: the operator's terminal had no
+  `AWS_PROFILE` (section 1, item 3).
+- **The logs**, from the deploy to the end of the smoke test, the 13 log groups: no line of
+  level `error`, no `AccessDenied`, no time-out, no runtime error; each function started cold
+  once and then served warm (`read` 51 runs, `calendarWrite` 43, `accounts` 14, `me` 8,
+  `mailStart` 6, `assistant` 4, `deleteCalendar` 4). `confirmProposal`, the weekly patterns,
+  the overrides and the mail settings were not called; their roles are part A's unions. The
+  access log: 200, 201, 202, 204 and the smoke test's expected 400, 403, 404 and 409, no 5xx.
+- **The alarms**, after the smoke test: all five `OK`.
+- **The way back**, not needed: `git checkout v4.0.0`, the gate, the deploy, and the 42
+  functions come back; no table, account or mail setting is touched either way.
+
 ## 6. A person's password: what to tell them
 
 Nobody can change another person's password: not an Administrator, not a super-user, not the
@@ -2395,21 +2450,21 @@ no calendar yet", and **whose address cannot be invited as a new person** (it ge
 mailer's invitation, which is fine: the account works again once it accepts). So it is
 untidy, not dangerous; and it is personal data kept for no reason.
 
-**How to find them.** Logs Insights over the five log groups that can end an account,
-`/aws/lambda/shared-calendar-api-removeUser`, `…-leaveCalendar`, `…-eraser`, `…-inviteUser`
-and `…-createCalendar`, the days since the last look:
+**How to find them.** Logs Insights over the two log groups that can end an account,
+`/aws/lambda/shared-calendar-api-accounts` (the routes that remove, leave, invite and create a
+calendar) and `…-eraser`, the days since the last look:
 
 ```
-fields @timestamp, @log, userId, removedId, invitedId, reason, calendarId
+fields @timestamp, @log, route, userId, removedId, invitedId, reason, calendarId
 | filter outcome = "account_not_ended"
 | sort @timestamp desc
 ```
 
-| Log group | The account left is in | Mind |
+| Where the line comes from | The account left is in | Mind |
 |---|---|---|
-| `…-eraser`, `…-leaveCalendar` | `userId` | |
-| `…-removeUser` | `removedId` | **not `userId`, which there is the Administrator who removed** |
-| `…-inviteUser`, `…-createCalendar` | `invitedId` | `userId` is the inviter. This account was made for an invitation whose link or calendar was then not written; its owner has had Cognito's invitation, whose temporary password opens an account with nothing in it |
+| `…-eraser`; `…-accounts` with `route` `DELETE /me/calendars/{calendarId}` (a leaving) | `userId` | |
+| `…-accounts` with `route` `DELETE /calendars/{calendarId}/users/{userId}` (a removal) | `removedId` | **not `userId`, which there is the Administrator who removed** |
+| `…-accounts` with `route` `POST /calendars/{calendarId}/users` or `POST /calendars` (an invitation, a calendar's creation) | `invitedId` | `userId` is the inviter. This account was made for an invitation whose link or calendar was then not written; its owner has had Cognito's invitation, whose temporary password opens an account with nothing in it |
 
 Logs are kept 14 days: look after every deletion of a calendar that reported
 `accountsNotEnded` above 0, and at each release.

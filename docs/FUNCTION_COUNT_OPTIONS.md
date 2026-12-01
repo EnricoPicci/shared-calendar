@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v5 (2026-12-01): step g1 of the plan done, a note in section 7. v4 — **planned** (2026-12-01): the plan is `docs/FUNCTION_GROUPS_PLAN.md`, whose sections 3 and 4 correct this document where planning found it wrong or incomplete (the change log's v4 row, and the notes marked "Planning found" below). v3 — **recommendation accepted** (2026-12-01): option D, with `deleteCalendar` kept alone (the first of the "two knobs" of section 4.4): eight functions for the 44 routes. The plan is asked by the brief `prompts/perm-p02-plan-the-seven-functions.md`; until its steps merge it into `docs/ARCHITECTURE.md`, nothing is changed: no code, no template, no test. v1 — proposal (2026-12-01, brief `prompts/perm-p01-explore-ways-to-reduce-the-functions.md`) |
+| Status | v6 (2026-12-01): **built and deployed**, released as `v4.1.0` (`docs/FUNCTION_GROUPS_PLAN.md` step g6, `docs/RUNBOOK.md` section 5.14); the measures after the change beside the old ones in sections 2.3 and 2.6, section 7 answered but for the cold start after the change, which the plan's part G reads some days later. v5 (2026-12-01): step g1 of the plan done, a note in section 7. v4 — **planned** (2026-12-01): the plan is `docs/FUNCTION_GROUPS_PLAN.md`, whose sections 3 and 4 correct this document where planning found it wrong or incomplete (the change log's v4 row, and the notes marked "Planning found" below). v3 — **recommendation accepted** (2026-12-01): option D, with `deleteCalendar` kept alone (the first of the "two knobs" of section 4.4): eight functions for the 44 routes. The plan is asked by the brief `prompts/perm-p02-plan-the-seven-functions.md`; until its steps merge it into `docs/ARCHITECTURE.md`, nothing is changed: no code, no template, no test. v1 — proposal (2026-12-01, brief `prompts/perm-p01-explore-ways-to-reduce-the-functions.md`) |
 | Scope | How many Lambda functions the back end has, how its routes are shared among them, and what that does to the template, the local stack, the cold starts, the build and the deploy, and to the security claims that rest on IAM |
 | Not in scope | The API contract (same paths, same answers), `frontend/` and `shared/`, the tables, the pool of people, the mailer's wildcard (`docs/EMAIL_PLAN.md` step m10). The one measure taken in the cloud is a read of the functions' logs (section 2.6) |
 | Depends on | `backend/template.yaml` and `docs/ARCHITECTURE.md` sections 4, 7 and 11 as they are at commit `6317c39`; `eslint.config.js`; `docs/COMMANDS.md` section 3 |
@@ -11,6 +11,7 @@
 
 | Version | Date | Change |
 |---|---|---|
+| v6 | 2026-12-01 | The plan's step g6: section 2.3, the measures after the change; section 2.6, the last read before the deploy; section 7, what the deploy answered (the policy's size, the deploy's time, the `500` between the API's update and the permissions, the roles in the cloud). |
 | v5 | 2026-12-01 | Section 7: what `sam local` does with a function of several routes, tried in step g1 of `docs/FUNCTION_GROUPS_PLAN.md`. |
 | v4 | 2026-12-01 | Corrections found while planning (`docs/FUNCTION_GROUPS_PLAN.md` section 3), each as a note "Planning found" where it applies; the text around them is still v2's. Section 4.4: `mailStart` without `deleteCalendar` holds no write of the calendar, and `AdminCreateUser` is then held by eight routes, not nine; the test of `GATED_HANDLERS` reads the template and must be rewritten, though the list and the rule are unchanged; three routes of `assistant` get the heavier bundle of the two that ask Claude. Section 7: the limit of a function's resource policy read (20 KB, not adjustable); a route may answer `500` for some seconds during the deploy; nothing local proves a role. The route sets of section 2.1 and the other gains of section 4.4 were checked against the template again and hold. |
 | v3 | 2026-12-01 | A note on the status line only: the Product Owner's decisions for the plan (`deleteCalendar` alone, so eight functions for the routes, 13 functions and 14 roles in all, and `mailStart` with four routes and no write of the calendar; the names of section 4.4; one deploy at the end; no local server of our own). They are in the brief `prompts/perm-p02-plan-the-seven-functions.md`; the text below is v2's and still describes `deleteCalendar` inside `mailStart`. |
@@ -156,6 +157,18 @@ holds anything of SES.
 **Not measured**: the deploy's time, the stall of `sam local` itself. The cold start in the
 cloud was read from the logs afterwards: section 2.6.
 
+**After the change** (`docs/FUNCTION_GROUPS_PLAN.md` step g6 parts A, C and D, 2026-12-01), the
+same measures taken the same way:
+
+| What | Before (above) | After |
+|---|---|---|
+| The template | 4 948 lines, 195 676 bytes | **2 465 lines, 106 877 bytes** |
+| The build | 7.5 s and 6.9 s, 49 functions | **3.8 s and 3.3 s**, 13 functions |
+| The bundles | 49, 55.7 MB of code, 56.5 MB zipped | **13, 15.4 MB of code, 15.6 MB zipped**. Zipped in the cloud: `read` 1.15 MB, `calendarWrite` 1.18 MB, `accounts` 1.24 MB, `mailStart` 1.22 MB, `me` 1.12 MB, `assistant` 2.36 MB, `confirmProposal` 2.50 MB, the authorizer 29 kB |
+| CloudFormation's resources | about 222 | **114**, counted in the stack after the deploy: 13 functions, 14 roles, 14 log groups, 46 permissions, the rest unchanged |
+| The deploy | not measured | **2 min 16 s** from the change set's execution to `UPDATE_COMPLETE`; the gate, the build and the change set before it 41 s |
+| The largest function policy | estimated at about 7 kB | **7 943 bytes**, `calendarWrite`'s 18 statements, about 40 % of the limit of 20 KB |
+
 ### 2.4 What AWS's documentation says, where it decides
 
 | Fact | Where read | What it decides |
@@ -212,6 +225,14 @@ grows with the bundle (about 150 ms more from 1 MB to 2 MB), which is what optio
 to every cold start and option D to none outside the assistant; the larger part, the handler's
 slow first call, is paid once a container whatever the bundle, and a function of many routes
 pays it once where 18 functions pay it 18 times.
+
+**Read again just before the deploy** (`docs/FUNCTION_GROUPS_PLAN.md` step g6 part B,
+2026-12-01, the same 49 log groups, which the deploy then deleted): 1 502 runs, 609 cold, 41 %;
+the 38 routes that are not the assistant's 1 027 runs, 314 cold, 31 %; their `Init Duration`
+median 335 ms, nine in ten under 390 ms; their handler's own time median 163 ms warm and
+835 ms cold; the functions that ask Claude 505 to 520 ms of start, the authorizer 128 ms;
+memory 124 to 145 MB for a calendar route. The same as the read above, within a few
+milliseconds: this is the "before" that the plan's part G compares with.
 
 ## 3. How each option is described
 
@@ -622,8 +643,10 @@ the one around the accounts.
 
 ## 7. What is not known
 
-- The cold start in the cloud after the change: today's is in section 2.6; the plan's last step reads it again.
-- The deploy's time, today and after: not measured.
+- The cold start in the cloud after the change: the one before is in section 2.6; the plan's
+  step g6 part G reads it some days after the deploy.
+- The deploy's time: **measured** (v6), 2 min 16 s for the passage (section 2.3, "After the
+  change"); the deploys before it were not timed.
 - Whether the local stack's stall goes away at 8 containers or at 26: believed, not tried.
 - What `sam local start-api` does with a function of several `HttpApi` events: **tried** (v5).
   One container serves all its routes and each event carries its own route key
@@ -631,13 +654,18 @@ the one around the accounts.
 - The limit of a function's resource policy with 18 routes: **read** (v4). 20 KB, not
   adjustable: AWS Lambda Developer Guide, "Lambda quotas", table "Function configuration,
   deployment, and execution", and the re:Post article of section 2.4, which names the number.
-  Eighteen statements are estimated at about 7 kB; the real size is read after the deploy.
+  Eighteen statements were estimated at about 7 kB; **read after the deploy** (v6): 7 943
+  bytes.
 - Whether a request in flight survives the moment a route changes function (section 4.4,
   point 6): **reasoned, not read** (v4). A request inside an old function ends normally, the
   old functions being deleted last; a new request to a moved route may be answered `500` for
   the seconds between the API's update and the creation of that route's permission
-  (`docs/FUNCTION_GROUPS_PLAN.md` finding F10).
+  (`docs/FUNCTION_GROUPS_PLAN.md` finding F10). **Seen in the deploy** (v6): the API updated
+  at 16:44:10 UTC, the permissions made from 16:44:12 to 16:44:21, so about 11 s; no request
+  came in those seconds (`docs/RUNBOOK.md` section 5.14).
 - That each grouped role holds what its routes need: nothing local shows it, `sam local`
-  applies no IAM (`docs/FUNCTION_GROUPS_PLAN.md` finding F11).
+  applies no IAM (`docs/FUNCTION_GROUPS_PLAN.md` finding F11). **Shown** (v6): the roles equal
+  the unions of the old ones, by a script, and after the smoke test in the cloud no log group
+  of the stack holds an `AccessDenied`.
 - The template's lengths after each option are estimates from today's 80 lines a function,
   good to a few hundred lines.

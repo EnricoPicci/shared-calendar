@@ -1,6 +1,6 @@
 # Back end: the 44 routes in eight functions (implementation plan)
 
-**Version:** v6 (2026-12-01): step g5 done, `me` and `assistant` grouped, `GROUPED` gone,
+**Version:** v7 (2026-12-01): step g6 parts A to F done, deployed and released as `v4.1.0`; part G, the cold start read some days later, is what is left. v6 (2026-12-01): step g5 done, `me` and `assistant` grouped, `GROUPED` gone,
 `EAGER` kept. v5 (2026-12-01): step g4 done, `mailStart` and `accounts` grouped. v4
 (2026-12-01): step g3 done, `calendarWrite` grouped. v3 (2026-12-01): step
 g2 done, `read` grouped. v2 (2026-12-01): step g1 done, the mechanism and the two checks, nothing grouped;
@@ -8,7 +8,9 @@ the trial of `sam local` answered (section 7). The rhythm agreed for the rest: g
 run, a commit a step, then g6 alone. v1 (2026-12-01): the plan, after the Product Owner's
 answers to two questions (section 2).
 **Brief:** `prompts/perm-p02-plan-the-seven-functions.md`; step g1,
-`prompts/perm-p03-step-g1-the-mechanism-and-the-two-checks.md`.
+`prompts/perm-p03-step-g1-the-mechanism-and-the-two-checks.md`; steps g2 to g5,
+`prompts/perm-p04-steps-g2-to-g5-the-groupings.md`; step g6,
+`prompts/perm-p05-step-g6-the-release.md`.
 **Governed by:** `docs/ARCHITECTURE.md`, `docs/CONVERSATIONAL_ARCHITECTURE.md`,
 `docs/FOLDER_STRUCTURE.md`; the choice and its reasons are `docs/FUNCTION_COUNT_OPTIONS.md`
 (option D, its section 4.4, with `deleteCalendar` kept alone). On any conflict the governing
@@ -645,6 +647,33 @@ cold start (part G); the deploy's time.
 **Check:** A green before C; the change set as described; the smoke test green in the cloud;
 the operator's look; the searches of D clean.
 
+**As done (2026-12-01).** Each part on the operator's word; the record is
+`docs/RUNBOOK.md` section 5.14, the measures `docs/FUNCTION_COUNT_OPTIONS.md` sections 2.3
+and 2.6.
+
+- **A.** `main` had not moved. The 14 roles equal the unions of `v4.0.0`'s, by a throw-away
+  script. The full regression green (the root `verify`, the front end's 140 journeys, the
+  walk but its section 6.6, 515 yes, the smoke test on the local stack).
+- **B.** No `account_not_ended`; 11 lines of level `error`, all before `v4.0.0`, none since;
+  the cold start read once more, the same within a few milliseconds. The two queries of
+  section 2.6 of the options document were not written down there; they were rebuilt from
+  what its table measures (`filter @type = "REPORT"`, `ispresent(@initDuration)` as the cold
+  mark, `pct` of `@initDuration` and `@duration` by log group and by that mark).
+- **C.** The change set made with `--no-execute-changeset` and checked by a script: 60 Add,
+  1 Modify (`HttpApi`, no replacement), 168 Remove, nothing else. Executed on the operator's
+  yes; 2 min 16 s. **F10 seen as foreseen**: the API updated about 11 s before the 42
+  permissions existed; no request came in that time.
+- **D.** The smoke test in the cloud passed, run by the operator after their look at the
+  page. `calendarWrite`'s policy 7 943 bytes (F9: 40 % of the limit). After the smoke test no
+  log group holds a line of level `error` or an `AccessDenied` (F11), the access log no 5xx;
+  the five alarms `OK`. Not called in the cloud: `confirmProposal`, the weekly patterns, the
+  overrides, the mail settings.
+- **E.** Not needed.
+- **F.** `docs/RUNBOOK.md` sections 2.1, 2.3, 3.2 and 7.3 name the new log groups, and filter
+  on `route` where a group holds several routes (section 7.3's table: which route writes the
+  account in which field); its section 5.14 is the record. `README.md`, "Versions": `v4.1.0`.
+  `docs/FUNCTION_COUNT_OPTIONS.md` v6.
+
 ## 6. Beside the work on `main`
 
 - **Small merges.** A step groups one function or two, and touches in
@@ -674,8 +703,8 @@ the operator's look; the searches of D clean.
 | What | Where it is answered |
 |---|---|
 | What `sam local start-api` does with a function of several `HttpApi` events | **Answered in step g1**: one container, the right route key in each event |
-| Whether `EAGER` holds with nine containers, and whether the `LAZY` stall is gone | Step g5 |
-| The real size of a route's statement in a function's policy | Step g1 (optional read), step g6 part D |
-| Whether callers see a `500` while the routes move, and for how long | Step g6 part C; the access log says |
+| Whether `EAGER` holds with nine containers, and whether the `LAZY` stall is gone | **Answered in step g5**: `EAGER` held, five starts in a row, 13 containers, no stall |
+| The real size of a route's statement in a function's policy | **Read in step g6 part D**: 7 943 bytes for `calendarWrite`'s 18, about 440 a statement |
+| Whether callers see a `500` while the routes move, and for how long | **Step g6 part C**: up to about 11 s; nobody called then |
 | The cold start after the change | Step g6 part G |
-| The template's length, the build, the bundles, the deploy's time after the change | Step g6 parts A and C |
+| The template's length, the build, the bundles, the deploy's time after the change | **Measured in step g6 parts A and C** (`docs/FUNCTION_COUNT_OPTIONS.md` section 2.3) |
