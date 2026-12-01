@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v23 (2026-11-30, `docs/WALK_PLAN.md` step k2): section 1, "What it needs": **the walk's state without a restart**, by `npm run walk:reset -w frontend`; no check changed. v22 (2026-11-30, `docs/MULTI_CALENDAR_PLAN.md` section 5 item R2): **the whole walk, before the release of several calendars**, every check yes but check 230 (the deployed page only); four checks corrected. v21 (2026-11-30): **the forgotten password**, checks 4a to 4d in section 2, looked at that day against the local stack. v20 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal16): **the whole walk rewritten for the page of several calendars**, as three walks and what is common: a User of two calendars (section 3), an Administrator (section 4), a super-user (section 5), and the first sign-in, the invitations, an account ended, the languages and the widths (section 6). Every person is named by their e-mail address and shown by their name, every address and request carries its calendar, every proposal of the assistant names its calendar. The checks are numbered anew, 1 to 283; section 8 says where each check of v19 went, and section 7 keeps its number. Not yet walked whole. v19 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal15): **the walk as a super-user**. Section 20 new, checks 257 to 274: "All calendars", a calendar created, its Administrator's invitation sent again, renamed in both places, entered, deleted with its name typed and gone, its last mail, the assistant's panel outside a calendar; check 241 in line (the panel is on "Calendars"). v18 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14): **the person's screens**. The users' checks 53 to 65 rewritten for the invitation by address, the states, "Send again" and "Remove"; section 12 rewritten as "My details" and "Your details", checks 171 to 184; checks 217 to 219 in line; section 19 new, "Calendars" and the week across calendars, checks 241 to 256. The other sections still speak of usernames and of the addresses before a calendar was in them: the whole walk is rewritten at the plan's step cal16. v17 (2026-11-28, `docs/MULTILANGUAGE_PLAN.md` phase B item 7): section 18 walked whole in Italian at both widths, with checks 179, 182, 183 and 219, and an English look at every screen at 1280 × 800; checks 235 and 238 corrected; its three findings fixed after it (its change log). v16 (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` phase B item 5): the languages are section 18, checks 220 to 240; checks 179, 182, 183 and 219 in line. v15 (2026-11-25, `docs/EMAIL_PLAN.md` step m8): a new User is invited, checks 56 to 60 rewritten, and section 17, checks 217 to 219. v14 (2026-11-25, `docs/EMAIL_PLAN.md` step m7): "Choose your password", the first sign-in with a temporary password, is section 16, checks 207 to 216. v13 (2026-11-25, `docs/EMAIL_PLAN.md` step m6): a mail asked for through the assistant's panel is section 15, checks 203 to 206. v12 (2026-11-25, `docs/EMAIL_PLAN.md` step m5): the settings' "Daily e-mail" is section 14, checks 195 to 202. v11 (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): the week's "E-mail…" dialog is section 13, checks 185 to 194; section 1 says what it needs. v10 (2026-11-25, `docs/EMAIL_PLAN.md` step m2): the four facts of a person and "My details" are section 12, checks 171 to 184; checks 3, 40, 53 and section 1 in line. v9 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w5): the walk kept to the change before the release of `v2.5.0`, 28 checks, every one yes after a fix found by check 167, which now says "10:10 alice"; still 170 checks. v8 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w4): the end of a window chosen as an hour; checks 73, 86, 87, 157 to 168 and 170 rewritten, the last on a Sunday pattern 08:05–12:05; still 170 checks. v7 (2026-11-25, `docs/SLOT_STEP_PLAN.md` step s6): walked whole at 1280 × 800 and at 390 × 844 in headless Chromium against the local stack, every check yes after one fix of the style sheet (its change log); checks 102 and 169 corrected. v6 (2026-11-25, `docs/SLOT_STEP_PLAN.md` steps s4 and s5): times on 5-minute steps are section 11, checks 157 to 170, looked at against the local stack that day (its change log); checks 42, 43, 45, 76 and 86 in line. v5 (2026-11-24, `docs/CAPACITY_PLAN.md` step u5): the capacity of a type is section 10, checks 134 to 156, walked against the local stack that day at both widths (its change log); checks 12, 41, 66 and 70 in line. v4 (2026-11-23, `docs/CHANGE_PASSWORD_PLAN.md` step p3): the password screen is section 9, walked against the local stack that day (its change log). v3 (2026-11-22, `docs/CONVERSATIONAL_PLAN.md` step c13, brief `prompts/a15-step-c13-implementation.md`): the assistant's panel is part of the walk. Run whole on that day in headless Chromium 156, at a desktop width and at a phone width, on a fresh, seeded local stack with the fake Claude: every check answered yes at both. v1 (2026-11-20, `docs/FRONTEND_VIEW_PLAN.md` step 69) was run the same way in Chromium 159 |
+| Status | v24 (2026-12-01, `docs/WALK_PLAN.md` step k4): **section 3 walked by its files**; check 37a new (an appointment that has ended); checks 11, 27, 34, 35 and 52 reworded; the set-up of sections 3.4, 3.5 and 3.7. v23 (2026-11-30, `docs/WALK_PLAN.md` step k2): section 1, "What it needs": **the walk's state without a restart**, by `npm run walk:reset -w frontend`; no check changed. v22 (2026-11-30, `docs/MULTI_CALENDAR_PLAN.md` section 5 item R2): **the whole walk, before the release of several calendars**, every check yes but check 230 (the deployed page only); four checks corrected. v21 (2026-11-30): **the forgotten password**, checks 4a to 4d in section 2, looked at that day against the local stack. v20 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal16): **the whole walk rewritten for the page of several calendars**, as three walks and what is common: a User of two calendars (section 3), an Administrator (section 4), a super-user (section 5), and the first sign-in, the invitations, an account ended, the languages and the widths (section 6). Every person is named by their e-mail address and shown by their name, every address and request carries its calendar, every proposal of the assistant names its calendar. The checks are numbered anew, 1 to 283; section 8 says where each check of v19 went, and section 7 keeps its number. Not yet walked whole. v19 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal15): **the walk as a super-user**. Section 20 new, checks 257 to 274: "All calendars", a calendar created, its Administrator's invitation sent again, renamed in both places, entered, deleted with its name typed and gone, its last mail, the assistant's panel outside a calendar; check 241 in line (the panel is on "Calendars"). v18 (2026-11-29, `docs/MULTI_CALENDAR_PLAN.md` step cal14): **the person's screens**. The users' checks 53 to 65 rewritten for the invitation by address, the states, "Send again" and "Remove"; section 12 rewritten as "My details" and "Your details", checks 171 to 184; checks 217 to 219 in line; section 19 new, "Calendars" and the week across calendars, checks 241 to 256. The other sections still speak of usernames and of the addresses before a calendar was in them: the whole walk is rewritten at the plan's step cal16. v17 (2026-11-28, `docs/MULTILANGUAGE_PLAN.md` phase B item 7): section 18 walked whole in Italian at both widths, with checks 179, 182, 183 and 219, and an English look at every screen at 1280 × 800; checks 235 and 238 corrected; its three findings fixed after it (its change log). v16 (2026-11-27, `docs/MULTILANGUAGE_PLAN.md` phase B item 5): the languages are section 18, checks 220 to 240; checks 179, 182, 183 and 219 in line. v15 (2026-11-25, `docs/EMAIL_PLAN.md` step m8): a new User is invited, checks 56 to 60 rewritten, and section 17, checks 217 to 219. v14 (2026-11-25, `docs/EMAIL_PLAN.md` step m7): "Choose your password", the first sign-in with a temporary password, is section 16, checks 207 to 216. v13 (2026-11-25, `docs/EMAIL_PLAN.md` step m6): a mail asked for through the assistant's panel is section 15, checks 203 to 206. v12 (2026-11-25, `docs/EMAIL_PLAN.md` step m5): the settings' "Daily e-mail" is section 14, checks 195 to 202. v11 (2026-11-25, `docs/EMAIL_PLAN.md` steps m3 and m4): the week's "E-mail…" dialog is section 13, checks 185 to 194; section 1 says what it needs. v10 (2026-11-25, `docs/EMAIL_PLAN.md` step m2): the four facts of a person and "My details" are section 12, checks 171 to 184; checks 3, 40, 53 and section 1 in line. v9 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w5): the walk kept to the change before the release of `v2.5.0`, 28 checks, every one yes after a fix found by check 167, which now says "10:10 alice"; still 170 checks. v8 (2026-11-25, `docs/WINDOW_HOURS_PLAN.md` step w4): the end of a window chosen as an hour; checks 73, 86, 87, 157 to 168 and 170 rewritten, the last on a Sunday pattern 08:05–12:05; still 170 checks. v7 (2026-11-25, `docs/SLOT_STEP_PLAN.md` step s6): walked whole at 1280 × 800 and at 390 × 844 in headless Chromium against the local stack, every check yes after one fix of the style sheet (its change log); checks 102 and 169 corrected. v6 (2026-11-25, `docs/SLOT_STEP_PLAN.md` steps s4 and s5): times on 5-minute steps are section 11, checks 157 to 170, looked at against the local stack that day (its change log); checks 42, 43, 45, 76 and 86 in line. v5 (2026-11-24, `docs/CAPACITY_PLAN.md` step u5): the capacity of a type is section 10, checks 134 to 156, walked against the local stack that day at both widths (its change log); checks 12, 41, 66 and 70 in line. v4 (2026-11-23, `docs/CHANGE_PASSWORD_PLAN.md` step p3): the password screen is section 9, walked against the local stack that day (its change log). v3 (2026-11-22, `docs/CONVERSATIONAL_PLAN.md` step c13, brief `prompts/a15-step-c13-implementation.md`): the assistant's panel is part of the walk. Run whole on that day in headless Chromium 156, at a desktop width and at a phone width, on a fresh, seeded local stack with the fake Claude: every check answered yes at both. v1 (2026-11-20, `docs/FRONTEND_VIEW_PLAN.md` step 69) was run the same way in Chromium 159 |
 | What it is | One list of checks that walks every screen of the front end and the assistant's panel in a browser, as a User of two calendars, as an Administrator and as a super-user, against the local stack. **The check to repeat after a later change to the view layer** |
 | What it is not | A source of truth, and not an automated test. On any conflict `docs/FRONTEND_ARCHITECTURE.md` and the tests win, and this page is fixed. No end-to-end test tool is in the repository (`docs/FRONTEND_VIEW_PLAN.md` section 8, decision 6): a person follows the list by hand, or drives a browser with a script kept outside the repository |
 | Made from | The browser checks of `docs/FRONTEND_VIEW_PLAN.md` steps 60 to 68, of `docs/CONVERSATIONAL_PLAN.md` step c12 and of `docs/CAPACITY_PLAN.md` step u5, in the order a person would follow, and `docs/SHARED_CALENDAR_SPEC.md` section 16.8; the screens of several calendars from `docs/MULTI_CALENDAR_PLAN.md` steps cal13 to cal15 |
@@ -38,6 +38,7 @@
 | v21 | 2026-11-30 | **The forgotten password** (`docs/ARCHITECTURE.md` section 6.11): checks 4a to 4d, at the end of section 2, lettered after check 4 so that no other check changes its number: the two steps in the login's place and the way back, an address with no account answered with the same sentence and a refused code, a code read from the local Cognito and a new password set, the password put back. Looked at once that day in headless Chromium against the local stack, at 1280 × 720 and, for the three states of the screen, at 390 × 844: yes. 283 numbered checks and these four. |
 | v22 | 2026-11-30 | `docs/MULTI_CALENDAR_PLAN.md` section 5 item R2, with the brief `prompts/cal-c05-release-v4.md`: **the whole walk before the release**, by a script in headless Chromium against the local stack. Every check in English at 1280 × 720; section 2 and section 6.7 in Italian; every screen and its dialogs once at 390 × 844 in English, in Italian and with `?padded`, with the checks written for that width. Every check yes but check 230, at the deployed page only. The page needed no fix. Four checks were wrong and are corrected: check 132 (an open-ended pattern would overlap the early day's window on a Sunday, `docs/SHARED_CALENDAR_SPEC.md` R-AV-01, so it now ends next week's Sunday), check 195 (the line of progress says "…" when the server names no activity), check 237 (the page's address with nothing after it, a kept `#/calendars` winning over the landing) and check 251 (the week of today after a sign-in, the screens being made anew). With `?padded` the assistant's proposal stays unpadded, its words being the server's (`shared/src/assistant/texts.en.ts`): not a miss. Section 7 is left for a person. |
 | v23 | 2026-11-30 | `docs/WALK_PLAN.md` step k2. Section 1, "What it needs": the stack no longer has to be fresh. `npm run walk:reset -w frontend` makes the walk's state with no restart (the three tables emptied, the accounts of earlier runs ended, both seeds again, the state read back), so a walk can follow another walk or the root `verify`; `npm run walk -w frontend`, the walk by its scripts (`frontend/tests/walk/README.md` says what its green proves), runs it first and last. No check changed |
+| v24 | 2026-12-01 | `docs/WALK_PLAN.md` step k4: section 3 is walked by the files `3-1` to `3-8` of `frontend/tests/walk/`, one test a check. **New**: check 37a, an appointment that has ended, written straight in the local table by the section's set-up (it was a point of section 7, for a person, on a stack seeded the day before). **Reworded, the meaning kept**: check 11 ("‹" twice, since check 10 left next week on show); check 27 ("›" twice: the appointment was moved to the week after next at check 22); checks 34 and 35 (the history holds the ended appointment, and the seed's of today when there is one, so it is not empty; the cancelled and the changed rows are the set-up's, not those of checks 23 and 31); check 52 ("On its way to …" is looked at as `carla`, `alice` having no mail of the day left). **Set-up, so that each section is walked alone**: section 3.4 (two bookings, one more moved and cancelled, the ended one), section 3.5 (a cancelled appointment in next week), section 1 "Before section 3.7" (a script makes it straight in the stack). |
 
 ---
 
@@ -123,7 +124,9 @@ again included. The whole walk spends about 18 of "Studio Ada"'s and 5 of "Studi
 restart of the stack clears the count, and a run at the other width is a run of its own, on a
 fresh stack, with its own tag.
 
-**Before section 3.7**, in the second window:
+**Before section 3.7**, in the second window (a script makes all of it straight in the stack:
+the types and the windows through the API, the User as the journeys make theirs; none of it is
+what section 3.7 walks):
 
 - as `admin`, in "Availability": create the type `walk-<tag> early` and, in "A single date",
   show each of the three early days and add the extra window 05:00 to 07:00 of that type;
@@ -289,7 +292,8 @@ In "Studio Ada".
 10. `[K]` Press "›" (next week). → "Loading…" shows and the week is dimmed while it loads;
     then next week, with Studio's windows on its weekdays, free slots ("10:00–11:00 free") and
     `alice`'s own appointments, which say "You".
-11. `[K]` Press "‹", then "Today". → The week before, then the week of today again.
+11. `[K]` Press "‹" twice, then "Today". → The week of today, then the week before it, then
+    the week of today again.
 12. → At a desktop width the seven days stand side by side; at a phone's width they scroll
     sideways inside their box, and the page itself does not.
 
@@ -351,7 +355,8 @@ In "Studio Ada".
     ("This time is too soon to be booked. Please choose a later one."); behind the dialog the
     week is read again and has no free slot left.
 27. `[2]` With the same setting: second window, set it back to its value, save. First
-    window: "Today", "›", start to move the appointment of check 23. Second window: 720
+    window: "Today", "›" twice (the week the appointment was moved to), start to move the
+    appointment of check 23. Second window: 720
     again, save. First window: press a free slot and "Change". → Refused in plain words, the
     banner stays. Close, "Keep the appointment as it is". Second window: put the value back.
 28. `[2]` In the second window set "Cancellation notice" to 720 and save. In the first,
@@ -385,7 +390,12 @@ In "Studio Ada".
 ### 3.4 "My appointments"
 
 First book two more, in next week: Wednesday 10:00–11:00 with the note `walk-<tag> list` and
-Wednesday 11:00–12:00 with `walk-<tag> gone`.
+Wednesday 11:00–12:00 with `walk-<tag> gone`. Walked alone, the section also needs what section
+3.2 leaves: book Tuesday 10:00–11:00 of next week (`walk-<tag> moved`), move it to Thursday
+09:00–10:00 of the same week and cancel it there. And one appointment of `alice` that **ended
+yesterday**, 09:00–10:00, "Studio", with the note `walk-<tag> ended`: no route makes one, so a
+script writes it straight in the local table, as the back end's journeys write theirs; by hand
+it is seen on a stack seeded the day before, where the seed's first appointment has ended.
 
 33. `[K]` `[N]` Press "My appointments". → "Upcoming" is the mode chosen; the list holds
     `alice`'s upcoming appointments **of this calendar**, the seed's and the two just booked,
@@ -393,10 +403,13 @@ Wednesday 11:00–12:00 with `walk-<tag> gone`.
     appointment of "Studio Bruno" is not among them. The page asked for the settings, then for
     the list, both under `/calendars/<calendarId>/`, and for nothing else.
 34. `[K]` Press "History". → A form with two dates, the 30 days that end today, and at once
-    the list of that period (on a fresh stack: "There are no appointments in this period.").
+    the list of that period: the appointment that ended yesterday and, when the seed gave
+    `alice` one today, that one; nothing of a later day. (Without the ended appointment and on
+    a day the seed gave none: "There are no appointments in this period.")
 35. `[K]` Set "To" to a date 60 days from today and press "Show". → The appointments of the
-    period: the one cancelled at check 31 says "Cancelled", the one moved at check 23
-    has a row at its old time that says "Changed", the others "Booked".
+    period: the one the set-up cancelled says "Cancelled", at the time it was moved to; it
+    has a row at its old time that says "Changed"; the one that ended yesterday says "Ended",
+    as the seed's of today does once its hour is past; the others "Booked".
 36. `[=]` Empty "From" and "Show"; then "From" after "To"; then a period of more than 92
     days. → Each is refused in words beside the form ("Choose both dates.", "The first date is
     after the last one.", "A period can be at most 92 days long. Choose a shorter one."), `[N]`
@@ -405,6 +418,9 @@ Wednesday 11:00–12:00 with `walk-<tag> gone`.
     "Cancelled". → The detail says "This appointment was moved to another time.", then "This
     appointment was cancelled."; neither has a field for the note, "Change" or "Cancel
     appointment".
+37a. `[K]` Press the row of yesterday, which says "Ended". → The detail says "This
+    appointment has ended."; its note is there to read, with no field to change it, and neither
+    "Change" nor "Cancel appointment".
 38. `[K]` "Upcoming". Press the row with `walk-<tag> list`, change the note to `walk-<tag>
     listed`, "Save note". → The dialog closes and the row shows the new note.
 39. `[K]` Press that row and "Change". → The address ends in `/week`, in the same calendar;
@@ -426,6 +442,8 @@ Wednesday 11:00–12:00 with `walk-<tag> gone`.
 
 With `local:lambda` running (section 1; `docs/EMAIL_ARCHITECTURE.md` sections 6.5 and 9.1). It
 leaves the mails in the fake mail, and `alice` with none of her five mails of the day left.
+Walked alone: first book Wednesday 10:00–11:00 of next week (`walk-<tag> cancelled`) and cancel
+it, so that the file of check 49 has a cancelled row.
 
 45. `[K]` As `alice`, on the week of "Studio Ada". → After "›", the button "E-mail…".
     Press it. → The dialog "E-mail the appointments", "Your appointments between the two dates,
@@ -450,6 +468,8 @@ leaves the mails in the fake mail, and `alice` with none of her five mails of th
     the fake mail has five mails for `alice`, not six.
 52. → At 390 × 844 the dialog fits the screen, the two dates side by side, "On its way to
     …" breaks inside the line rather than running off, and the page does not scroll sideways.
+    (After check 51 `alice` has no mail of the day left: the sentence is looked at as `carla`,
+    in the same dialog, with her first mail of the day.)
 
 ### 3.6 "My details", inside a calendar and outside
 
@@ -1617,9 +1637,6 @@ The run of a script in a headless browser cannot say these; they are for a perso
   once it is settled; that nothing of the conversation is reached while the panel is collapsed.
 - **The native date field's picker**, and the order of day and month it shows in the browser's
   own language.
-- **An appointment that has ended**. None can be made through the API. On a stack that was
-  seeded the day before, `alice`'s first appointment of the seed has ended: in "History" its row
-  says "Ended", and its detail "This appointment has ended.", with no note field and no action.
 - **"Former user"**: an appointment that has ended, of a person whose account is gone since. No
   check makes one, an account's end cancelling what is still to come: on a stack seeded the day
   before, with a person of the run who booked that day and was removed the day after. Covered

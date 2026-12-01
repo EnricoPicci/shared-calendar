@@ -35,13 +35,19 @@ const FILES = [
   // The walk's own ground: the reset leaves what the back end's seed leaves.
   { file: '0-reset', modes: ['1280 en'] },
   { file: '2-sign-in', modes: ['1280 en', '1280 it', '390 en', '390 it'] },
+  { file: '3-1-calendars', modes: ['1280 en'] },
+  { file: '3-2-week', modes: ['1280 en'] },
+  { file: '3-3-busy-elsewhere', modes: ['1280 en'] },
+  { file: '3-4-appointments', modes: ['1280 en'] },
+  { file: '3-5-mail', modes: ['1280 en'] },
+  { file: '3-6-my-details', modes: ['1280 en'] },
+  { file: '3-7-assistant', modes: ['1280 en'] },
+  { file: '3-8-password', modes: ['1280 en'] },
 ];
 const PARTS = [
   ...FILES.flatMap(({ file, modes }) => modes.map((mode) => ({ file, mode, tag: TAG }))),
-  { script: 's3a', mode: '1280 en', ...DESK },
-  { script: 's44', mode: '1280 en', ...DESK },
+  // No check of its own: what section 4's scripts need of the set-up before section 3.7.
   { script: 's37', mode: '1280 en', ...DESK },
-  { script: 's38', mode: '1280 en', ...DESK, env: { WHO: 'alice' } },
   { script: 's4a', mode: '1280 en', ...DESK },
   { script: 's45', mode: '1280 en', ...DESK },
   { script: 's46', mode: '1280 en', ...DESK },
@@ -133,7 +139,7 @@ for (const part of PARTS) {
     ? spawnSync('npx', ['vitest', 'run', '--project', 'walk', `tests/walk/${part.file}.walk.ts`], {
       cwd: resolve(DIR, '..', '..'),
       stdio: 'inherit',
-      env: { ...process.env, RUN_WALK: '1', WALK_MODE: part.mode, WALK_RESULTS: resolve(DIR, `results-${part.tag}.jsonl`) },
+      env: { ...process.env, RUN_WALK: '1', WALK_MODE: part.mode, WALK_TAG: part.tag, WALK_RESULTS: resolve(DIR, `results-${part.tag}.jsonl`) },
     })
     : spawnSync(process.execPath, [resolve(DIR, `${part.script}.mjs`)], {
       cwd: DIR,

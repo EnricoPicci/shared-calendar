@@ -19,6 +19,18 @@ export const PASSWORDS = {
 export type Who = keyof typeof PASSWORDS;
 export const addressOf = (who: Who): string => `${who}@example.com`;
 
+// The details the seed gives a person (backend/scripts/local-seed.sh), from the data the reset
+// writes them with (frontend/scripts/walk-seed.mjs).
+export type Seeded = { email: string; givenName: string; familyName: string; address: string };
+export async function seeded(who: Who): Promise<Seeded> {
+  // A path held in a variable: the compiler does not look for types of a Node script.
+  const file = resolve(REPO, 'frontend', 'scripts', 'walk-seed.mjs');
+  const { SEEDED_PEOPLE } = (await import(file)) as { SEEDED_PEOPLE: Seeded[] };
+  const found = SEEDED_PEOPLE.find((person) => person.email === addressOf(who));
+  if (!found) throw new Error(`The seed has no ${who}.`);
+  return found;
+}
+
 // The state docs/FRONTEND_WALK.md section 1 asks for, made before the first check of a file
 // (frontend/scripts/walk-reset.mjs): a file never starts from what another one left.
 export function useReset(): void {

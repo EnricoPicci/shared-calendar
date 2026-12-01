@@ -79,3 +79,27 @@ export const since = (window: Window, from: number): Sent[] => window.sent.slice
 
 // A request in a few words, for the message of a check that fails: `POST /cognito/ RevokeToken 200`.
 export const inWords = (request: Sent): string => [request.method, request.path, request.target, request.status ?? 'no answer yet'].filter((part) => part !== '').join(' ');
+
+// Holds the requests of a window to an address (a pattern such as `**/api/calendars/*/mail`)
+// until the answer is let go, so that a check can look at the page while a call is under way.
+// `only` picks which of them to hold, by Cognito's target (`InitiateAuth`). The function it
+// answers lets the held requests go and holds no more.
+export async function hold(window: Window, address: string, only?: string): Promise<() => Promise<void>> {
+  let letGo = (): void => {};
+  const held = new Promise<void>((resolve) => {
+    letGo = resolve;
+  });
+  // The requests being answered: the route is taken away only when each has gone on.
+  const going: Promise<void>[] = [];
+  await window.page.route(address, (route) => {
+    const waits = only === undefined || (route.request().headers()['x-amz-target'] ?? '').endsWith(only);
+    const gone = (waits ? held : Promise.resolve()).then(() => route.continue());
+    going.push(gone);
+    return gone;
+  });
+  return async () => {
+    letGo();
+    await Promise.all(going);
+    await window.page.unroute(address);
+  };
+}

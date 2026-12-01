@@ -212,7 +212,8 @@ stays at the root.
 │   │   │                        # run by npm run walk -w frontend (run.mjs, report.mjs). One
 │   │   │                        # <section>-<name>.walk.ts per section rewritten (vitest's
 │   │   │                        # project walk), on support/ (the modes, the words by key, the
-│   │   │                        # windows, the keyboard, the waits, a check, the stack) and
+│   │   │                        # windows, the keyboard, the waits, a check, the stack, what a
+│   │   │                        # file sets up through the page or straight in the stack) and
 │   │   │                        # page/ (each screen's selectors, named once); 0-reset.walk.ts
 │   │   │                        # holds the reset and the back end's seed together; dates.ts.
 │   │   │                        # The s*.mjs scripts and lib.mjs still walk the other sections,

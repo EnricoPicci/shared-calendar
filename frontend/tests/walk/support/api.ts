@@ -1,0 +1,135 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { toInstant } from '@shared-calendar/shared';
+import { TAG, ZONE } from './days';
+import { PASSWORDS, addressOf, type Who } from './stack';
+
+// What a file of the walk sets up straight in the local stack, where the setting up is not what
+// a check walks: a person of the run, a type, a window on a date. The API and cognito-local are
+// called as the journeys call them (frontend/tests/integration/local.ts); no token leaves here.
+
+const REPO = resolve(import.meta.dirname, '..', '..', '..', '..');
+const API = 'http://127.0.0.1:3000';
+const COGNITO = 'http://localhost:9229/';
+const DYNAMODB = `http://localhost:${process.env.DYNAMODB_PORT ?? '8000'}/`;
+
+type LocalEnv = { USER_POOL_ID: string; CLIENT_ID: string; CALENDAR_TABLE?: string };
+const env = (): LocalEnv => (JSON.parse(readFileSync(resolve(REPO, 'backend', 'env.local.json'), 'utf8')) as { AuthorizerFunction: LocalEnv }).AuthorizerFunction;
+
+async function cognito(action: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const answer = await fetch(COGNITO, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-amz-json-1.1', 'x-amz-target': `AWSCognitoIdentityProviderService.${action}` },
+    body: JSON.stringify(body),
+  });
+  const json = (await answer.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!answer.ok) throw new Error(`cognito-local refused ${action}: ${answer.status} ${String(json.__type ?? '')}`);
+  return json;
+}
+
+// One call of the API as a person: the answer's body, or an error with the status and the code.
+export type Call = (method: string, path: string, body?: unknown) => Promise<Record<string, unknown>>;
+
+// Signs a person in at cognito-local and answers the function that calls the API as them.
+export async function apiAs(who: Who | { email: string; password: string }): Promise<Call> {
+  const email = typeof who === 'string' ? addressOf(who) : who.email;
+  const password = typeof who === 'string' ? PASSWORDS[who] : who.password;
+  const signedIn = await cognito('InitiateAuth', { AuthFlow: 'USER_PASSWORD_AUTH', ClientId: env().CLIENT_ID, AuthParameters: { USERNAME: email, PASSWORD: password } });
+  const token = (signedIn.AuthenticationResult as { AccessToken?: string } | undefined)?.AccessToken;
+  if (!token) throw new Error('The sign-in at cognito-local gave no token.');
+  return async (method, path, body) => {
+    const answer = await fetch(API + path, {
+      method,
+      headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const json = (await answer.json().catch(() => ({}))) as Record<string, unknown>;
+    if (!answer.ok) throw new Error(`${method} ${path}: ${answer.status} ${String(json.error ?? '')}`);
+    return json;
+  };
+}
+
+// A person of the run, as docs/FRONTEND_WALK.md section 1 names them: the address
+// `walk-<tag>-<letter>@example.com`, the password `Walk-<tag>-User-2?`, the name "Walk
+// <tag>-<letter>". `shownAs` is how the Administrator's screens show them.
+export type Person = { email: string; password: string; id: string; shownAs: string };
+export const personOfTheRun = (letter: string): Omit<Person, 'id'> => ({ email: `walk-${TAG}-${letter}@example.com`, password: `Walk-${TAG}-User-2?`, shownAs: `Walk ${TAG}-${letter}` });
+
+// Makes a person of the run straight in the stack, as the journeys make theirs: the account
+// with its three details and its password, and the accepted link of a User in a calendar. Not
+// for a check that walks the invitation or the first sign-in.
+export async function makePerson(letter: string, calendarId: string): Promise<Person> {
+  const person = personOfTheRun(letter);
+  const made = await cognito('AdminCreateUser', {
+    UserPoolId: env().USER_POOL_ID,
+    Username: person.email,
+    MessageAction: 'SUPPRESS',
+    UserAttributes: [
+      { Name: 'email', Value: person.email },
+      { Name: 'email_verified', Value: 'true' },
+      { Name: 'given_name', Value: 'Walk' },
+      { Name: 'family_name', Value: `${TAG}-${letter}` },
+      { Name: 'address', Value: 'Via di Prova 1\n00100 Roma' },
+    ],
+  });
+  const id = (made.User as { Username?: string } | undefined)?.Username;
+  if (!id) throw new Error(`cognito-local made no account for ${letter}.`);
+  await cognito('AdminSetUserPassword', { UserPoolId: env().USER_POOL_ID, Username: id, Password: person.password, Permanent: true });
+  // The link is written as the journeys write theirs, by their own helper.
+  const { putLink } = await import('../../integration/local');
+  await putLink(calendarId, id);
+  return { ...person, id };
+}
+
+// As a calendar's Administrator: creates a type, and opens an extra window of it on a date.
+export async function createType(admin: Call, calendarId: string, name: string): Promise<string> {
+  return String((await admin('POST', `/calendars/${calendarId}/types`, { name })).typeId);
+}
+export async function addWindow(admin: Call, calendarId: string, window: { date: string; start: string; end: string; typeId: string }): Promise<void> {
+  await admin('POST', `/calendars/${calendarId}/windows`, window);
+}
+
+// One item put in the local table `calendar`. DynamoDB Local checks no signature, but wants the
+// header in the shape of one.
+async function putCalendarItem(item: Record<string, unknown>): Promise<void> {
+  const answer = await fetch(DYNAMODB, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-amz-json-1.0',
+      'x-amz-target': 'DynamoDB_20120810.PutItem',
+      authorization: 'AWS4-HMAC-SHA256 Credential=local/20260101/eu-west-1/dynamodb/aws4_request, SignedHeaders=host, Signature=0',
+    },
+    body: JSON.stringify({ TableName: 'calendar', Item: item }),
+  });
+  if (!answer.ok) throw new Error(`DynamoDB Local answered ${answer.status}: is DYNAMODB_PORT the port of the local stack?`);
+}
+
+// The account's identifier of an address at cognito-local.
+export async function idOf(email: string): Promise<string> {
+  return String((await cognito('AdminGetUser', { UserPoolId: env().USER_POOL_ID, Username: email })).Username);
+}
+
+// An appointment that has ended, which no route can make: written straight in the table as a
+// booking stores it, as the back end's journeys write theirs: the appointment, its pointer and
+// the person's booked time. One hour of a type of the calendar, on a date that is past.
+export async function writeEndedAppointment(calendarId: string, personId: string, appointment: { date: string; time: string; typeName: string; note: string }): Promise<void> {
+  const admin = await apiAs(calendarId.endsWith('1') ? 'bruno' : 'admin');
+  const types = (await admin('GET', `/calendars/${calendarId}/types`)).types as { typeId: string; name: string }[];
+  const typeId = types.find((type) => type.name === appointment.typeName)?.typeId;
+  if (!typeId) throw new Error(`The calendar has no type "${appointment.typeName}".`);
+  const letters = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  const id = `01${Array.from({ length: 24 }, () => letters[Math.floor(Math.random() * letters.length)]).join('')}`;
+  const start = toInstant(appointment.date, appointment.time, ZONE);
+  const end = new Date(Date.parse(start) + 3_600_000).toISOString();
+  const made = new Date(Date.parse(start) - 7 * 86_400_000).toISOString();
+  const by = { M: { id: { S: personId }, role: { S: 'user' } } };
+  const nothing = { NULL: true };
+  await putCalendarItem({
+    PK: { S: `CAL#${calendarId}#APPT` }, SK: { S: `${start}#${id}` }, userId: { S: personId }, start: { S: start }, end: { S: end }, date: { S: appointment.date },
+    typeId: { S: typeId }, typeNameAtBooking: { S: appointment.typeName }, note: { S: appointment.note }, status: { S: 'booked' },
+    createdAt: { S: made }, createdBy: by, updatedAt: { S: made }, updatedBy: by,
+    cancelledAt: nothing, cancelledBy: nothing, cancelReason: nothing, replaces: nothing, replacedBy: nothing, version: { N: '1' },
+  });
+  await putCalendarItem({ PK: { S: `CAL#${calendarId}#APPTID#${id}` }, SK: { S: 'APPTID' }, sk: { S: `${start}#${id}` } });
+  await putCalendarItem({ PK: { S: `PERSON#${personId}#BUSY` }, SK: { S: `${start}#${id}` }, end: { S: end }, calendarId: { S: calendarId } });
+}

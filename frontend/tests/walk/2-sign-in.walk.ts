@@ -1,3 +1,4 @@
+import { calendarsScreen } from './page/calendars';
 import { addressOf, frame } from './page/frame';
 import { loginScreen } from './page/login';
 import { passwordScreen } from './page/password';
@@ -5,7 +6,7 @@ import { check, consoleIsClean } from './support/check';
 import { press, typeIn } from './support/keyboard';
 import { becomes, gone, holds, keyboardOn, outOfUse, says, shown, usable } from './support/see';
 import { PASSWORDS, addressOf as mailOf, confirmationCodeOf, useReset } from './support/stack';
-import { inWords, mark, openWindow, since, useBrowser, type Window } from './support/window';
+import { hold, inWords, mark, openWindow, since, useBrowser, type Window } from './support/window';
 import { words } from './support/words';
 
 // "The sign-in screen" of docs/FRONTEND_WALK.md section 2: its checks 1 to 4 and those of the
@@ -39,25 +40,17 @@ describe('2. The sign-in screen', () => {
   check(2, async () => {
     const { page } = window;
     const login = loginScreen(page);
-    const app = frame(page);
     // The sign-in's call is held, so that the button is looked at while the call is under way.
-    let release = (): void => {};
-    const held = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route('**/cognito/**', async (route) => {
-      if ((route.request().headers()['x-amz-target'] ?? '').endsWith('InitiateAuth')) await held;
-      await route.continue();
-    });
+    const release = await hold(window, '**/cognito/**', 'InitiateAuth');
     await login.password.fill(PASSWORDS.alice);
     await login.signIn.click();
     await outOfUse(login.signIn);
-    release();
-    await shown(app.calendars);
-    await page.unroute('**/cognito/**');
+    await release();
+    const calendars = calendarsScreen(page);
+    await shown(calendars.root);
     await becomes(() => addressOf(page), '#/calendars');
-    await says(app.calendarsHeading, words.html.calendars.heading);
-    await becomes(() => app.yourCalendars.count(), 2);
+    await says(calendars.heading, words.html.calendars.heading);
+    await becomes(() => calendars.rows.count(), 2);
   });
 
   check(3, async () => {

@@ -1,6 +1,6 @@
 # Shared Calendar: a faster walk, as safe as today's (plan)
 
-**Version:** v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+**Version:** v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
 standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
 (section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
 written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
@@ -778,6 +778,51 @@ One step a part of the document: **k4** section 3 (checks 5 to 91), **k5** secti
   each check of finding F3 in the part, the note says what its `it` now looks at. Whatever the
   walk finds in the page is reported and not fixed in the step, unless it is a fault of one
   line. The times in the note.
+
+**As done, step k4 (2026-12-01).** Section 3 is eight files, one a subsection
+(`3-1-calendars.walk.ts` to `3-8-password.walk.ts`), 88 checks: the 87 of the document and the
+new check 37a. `s3a.mjs` and `s44.mjs` are deleted, and `s38.mjs` is no longer run as `alice`
+(it stays for section 4.10); section 3 has left the list of `scripts/check-walk.mjs`.
+
+- **The time:** the eight files one after the other, each after its own reset, **about 52
+  seconds** (3 to 13 s a file), where `s3a`, `s44`, `s37` and `s38` took about 3 minutes. Green
+  three times in a row in an order other than the document's (3.8, 3.5, 3.7, 3.2, 3.6, 3.4,
+  3.1, 3.3). No fixed sleep; no click in a `[K]` check, in the file or behind a helper (54 of
+  the 88 checks are `[K]`). The whole walk with the remaining scripts is green, 337 yes, in **13 min 47 s** (15 min 16 s after step k3).
+- **What each file needs it makes itself**, after its reset: through the page where it is
+  quick (the bookings of 3.4 and 3.5), straight in the stack where it is not what the section
+  walks (`support/api.ts`): the early types and windows of section 3.7 through the API, its
+  User `walk-<tag>-a` as the journeys make theirs. Section 3.7 took 3 minutes of set-up and
+  walk in `s37.mjs`; it takes 10 seconds.
+- **Decision D5, the first of its two checks:** check 37a, an appointment that has ended. The
+  set-up of 3.4 writes one of `alice`, of yesterday, straight in the local table (the
+  appointment, its pointer, her booked time, as `backend/tests/integration/journeys.test.ts`
+  writes its own); "History" says "Ended", the detail "This appointment has ended.", the note
+  to read and no action. Its point of section 7 of `docs/FRONTEND_WALK.md` is removed.
+- **The checks of finding F3 in this part, and what each now looks at.** Check 10: the week's
+  answer is held; "Loading…" and the dimmed week are in the condition. Check 34: the two dates
+  of the form and every row of the list (its date within the period), not one or the other.
+  Check 44: the detail open, the session ended, the sign-in screen, then no dialog left after
+  the sign-in. Check 48: the mail's call is held and "Send" is out of use meanwhile; then the
+  two requests in their order and the sentence. Check 60: the sign-in screen without the
+  panel's three things, the bar on three screens, no request to the assistant. Check 66: the
+  order of Tab is compared, stop by stop, and where Escape and "Close" leave the keyboard.
+  Check 90: "Password changed." is read and the seeded password signs in. Checks 2, 63, 70,
+  86 and 59 hold a call to look at the page while it waits. The console is read at the end
+  of every file, with the lines each file expects counted (the 4xx of the refusals, the two
+  503 of the assistant); no wait can fail in silence (the lint refuses `.catch(`).
+- **`docs/FRONTEND_WALK.md` v24.** Reworded, the meaning kept: checks 11 and 27 (one press
+  more of "‹" and of "›": the document had the week wrong by one), 34 and 35 (the history is
+  no longer empty; the cancelled and changed rows are the set-up's), 52 ("On its way to …" as
+  `carla`, `alice` having spent her five mails at check 51). The set-up lines of 3.4, 3.5 and
+  3.7, so that each is walked alone. No check was found wrong in what it means.
+- **The page:** no fault found by these 88 checks.
+- **Not as planned.** `s37.mjs` is not deleted: it is cut down to its set-up and walks no
+  check, because `s45.mjs` and `s48.mjs` (section 4) look at the early types and at
+  `walk-<tag>-a` and remove them. It goes with them in step k5. Checks 12 and 52, written for
+  a phone's width too, are walked at 1280 only until step k7 runs these files at 390; the
+  files are written for every mode but have been run in `1280 en` (3.1 and 3.6 in Italian
+  too).
 
 ### Step k7 — The languages and the widths
 

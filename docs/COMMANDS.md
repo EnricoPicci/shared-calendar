@@ -581,8 +581,8 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     walk or the root `verify`, and it leaves the stack as seeded. **Whatever was in the three
     tables is lost.**
   - First the sections rewritten check by check (`*.walk.ts`, vitest's project `walk`): section
-    2 in English and in Italian at 1280 × 800 and at 390 × 844, each file after a reset of its
-    own. Then the scripts of the release in their order, in English at 1280 × 800, and every
+    2 in English and in Italian at 1280 × 800 and at 390 × 844, section 3 in English at
+    1280 × 800 (eight files, about 50 s), each file after a reset of its own. Then the scripts of the release in their order, in English at 1280 × 800, and every
     screen at 390 × 844 in English, in Italian and in the padded test language. At
     the end: one line per check and mode (the last result of a check wins), the checks of the
     document no script recorded, the time of each mode; it exits 1 when a check is no or not
