@@ -4,9 +4,10 @@
 //      calendars' data, the conversations and the counts of the day (messages, mails,
 //      invitations) start again;
 //   2. ends every account of cognito-local that is not one of the six seeded ones;
-//   3. runs backend/scripts/local-seed.sh, which finds the tables, the pool and the six people,
-//      gives each person their password and details again with no language, and writes the two
-//      calendars and their links;
+//   3. gives the six seeded people their password and details again, with no language, and
+//      writes the two calendars and their links: what backend/scripts/local-seed.sh gives, written
+//      here from walk-seed.mjs in a second. With `-- --seed` it runs that script instead, which
+//      takes half a minute and is the one that makes a pool or a table that is missing;
 //   4. forgets the mails the fake mail keeps;
 //   5. runs seed-local.mjs, the week to look at;
 //   6. reads the state back and says whether it is the one the walk needs (walk-state.mjs).
@@ -14,9 +15,10 @@
 // does not reset is in docs/COMMANDS.md section 5. It prints counts, never an address, a name, a
 // token or a password.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { accountsToEnd, differences, isLocal, stateOf } from './walk-state.mjs';
+import { SEEDED_PEOPLE, attributesOf, calendarItems } from './walk-seed.mjs';
+import { accountsToEnd, comparable, differences, isLocal, stateOf } from './walk-state.mjs';
 
 const REPO = resolve(import.meta.dirname, '..', '..');
 const DYNAMODB = `http://localhost:${process.env.DYNAMODB_PORT ?? '8000'}/`;
@@ -24,6 +26,10 @@ const COGNITO = process.env.SEED_COGNITO_URL ?? 'http://localhost:9229/';
 const API = process.env.SEED_API_URL ?? 'http://127.0.0.1:3000';
 const MAIL = 'http://localhost:8025/mails';
 const TABLES = ['calendar', 'assistant', 'mail'];
+const BY_THE_SEED = process.argv.includes('--seed');
+// `--write <file>`: after the reset, everything the stack holds is written to the file as sorted
+// lines (walk-state.mjs, `comparable`), so that two resets can be compared item by item.
+const WRITE_TO = process.argv.includes('--write') ? process.argv[process.argv.indexOf('--write') + 1] : null;
 
 function stop(message) {
   console.error(`walk:reset: ${message}`);
@@ -115,11 +121,25 @@ async function accounts() {
     const page = await cognito('ListUsers', token ? { PaginationToken: token } : {});
     for (const user of page.Users ?? []) {
       const attribute = (name) => user.Attributes?.find((a) => a.Name === name)?.Value;
-      found.push({ username: user.Username, email: attribute('email'), locale: attribute('locale') });
+      found.push({ username: user.Username, email: attribute('email'), locale: attribute('locale'), whole: { Username: user.Username, Enabled: user.Enabled, UserStatus: user.UserStatus, Attributes: Object.fromEntries((user.Attributes ?? []).map((a) => [a.Name, a.Value])) } });
     }
     token = page.PaginationToken;
   } while (token);
   return found;
+}
+
+// What the back end's seed gives, written from here: each of the six people gets the details,
+// the password and no language, and the table `calendar` the two calendars with their links.
+async function seedPeopleAndCalendars() {
+  const found = await accounts();
+  const idOf = (email) => found.find((account) => account.email === email)?.username ?? stop(`a seeded account is missing. Make the stack's people again: npm run local:up -w backend`);
+  for (const person of SEEDED_PEOPLE) {
+    const Username = idOf(person.email);
+    await cognito('AdminUpdateUserAttributes', { Username, UserAttributes: attributesOf(person) });
+    await cognito('AdminDeleteUserAttributes', { Username, UserAttributeNames: ['locale'] });
+    await cognito('AdminSetUserPassword', { Username, Password: person.password, Permanent: true });
+  }
+  for (const Item of calendarItems(idOf)) await dynamo('PutItem', { TableName: 'calendar', Item });
 }
 
 // Runs one of the two seeds and stops with its output when it fails. Their output on success is
@@ -136,16 +156,23 @@ const emptied = [];
 for (const table of TABLES) emptied.push(`${await empty(table)} of "${table}"`);
 const ended = accountsToEnd(await accounts());
 for (const Username of ended) await cognito('AdminDeleteUser', { Username });
-run('backend/scripts/local-seed.sh', 'bash', [resolve(REPO, 'backend', 'scripts', 'local-seed.sh')]);
+if (BY_THE_SEED) run('backend/scripts/local-seed.sh', 'bash', [resolve(REPO, 'backend', 'scripts', 'local-seed.sh')]);
+else await seedPeopleAndCalendars();
 const forgotten = await fetch(MAIL, { method: 'DELETE' }).then((r) => r.json(), () => stop(`the fake mail is not reachable at ${MAIL} (npm run local:up -w backend)`));
 run('frontend/scripts/seed-local.mjs', process.execPath, [resolve(REPO, 'frontend', 'scripts', 'seed-local.mjs')]);
 
-const state = stateOf({
+const after = {
   accounts: await accounts(),
-  calendarItems: await itemsOf('calendar', false),
-  assistantItems: (await itemsOf('assistant', true)).length,
-  mailItems: (await itemsOf('mail', true)).length,
+  tables: { calendar: await itemsOf('calendar', false), assistant: await itemsOf('assistant', false), mail: await itemsOf('mail', false) },
   mails: (await fetch(MAIL).then((r) => r.json())).mails.length,
+};
+if (WRITE_TO) writeFileSync(WRITE_TO, `${comparable({ tables: after.tables, accounts: after.accounts.map((account) => account.whole), mails: after.mails }).join('\n')}\n`);
+const state = stateOf({
+  accounts: after.accounts,
+  calendarItems: after.tables.calendar,
+  assistantItems: after.tables.assistant.length,
+  mailItems: after.tables.mail.length,
+  mails: after.mails,
 });
 const wrong = differences(state);
 console.log(`walk:reset: emptied ${emptied.join(', ')} items; ended ${ended.length} accounts; forgot ${forgotten.forgotten} mails; seeded again. ${Math.round((Date.now() - began) / 100) / 10} s.`);

@@ -79,14 +79,16 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   `calendar-name.screen.ts`, the settings' "Calendar name").
 - `scripts/` (Node, outside the browser's lint rules): `bundle.mjs`, `build.mjs`, `dev.mjs`,
   `seed-local.mjs`, `walk-reset.mjs` (the walk's state with no restart, `npm run walk:reset`) with
-  `walk-state.mjs`, its deciding part, tested in `tests/unit/scripts/`; and `deploy.sh`, the release of the page (`npm run deploy -w frontend`).
+  `walk-state.mjs`, its deciding part, and `walk-seed.mjs`, the back end's seed as data, both
+  tested in `tests/unit/scripts/`; and `deploy.sh`, the release of the page (`npm run deploy -w frontend`).
 - `tests/unit/services/`, `tests/unit/logic/` (project `unit`, in node; `zone.ts`,
   `fixtures.ts`) and `tests/unit/views/` (project `views`, `happy-dom`; `page.ts`,
   `page.test.ts`, `shell.test.ts`) mirror `src/`; `tests/unit/scripts/bundle.test.ts` (project
-  `unit`) holds the bundle's constants; `tests/walk/` holds the scripts that walk
-  `docs/FRONTEND_WALK.md` in a browser (`npm run walk -w frontend`; its `README.md` says what a
-  green run proves), outside the lint and outside vitest, with `tests/unit/walk/walk.test.ts` for
-  their dates and their report; `tests/integration/` (`local.ts`,
+  `unit`) holds the bundle's constants, with the tests of the walk's reset and of
+  `scripts/check-walk.mjs`; `tests/walk/` walks `docs/FRONTEND_WALK.md` in a browser
+  (`npm run walk -w frontend`; `.claude/rules/walk.md` loads with its files, and its `README.md`
+  says what a green run proves), with `tests/unit/walk/walk.test.ts` for its dates and its
+  report; `tests/integration/` (`local.ts`,
   `login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
   `change-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
   `invitations.test.ts`, `mail.test.ts` and `calendars.test.ts` (both with `local:lambda`), `mail-settings.test.ts`; `assistant.test.ts`, against the fake Claude only: `claude.ts`,
@@ -120,7 +122,8 @@ when those files are touched (`.claude/rules/frontend-views.md`).
 ## Tests
 
 - `vitest.config.ts`: projects `unit` and `integration` like the back end (integration selects
-  files only with `RUN_INTEGRATION=1`), and `views` (`tests/unit/views/**`, environment
+  files only with `RUN_INTEGRATION=1`), `walk` (`tests/walk/*.walk.ts`, only with `RUN_WALK=1`,
+  which `npm run walk -w frontend` sets; one file at a time, each after a reset), and `views` (`tests/unit/views/**`, environment
   `happy-dom`; `unit` stays in node and does not select that folder). `test:unit` runs `unit`
   and `views` with 100 % line coverage on `src/` (`src/main.ts` left out by name);
   `test:integration` runs `integration`.

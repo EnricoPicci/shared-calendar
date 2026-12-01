@@ -22,11 +22,12 @@ type Module = {
   isLocal: (address: string) => boolean;
   differences: (state: State) => string[];
   kindOf: (partitionKey: string) => string;
+  comparable: (read: { tables: Record<string, Item[]>; accounts: Record<string, unknown>[]; mails: number }) => string[];
   stateOf: (read: { accounts: Account[]; calendarItems: Item[]; assistantItems: number; mailItems: number; mails: number }) => State;
 };
 // A path held in a variable: the compiler does not look for types of a Node script.
 const file = `${SCRIPTS}/walk-state.mjs`;
-const { SEEDED_ACCOUNTS, EXPECTED_CALENDARS, accountsToEnd, isLocal, differences, kindOf, stateOf } = (await import(file)) as Module;
+const { SEEDED_ACCOUNTS, EXPECTED_CALENDARS, accountsToEnd, isLocal, differences, kindOf, stateOf, comparable } = (await import(file)) as Module;
 
 const ADA = '00000000000000000000000000';
 const BRUNO = '00000000000000000000000001';
@@ -176,5 +177,33 @@ describe('the walk\'s reset: the state from the tables', () => {
       mailItems: 2,
       mails: 1,
     });
+  });
+});
+
+describe('the walk\'s reset: two seedings compared', () => {
+  it('sets aside the identifiers made at random and the moments of writing, and nothing else', () => {
+    const item = (id: string, at: string): Item => ({
+      SK: { S: `2026-12-01T08:00:00.000Z#${id}` },
+      PK: { S: `CAL#${ADA}#APPT` },
+      createdAt: { S: at },
+      start: { S: '2026-12-01T08:00:00.000Z' },
+    });
+    const one = comparable({ tables: { calendar: [item('01M8PFGMSCEBV7CFM9NXZ6FGNV', '2026-11-30T14:59:27.674Z')], mail: [] }, accounts: [{ Username: 'u', Enabled: true }], mails: 0 });
+    const two = comparable({ tables: { calendar: [item('01M8QZZZZZEBV7CFM9NXZ6FGNV', '2026-11-30T19:01:02.003Z')], mail: [] }, accounts: [{ Enabled: true, Username: 'u' }], mails: 0 });
+    expect(one).toEqual(two);
+    expect(one).toEqual([
+      'account {"Enabled":true,"Username":"u"}',
+      `calendar {"PK":{"S":"CAL#${ADA}#APPT"},"SK":{"S":"2026-12-01T08:00:00.000Z#<id>"},"createdAt":{"S":"<moment>"},"start":{"S":"2026-12-01T08:00:00.000Z"}}`,
+      'fake mail: 0 mails',
+    ]);
+  });
+
+  it('keeps apart what does differ: another start, another calendar, a mail kept', () => {
+    const base = { tables: { calendar: [{ PK: { S: `CAL#${ADA}#APPT` }, start: { S: '2026-12-01T08:00:00.000Z' } }] }, accounts: [], mails: 0 };
+    const later = { ...base, tables: { calendar: [{ PK: { S: `CAL#${ADA}#APPT` }, start: { S: '2026-12-01T09:00:00.000Z' } }] } };
+    const other = { ...base, tables: { calendar: [{ PK: { S: `CAL#${BRUNO}#APPT` }, start: { S: '2026-12-01T08:00:00.000Z' } }] } };
+    expect(comparable(later)).not.toEqual(comparable(base));
+    expect(comparable(other)).not.toEqual(comparable(base));
+    expect(comparable({ ...base, mails: 1 })).not.toEqual(comparable(base));
   });
 });

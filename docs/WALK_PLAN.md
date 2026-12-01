@@ -1,6 +1,6 @@
 # Shared Calendar: a faster walk, as safe as today's (plan)
 
-**Version:** v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+**Version:** v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
 standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
 (section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
 written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
@@ -492,7 +492,7 @@ are estimates, **to be replaced by measures in the "As done" of steps k1, k2 and
 
 | Level | Today | After k1 and k2 | After k8 |
 |---|---|---|---|
-| The release's walk, by a session | About 60 minutes, and two restarts of the stack | **14 min 34 s, measured** (step k1): one clean run of the kept scripts in every mode, section 6.6 included, on a stack that takes 48 s to start; then reading the result. With step k2 no restart: the run with its two resets (25 s each) is **14 minutes, measured**, and follows the root `verify` (4 minutes) on the same stack | About 20 to 25 minutes, unattended: the sleeps are gone, the keyboard and the fuller conditions take some of that back |
+| The release's walk, by a session | About 60 minutes, and two restarts of the stack | **14 min 34 s, measured** (step k1): one clean run of the kept scripts in every mode, section 6.6 included, on a stack that takes 48 s to start; then reading the result. With step k2 no restart: the run with its two resets (25 s each) is **14 minutes, measured**, and follows the root `verify` (4 minutes) on the same stack. After step k3 the reset is **1.4 s, measured**, and section 2 on the frame **15 s in four modes, measured** | About 20 to 25 minutes, unattended: the sleeps are gone, the keyboard and the fuller conditions take some of that back |
 | The whole English walk | Not run alone | **10 minutes, measured** (step k1) | About 10 to 12 minutes |
 | The texts' walk | The record of `v3.1.0`: section 18 at two widths, a script written for it, most of a session | About 15 minutes, the scripts of 6.7 and the two looks | About 8 to 10 minutes |
 | The screen's walk | A script written for the step each time: 10 to 20 minutes | The kept script of the section: about 5 minutes with its set-up | 1 to 4 minutes |
@@ -724,6 +724,41 @@ run now and then.
   fault put in on purpose is found by the check that should find it**, three of them: a sentence
   of the sign-in changed in the texts, the focus taken from the address in the forgotten
   password, the sign-out's request removed; each undone. The time of the section in the note.
+
+**As done (2026-12-01).** Built as planned. The frame: vitest's project `walk` (`RUN_WALK=1`,
+one file at a time), `frontend/tests/walk/support/` (the modes, the words by key, the windows
+with their requests and console, the keyboard, the waits, a check, the stack) and `page/` (the
+selectors of the sign-in, the frame and "Password"); `dates.ts` in the place of `dates.mjs`;
+`scripts/check-walk.mjs` in `npm run lint`, its rules in `scripts/walk-rules.mjs` with their
+tests, sections 3 to 6 listed as not rewritten; the lint now reads the folder's `.ts` files;
+`.claude/rules/walk.md`. Section 2 is `2-sign-in.walk.ts`, checks 1 to 4d, and `s2.mjs` and
+`s2it.mjs` are deleted. The runner runs the rewritten files first, in their modes, then resets
+and runs the scripts; `-- --file <name>` runs one file alone; the report says "not run".
+
+- **The fast reset:** `walk:reset` writes the six people and the two calendars itself
+  (`frontend/scripts/walk-seed.mjs`): **1.4 s, where it took 27 s**; `-- --seed` keeps the
+  seed's way. `0-reset.walk.ts` runs both and compares every item and account (28 s, in every
+  whole walk): the same.
+- **Section 2:** green three times in a row in its four modes, with no fixed sleep: **4 s a
+  mode, 15 s the four**, reset included (the old `s2` and `s2it` took 45 s for two modes).
+  Check 2 now holds the sign-in's call and looks at the button while it waits; every `[K]`
+  check is done with Tab and Enter; the Italian runs look for the Italian sentences.
+- **The faults put in on purpose.** The focus taken from the address in the forgotten
+  password: check 4a says no, in four modes. The sign-out's request removed: check 3 says no,
+  in four modes. **A sentence of the sign-in changed in the texts is not found**, and cannot be
+  by a walk that reads its words from the texts (section 5.2): the page and the file change
+  together. What the walk does find is the page showing another sentence than the key's (the
+  refusal of the sign-in given another reason's words: check 1 says no, in four modes). A
+  reworded text is a matter for whoever changes the text and the document together; a lint
+  that compares the sentences the document quotes with the English texts would close it, and
+  is not built: a decision for the stop.
+- **Not foreseen.** The rewritten file in Italian leaves `alice` and `carla` with Italian as
+  their account's language, which the old scripts then met: the runner resets once more
+  before the first script. The first whole walk on a day that is not a Monday (a Tuesday) is
+  green but for check 267, a race of the old `s67a.mjs` (it read the requests before the
+  page's `UpdateUserAttributes` was answered), corrected and green three times alone.
+- **The whole walk:** 15 min 16 s with the new part (the comparison of the two resets is 28 s
+  of it).
 
 ### Steps k4, k5, k6 — Sections 3, 4, and 5 with 6.1 to 6.6
 

@@ -1,8 +1,24 @@
-# The walk's scripts
+# The walk in a browser
 
-The scripts that walk `docs/FRONTEND_WALK.md` in a browser (Playwright, headless Chromium),
-kept as the release walked them and run by one command. `docs/WALK_PLAN.md` says how they
-become a walk as strong as the document; this page says what they are meanwhile.
+What walks `docs/FRONTEND_WALK.md` in a browser (Playwright, headless Chromium), run by one
+command. Two kinds of file live here while `docs/WALK_PLAN.md` is carried out: the sections
+rewritten check by check (`*.walk.ts`, whose rules are `.claude/rules/walk.md`), and the scripts
+of the release (`s*.mjs`), kept as the release walked them, for the sections not rewritten yet.
+
+## The sections rewritten
+
+Section 2, the sign-in screen (`2-sign-in.walk.ts`), in `1280 en`, `1280 it`, `390 en` and
+`390 it`. For these a green run does say that every check was done as the document writes it:
+one test a check, the keyboard where the check is marked `[K]`, the page's own sentences read
+from `frontend/src/texts/` in the language of the run, the requests in the condition where the
+check names them, the console read at the file's end. After a check that fails, the rest of its
+file is reported "not run". One file alone, in its modes, after its own reset:
+`npm run walk -w frontend -- --file 2-sign-in`.
+
+`0-reset.walk.ts` is no section: it holds the walk's reset and the back end's seed together
+(the stack after one is, item by item, the stack after the other).
+
+Everything below is about the scripts of the release.
 
 ## What a green run proves, and what it does not
 
@@ -47,8 +63,7 @@ times. It ends in failure when a check is no or a script stopped.
 
 | Mode | Scripts, in order |
 |---|---|
-| `1280 en` | `s2`, `s3a`, `s44`, `s37`, `s38` (alice), `s4a`, `s45`, `s46`, `s47`, `s48`, `s38` (admin), `s5`, `s6a`, `s65`, `s66`, `s67a`, `s67sweep` (and with `?padded`), `s67c` |
-| `1280 it` | `s2it` |
+| `1280 en` | `s3a`, `s44`, `s37`, `s38` (alice), `s4a`, `s45`, `s46`, `s47`, `s48`, `s38` (admin), `s5`, `s6a`, `s65`, `s66`, `s67a`, `s67sweep` (and with `?padded`), `s67c` |
 | `390 en`, `390 it`, `390 padded` | `s390`, then `s390b` in English and in Italian |
 
 The scripts of section 6.7 (`s67a`, `s67sweep`, `s67c`) change the language themselves and are
@@ -72,11 +87,14 @@ today, by its text", which is neither yes nor no.
 
 - `lib.mjs`: the browser and its windows, the record of a check (`ck`), the page's places, the
   mails, and the dates by the rules of `docs/FRONTEND_WALK.md` section 1.
-- `dates.mjs`, `report.mjs`: the dates that follow from the day of the walk, and the report of a
+- `dates.ts`, `report.mjs`: the dates that follow from the day of the walk, and the report of a
   run; both without a browser, tested in `frontend/tests/unit/walk/`.
-- `run.mjs`: the runner.
+- `run.mjs`: the runner, of the rewritten files first and then of the scripts.
+- `*.walk.ts`, `support/`, `page/`: the sections rewritten, what they stand on, and each
+  screen's selectors.
 - `s*.mjs`: the scripts, named after the sections they walk.
 - Written by a run, out of git: `results-<tag>.jsonl` (one line a check as it was recorded) and
   `shots/` (the pictures of the screens).
 
-The scripts are plain `.mjs` files outside the lint and outside vitest.
+The scripts are plain `.mjs` files outside the lint and outside vitest; the `.ts` files are in
+both (vitest's project `walk`, only with `RUN_WALK=1`, which the runner sets).

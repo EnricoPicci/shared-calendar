@@ -1,20 +1,15 @@
 import { addDays, weekdayOf } from '@shared-calendar/shared';
+import { datesFor, firstOfMonthBefore } from '../../walk/dates';
 
 // The parts of the walk's scripts that decide something with no browser (frontend/tests/walk):
 // the dates that follow from the day of the walk, and the report of a run.
 
 const WALK = `${import.meta.dirname}/../../walk`;
 
-type Dates = { todayIndex: number; monday: string; nextMonday: string; nextSunday: string; walkDate: string; walkWeeks: number };
-type Line = { n: string; ok: boolean | null; note: string; mode: string };
-type Report = { text: string; yes: number; no: number; notToday: number; missing: number };
-// Paths held in variables: the compiler does not look for types of a Node script.
-const datesFile = `${WALK}/dates.mjs`;
+type Line = { n: string; ok: boolean | null | 'not run'; note: string; mode: string };
+type Report = { text: string; yes: number; no: number; notRun: number; notToday: number; missing: number };
+// A path held in a variable: the compiler does not look for types of a Node script.
 const reportFile = `${WALK}/report.mjs`;
-const { datesFor, firstOfMonthBefore } = (await import(datesFile)) as {
-  datesFor: (today: string) => Dates;
-  firstOfMonthBefore: (date: string) => string;
-};
 const { report, documentChecks, checkOf } = (await import(reportFile)) as {
   report: (lines: Line[], markdown: string, options?: { mailOff?: boolean }) => Report;
   documentChecks: (markdown: string) => string[];
@@ -57,7 +52,7 @@ describe('the dates of the walk', () => {
 
 describe('the report of a run of the walk', () => {
   const DOCUMENT = '# Walk\n\n1. One.\n2. Two.\n4a. Four a.\n12. Twelve, at a phone.\n257. Mail off.\n258. Mail off too.\n275. Long words.\n';
-  const line = (n: string, ok: boolean | null, mode = '1280 en', note = 'seen'): Line => ({ n, ok, note, mode });
+  const line = (n: string, ok: boolean | null | 'not run', mode = '1280 en', note = 'seen'): Line => ({ n, ok, note, mode });
 
   it('reads the checks of the document and the check of a recorded name', () => {
     expect(documentChecks(DOCUMENT)).toEqual(['1', '2', '4a', '12', '257', '258', '275']);
@@ -92,6 +87,14 @@ describe('the report of a run of the walk', () => {
     expect(out).toMatchObject({ yes: 1, no: 0, notToday: 1 });
     expect(out.text).toContain('--- 2');
     expect(out.text).toContain('a number the document does not have: 999.');
+  });
+
+  it('names the checks not run after a failed one, and keeps a file\'s look at the console out of the numbers', () => {
+    const out = report([line('1', false), line('2', 'not run'), line('console 2-sign-in', 'not run')], DOCUMENT);
+    expect(out).toMatchObject({ yes: 0, no: 1, notRun: 2 });
+    expect(out.text).toContain('not run 2');
+    expect(out.text).toContain('Not run, after a check of their file that failed: 2 (1280 en), console 2-sign-in (1280 en).');
+    expect(checkOf('console 2-sign-in')).toBeNull();
   });
 
   it('says so when every check of the document is recorded', () => {

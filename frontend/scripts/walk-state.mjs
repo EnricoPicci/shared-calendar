@@ -140,3 +140,25 @@ export function stateOf({ accounts, calendarItems, assistantItems, mailItems, ma
     mails,
   };
 }
+
+// What the stack holds, as sorted lines that two seedings can be compared by: every item of the
+// three tables and every account, with what differs by nature between two seedings set aside:
+// an identifier made at random (not a calendar's, which the seed fixes) and a moment of writing
+// (an instant with seconds or a fraction; an appointment starts on a whole minute).
+export function comparable({ tables, accounts, mails }) {
+  const plain = (text) => text
+    .replace(/(?<![0-9A-Z])(?!0{25}[01])[0-9A-HJKMNP-TV-Z]{26}(?![0-9A-Z])/g, '<id>')
+    .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:(?!00\.000Z)\d\d\.\d{3}Z/g, '<moment>');
+  const sorted = (value) => {
+    if (Array.isArray(value)) return value.map(sorted);
+    if (value && typeof value === 'object') return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]));
+    return value;
+  };
+  const lines = [];
+  for (const [table, items] of Object.entries(tables)) {
+    for (const item of items) lines.push(`${table} ${plain(JSON.stringify(sorted(item)))}`);
+  }
+  for (const account of accounts) lines.push(`account ${JSON.stringify(sorted(account))}`);
+  lines.push(`fake mail: ${mails} mails`);
+  return lines.sort();
+}

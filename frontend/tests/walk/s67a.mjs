@@ -72,7 +72,6 @@ await w.choosePassword(p, w.USER_PW);
 const det = p.locator('#details');
 await det.locator('form.profile').waitFor({ state: 'visible', timeout: 30000 });
 const t266b = one(await det.innerText());
-const q267 = w.since(p, at).map(w.short).filter((q) => q.includes('cognito/'));
 await w.typeDetails(p, `${TAG}-l`);
 await p.locator('#calendars .invitations li').first().waitFor({ timeout: 15000 });
 const t266c = one(await p.locator('#calendars .invitations').innerText());
@@ -82,6 +81,9 @@ await p.locator('#calendars .yours a.open').first().click(); await w.weekReady(p
 const frame = one(await w.header(p)) + ' ' + (await w.navLinks(p)).join(' ');
 ck(266, /Scelga la sua password/.test(t266a) && !langShown && /Nome/.test(t266b) && /Cognome/.test(t266b) && /Indirizzo postale/.test(t266b) && /Studio Ada/.test(t266c) && /Utente/.test(t266c) && /Accetta/.test(t266c) && /Rifiuta/.test(t266c) &&
   ['Utente', 'Settimana', 'Appuntamenti', 'I miei dati', 'Password', 'Calendari', 'Esci'].every((x) => frame.includes(x)), `${t266a.slice(0, 80)} | ${frame}`);
+// Read here, not when the details show: the page writes its language to the account after
+// them, and the request must have its answer.
+const q267 = w.since(p, at).map(w.short).filter((q) => q.includes('cognito/'));
 const iRTA = q267.findIndex((q) => q.includes('RespondToAuthChallenge'));
 const after = q267.slice(iRTA + 1);
 await w.signOut(p);

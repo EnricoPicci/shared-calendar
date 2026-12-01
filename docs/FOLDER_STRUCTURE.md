@@ -140,7 +140,8 @@ stays at the root.
 │   ├── scripts/                 # Node scripts: bundle.mjs (shared esbuild options), build.mjs, dev.mjs,
 │   │                            # seed-local.mjs (a week to look at, in the local calendar),
 │   │                            # walk-reset.mjs (the walk's state with no restart) with
-│   │                            # walk-state.mjs, the part of it that decides; and
+│   │                            # walk-state.mjs, the part of it that decides, and
+│   │                            # walk-seed.mjs, the back end's seed as data; and
 │   │                            # deploy.sh, the release of the page (npm run deploy -w frontend)
 │   ├── src/
 │   │   ├── main.ts              # the entry file of the bundle: the configuration, then the shell
@@ -204,13 +205,18 @@ stays at the root.
 │   │   │                        # logic/fixtures.ts, views/page.ts); integration/claude.test.ts,
 │   │   │                        # the test of the journeys' check of which Claude is wired;
 │   │   │                        # scripts/bundle.test.ts, the bundle's constants, and
-│   │   │                        # scripts/walk-state.test.ts, the reset's decisions; walk/walk.test.ts,
+│   │   │                        # scripts/walk-state.test.ts and walk-seed.test.ts, the reset's decisions and data,
+│   │   │                        # scripts/walk-rules.test.ts, the lint's rules of the walk; walk/walk.test.ts,
 │   │   │                        # the dates and the report of the walk's scripts
-│   │   ├── walk/                # the scripts that walk docs/FRONTEND_WALK.md in a browser
-│   │   │                        # (Playwright), run by npm run walk -w frontend: lib.mjs,
-│   │   │                        # dates.mjs, report.mjs, run.mjs and one s*.mjs per part;
-│   │   │                        # README.md says what a green run proves. Plain .mjs, outside
-│   │   │                        # the lint and outside vitest
+│   │   ├── walk/                # the walk of docs/FRONTEND_WALK.md in a browser (Playwright),
+│   │   │                        # run by npm run walk -w frontend (run.mjs, report.mjs). One
+│   │   │                        # <section>-<name>.walk.ts per section rewritten (vitest's
+│   │   │                        # project walk), on support/ (the modes, the words by key, the
+│   │   │                        # windows, the keyboard, the waits, a check, the stack) and
+│   │   │                        # page/ (each screen's selectors, named once); 0-reset.walk.ts
+│   │   │                        # holds the reset and the back end's seed together; dates.ts.
+│   │   │                        # The s*.mjs scripts and lib.mjs still walk the other sections,
+│   │   │                        # outside the lint. README.md says what a green run proves
 │   │   └── integration/         # login, logout and the services' journeys against the local stack;
 │   │                            # local.ts, their helpers: the sign-in by address, the two
 │   │                            # seeded calendars, the throw-away people made straight in the

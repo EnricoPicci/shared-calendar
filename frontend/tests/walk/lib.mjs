@@ -6,7 +6,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import { addDays, localDateOf, toInstant } from '../../../shared/src/calendar/time.ts';
-import { datesFor, firstOfMonthBefore } from './dates.mjs';
+import { datesFor, firstOfMonthBefore } from './dates.ts';
 // The repository's root, three folders above this one.
 export const REPO = resolve(import.meta.dirname, '..', '..', '..');
 
