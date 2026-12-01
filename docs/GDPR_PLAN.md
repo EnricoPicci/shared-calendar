@@ -1,6 +1,8 @@
 # Shared calendars: the GDPR changes (implementation plan)
 
-**Version:** v4 (2026-12-01): step y4 built, as planned (finding F6 settled: the job takes the
+**Version:** v5 (2026-12-01): step y5 written (the register, the breach page, the list for
+the lawyer); the Product Owner wrote who runs the platform in `frontend/src/texts/operator.ts`,
+which step y6 asked for first. v4 (2026-12-01): step y4 built, as planned (finding F6 settled: the job takes the
 calendar's lock; step y4 says what was added to the plan's list); the Product Owner accepted
 step y3 as built. v3 (2026-12-01): steps y1 to y3 built. Step y3 was built simpler than v2 planned
 it (finding F5 and step y3 say how): two routes of
@@ -301,12 +303,17 @@ Documents only, written here and finished by the Product Owner with the lawyer.
   transfer, the notice's two texts.
 - `README.md` and the root `CLAUDE.md`: one line each pointing at the analysis.
 - **Acceptance:** `npm run lint` (the references); the Product Owner's reading.
+- **As written.** `docs/GDPR_REGISTER.md` v1 (the operator's two pages, as controller of the
+  accounts and as processor of the calendars; the page an Administrator fills in; the
+  suppliers; the log of breaches, which O4 needs and the plan had not placed);
+  `docs/RUNBOOK.md` section 8; `docs/GDPR_ANALYSIS.md` v9, with its section 8.1, the ten
+  questions for the lawyer, and section 4 brought to what is built. The register does not
+  repeat the operator's name: it points at the page's texts, the one place that holds it.
 
 ### Step y6 — The release
 
-Only when asked. **Before anything else**, the Product Owner writes who runs the platform in
-`frontend/src/texts/operator.ts`, in the place of the two texts between square brackets that
-step y2 left there: the release does not go out while the notice names nobody. `main` merged into `gdpr` if it has moved; the full regression (`verify`,
+Only when asked. Who runs the platform is written in `frontend/src/texts/operator.ts`: the
+release reads it once more, since the notice shows it to everybody. `main` merged into `gdpr` if it has moved; the full regression (`verify`,
 every journey, the whole walk, `smoke` locally); `gdpr` merged into `main`; the API deployed,
 then the page (`npm run deploy`, each only on an explicit instruction); the Hello World
 messages already in the cloud deleted once (F1), by a command the step writes and the

@@ -8,8 +8,8 @@ and from the application as it stands in `docs/ARCHITECTURE.md`,
 
 | | |
 |---|---|
-| Version | v8, 2026-12-01 |
-| Status | An analysis with the Product Owner's decisions (section 9). Nothing here is built. A plan with steps follows |
+| Version | v9, 2026-12-01 |
+| Status | An analysis with the Product Owner's decisions (section 9). The four changes to the application (section 6) are built, in the steps y1 to y4 of `docs/GDPR_PLAN.md`, and not yet released; of the four things outside it (section 8), the notice's text, the register and the breach page are written and wait for the lawyer's reading, the contract is owed before the first Administrator who is not the operator |
 | Not legal advice | A consultant's reading of the law applied to the code. The points marked **(lawyer)** are confirmed by a privacy lawyer before real customers' data is entered |
 
 | Version | Date | What changed |
@@ -20,6 +20,7 @@ and from the application as it stands in `docs/ARCHITECTURE.md`,
 | v6 | 2026-12-01 | **Read again on the application of `v4.1.0`**: several calendars, the super-user, one account per person, two languages. Much of what was missing is built: a person types and corrects their own details, leaves a calendar, loses the account with the last calendar; a calendar is deleted whole; no name is stored in a table. The four changes stay, each smaller; the notice becomes one text of the platform, in two languages (G1) |
 | v7 | 2026-12-01 | The three points v6 left open, decided: one notice of the platform, and a calendar may add its own (G1); 24 months as one value for the platform; the appointments of a person who left wait for the 24 months like the others, so removing and leaving change nothing (G2) |
 | v8 | 2026-12-01 | A calendar's own notice is a text typed in the application, not a web address (G1; `docs/GDPR_PLAN.md` decision P1) |
+| v9 | 2026-12-01 | `docs/GDPR_PLAN.md` step y5. Section 4 says how long each thing is kept as built: appointments 24 months, calendar events 60 days, Hello World messages a week. Section 8: O2, O3 and O4 point at what was written (the notice's texts, `docs/GDPR_REGISTER.md`, `docs/RUNBOOK.md` section 8), and section 8.1 is new: what the lawyer is asked, as a list to send |
 
 ---
 
@@ -101,10 +102,10 @@ lawyer confirms it with the contract **(lawyer)**.
 | E-mail address, first name, last name, postal address, language | Cognito, the pool of people, `eu-north-1` | Until the person's last link to a calendar goes; then the account is deleted | The person; the Administrators of the calendars the person accepted (not the language); the super-user | No |
 | Password | Cognito (hashed) | With the account | Nobody | No |
 | Links: which person is invited to, or in, which calendar, since when, by whom | Table `calendar` | Until removed, withdrawn or left; a declined one until the inviter removes it | The person; that calendar's Administrator; the super-user | No |
-| Appointments: whose (an identifier, no name), when, type, note, who booked, who cancelled and why | Table `calendar` | **Until the calendar is deleted** | The owner (own only), the calendar's Administrator, the super-user | No |
-| Calendar events: a copy of the appointment at every change, note included | Table `calendar` | **Until the calendar is deleted** | You | No |
-| A person's booked times, over all their calendars | Table `calendar` | Until the appointment is cancelled or its calendar deleted | The person, as "busy" | No |
-| Hello World messages: the person's identifier, a first name inside the text, the time | Table `hello-messages` | **Forever** | You | No |
+| Appointments: whose (an identifier, no name), when, type, note, who booked, who cancelled and why | Table `calendar` | 24 months after the appointment's day (G2), or until the calendar is deleted | The owner (own only), the calendar's Administrator, the super-user | No |
+| Calendar events: a copy of the appointment at every change, note included | Table `calendar` | 60 days (G2), or until the calendar is deleted | You | No |
+| A person's booked times, over all their calendars | Table `calendar` | Until the appointment is cancelled or deleted, or its calendar deleted | The person, as "busy" | No |
+| Hello World messages: the person's identifier, a first name inside the text, the time | Table `hello-messages` | One week (G3) | You | No |
 | Conversation with the assistant: what the person wrote, what the tools returned (for an Administrator: the first and last names of the calendar's people, appointment times, notes) | Table `assistant` | 48 hours, then deleted by DynamoDB within days | You | **Yes: every request goes to Anthropic, in the United States** |
 | Mails: the invitations; Excel files of appointments with names, addresses and notes (daily to the Administrator, on demand, and a last one when a calendar is deleted, also to the super-users) | Not stored by us; sent through SES `eu-north-1` | In the recipient's mailbox | Whoever reads that mailbox | Depends on the mailbox |
 | Access logs: IP address, path, time. Function logs: identifiers and outcomes, never a name or an address | CloudWatch | 14 days | You | No |
@@ -233,13 +234,46 @@ one I would take with G2.
 | | What | Who | Notes |
 |---|---|---|---|
 | O1 | **The contract of article 28** between you and each Administrator | You draft; accepted with the calendar | What data, for what, how it is protected, the suppliers (AWS, Anthropic), help with requests and breaches, the deletion of the calendar at the end. It **lists the kinds of data the calendars hold** (section 4), as the article asks. One template, reviewed once by a lawyer, who also confirms section 3's split and Anthropic's guarantee for the transfer **(lawyer)** |
-| O2 | **The notice's text**, English and Italian | You | Who runs the platform and how to reach you; the data of section 4 and what each is for (the language: "to write to you in your language"); the ground (the contract); that a calendar's Administrator sees your name, address and appointments once you accept, and answers for them; the suppliers and the transfer to Anthropic when the assistant is used; 24 months; the rights and whom to ask; the right to complain to the Garante |
-| O3 | **The register of processing** (article 30) | One page of yours, one per Administrator | Section 4 is most of it |
-| O4 | **The breach page** in `docs/RUNBOOK.md` | You | How to tell that data was exposed, what to collect, whom to tell: you tell the Administrators concerned at once; the Garante is told within 72 hours when people are at risk (article 33), by you for the accounts, by the Administrator for a calendar |
+| O2 | **The notice's text**, English and Italian | You | Written: `html.privacy` in `frontend/src/texts/texts.en.ts` and `texts.it.ts`, read at `#/privacy`; the operator's name and address in `frontend/src/texts/operator.ts`. Who runs the platform and how to reach you; the data of section 4 and what each is for (the language: "to write to you in your language"); the ground (the contract); that a calendar's Administrator sees your name, address and appointments once you accept, and answers for them; the suppliers and the transfer to Anthropic when the assistant is used; 24 months; the rights and whom to ask; the right to complain to the Garante |
+| O3 | **The register of processing** (article 30) | One page of yours, one per Administrator | Written: `docs/GDPR_REGISTER.md`, your two pages filled in, an Administrator's to fill in, with the log of breaches |
+| O4 | **The breach page** in `docs/RUNBOOK.md` | You | Written: `docs/RUNBOOK.md` section 8. How to tell that data was exposed, what to collect, whom to tell: you tell the Administrators concerned at once; the Garante is told within 72 hours when people are at risk (article 33), by you for the accounts, by the Administrator for a calendar |
 
 Not required: an impact assessment (article 35) and a data protection officer (article 37).
 
 While you are the only Administrator, O1 waits for the first one who is not you.
+
+### 8.1 What the lawyer is asked
+
+A list to send as it is, with the documents named. Each point is one marked **(lawyer)** here
+or in `docs/GDPR_REGISTER.md`.
+
+1. **The roles** (section 3). Is this split right: the operator is the controller of the
+   accounts (address, names, language, sign-in) and the processor of each calendar, whose
+   Administrator is the controller of its appointments? Does one notice of the platform, with
+   an optional text per calendar, then cover what articles 13 and 14 ask?
+2. **The legal ground** (section 3). Is the contract, article 6(1)(b), enough for both, with
+   no consent asked anywhere? Does anything change for people under 18, who may be invited?
+3. **The notice's two texts**, English and Italian: to read and correct. To send: the page at
+   `#/privacy` in both languages, printed.
+4. **The contract of article 28** between the operator and an Administrator: to draft or to
+   review, one template for every calendar. What it must hold is in row O1 of the table above.
+   How should an Administrator accept it: a signature, or acceptance with the calendar?
+5. **Anthropic** (section 5, the last point). The conversations with the assistant go to the
+   United States. Which ground of articles 44 to 49 applies today (an adequacy decision for a
+   certified company, or standard contractual clauses in Anthropic's terms), and is naming
+   Anthropic in the notice and in the contract enough? To send: Anthropic's commercial terms
+   and data processing addendum, as accepted with the API account.
+6. **Amazon Web Services**: is its data processing addendum, accepted with the account,
+   enough for everything else, held in one EU region?
+7. **The lengths of keeping** (section 4): 24 months for an appointment after its day, 60 days
+   for the technical copies, the account until the person's last calendar goes. Is 24 months
+   defensible with no law that asks for it, or should a calendar's contract say why?
+8. **The register** (`docs/GDPR_REGISTER.md`): is it needed given article 30(5), and are its
+   three pages what article 30 asks?
+9. **A breach** (`docs/RUNBOOK.md` section 8): who notifies the Garante for a calendar's data,
+   the Administrator or the operator for them, and is the rule of thumb on the risk sound?
+10. **What is not done**: no impact assessment, no data protection officer, no cookie banner
+    (section 4, the last lines). Agreed?
 
 ---
 

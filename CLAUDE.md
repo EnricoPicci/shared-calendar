@@ -44,8 +44,8 @@ one that is fixed:
 - `docs/journeys/`: the integration journeys in simple words, one page per `describe` block,
   written and checked with the project skill `explain-journey`. When a journey changes, its
   page changes in the same commit.
-- `docs/FRONTEND_VIEW_PLAN.md`, `docs/FRONTEND_VIEW_OPTIONS.md`, `docs/FRONTEND_DEPLOY_PLAN.md`,
-  `docs/CONVERSATIONAL_PLAN.md`: records of finished work.
+- `docs/GDPR_ANALYSIS.md`: what the GDPR asks and how it is met; its register: `docs/GDPR_REGISTER.md`.
+- `docs/FRONTEND_VIEW_PLAN.md`, `docs/FRONTEND_VIEW_OPTIONS.md`, `docs/FRONTEND_DEPLOY_PLAN.md`, `docs/CONVERSATIONAL_PLAN.md`: finished work.
 
 ## Working rhythm
 

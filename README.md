@@ -37,7 +37,8 @@ Where the full story is:
 |---|---|
 | `docs/ARCHITECTURE.md` | What was built and why: API contract, data model, security, local stack, deployment |
 | `docs/IMPLEMENTATION_PLAN.md` | In which order it was built, with an acceptance check per step |
-| `docs/RUNBOOK.md` | What the operator does: daily start, updating the API's stack, releasing the page, deploying from scratch; the record of every deployment |
+| `docs/RUNBOOK.md` | What the operator does: daily start, updating the API's stack, releasing the page, deploying from scratch; the record of every deployment; what to do in a data breach (section 8) |
+| `docs/GDPR_ANALYSIS.md` | What the GDPR asks of the application and of who runs it, and how each point is met; the register of processing is `docs/GDPR_REGISTER.md`, the steps that built it `docs/GDPR_PLAN.md` |
 | `docs/AWS_ACCOUNTS.md` | Which AWS identity to sign in with, and why |
 | `docs/FOLDER_STRUCTURE.md` | The monorepo layout (back end, front end, shared): which folder holds what, and how the pieces are built |
 | `docs/CONVERSATIONAL_ARCHITECTURE.md` | The assistant's design: its instructions, its tools, its evaluation with the real model, the alternatives; where it is merged into `docs/ARCHITECTURE.md`, the architecture wins |

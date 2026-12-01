@@ -5,7 +5,7 @@ start, updating the API's stack, releasing the page, deploying from scratch, the
 key and alarm, the one-time
 setup done during plan step 11 that is easy to forget, what to tell a person about their
 password (section 6), and the day-to-day of several calendars: a super-user made and removed, a
-deletion that is stuck, an account left over, a daily mail that did not start, the daily deletion of old appointments (section 7). The
+deletion that is stuck, an account left over, a daily mail that did not start, the daily deletion of old appointments (section 7). What to do when personal data may have been exposed is section 8. The
 release of several calendars, `v4.0.0`, is section 2.5. The tools a machine needs, with their
 versions, are in `README.md`, "Prerequisites". The why behind each rule is in `docs/ARCHITECTURE.md` and `CLAUDE.md`. Which AWS
 identity to sign in with (Identity Center user, root, Builder ID) is in `docs/AWS_ACCOUNTS.md`.
@@ -2586,3 +2586,89 @@ found.
 
 **On the local stack** (`docs/COMMANDS.md` section 3.5): `DYNAMODB_PORT=8002 npm run
 retention:run -w backend` runs it once and prints its answer.
+
+## 8. A data breach
+
+A **breach of personal data** is any event in which data about people is seen, changed, lost
+or deleted by someone or something that should not have: it need not be an attack
+(Regulation (EU) 2016/679, article 4(12)). The clock of **72 hours** starts when the operator
+becomes aware of it (article 33). Who holds what, and who answers for it:
+`docs/GDPR_ANALYSIS.md` sections 3 and 4. Every breach is written in the log,
+`docs/GDPR_REGISTER.md` section 6, also one that needs no notification.
+
+### 8.1 The signs
+
+| Sign | What it may mean |
+|---|---|
+| A person or an Administrator reports appointments, names or a mail they should not see | An error of the application, or an account used by someone else |
+| A mail with an Excel file reached the wrong mailbox, or an Administrator's mailbox was read by others | The file holds names, addresses and notes |
+| A password of a super-user or of an Administrator is known to someone else, or a sign-in the person did not make | That account reads a calendar's people, a super-user's every calendar |
+| The AWS credentials of the profile `shared-calendar-admin`, or the machine that holds them, are lost or used by others | Everything is readable |
+| The assistant's key is exposed (in a file, a message, a screen) | Requests in the operator's name to Anthropic; no stored data is readable with it |
+| A mail from AWS about the account, an unexpected cost, a resource nobody made | The account may be used by others |
+| Data deleted or changed with no request behind it | A fault or an intrusion |
+
+An alarm of section 7 (an error, a mail not sent) is a fault, not a breach, unless its cause is
+one of the above.
+
+### 8.2 First, stop it
+
+Only what applies. None of these deletes evidence.
+
+- **An account used by someone else**: the person changes the password (section 6), which a
+  forgotten-password reset also does. A super-user in doubt is removed and made again
+  (section 7.1).
+- **The AWS credentials**: sign in to IAM Identity Center, end the user's sessions and change
+  its password and second factor (`docs/AWS_ACCOUNTS.md`).
+- **The assistant's key**: make a new key at Anthropic, store it with
+  `npm run assistant-key -w backend -- shared-calendar-api`, delete the old one at Anthropic
+  (section 3.2).
+- **An error of the application that shows data to the wrong person**: tell the developer at
+  once. If it cannot be fixed within hours, the route's function can be stopped in the Lambda
+  console (reserved concurrency 0), which answers its routes with an error until it is undone.
+
+### 8.3 What to collect, and from where
+
+**The function logs and the API's access log are kept 14 days**: collect them first.
+
+| What | Where | Kept |
+|---|---|---|
+| Who called which route, when, from which IP address | The API's access log, log group `/aws/apigateway/shared-calendar-api-access` | 14 days |
+| What each function did: the caller's identifier, the calendar, the outcome | The functions' log groups, `/aws/lambda/shared-calendar-api-<function>` | 14 days |
+| Who did what in the AWS account: sign-ins, changes, reads of a parameter | CloudTrail, Event history | 90 days |
+| Which mails were sent, to how many recipients | The mailer's log lines (`sesMessageId`); the SES console | 14 days |
+| Which people and calendars are concerned | The super-user's "All calendars"; a calendar's "Users" | as long as they exist |
+
+A log group saved to a file, before it expires:
+
+```
+aws logs tail /aws/lambda/shared-calendar-api-<function> --since 14d --profile shared-calendar-admin --region eu-north-1 > <file>
+```
+
+The logs hold identifiers, never a name or an address: a person is found from an identifier
+in Cognito (section 7.3 shows how). The saved files are themselves personal data: kept
+outside the repository, deleted when the case is closed.
+
+Write down, as they become known: when it started and when it was found; what data (which of
+`docs/GDPR_ANALYSIS.md` section 4); how many people, of which calendars; whether the data was
+only readable or was read, changed or lost; what was done.
+
+### 8.4 Whom to tell, and when
+
+| Who | When | By whom | What |
+|---|---|---|---|
+| **The Administrators of the calendars concerned** | At once, without waiting to know everything (article 33(2)) | The operator | What happened, which of their people and data, what was done, what they should do |
+| **The Garante per la protezione dei dati personali** | Within 72 hours of becoming aware, unless the breach is unlikely to put people at risk (article 33(1)); later than 72 hours only with the reasons for the delay | For the accounts, the operator. For a calendar's data, its Administrator, who is its controller; the operator gives them what section 8.3 collected | The nature of the breach, the kinds and numbers of people and of records, the likely consequences, the measures taken, a contact. Through the Garante's online procedure for breaches (its address is on www.garanteprivacy.it; check it when needed) |
+| **The people concerned** | Without undue delay, when the risk to them is high (article 34) | The controller of the data: the operator for the accounts, the Administrator for a calendar | In plain words: what happened, what it may mean for them, what was done, what they can do, whom to ask |
+| **The lawyer** | Before the notification to the Garante, time allowing | The operator | To judge the risk and read the notification |
+
+**Is there a risk?** Roughly: no, when the data could not be read (a table deleted and
+restored, an encrypted copy lost) or was already known to who saw it; yes, when names with
+addresses, notes or appointments reached someone outside the calendar. In doubt, notify.
+
+### 8.5 Afterwards
+
+1. Write the line in `docs/GDPR_REGISTER.md` section 6, with why the Garante was told or
+   not.
+2. Fix the cause, and say in the same line what was changed.
+3. Delete the saved logs once the case is closed.
