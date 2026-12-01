@@ -1,6 +1,7 @@
 # Back end: the 44 routes in eight functions (implementation plan)
 
-**Version:** v5 (2026-12-01): step g4 done, `mailStart` and `accounts` grouped. v4
+**Version:** v6 (2026-12-01): step g5 done, `me` and `assistant` grouped, `GROUPED` gone,
+`EAGER` kept. v5 (2026-12-01): step g4 done, `mailStart` and `accounts` grouped. v4
 (2026-12-01): step g3 done, `calendarWrite` grouped. v3 (2026-12-01): step
 g2 done, `read` grouped. v2 (2026-12-01): step g1 done, the mechanism and the two checks, nothing grouped;
 the trial of `sam local` answered (section 7). The rhythm agreed for the rest: g2 to g5 in one
@@ -555,6 +556,37 @@ metrics no longer exist: the access log has its status and latency) and section 
 
 **Check:** the short one; `assistant.test.ts`, `journeys.test.ts` (hello, `PUT /me`);
 `npm run smoke -w backend -- local`, the first run of every route's wiring together.
+
+**As done (2026-12-01).** `src/functions/me.ts` and `assistant.ts`; the two functions as
+sections 4.5 and 4.6, the 21 resources of the seven old functions removed; sections
+`MeFunction` (with the messages table) and `AssistantFunction` in `local-seed.sh` in the place
+of four, eleven function sections in all; `backend/scripts/target.sh` reads `MeFunction`. The
+template: 13 functions, 2 465 lines (4 947 before g2). The check: typecheck, lint, the back
+end's unit tests (100 % line coverage held), `sam validate --lint`; `assistant.test.ts` five
+times (144 tests each, below), `journeys.test.ts` (47), and `npm run smoke -w backend -- local`,
+which passed in 24 s (two checks skipped on the local stack, as always).
+
+- **`GROUPED` is gone, by a rule rather than a list**: a function of `FUNCTION_ROUTES` with
+  several routes must be one function of the template with its entry file; one with a single
+  route (`deleteCalendar`, `confirmProposal`) must start at its handler's file. So the test of
+  the routes knows only the functions of the map, and a function of a route outside it fails
+  it ("is in no function of the list"). The comparison's own cases were rewritten for the rule;
+  the entries' test takes the functions of several routes from the map.
+- **`EAGER` kept.** `warm_containers = "EAGER"` in `backend/samconfig.toml`; `local:api` started
+  five times in a row: each answered in 8 to 11 s with 13 Lambda containers (EAGER starts every
+  function of the template, not the nine of the API alone), and each start served the
+  assistant's journeys green. No stall was seen. `docs/COMMANDS.md` sections 3 and 3.3 say so;
+  the weight measured again: about 1.3 GB, 18 containers, after the journeys and the smoke test.
+- **The bundles**, searched in `.aws-sam/build`: the Anthropic SDK in `AssistantFunction` and
+  `ConfirmProposalFunction` alone; the Excel library in `MailerFunction` alone.
+- `docs/ARCHITECTURE.md`: section 2's picture redrawn with a box a function and its arrows
+  renumbered (checked on a dark page); section 7.1, the rows of `me` and `assistant`, a row for
+  the two functions of one route, and the rows "One secret" and "A change needs the person";
+  the row "Least privilege IAM" keeps only `deleteCalendar`, the eraser, the mailer's
+  neighbours and `confirmProposal`; sections 9.1, 9.2, 11 and 12. Also section 4 ("A
+  calendar's life") and section 7.2 (the key's threat), whose counts were false.
+  `docs/CONVERSATIONAL_ARCHITECTURE.md` sections 8.2, 10.1, 11.1 and 11.3; `backend/CLAUDE.md`;
+  `README.md`'s sentence on the key and the roles, made false by this step, ahead of g6.
 
 ### Step g6 — The release
 

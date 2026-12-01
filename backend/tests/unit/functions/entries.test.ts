@@ -1,15 +1,15 @@
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 
-// The entry files of backend/src/functions: each one hands every route of its function, as
-// FUNCTION_ROUTES of eslint.config.js lists them, to the handler that list names, and nothing
-// else. Each handler is replaced by a stand-in that answers its own name, so the test needs no
+// The entry files of backend/src/functions, one for each function of several routes in
+// FUNCTION_ROUTES of eslint.config.js: each one hands every route of its function to the handler
+// that list names. Each handler is replaced by a stand-in that answers its own name, so the test needs no
 // table, no pool and no variable; what each handler does is its own unit test's.
 
 const ROOT = new URL('../../../../', import.meta.url);
-const { FUNCTION_ROUTES, GROUPED } = (await import(/* @vite-ignore */ new URL('eslint.config.js', ROOT).href)) as {
+const { FUNCTION_ROUTES } = (await import(/* @vite-ignore */ new URL('eslint.config.js', ROOT).href)) as {
   FUNCTION_ROUTES: Record<string, Record<string, string>>;
-  GROUPED: string[];
 };
+const GROUPED = Object.keys(FUNCTION_ROUTES).filter((name) => Object.keys(FUNCTION_ROUTES[name]!).length > 1);
 
 const event = (routeKey: string): APIGatewayProxyEventV2 =>
   ({ routeKey, requestContext: { requestId: 'request-1' } }) as unknown as APIGatewayProxyEventV2;

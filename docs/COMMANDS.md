@@ -59,7 +59,8 @@ the scripts themselves win, and this document is fixed.
   when `ANTHROPIC_API_KEY` is set in the shell (section 3.4). The line before it says the daily
   limit, the model and the effort.
 - `npm run local:api -w backend`: builds and serves the API on http://127.0.0.1:3000
-  (foreground). Ready in about 11 s, build included.
+  (foreground). Ready in 8 to 11 s, build included, with the container of each of the thirteen
+  functions started (section 3.3).
   When its output is to be searched afterwards (that no log line holds a person's text), keep
   it in a file as well: `npm run local:api -w backend 2>&1 | tee /tmp/shared-calendar-local-api.log`.
   The file starts again at every start, and holds the handlers' log lines among SAM's own.
@@ -121,7 +122,7 @@ printf '%s' 'Alice-Local-Pass-1!' | COGNITO_URL=http://localhost:9229 \
 - cognito-local compares an e-mail address letter by letter, where the cloud's pool does not
   mind the case: sign in with small letters, as the seed and the scripts write every address
   (`docs/ARCHITECTURE.md` section 8, note on Cognito emulation).
-- cognito-local does not implement `AdminUserGlobalSignOut`: `local:up` gives the five functions that can end an account, `removeUser`, `leaveCalendar`, the eraser of a deleted calendar, `inviteUser` and `createCalendar`, `SKIP_GLOBAL_SIGN_OUT` `true`, so locally they skip that call and still delete the account.
+- cognito-local does not implement `AdminUserGlobalSignOut`: `local:up` gives the two functions that can end an account, `accounts` (the removal, the leaving, and the invitation and the creation that end an account they made in vain) and the eraser of a deleted calendar, `SKIP_GLOBAL_SIGN_OUT` `true`, so locally they skip that call and still delete the account.
 - cognito-local gives an account with a temporary password the challenge `NEW_PASSWORD_REQUIRED`
   and takes the answer, but checks neither the challenge's session (a made-up one gets tokens,
   so its 3 minutes never end) nor the pool's rule for the new password
@@ -155,10 +156,9 @@ caller's own details: each has its own section with
 created, a User invited or removed, a calendar left) and `EraserFunction`, which end in Cognito
 an account left with no link, each have such a section too, with `SKIP_GLOBAL_SIGN_OUT`;
 `DailyStarterFunction`, which reads the list of the calendars and calls no Cognito,
-has a section with `MAIL_ALLOW_NOW` and the dummy credentials alone; the three
-assistant functions that run tools, `SendAssistantMessageFunction`, `ContinueAssistantFunction`
-and `ConfirmProposalFunction`, each have one, because their tools call the users' list and the
-booking route, which ask Cognito).
+has a section with `MAIL_ALLOW_NOW` and the dummy credentials alone; the two
+assistant functions, `AssistantFunction` and `ConfirmProposalFunction`, each have one, because
+their tools call the users' list and the booking route, which ask Cognito).
 `CALENDAR_TIME_ZONE` is deliberately not in the file (a value there would win over the
 template): it comes from the parameter `CalendarTimeZone` (default `Europe/Rome`). An invalid
 zone makes every calendar request answer 500.
@@ -180,8 +180,8 @@ template's default is `off`, which makes `POST /calendars/{calendarId}/mail` ans
 `MAIL_TABLE`, `SES_ENDPOINT` (the fake mail), `LAMBDA_ENDPOINT` and `MAILER_FUNCTION` (the
 mailer as `local:lambda` names it); and sections of their own for `MailerFunction` and
 `MailStartFunction` (a calendar's mail, the two resends of an invitation, the daily mail's
-settings), which call Cognito. `UpdateMeFunction` has a section of its own too, with the pool
-and the emulator's address. `DeleteCalendarFunction` calls no Cognito and needs none. `Parameters` also holds
+settings), which call Cognito. `MeFunction` has a section of its own too, with the pool, the
+emulator's address and the messages table of `POST /hello`. `DeleteCalendarFunction` calls no Cognito and needs none. `Parameters` also holds
 `ERASER_FUNCTION`, the eraser as `local:lambda` names it (`EraserFunction`), which the mailer
 starts after the closing mail of a deleted calendar: the deletion of a calendar needs
 `local:lambda` running, and its closing mail is read in the fake mail.
@@ -196,22 +196,22 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock` and dummy `AWS_ACCESS_KEY_ID` /
   `AWS_SECRET_ACCESS_KEY` (otherwise SAM tries the real, possibly expired, AWS login).
   `scripts/local-api.sh` does both.
-- **Warm containers on demand.** `local:api` runs with `warm_containers = "LAZY"`: a function's
-  container starts on its first request (a second or two) and stays warm after. With every
-  function started at once (`EAGER`), sam's start-up stalled now and then at about 37 functions,
-  with nothing in its log.
-- **The API stops answering on a function's first request**, now and then, also with `LAZY`:
-  the log's last line is "Invoking <function>.handler" for a function with no container yet
-  (`docker ps` shows none for it), and every later request waits. The cause is not found.
-  Restart `local:api`; the journeys or the walk that were running are run again.
+- **Warm containers at the start.** `local:api` runs with `warm_containers = "EAGER"`: the
+  container of every function of the template, thirteen, starts before the first request, so
+  no container is added while requests run. With `LAZY`, a container on each function's first
+  request, the API stopped answering now and then on such a first request (the log's last line
+  "Invoking <function>.handler", `docker ps` showing no container for it); with `EAGER` and
+  about 37 functions, sam's start-up stalled now and then. With thirteen, five starts in a row
+  each answered in 8 to 11 s and served the assistant's journeys. Should either stall come
+  back: restart `local:api`, and run again the journeys or the walk that were running.
 - **Leftover Lambda containers.** `sam local` (warm containers) starts extra Lambda
   containers besides its warm ones and leaves them running when it stops. `local-api.sh` removes
   every container labelled `sam.cli.container.type=lambda` on the `shared-calendar-local`
   network when it exits (Ctrl-C included); the emulators are untouched. After a `kill -9` or a
   closed terminal, remove them by hand:
   `docker rm -f $(docker ps -aq --filter label=sam.cli.container.type=lambda --filter network=shared-calendar-local)`.
-- **Weight.** Measured with 25 functions, three fewer than the template holds: about 1.5 GB for the whole stack (36
-  containers after both packages' journeys, emulators included).
+- **Weight.** About 1.3 GB for the whole stack: 18 containers, the thirteen functions' and the
+  emulators, measured after the back end's journeys and the smoke test.
 - **The runtime image.** `samconfig.toml` sets `skip_pull_image = true` for `start-api`. Without
   it every warm container's start asks Docker for the runtime image's digest at public.ecr.aws
   ("Local image is up-to-date"), several in parallel with no timeout: 6–42 s, sometimes never
@@ -265,7 +265,7 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   - When a request fails, play it again alone before believing it: the model does not answer
     the same way twice. Afterwards go back to the fake (a `local:up` without the key, restart
     `local:api`) before any `verify`.
-- `SendAssistantMessageFunction` declares the two variables, empty, in `template.yaml`: that is
+- `AssistantFunction` declares the two variables, empty, in `template.yaml`: that is
   what lets the file fill them. In the cloud they stay empty and the key comes from Parameter
   Store.
 - **Talking to the assistant by hand**, with a token (`TOKEN=…`, an access token of `alice@example.com`, section 3):

@@ -67,9 +67,10 @@ build_in_source = true
 parameter_overrides = "AlertEmail=local@example.invalid MailStage=on"
 env_vars = "env.local.json"
 docker_network = "shared-calendar-local"
-# Each function's container starts on its first request and stays warm after. Starting them all
-# at once (EAGER) could stall sam's start-up with this many functions, with nothing in the log.
-warm_containers = "LAZY"
+# Every function's container starts with sam, before the first request, and stays warm: no
+# container is started while requests run, where a first request could hang with LAZY
+# (docs/COMMANDS.md section 3.3). With thirteen functions the start takes about ten seconds.
+warm_containers = "EAGER"
 # No registry lookup per container (they ran in parallel without a timeout and could hang the
 # start-up); scripts/local-api.sh pulls the Lambda base image once before starting instead.
 skip_pull_image = true

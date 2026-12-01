@@ -13,7 +13,7 @@ Paths in this file are relative to `backend/`.
   `docker-compose.yml`, `tsconfig.json`, `vitest.config.ts`.
 - `src/handlers/`: one Lambda entry point per file.
 - `src/functions/`: the entry file of each function that serves several routes (`routes.ts` below);
-  their test, `tests/unit/functions/entries.test.ts`, hands each route of `GROUPED` to a stand-in.
+  their test, `tests/unit/functions/entries.test.ts`, hands each of their routes to a stand-in.
 - `src/assistant/`: the assistant's core, which the assistant's handlers call.
 - `src/lib/`: back-end modules; the only place that touches the AWS SDK.
 - `tests/unit/`: vitest unit tests, mirroring `src/` (e.g. `tests/unit/lib/http.test.ts`).
@@ -233,8 +233,10 @@ Paths in this file are relative to `backend/`.
   `src/functions/<name>.ts`, is its imports and one `byRoute({ 'GET /me': getMe, … })`, each
   handler imported as `import { handler as getMe } from '../handlers/getMe'`.
   **A new route** is one line in `FUNCTION_ROUTES` of `eslint.config.js` (its function, its
-  route key, its handler's file), one event in `template.yaml` and, when its function is in
-  `GROUPED`, one line in that function's entry. `tests/unit/lint/functionRoutes.test.ts` (its
+  route key, its handler's file), one event in `template.yaml` and, when its function serves
+  several routes, one line in that function's entry; a function of one route (`deleteCalendar`,
+  `confirmProposal`) starts at its handler's file. A function of the template that serves a
+  route outside the list fails the test. `tests/unit/lint/functionRoutes.test.ts` (its
   readers and its comparison: `functionRoutes.ts` beside it) fails until the three agree; the
   lint rule `local/function-entry` (`scripts/eslint-function-entry.mjs`, its test
   `tests/unit/lint/functionEntry.test.ts`) refuses an entry any import but `../lib/routes` and
@@ -266,7 +268,7 @@ and no `role`). The handlers ask no gate and answer no `404 calendar_not_found`.
   `promptVersion`, the mark of the instructions, the block about the person and the tools
   offered. **Changing `INSTRUCTIONS`, or a tool's name, description or schema, ends every
   conversation in progress.** So does a change of `OFFERED`, the two sentences of `contextBlock`.
-- `conversation.ts`: no Claude and no handler here, so two functions bundle neither.
+- `conversation.ts`: no Claude and no handler here.
   `exchange.ts`: a message, `continue`, and the one step: Claude once, its reads or a proposal,
   one write. `proposal.ts`, `confirm.ts`, `decline.ts`: a proposal stored and settled.
 - `tools/`: `tool.ts` (what a tool is), one file per tool, `list.ts` (`DEFINITIONS` without

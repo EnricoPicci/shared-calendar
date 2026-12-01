@@ -86,8 +86,6 @@ export function readEntry(text: string): EntryTable {
 export type Compared = {
   template: TemplateFunction[];
   map: FunctionRoutes;
-  // The functions of the map that the template holds as one function with an entry file.
-  grouped: string[];
   // The entry files found in backend/src/functions, by name without the extension.
   entries: Record<string, EntryTable>;
 };
@@ -95,17 +93,19 @@ export type Compared = {
 const entryOf = (name: string): string => `src/functions/${name}.ts`;
 
 // Every way the template, the entry files and the list disagree, one sentence each; none when
-// they agree. The rules:
+// they agree. A function of the list with several routes is served from an entry file, one with
+// a single route from its handler's file. The rules:
 // - a route of the template is in the list, once, and a route of the list is in the template,
-//   on one function;
-// - a grouped function is one function of the template, whose entry is its entry file, whose
-//   events are exactly its routes, and whose entry file's table has the same routes, each with
-//   the handler the list names;
-// - a route of a function that is not grouped is alone on a function whose entry is its
-//   handler's file;
-// - an entry file belongs to a grouped function.
-export function compare({ template, map, grouped, entries }: Compared): string[] {
+//   on one function; so a function of the template that serves a route is one of the list;
+// - a function of several routes is one function of the template, whose entry is its entry
+//   file, whose events are exactly its routes, and whose entry file's table has the same routes,
+//   each with the handler the list names;
+// - the route of a function of one route is alone on a function whose entry is its handler's
+//   file;
+// - an entry file belongs to a function of several routes.
+export function compare({ template, map, entries }: Compared): string[] {
   const problems: string[] = [];
+  const grouped = Object.keys(map).filter((name) => Object.keys(map[name]!).length > 1);
 
   const inMap = new Map<string, string[]>();
   for (const [name, routes] of Object.entries(map)) {
@@ -127,14 +127,10 @@ export function compare({ template, map, grouped, entries }: Compared): string[]
   }
 
   for (const name of grouped) {
-    const routes = map[name];
-    if (routes === undefined) {
-      problems.push(`The grouped function ${name} is not in the list.`);
-      continue;
-    }
+    const routes = map[name]!;
     const fns = template.filter((fn) => fn.entry === entryOf(name));
     if (fns.length !== 1) {
-      problems.push(`The grouped function ${name} must be one function of the template with the entry ${entryOf(name)}: ${fns.length} have it.`);
+      problems.push(`The function ${name} of several routes must be one function of the template with the entry ${entryOf(name)}: ${fns.length} have it.`);
     } else {
       const fn = fns[0]!;
       for (const route of Object.keys(routes)) {
@@ -146,7 +142,7 @@ export function compare({ template, map, grouped, entries }: Compared): string[]
     }
     const table = entries[name];
     if (table === undefined) {
-      problems.push(`The grouped function ${name} has no entry file backend/${entryOf(name)}.`);
+      problems.push(`The function ${name} of several routes has no entry file backend/${entryOf(name)}.`);
       continue;
     }
     for (const [route, handler] of Object.entries(routes)) {
@@ -167,7 +163,7 @@ export function compare({ template, map, grouped, entries }: Compared): string[]
       // A route with no event, or with several, is said above.
       if (fns.length !== 1) continue;
       const fn = fns[0]!;
-      if (fn.routes.length > 1) problems.push(`Route ${route} shares ${fn.resource} with other routes, and ${name} is not grouped.`);
+      if (fn.routes.length > 1) problems.push(`Route ${route} shares ${fn.resource} with other routes, and ${name} is a function of one route.`);
       if (fn.entry !== `src/handlers/${handler}.ts`) {
         problems.push(`Route ${route} is served from ${fn.entry ?? 'no entry'} (${fn.resource}): the list names src/handlers/${handler}.ts.`);
       }
@@ -175,7 +171,7 @@ export function compare({ template, map, grouped, entries }: Compared): string[]
   }
 
   for (const name of Object.keys(entries)) {
-    if (!grouped.includes(name)) problems.push(`backend/${entryOf(name)} is the entry of no grouped function.`);
+    if (!grouped.includes(name)) problems.push(`backend/${entryOf(name)} is the entry of no function of several routes.`);
   }
 
   return problems;

@@ -281,15 +281,15 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # functions that also read an account in Cognito get the pool, the emulator's address and the
 # dummy credentials in a section of their own: ReadFunction (the caller's own account, a
 # calendar's Administrator, the names of a calendar's Users), CalendarWriteFunction (the names
-# of a calendar's Users, the caller's own account after an invitation's answer), HelloFunction
-# and UpdateMeFunction (the caller's own account),
+# of a calendar's Users, the caller's own account after an invitation's answer), MeFunction
+# (the caller's own account, written and read; with the messages table of POST /hello),
 # MailStartFunction (the invited person's account, the asker's address for a mail),
 # AccountsFunction (the account of an invited person or of a calendar's Administrator, and the
 # end of an account left with no link) and EraserFunction (the same end), which two also get
 # SKIP_GLOBAL_SIGN_OUT: cognito-local has no AdminUserGlobalSignOut and answers "Unsupported",
 # so no account could be ended locally; in the cloud the variable stays empty and the sign-out
-# runs (deletePerson in src/lib/cognito.ts), the three assistant functions that run tools, which
-# run the code of those routes, and the mailer (the recipient's address).
+# runs (deletePerson in src/lib/cognito.ts), AssistantFunction and ConfirmProposalFunction,
+# whose tools run the code of those routes, and the mailer (the recipient's address).
 # ASSISTANT_TABLE, like CALENDAR_TABLE, reaches every function that declares it in template.yaml:
 # an assistant function gets the table's local name by declaring the variable.
 #
@@ -388,7 +388,7 @@ EOF
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
-  "HelloFunction": {
+  "MeFunction": {
     "MESSAGES_TABLE": "$TABLE_NAME",
     "DYNAMODB_ENDPOINT": "http://dynamodb:8000",
     "USER_POOL_ID": "$POOL_ID",
@@ -421,12 +421,6 @@ EOF
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
-  "UpdateMeFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
   "EraserFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "SKIP_GLOBAL_SIGN_OUT": "true",
@@ -434,13 +428,7 @@ EOF
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
-  "SendAssistantMessageFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "ContinueAssistantFunction": {
+  "AssistantFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",

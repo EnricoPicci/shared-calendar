@@ -33,7 +33,7 @@ load_target() {
     export AWS_ACCESS_KEY_ID=local AWS_SECRET_ACCESS_KEY=local AWS_REGION=eu-west-1
     unset AWS_PROFILE AWS_SESSION_TOKEN
     values=$(node -p 'const e = require("./env.local.json");
-      [e.AuthorizerFunction.USER_POOL_ID, e.AuthorizerFunction.CLIENT_ID, e.HelloFunction.MESSAGES_TABLE,
+      [e.AuthorizerFunction.USER_POOL_ID, e.AuthorizerFunction.CLIENT_ID, e.MeFunction.MESSAGES_TABLE,
         e.Parameters.MAIL_STAGE, e.Parameters.CALENDAR_TABLE].join(" ")')
     read -r POOL_ID CLIENT_ID TABLE_NAME MAIL_STAGE CALENDAR_TABLE <<< "$values"
     API_URL=http://127.0.0.1:3000

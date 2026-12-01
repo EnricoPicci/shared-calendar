@@ -368,10 +368,11 @@ known password on the page's "Password" screen. The API never makes a super-user
 There is no secret in the repository, and one in the cloud: the Anthropic API key, an encrypted
 parameter in Parameter Store that the operator stores and rotates with
 `npm run assistant-key -w backend -- shared-calendar-api` (`docs/RUNBOOK.md` section 3.2) and
-that only the three functions asking Claude may read. Otherwise the functions use IAM roles,
+that only the two functions asking Claude may read. Otherwise the functions use IAM roles,
 token verification uses Cognito's public keys, and the only password-like values are those of
-the local emulator's accounts. Each function has its own IAM role limited to the exact actions it
-needs on the one pool or table it uses, with no wildcard. Every request is verified by a Lambda
+the local emulator's accounts. Each function has its own IAM role limited to the actions its
+routes need on the one pool or table it uses, with no wildcard; the routes that share a function
+are those an error could not carry further than its role allows (`docs/ARCHITECTURE.md` section 7.1). Every request is verified by a Lambda
 authorizer, and every handler checks the role again. Tokens, passwords, the create-user
 response and the text of a conversation never reach the logs. The assistant changes the calendar
 only when the person presses the button of a proposal the server worded, and what a person

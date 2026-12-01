@@ -41,7 +41,8 @@ export const GATED_HANDLERS = [
 // each route (the method and the path as backend/template.yaml writes them) the file of
 // backend/src/handlers that answers it. A function holds the routes that may share one role; a
 // new route is one line here, one event in the template and, in a function of several routes,
-// one line in its entry file backend/src/functions/<name>.ts. The test
+// one line in its entry file backend/src/functions/<name>.ts. A function of one route
+// (deleteCalendar, confirmProposal) starts at its handler's file and has no entry file. The test
 // backend/tests/unit/lint/functionRoutes.test.ts holds the template and the entry files to this
 // list, and the rule local/function-entry below lets an entry import the handlers of its own
 // function alone.
@@ -107,11 +108,6 @@ export const FUNCTION_ROUTES = {
     'POST /assistant/proposals/{proposalId}/confirm': 'confirmProposal',
   },
 };
-
-// The functions of FUNCTION_ROUTES that the template already holds as one function with an entry
-// file. Every route of a function that is not named here has a function of its own, whose entry
-// is its handler's file.
-export const GROUPED = ['read', 'calendarWrite', 'mailStart', 'accounts'];
 
 const NODE_GLOBALS = ['process', 'Buffer', 'global', 'require', '__dirname', '__filename'].map((name) => ({
   name,

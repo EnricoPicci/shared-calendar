@@ -686,23 +686,40 @@ Resources:
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${AuthorizerLogGroup}:log-stream:*
 
-  # POST /hello (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.4): builds the message, a
-  # super-user's or a person's with their first name, and stores it. The first name is read in the
-  # caller's own account (AdminGetUser on the pool of people, which only reads).
-  HelloFunction:
+  # The function "me" (docs/ARCHITECTURE.md section 7.1): the two routes that write the caller's
+  # own things, each answered by its own handler, picked by the route key in src/functions/me.ts.
+  #   PUT /me: the caller's own three details, first name, last name and postal address, answered
+  #     as GET /me (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 4.2 and 9.2).
+  #   POST /hello: the message, a super-user's or a person's with their first name, stored
+  #     (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.4).
+  # What the role allows: read the calendar table (CalendarReadPolicy: the caller's links, for the
+  # answer of PUT /me); read and write one account of the pool of people, whose code names the
+  # caller's own by the sub of the token (AdminGetUser, AdminUpdateUserAttributes); and put a row
+  # in the messages table (PutItem). It can write nothing of the calendar, create or end no
+  # account, touch nothing of the mail and start no function. The endpoints are empty in the
+  # cloud: only the local stack fills them.
+  MeFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: hello.handler
-      Role: !GetAtt HelloRole.Arn
+      Handler: me.handler
+      Role: !GetAtt MeRole.Arn
       LoggingConfig:
-        LogGroup: !Ref HelloLogGroup
+        LogGroup: !Ref MeLogGroup
       Environment:
         Variables:
-          MESSAGES_TABLE: !Ref MessagesTable
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
           USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
+          MESSAGES_TABLE: !Ref MessagesTable
       Events:
+        UpdateMe:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /me
         Hello:
           Type: HttpApi
           Properties:
@@ -722,15 +739,15 @@ Resources:
         Banner:
           - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
         EntryPoints:
-          - src/handlers/hello.ts
+          - src/functions/me.ts
 
-  HelloLogGroup:
+  MeLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-hello
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-me
       RetentionInDays: 14
 
-  HelloRole:
+  MeRole:
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
@@ -740,6 +757,8 @@ Resources:
             Principal:
               Service: lambda.amazonaws.com
             Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
       Policies:
         - PolicyName: write-own-logs
           PolicyDocument:
@@ -749,7 +768,16 @@ Resources:
                 Action:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${HelloLogGroup}:log-stream:*
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${MeLogGroup}:log-stream:*
+        - PolicyName: read-and-write-own-details
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - cognito-idp:AdminGetUser
+                  - cognito-idp:AdminUpdateUserAttributes
+                Resource: !GetAtt PeoplePool.Arn
         - PolicyName: put-message
           PolicyDocument:
             Version: '2012-10-17'
@@ -758,14 +786,6 @@ Resources:
                 Action:
                   - dynamodb:PutItem
                 Resource: !GetAtt MessagesTable.Arn
-        - PolicyName: read-own-name
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
 
   # The function "read" (docs/ARCHITECTURE.md section 7.1): the nine routes that only read, each
   # answered by its own handler, picked by the route key in src/functions/read.ts. Whatever an
@@ -1295,84 +1315,6 @@ Resources:
                   Resource: !GetAtt MailerFunction.Arn
           - !Ref AWS::NoValue
 
-  # PUT /me (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 4.2 and 9.2, every person): stores the
-  # caller's own three details, first name, last name and postal address, and answers as GET /me.
-  # It writes one account of the pool of people, the caller's (AdminUpdateUserAttributes), reads
-  # it back (AdminGetUser), and reads the caller's links in the calendar table.
-  UpdateMeFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: updateMe.handler
-      Role: !GetAtt UpdateMeRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref UpdateMeLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
-        UpdateMe:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: PUT
-            Path: /me
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/updateMe.ts
-
-  UpdateMeLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-updateMe
-      RetentionInDays: 14
-
-  UpdateMeRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdateMeLogGroup}:log-stream:*
-        - PolicyName: read-and-write-own-details
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                  - cognito-idp:AdminUpdateUserAttributes
-                Resource: !GetAtt PeoplePool.Arn
-
   # ---------------------------------------------------------------------------
   # The calendar's writes (docs/SHARED_CALENDAR_SPEC.md section 14.1): one function for every
   # route that writes inside one calendar; the reads of a calendar are in ReadFunction. Its role
@@ -1580,181 +1522,37 @@ Resources:
   # ---------------------------------------------------------------------------
   # The assistant (docs/ARCHITECTURE.md section 4, "The assistant's routes")
   # ---------------------------------------------------------------------------
-  # Three functions for a person's conversation with the assistant. None of them can touch the
-  # calendar table or Cognito: their roles name the assistant table only, through its two shared
-  # permission sets, and one of them the Anthropic API key. They get the calendar's time zone
-  # because a person's day, for the daily limit, is counted in it.
+  # Two functions for a person's conversation with the assistant: AssistantFunction, which talks
+  # with Claude and can only read the calendar, and ConfirmProposalFunction, alone, the one that
+  # can change it, after the person's button (docs/CONVERSATIONAL_ARCHITECTURE.md section 8.2).
 
-  # GET /assistant/conversation (Administrator and Users): the caller's own conversation as a person
-  # reads it. It only reads the assistant table (AssistantReadPolicy alone), so this function
-  # cannot change a conversation even by mistake.
-  GetConversationFunction:
+  # The function "assistant" (docs/ARCHITECTURE.md section 7.1): the five routes of a person's
+  # conversation with the assistant but the confirmation of a proposal, each answered by its own
+  # handler, picked by the route key in src/functions/assistant.ts
+  # (docs/CONVERSATIONAL_ARCHITECTURE.md section 8.2).
+  #   POST /assistant/messages and POST /assistant/continue: a message to Claude, and the next
+  #     step after a pause; Claude's reads of the calendar run here, through the read handlers.
+  #   GET and DELETE /assistant/conversation: the caller's own conversation, shown or ended.
+  #   POST /assistant/proposals/{proposalId}/decline: a proposal refused.
+  # What the role allows: read and write the assistant table (its two shared sets: nothing
+  # deletes an item of it but its time to live); read the calendar table (CalendarReadPolicy:
+  # the person's links and calendars, the reads Claude asks for); read one account of the pool
+  # of people at a time (AdminGetUser: the caller's, the Users' names, the Administrators'
+  # addresses); and read the one parameter of the Anthropic API key (ssm:GetParameter). It can
+  # write nothing of the calendar and start no function, not the mailer: a change and a mail
+  # happen only in ConfirmProposalFunction, after the person's button. It touches nothing of the
+  # table mail and creates, changes or ends no account. Its time is 29 s, the API's own limit,
+  # for a step of Claude. The person's day, for the daily limit, is counted in the calendar's time
+  # zone. The endpoints, the local key and address of Claude, and the two settings of the local
+  # stack are empty in the cloud: only the local stack fills them.
+  AssistantFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: getConversation.handler
-      Role: !GetAtt GetConversationRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref GetConversationLogGroup
-      Environment:
-        Variables:
-          ASSISTANT_TABLE: !Ref AssistantTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          ASSISTANT_DAILY_MESSAGE_LIMIT: !Ref AssistantDailyMessageLimit
-          CALENDAR_TABLE: !Ref CalendarTable
-          DYNAMODB_ENDPOINT: ''
-      Events:
-        GetConversation:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /assistant/conversation
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/getConversation.ts
-
-  GetConversationLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-getConversation
-      RetentionInDays: 14
-
-  GetConversationRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref AssistantReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${GetConversationLogGroup}:log-stream:*
-
-  # DELETE /assistant/conversation (Administrator and Users): ends the caller's own conversation
-  # ("New conversation" on the screen). It reads the conversation, then marks it as ended with one
-  # UpdateItem (AssistantWritePolicy); nothing is deleted, the items expire by themselves.
-  EndConversationFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: endConversation.handler
-      Role: !GetAtt EndConversationRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref EndConversationLogGroup
-      Environment:
-        Variables:
-          ASSISTANT_TABLE: !Ref AssistantTable
-          DYNAMODB_ENDPOINT: ''
-      Events:
-        EndConversation:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: DELETE
-            Path: /assistant/conversation
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/endConversation.ts
-
-  EndConversationLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-endConversation
-      RetentionInDays: 14
-
-  EndConversationRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref AssistantReadPolicy
-        - !Ref AssistantWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${EndConversationLogGroup}:log-stream:*
-
-  # POST /assistant/messages (Administrator and Users): a message of the person. The function saves
-  # it in the caller's conversation and asks Claude, at Anthropic, once. 29 seconds instead of the
-  # usual 10, just under the 30 that API Gateway allows a request: Claude may take up to 22.
-  # The Anthropic API key is not here. The function reads it, when it first needs it, from Parameter
-  # Store (AWS's free store for settings and secrets), where the operator puts it as an encrypted
-  # value named /<stack>/anthropic-api-key; ANTHROPIC_KEY_PARAMETER only carries that name, and the
-  # role may read that one parameter and no other. Until the key is there the assistant answers
-  # 503 assistant_unavailable and everything else works.
-  # ANTHROPIC_API_KEY, ANTHROPIC_BASE_URL, ASSISTANT_BUDGET_MEMORY_SECONDS and ASSISTANT_EFFORT are
-  # declared empty on purpose: only the local stack fills them (env.local.json: the fake Claude's
-  # address, a placeholder key, no memory of a spending limit between two journeys, and another
-  # effort level for a run of the evaluation with the real model). In the cloud they stay empty, so
-  # the key can only come from Parameter Store and Claude is asked at the low effort.
-  # When Claude asks to read the calendar (the settings, the types, a period, the appointments),
-  # the function runs the code of that calendar route itself, inside this same function, with the
-  # identity of the person who wrote. So it needs what those four routes need: the name of the
-  # calendar table (CALENDAR_TABLE) and the permission to read it (CalendarReadPolicy, the same
-  # read-only set the calendar's own read functions have). It may not write the calendar.
-  # For the Administrator it also runs the code of the list of the calendar's Users, to list them
-  # and to check the User an appointment is proposed for. That code reads each User's account in
-  # Cognito, so the function gets the id of the pool of people (USER_POOL_ID) and one permission on
-  # that pool, AdminGetUser, which only reads.
-  # When Claude asks to send a mail (docs/EMAIL_ARCHITECTURE.md section 7), nothing is sent here:
-  # the proposal shows the person's own address, masked, so the function runs the code of GET /me,
-  # which reads the caller's one account (AdminGetUser, which only reads). It cannot create, change
-  # or delete an account. MAIL_STAGE is the stack's stage: anything but 'on' and no mail is proposed.
-  # COGNITO_ENDPOINT is empty in the cloud: only the local stack fills it, with the emulator's address.
-  SendAssistantMessageFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: sendAssistantMessage.handler
-      Role: !GetAtt SendAssistantMessageRole.Arn
+      Handler: assistant.handler
+      Role: !GetAtt AssistantRole.Arn
       Timeout: 29
       LoggingConfig:
-        LogGroup: !Ref SendAssistantMessageLogGroup
+        LogGroup: !Ref AssistantLogGroup
       Environment:
         Variables:
           ASSISTANT_TABLE: !Ref AssistantTable
@@ -1778,106 +1576,30 @@ Resources:
             ApiId: !Ref HttpApi
             Method: POST
             Path: /assistant/messages
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/sendAssistantMessage.ts
-
-  SendAssistantMessageLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-sendAssistantMessage
-      RetentionInDays: 14
-
-  SendAssistantMessageRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref AssistantReadPolicy
-        - !Ref AssistantWritePolicy
-        - !Ref CalendarReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${SendAssistantMessageLogGroup}:log-stream:*
-        - PolicyName: read-anthropic-key
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action: ssm:GetParameter
-                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/anthropic-api-key
-        - PolicyName: read-people
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
-
-  # POST /assistant/continue (Administrator and Users): the next step of the caller's conversation
-  # when one is waiting, after Claude asked to read the calendar or could not be reached. It does
-  # what the function above does after a message, without a new message: it asks Claude once and
-  # runs the reads Claude asks for. So it is given exactly the same: 29 seconds, the assistant's
-  # table to read and write, the calendar's table to read only, the one parameter that holds the
-  # Anthropic key, the user pool's id with the permission to read an account (the caller's own, for
-  # the proposal of a mail, and those of a calendar's people, for their names), the stack's mail stage, and the
-  # variables that only the local stack fills.
-  ContinueAssistantFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: continueAssistant.handler
-      Role: !GetAtt ContinueAssistantRole.Arn
-      Timeout: 29
-      LoggingConfig:
-        LogGroup: !Ref ContinueAssistantLogGroup
-      Environment:
-        Variables:
-          ASSISTANT_TABLE: !Ref AssistantTable
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          ASSISTANT_DAILY_MESSAGE_LIMIT: !Ref AssistantDailyMessageLimit
-          DYNAMODB_ENDPOINT: ''
-          ASSISTANT_MODEL: !Ref AssistantModel
-          ANTHROPIC_KEY_PARAMETER: !Sub /${AWS::StackName}/anthropic-api-key
-          ANTHROPIC_API_KEY: ''
-          ANTHROPIC_BASE_URL: ''
-          ASSISTANT_BUDGET_MEMORY_SECONDS: ''
-          ASSISTANT_EFFORT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-          MAIL_STAGE: !Ref MailStage
-      Events:
         ContinueAssistant:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
             Path: /assistant/continue
+        GetConversation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /assistant/conversation
+        EndConversation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: DELETE
+            Path: /assistant/conversation
+        DeclineProposal:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /assistant/proposals/{proposalId}/decline
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1891,15 +1613,15 @@ Resources:
         Banner:
           - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
         EntryPoints:
-          - src/handlers/continueAssistant.ts
+          - src/functions/assistant.ts
 
-  ContinueAssistantLogGroup:
+  AssistantLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-continueAssistant
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-assistant
       RetentionInDays: 14
 
-  ContinueAssistantRole:
+  AssistantRole:
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
@@ -1922,7 +1644,7 @@ Resources:
                 Action:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ContinueAssistantLogGroup}:log-stream:*
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${AssistantLogGroup}:log-stream:*
         - PolicyName: read-anthropic-key
           PolicyDocument:
             Version: '2012-10-17'
@@ -1943,7 +1665,7 @@ Resources:
   # the button to confirm what the assistant proposed. This is the one function of the assistant
   # that can change the calendar: it runs the code of the route of each proposed change with the
   # caller's identity, saves what came of it, and asks Claude once for the closing words. So it has
-  # what the two functions above have (29 seconds, the assistant's table to read and write, the
+  # what AssistantFunction above has (29 seconds, the assistant's table to read and write, the
   # calendar's table to read, the one parameter that holds the Anthropic key, the user pool's id
   # with AdminGetUser, the variables that only the local stack fills) and, on top, what the
   # routes it runs need:
@@ -2079,79 +1801,6 @@ Resources:
                     - lambda:InvokeFunction
                   Resource: !GetAtt MailerFunction.Arn
           - !Ref AWS::NoValue
-
-  # POST /assistant/proposals/{proposalId}/decline (Administrator and Users): the person pressed
-  # the button to decline. Nothing is changed and Claude is not asked: the function reads the
-  # caller's conversation and writes that the proposal was declined. So it has the usual 10
-  # seconds and the assistant's table only: nothing of the calendar's table, no Cognito, and no
-  # access to the Anthropic key. It gets the calendar's time zone and the daily limit because the
-  # answer says how many messages the person has left today, counted on the calendar's date.
-  DeclineProposalFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: declineProposal.handler
-      Role: !GetAtt DeclineProposalRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref DeclineProposalLogGroup
-      Environment:
-        Variables:
-          ASSISTANT_TABLE: !Ref AssistantTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          ASSISTANT_DAILY_MESSAGE_LIMIT: !Ref AssistantDailyMessageLimit
-          CALENDAR_TABLE: !Ref CalendarTable
-          DYNAMODB_ENDPOINT: ''
-      Events:
-        DeclineProposal:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /assistant/proposals/{proposalId}/decline
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/declineProposal.ts
-
-  DeclineProposalLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-declineProposal
-      RetentionInDays: 14
-
-  DeclineProposalRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref AssistantReadPolicy
-        - !Ref AssistantWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeclineProposalLogGroup}:log-stream:*
 
   # ---------------------------------------------------------------------------
   # E-mail (docs/EMAIL_ARCHITECTURE.md): the mailer, the one function that sends mail, and the

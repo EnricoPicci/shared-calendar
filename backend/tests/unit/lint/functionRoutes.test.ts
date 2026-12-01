@@ -180,118 +180,101 @@ export const handler = byRoute({
 });
 
 describe('compare', () => {
+  // read has several routes, me one.
   const MAP: FunctionRoutes = {
     read: { 'GET /me': 'getMe', 'GET /calendars': 'listCalendars' },
     me: { 'PUT /me': 'updateMe' },
   };
   const alone = (resource: string, handler: string, route: string) => ({ resource, entry: `src/handlers/${handler}.ts`, routes: [route] });
-  // Nothing grouped: a function a route.
-  const BEFORE: Compared = {
-    template: [alone('GetMeFunction', 'getMe', 'GET /me'), alone('ListCalendarsFunction', 'listCalendars', 'GET /calendars'), alone('UpdateMeFunction', 'updateMe', 'PUT /me')],
-    map: MAP,
-    grouped: [],
-    entries: {},
-  };
-  // The function read grouped, the other route still alone.
-  const AFTER: Compared = {
+  // The two routes of read on one function with its entry file, the route of me on its own.
+  const AGREED: Compared = {
     template: [{ resource: 'ReadFunction', entry: 'src/functions/read.ts', routes: ['GET /me', 'GET /calendars'] }, alone('UpdateMeFunction', 'updateMe', 'PUT /me')],
     map: MAP,
-    grouped: ['read'],
     entries: { read: { 'GET /me': 'getMe', 'GET /calendars': 'listCalendars' } },
   };
-  const READ = AFTER.template[0]!;
+  const READ = AGREED.template[0]!;
+  const UPDATE_ME = AGREED.template[1]!;
 
-  it('finds no problem when nothing is grouped and every route has its own function', () => {
-    expect(compare(BEFORE)).toEqual([]);
-  });
-
-  it('finds no problem when a function is grouped and the others are not', () => {
-    expect(compare(AFTER)).toEqual([]);
+  it('finds no problem when a function of several routes has its entry and a function of one route its handler', () => {
+    expect(compare(AGREED)).toEqual([]);
   });
 
   it('a route of the template that is in no function of the list', () => {
-    const template = [...BEFORE.template, alone('NewFunction', 'newThing', 'POST /new')];
-    expect(compare({ ...BEFORE, template })).toEqual(['Route POST /new of the template (NewFunction) is in no function of the list.']);
+    const template = [...AGREED.template, alone('NewFunction', 'newThing', 'POST /new')];
+    expect(compare({ ...AGREED, template })).toEqual(['Route POST /new of the template (NewFunction) is in no function of the list.']);
   });
 
   it('a route of the list with no event in the template', () => {
-    expect(compare({ ...BEFORE, template: BEFORE.template.slice(0, 2) })).toEqual(['Route PUT /me of the list (me) has no event in the template.']);
+    expect(compare({ ...AGREED, template: [READ] })).toEqual(['Route PUT /me of the list (me) has no event in the template.']);
   });
 
   it('a route on two functions of the template', () => {
-    const template = [...BEFORE.template, alone('SecondGetMeFunction', 'getMe', 'GET /me')];
-    expect(compare({ ...BEFORE, template })).toEqual(['Route GET /me has more than one event in the template: GetMeFunction, SecondGetMeFunction.']);
+    const template = [...AGREED.template, alone('SecondUpdateMeFunction', 'updateMe', 'PUT /me')];
+    expect(compare({ ...AGREED, template })).toEqual(['Route PUT /me has more than one event in the template: UpdateMeFunction, SecondUpdateMeFunction.']);
   });
 
   it('a route in two functions of the list', () => {
-    const map = { ...MAP, me: { ...MAP.me, 'GET /me': 'getMe' } };
-    expect(compare({ ...BEFORE, map })).toEqual(['Route GET /me is in the list more than once: read, me.']);
+    const map = { ...MAP, other: { 'PUT /me': 'updateMe' } };
+    expect(compare({ ...AGREED, map })).toEqual(['Route PUT /me is in the list more than once: me, other.']);
   });
 
-  it('a route that is not grouped and is served from another file than its handler\'s, or from none', () => {
-    const template = [alone('GetMeFunction', 'updateMe', 'GET /me'), BEFORE.template[1]!, { resource: 'UpdateMeFunction', entry: null, routes: ['PUT /me'] }];
-    expect(compare({ ...BEFORE, template })).toEqual([
-      'Route GET /me is served from src/handlers/updateMe.ts (GetMeFunction): the list names src/handlers/getMe.ts.',
+  it('the route of a function of one route served from another file than its handler\'s, or from none', () => {
+    expect(compare({ ...AGREED, template: [READ, alone('UpdateMeFunction', 'getMe', 'PUT /me')] })).toEqual([
+      'Route PUT /me is served from src/handlers/getMe.ts (UpdateMeFunction): the list names src/handlers/updateMe.ts.',
+    ]);
+    expect(compare({ ...AGREED, template: [READ, { ...UPDATE_ME, entry: null }] })).toEqual([
       'Route PUT /me is served from no entry (UpdateMeFunction): the list names src/handlers/updateMe.ts.',
     ]);
   });
 
-  it('routes put on one function before their function is grouped', () => {
-    expect(compare({ ...AFTER, grouped: [], entries: {} })).toEqual([
-      'Route GET /me shares ReadFunction with other routes, and read is not grouped.',
-      'Route GET /me is served from src/functions/read.ts (ReadFunction): the list names src/handlers/getMe.ts.',
-      'Route GET /calendars shares ReadFunction with other routes, and read is not grouped.',
-      'Route GET /calendars is served from src/functions/read.ts (ReadFunction): the list names src/handlers/listCalendars.ts.',
+  it('the routes of a function of several routes each on a function of its own', () => {
+    const template = [alone('GetMeFunction', 'getMe', 'GET /me'), alone('ListCalendarsFunction', 'listCalendars', 'GET /calendars'), UPDATE_ME];
+    expect(compare({ ...AGREED, template, entries: {} })).toEqual([
+      'The function read of several routes must be one function of the template with the entry src/functions/read.ts: 0 have it.',
+      'The function read of several routes has no entry file backend/src/functions/read.ts.',
     ]);
   });
 
-  it('a grouped function that the list does not hold', () => {
-    expect(compare({ ...AFTER, grouped: ['read', 'write'] })).toEqual(['The grouped function write is not in the list.']);
-  });
-
-  it('a grouped function that is still a function a route in the template', () => {
-    expect(compare({ ...BEFORE, grouped: ['read'], entries: AFTER.entries })).toEqual([
-      'The grouped function read must be one function of the template with the entry src/functions/read.ts: 0 have it.',
-    ]);
-  });
-
-  it('a grouped function whose events are not exactly its routes', () => {
+  it('a function of several routes whose events are not exactly its routes', () => {
     const template = [{ ...READ, routes: ['GET /me', 'PUT /me'] }, alone('ListCalendarsFunction', 'listCalendars', 'GET /calendars')];
-    expect(compare({ ...AFTER, template })).toEqual([
+    expect(compare({ ...AGREED, template })).toEqual([
       'ReadFunction has no event for route GET /calendars of read.',
       'ReadFunction has an event for route PUT /me, which is not a route of read.',
-      'Route PUT /me shares ReadFunction with other routes, and me is not grouped.',
+      'Route PUT /me shares ReadFunction with other routes, and me is a function of one route.',
       'Route PUT /me is served from src/functions/read.ts (ReadFunction): the list names src/handlers/updateMe.ts.',
     ]);
   });
 
-  it('a grouped function with no entry file', () => {
-    expect(compare({ ...AFTER, entries: {} })).toEqual(['The grouped function read has no entry file backend/src/functions/read.ts.']);
+  it('a function of several routes with no entry file', () => {
+    expect(compare({ ...AGREED, entries: {} })).toEqual(['The function read of several routes has no entry file backend/src/functions/read.ts.']);
   });
 
   it('an entry whose table names another handler, or nothing it imports', () => {
-    expect(compare({ ...AFTER, entries: { read: { 'GET /me': 'updateMe', 'GET /calendars': null } } })).toEqual([
+    expect(compare({ ...AGREED, entries: { read: { 'GET /me': 'updateMe', 'GET /calendars': null } } })).toEqual([
       'The entry of read answers route GET /me with updateMe: the list names getMe.',
       'The entry of read answers route GET /calendars with something it does not import as a handler: the list names listCalendars.',
     ]);
   });
 
   it('an entry whose table lacks a route, or holds one that is not its function\'s', () => {
-    expect(compare({ ...AFTER, entries: { read: { 'GET /me': 'getMe', 'PUT /me': 'updateMe' } } })).toEqual([
+    expect(compare({ ...AGREED, entries: { read: { 'GET /me': 'getMe', 'PUT /me': 'updateMe' } } })).toEqual([
       'The entry of read has no line for route GET /calendars.',
       'The entry of read has a line for route PUT /me, which is not a route of read.',
     ]);
   });
 
-  it('an entry file nobody points at', () => {
-    expect(compare({ ...BEFORE, entries: { read: {} } })).toEqual(['backend/src/functions/read.ts is the entry of no grouped function.']);
+  it('an entry file of a function of one route, or of no function', () => {
+    expect(compare({ ...AGREED, entries: { ...AGREED.entries, me: {}, write: {} } })).toEqual([
+      'backend/src/functions/me.ts is the entry of no function of several routes.',
+      'backend/src/functions/write.ts is the entry of no function of several routes.',
+    ]);
   });
 });
 
 describe('the template, the entry files and the list', () => {
   it('agree: every route has its function, its entry and its handler', async () => {
     const root = new URL('../../../../', import.meta.url);
-    const { FUNCTION_ROUTES, GROUPED } = (await import(/* @vite-ignore */ new URL('eslint.config.js', root).href)) as { FUNCTION_ROUTES: FunctionRoutes; GROUPED: string[] };
+    const { FUNCTION_ROUTES } = (await import(/* @vite-ignore */ new URL('eslint.config.js', root).href)) as { FUNCTION_ROUTES: FunctionRoutes };
     const template = readTemplate(readFileSync(new URL('backend/template.yaml', root), 'utf8'));
     const folder = new URL('backend/src/functions/', root);
     const entries: Compared['entries'] = {};
@@ -305,7 +288,7 @@ describe('the template, the entry files and the list', () => {
     expect(routes.length).toBe(Object.values(FUNCTION_ROUTES).reduce((count, of) => count + Object.keys(of).length, 0));
     expect((readFileSync(new URL('backend/template.yaml', root), 'utf8').match(/^\s+Type: HttpApi\s*$/gm) ?? []).length).toBe(routes.length);
 
-    expect(compare({ template, map: FUNCTION_ROUTES, grouped: GROUPED, entries })).toEqual([]);
+    expect(compare({ template, map: FUNCTION_ROUTES, entries })).toEqual([]);
 
     // Every handler the list names is a file.
     for (const handler of Object.values(FUNCTION_ROUTES).flatMap((of) => Object.values(of))) {
