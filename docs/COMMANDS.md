@@ -151,12 +151,11 @@ routes that only read, reads there the caller's account, the Administrators' add
 Users' names; `CalendarWriteFunction`, the eighteen routes that write inside a calendar and
 the answers to an invitation, reads there the names in the Administrator's answer and the
 caller's own details: each has its own section with
-`USER_POOL_ID`, `COGNITO_ENDPOINT` and the dummy credentials, like
-`CreateUserFunction`; `RemoveUserFunction`, `LeaveCalendarFunction` and `EraserFunction`, which end in Cognito an
-account left with no link, each have such a section too, with `SKIP_GLOBAL_SIGN_OUT`, and so do `InviteUserFunction` and
-`CreateCalendarFunction`, which end the account they made when the link or the calendar was then
-not written; `DailyStarterFunction`, which reads the list of the calendars and calls no Cognito,
-has a section with `MAIL_ALLOW_NOW` and the dummy credentials alone; `ListUsersFunction` has a section of its own and no calendar variable; the three
+`USER_POOL_ID`, `COGNITO_ENDPOINT` and the dummy credentials; `AccountsFunction` (a calendar
+created, a User invited or removed, a calendar left) and `EraserFunction`, which end in Cognito
+an account left with no link, each have such a section too, with `SKIP_GLOBAL_SIGN_OUT`;
+`DailyStarterFunction`, which reads the list of the calendars and calls no Cognito,
+has a section with `MAIL_ALLOW_NOW` and the dummy credentials alone; the three
 assistant functions that run tools, `SendAssistantMessageFunction`, `ContinueAssistantFunction`
 and `ConfirmProposalFunction`, each have one, because their tools call the users' list and the
 booking route, which ask Cognito).
@@ -180,12 +179,9 @@ settings only the local stack makes (`docs/ARCHITECTURE.md` section 8):
 template's default is `off`, which makes `POST /calendars/{calendarId}/mail` answer `503 mail_unavailable`),
 `MAIL_TABLE`, `SES_ENDPOINT` (the fake mail), `LAMBDA_ENDPOINT` and `MAILER_FUNCTION` (the
 mailer as `local:lambda` names it); and sections of their own for `MailerFunction` and
-`SendCalendarMailFunction`, which call Cognito. The five functions of the people of a calendar
-(`InviteUserFunction`, `ResendInvitationFunction`, `UpdateMeFunction`, and the answers to an
-invitation in `CalendarWriteFunction`) have sections of their own too, with
-the pool and the emulator's address; so have two of a calendar's life,
-`CreateCalendarFunction` and `InviteAdministratorFunction`. `DeleteCalendarFunction` calls no
-Cognito and needs none. `Parameters` also holds
+`MailStartFunction` (a calendar's mail, the two resends of an invitation, the daily mail's
+settings), which call Cognito. `UpdateMeFunction` has a section of its own too, with the pool
+and the emulator's address. `DeleteCalendarFunction` calls no Cognito and needs none. `Parameters` also holds
 `ERASER_FUNCTION`, the eraser as `local:lambda` names it (`EraserFunction`), which the mailer
 starts after the closing mail of a deleted calendar: the deletion of a calendar needs
 `local:lambda` running, and its closing mail is read in the fake mail.

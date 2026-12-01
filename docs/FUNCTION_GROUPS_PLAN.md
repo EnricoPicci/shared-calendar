@@ -1,6 +1,7 @@
 # Back end: the 44 routes in eight functions (implementation plan)
 
-**Version:** v4 (2026-12-01): step g3 done, `calendarWrite` grouped. v3 (2026-12-01): step
+**Version:** v5 (2026-12-01): step g4 done, `mailStart` and `accounts` grouped. v4
+(2026-12-01): step g3 done, `calendarWrite` grouped. v3 (2026-12-01): step
 g2 done, `read` grouped. v2 (2026-12-01): step g1 done, the mechanism and the two checks, nothing grouped;
 the trial of `sam local` answered (section 7). The rhythm agreed for the rest: g2 to g5 in one
 run, a commit a step, then g6 alone. v1 (2026-12-01): the plan, after the Product Owner's
@@ -493,6 +494,23 @@ the three ending actions), "Mail only to oneself" and "The daily mail and its se
 **Check:** the short one; `mail.test.ts`, `journeys.test.ts` (the invitations, the removal,
 the leaving) and `calendar-life.test.ts`, with `local:lambda` running. `calendar-life.test.ts`
 also plays `deleteCalendar`, which this plan leaves alone: its green run is the proof.
+
+**As done (2026-12-01).** `src/functions/mailStart.ts` and `accounts.ts`; the two functions as
+sections 4.3 and 4.4, the 24 resources of the eight old functions removed; both in `GROUPED`;
+sections `MailStartFunction` and `AccountsFunction` (with `SKIP_GLOBAL_SIGN_OUT`) in
+`local-seed.sh` in the place of seven. The two were built together and checked together, not
+`mailStart` first: the check is the same and both passed at once. The check: typecheck, lint,
+the back end's unit tests (100 % line coverage held), `sam validate --lint`; `mail.test.ts`,
+`journeys.test.ts` and `calendar-life.test.ts`, 92 tests, green with `local:lambda` running.
+
+- `docs/ARCHITECTURE.md` section 7.1: the rows of `mailStart` and `accounts`, their sentences
+  of what the code alone guarantees; the rows "Privilege boundary", "Mail only to oneself" and
+  "The daily mail and its settings" name the functions; the row "Least privilege IAM" keeps,
+  of the routes' functions of one route, `hello`, `updateMe`, `deleteCalendar` and the
+  assistant's. Section 2.1 and `docs/COMMANDS.md` section 3.2 follow (the section 3.2 also
+  lost two names of functions that no longer existed before this plan, `CreateUserFunction`
+  and `ListUsersFunction`); section 3.1 named none. The template's headers of a calendar's
+  deletion and of e-mail say where the other routes went.
 
 ### Step g5 — `me` and `assistant` (a pair), and the local stack
 

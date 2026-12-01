@@ -80,7 +80,8 @@ stays at the root.
 │   │   │                        # no route either
 │   │   ├── functions/           # the entry file of each function that serves several routes:
 │   │   │                        # a table from the route to its handler (docs/ARCHITECTURE.md
-│   │   │                        # section 12): read.ts, calendarWrite.ts
+│   │   │                        # section 12): read.ts, calendarWrite.ts,
+│   │   │                        # mailStart.ts, accounts.ts
 │   │   ├── assistant/           # the assistant's core (docs/ARCHITECTURE.md section 12): takes an
 │   │   │   │                    # identity and a text, never an HTTP request; reaches the table and
 │   │   │   │                    # Claude through lib/ only, and the calendar through a handler only;

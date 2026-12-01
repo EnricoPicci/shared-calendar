@@ -283,15 +283,13 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # calendar's Administrator, the names of a calendar's Users), CalendarWriteFunction (the names
 # of a calendar's Users, the caller's own account after an invitation's answer), HelloFunction
 # and UpdateMeFunction (the caller's own account),
-# InviteUserFunction and ResendInvitationFunction (the invited person's account),
-# CreateCalendarFunction and InviteAdministratorFunction (the account of a
-# calendar's Administrator),
-# RemoveUserFunction, LeaveCalendarFunction and EraserFunction (the end of an account left with
-# no link), which, with InviteUserFunction and CreateCalendarFunction (the end of an account made
-# for an invitation that was then not written), also get SKIP_GLOBAL_SIGN_OUT: cognito-local has no AdminUserGlobalSignOut and answers
-# "Unsupported", so no account could be ended locally; in the cloud the variable stays empty
-# and the sign-out runs (deletePerson in src/lib/cognito.ts),
-# the three assistant functions that run tools, which run the code of those routes, and the mailer and the mail route (the recipient's address).
+# MailStartFunction (the invited person's account, the asker's address for a mail),
+# AccountsFunction (the account of an invited person or of a calendar's Administrator, and the
+# end of an account left with no link) and EraserFunction (the same end), which two also get
+# SKIP_GLOBAL_SIGN_OUT: cognito-local has no AdminUserGlobalSignOut and answers "Unsupported",
+# so no account could be ended locally; in the cloud the variable stays empty and the sign-out
+# runs (deletePerson in src/lib/cognito.ts), the three assistant functions that run tools, which
+# run the code of those routes, and the mailer (the recipient's address).
 # ASSISTANT_TABLE, like CALENDAR_TABLE, reaches every function that declares it in template.yaml:
 # an assistant function gets the table's local name by declaring the variable.
 #
@@ -314,13 +312,13 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # `npm run local:lambda`, which serves the functions' invoke on the host's port 3001, reached from
 # a Lambda container at host.docker.internal (docs/EMAIL_PLAN.md finding F3), under the function's
 # name in template.yaml. The mailer starts the eraser of a calendar being deleted the same way,
-# under the name in ERASER_FUNCTION. The mailer and the mail route read Cognito too, each with a section of its
-# own below. The mailer's section also sets MAIL_ALLOW_NOW: the daily mail takes its "now" from the
+# under the name in ERASER_FUNCTION. The mailer and MailStartFunction read Cognito too, each with
+# a section of its own below. The mailer's section also sets MAIL_ALLOW_NOW: the daily mail takes its "now" from the
 # event, so that the journeys and npm run mail:daily can run it at any hour; the template declares it
 # empty, and in the cloud the run reads the clock. DailyStarterFunction, which starts the mailer
 # once for each calendar, gets MAIL_ALLOW_NOW too, to pass a "now" on, and the dummy credentials;
-# the tables, MAILER_FUNCTION and LAMBDA_ENDPOINT reach it from "Parameters". The routes of the mail settings read the table
-# only, and get all they need from "Parameters". Nothing seeds the daily mail's settings: until the
+# the tables, MAILER_FUNCTION and LAMBDA_ENDPOINT reach it from "Parameters". The routes of the mail settings need nothing
+# but "Parameters" and their function's section. Nothing seeds the daily mail's settings: until the
 # Administrator saves them, the defaults apply.
 #
 # The key is written by printf, a builtin of bash, and never through a here-document or a
@@ -410,27 +408,14 @@ EOF
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
-  "InviteUserFunction": {
+  "AccountsFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "SKIP_GLOBAL_SIGN_OUT": "true",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
-  "ResendInvitationFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "CreateCalendarFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "SKIP_GLOBAL_SIGN_OUT": "true",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "InviteAdministratorFunction": {
+  "MailStartFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",
@@ -438,20 +423,6 @@ EOF
   },
   "UpdateMeFunction": {
     "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "RemoveUserFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "SKIP_GLOBAL_SIGN_OUT": "true",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "LeaveCalendarFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "SKIP_GLOBAL_SIGN_OUT": "true",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
@@ -490,12 +461,6 @@ EOF
   },
   "DailyStarterFunction": {
     "MAIL_ALLOW_NOW": "true",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "SendCalendarMailFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   }
