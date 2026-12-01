@@ -19,7 +19,7 @@ What to read first:
   model for the fake mail), `backend/src/assistant/tools/` (a change tool),
   `frontend/src/services/cognito.ts` and `login.service.ts`, the users, week and settings
   screens.
-- `prompts/mail-m01-conversation.md`, for how the design was reached.
+- `prompts/12-email/mail-m01-conversation.md`, for how the design was reached.
 
 What the plan must say:
 

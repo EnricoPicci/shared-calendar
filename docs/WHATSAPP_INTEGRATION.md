@@ -4,7 +4,7 @@
 |---|---|
 | Status | An explanation, to decide on. Nothing is built, nothing is planned yet |
 | Date | 2026-11-24 |
-| Brief | `prompts/wa-w00-explain-how-to-integrate-whatsapp.md` |
+| Brief | `prompts/17-whatsapp/wa-w00-explain-how-to-integrate-whatsapp.md` |
 | Builds on | `docs/CONVERSATIONAL_ARCHITECTURE.md`, above all its section 16, "A second channel later" |
 | Would add to the stack | Meta's WhatsApp Business Platform, one small DynamoDB table, three secrets in Parameter Store, three or four functions |
 

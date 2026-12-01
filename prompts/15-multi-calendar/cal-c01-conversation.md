@@ -1,7 +1,7 @@
 # The conversation behind the design of several calendars
 
 A summary of the session of 2026-11-27 in which the Product Owner (Enrico) and Claude Code
-turned the brief `prompts/cal-c01-plan-multiple-calendars.md`, "there can be several calendars,
+turned the brief `prompts/15-multi-calendar/cal-c01-plan-multiple-calendars.md`, "there can be several calendars,
 each owned by an administrator, and a super-user who sees them all", into
 `docs/MULTI_CALENDAR_ARCHITECTURE.md` and `docs/MULTI_CALENDAR_SEQUENCE.md`. It keeps what
 explains how we worked and what we decided, and leaves out the details, which live in the two

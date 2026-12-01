@@ -7,7 +7,7 @@ fields moved from step u2 to step u3 (the Product Owner's decision). v3 (2026-11
 (`docs/SHARED_CALENDAR_SPEC.md` v17, `docs/ARCHITECTURE.md` v15 open). v2 (2026-11-24): the four proposals of planning (F4 to F7) decided by the Product
 Owner, F6 changed: side by side up to three people. v1 (2026-11-24): the plan, after the Product
 Owner's answers to eight questions (section 2). No step done.
-**Brief:** `prompts/e10-plan-concurrent-users-per-type.md`.
+**Brief:** `prompts/11-capacity/e10-plan-concurrent-users-per-type.md`.
 **Governed by:** `docs/SHARED_CALENDAR_SPEC.md`, `docs/ARCHITECTURE.md`,
 `docs/FRONTEND_SERVICES.md`, `docs/FRONTEND_ARCHITECTURE.md`,
 `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict those documents win, and this plan is
@@ -107,7 +107,7 @@ Decided by the Product Owner on 2026-11-24.
   a slot than its places left, or the same User twice". Changing the instructions changes their
   mark, which ends the open conversations, and the paid evaluation is run again
   (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 12.3): its cost is said before it runs.
-  **Decided** (the Product Owner, 2026-11-24, brief `prompts/e16-step-u6-implementation.md`):
+  **Decided** (the Product Owner, 2026-11-24, brief `prompts/11-capacity/e16-step-u6-implementation.md`):
   changes of one answer into one slot are proposed while they fit its places left; the first
   that does not, and every one after it, and the same User twice, get `same_thing_twice` with
   the places left in the message; an overbooked change is not counted, a move out frees no
@@ -179,7 +179,7 @@ page under `docs/journeys/` in the same commit (the project skill `explain-journ
 **Check:** `npm run lint` (the references in the documents), and the review.
 
 **As done (2026-11-24).** Documents only; nothing under `backend/`, `frontend/` or `shared/`
-changed, nothing deployed, no `aws` command run. Brief `prompts/e11-step-u1-implementation.md`.
+changed, nothing deployed, no `aws` command run. Brief `prompts/11-capacity/e11-step-u1-implementation.md`.
 
 - *The findings against the code.* F1 holds: `checkBooking` and `calendarView` in
   `backend/src/lib/calendarRules.ts` are the only places that compare appointments with one
@@ -234,7 +234,7 @@ counting for `peopleIn` is R-SLOT-02 and D25, its unit tests 18.1.
 simultaneous, the example pair of K3, the night clocks go back).
 
 **As done (2026-11-24).** Only `shared/` and the documents changed; nothing under `backend/` or
-`frontend/`, nothing deployed, no `aws` command run. Brief `prompts/e12-step-u2-implementation.md`.
+`frontend/`, nothing deployed, no `aws` command run. Brief `prompts/11-capacity/e12-step-u2-implementation.md`.
 
 - *Two decisions of the Product Owner at the start.* The three response fields move to step u3
   (above, and u3's list). The short gap below is accepted, with no temporary check.
@@ -302,7 +302,7 @@ simultaneous, the example pair of K3, the night clocks go back).
 
 **As done (2026-11-24).** Changes under `shared/`, `backend/` (not `backend/template.yaml`),
 `docs/` and the front end's test fixtures only; nothing deployed, no `aws` command run. Brief
-`prompts/e13-step-u3-implementation.md`.
+`prompts/11-capacity/e13-step-u3-implementation.md`.
 
 - *Three decisions of the Product Owner at the start.* The front end's test data follow the
   contract (fixtures only, nothing under `frontend/src`); the assistant keeps its behaviour, two
@@ -390,7 +390,7 @@ same time as the back end's).
 **As done (2026-11-24).** Changes under `frontend/src/services`, `frontend/src/logic/texts.ts`,
 `frontend/tests` and `docs/` only; no caller under `frontend/src/logic` or `frontend/src/views`
 changed (the typecheck asked for none); nothing deployed, no `aws` command run. Brief
-`prompts/e14-step-u4-implementation.md`.
+`prompts/11-capacity/e14-step-u4-implementation.md`.
 
 - *Decision 1, the type calls:* `create(name, capacity?)` and `rename(typeId, name, capacity?)` in
   `frontend/src/services/availability-types.service.ts`. A `capacity` left out is absent from the
@@ -478,7 +478,7 @@ Chromium at both widths, after a restart of the stack and `seed:local`.
 **As done (2026-11-24).** Changes under `frontend/src/logic`, `frontend/src/views`,
 `frontend/index.html`, `frontend/style.css`, `frontend/tests/unit` and `docs/` only; nothing under
 `frontend/src/services`, `backend/` or `shared/`; no journey changed; nothing deployed, no `aws`
-command run. Brief `prompts/e15-step-u5-implementation.md`.
+command run. Brief `prompts/11-capacity/e15-step-u5-implementation.md`.
 
 - *Decision 1, `user_busy` names the appointment in the way:* `refusalOf` and `inTheWay` in
   `frontend/src/logic/booking.ts`. The page looks among the shown week's active appointments for
@@ -590,7 +590,7 @@ place left, and the panel's own sentences of `user_busy` and `slot_taken` are th
 `backend/tests/integration/assistant.test.ts` and `fake-claude/answers.json`, `backend/tests/eval`,
 `shared/src/assistant`, `shared/tests/assistant`, `frontend/src/logic`, `frontend/src/views/shell.ts`,
 `frontend/tests/unit` and `docs/` only; no route, handler, contract or `shared/src/calendar` file
-changed; nothing deployed, no `aws` command run. Brief `prompts/e16-step-u6-implementation.md`.
+changed; nothing deployed, no `aws` command run. Brief `prompts/11-capacity/e16-step-u6-implementation.md`.
 
 - *Decision 1, `overbook`:* `OVERBOOK` in `backend/src/assistant/tools/facts.ts`, in the
   Administrator's input of `book_appointment` and `change_appointment` only. `freeSlotAt` now
@@ -671,7 +671,7 @@ checks at the deployed address. The deployment of the API ends every conversatio
 **As done, part A, local (2026-11-24).** Changes under `backend/scripts/smoke.sh` and the
 documents only; nothing under `backend/src`, `frontend/src`, `shared/src` or in either
 `template.yaml`; nothing deployed, no `aws` command run against the cloud. Brief
-`prompts/e17-step-u7-implementation.md`, with the Product Owner's decisions for this step:
+`prompts/11-capacity/e17-step-u7-implementation.md`, with the Product Owner's decisions for this step:
 nothing pushed; three throw-away users; the calendar journey's date and hour, after it; a User's
 `overbook: true` checked too; when to deploy is the operator's choice; **at the deployed page
 only a quick look by the operator** (a type of capacity 2, a User, a window, a slot saying its

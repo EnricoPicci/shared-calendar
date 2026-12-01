@@ -27,7 +27,7 @@ changes no test, no source code and no specification.
 - The pointer comments above their `describe` blocks, and how the lint checks them:
   `scripts/doc-references.mjs`, `scripts/eslint-doc-references.mjs` (what a page reference must
   look like for `npm run lint` to accept it).
-- `prompts/61-journey-page-session-2.md` and `prompts/62-journey-page-session-3.md`: the briefs of
+- `prompts/06-journey-docs/61-journey-page-session-2.md` and `prompts/06-journey-docs/62-journey-page-session-3.md`: the briefs of
   the sessions by hand. Their "Read these first", "Rules" and acceptance check are the procedure
   the skill generalises.
 - How Claude Code project skills are written (the frontmatter `name` and `description`, when the

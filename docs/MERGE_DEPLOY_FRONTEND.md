@@ -5,7 +5,7 @@
 | Status | Done on 2026-11-23: the merge commit on `main` whose message begins "Merge branch 'deploy-frontend' into main", not pushed that day. Nothing was deployed |
 | What it is | The record of how the branch `deploy-frontend` was merged into `main`: the strategy, the decisions taken, how each conflict was resolved and what was checked |
 | What it is not | A source of truth. What the code and the page are is in the documents of `CLAUDE.md` ("Where the truth lives"); this page only says how two lines of work were joined |
-| Brief | `prompts/a16-merge-branch-deploy-front-end.md` |
+| Brief | `prompts/08-frontend-deploy/a16-merge-branch-deploy-front-end.md` |
 
 ## 1. The two lines of work
 

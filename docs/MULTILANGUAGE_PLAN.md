@@ -2,13 +2,13 @@
 
 **Version:** v1 (2026-11-27): the plan, after the Product Owner's eight decisions of the brief
 and the answer to one question of planning (section 2). v2 (2026-11-27): phase A started with
-brief `prompts/lang-l03-phase-a-implementation.md`; steps l1 to l8 done. v3 (2026-11-28):
-`main` merged in at phase B's item 6, with brief `prompts/lang-l04-merge-with-main.md`. v4
+brief `prompts/14-languages/lang-l03-phase-a-implementation.md`; steps l1 to l8 done. v3 (2026-11-28):
+`main` merged in at phase B's item 6, with brief `prompts/14-languages/lang-l04-merge-with-main.md`. v4
 (2026-11-28): phase B's item 7, the full regression, with brief
-`prompts/lang-l05-full-regression.md`. v5 (2026-11-28): phase B's item 8, the deploy, with brief
-`prompts/lang-l06-deploy.md`. v6 (2026-11-28): phase B's item 9, the release `v3.1.0`, with
-brief `prompts/lang-l07-release.md`; the plan finished.
-**Brief:** `prompts/lang-l02-implementation-plan.md`.
+`prompts/14-languages/lang-l05-full-regression.md`. v5 (2026-11-28): phase B's item 8, the deploy, with brief
+`prompts/14-languages/lang-l06-deploy.md`. v6 (2026-11-28): phase B's item 9, the release `v3.1.0`, with
+brief `prompts/14-languages/lang-l07-release.md`; the plan finished.
+**Brief:** `prompts/14-languages/lang-l02-implementation-plan.md`.
 **Governed by:** `docs/MULTILANGUAGE_ARCHITECTURE.md` (decisions L1 to L16, open points O1 to
 O6), and through it `docs/ARCHITECTURE.md`, `docs/EMAIL_ARCHITECTURE.md`,
 `docs/FRONTEND_SERVICES.md`, `docs/FRONTEND_ARCHITECTURE.md`,
@@ -47,7 +47,7 @@ The shape of the answer:
 
 ### 2.1 The brief's decisions (the Product Owner, 2026-11-27)
 
-Numbered as in `prompts/lang-l02-implementation-plan.md`.
+Numbered as in `prompts/14-languages/lang-l02-implementation-plan.md`.
 
 | # | Decision |
 |---|---|
@@ -1095,7 +1095,7 @@ without it, and the rules of the root `CLAUDE.md` hold as written.
    invitation received and read, in Italian, its password used. Then the page. Then the
    Product Owner signs in once, so that the Administrator's account gets its language and the
    daily mail follows it.
-   **As done (2026-11-28)**, with the brief `prompts/lang-l06-deploy.md`; the record is
+   **As done (2026-11-28)**, with the brief `prompts/14-languages/lang-l06-deploy.md`; the record is
    `docs/RUNBOOK.md` section 5.12.
    - The cloud's facts before, as the documents say: the app client with no write or read list,
      the pool with no trigger, no `DefaultLanguage`, SES in its sandbox.
@@ -1118,7 +1118,7 @@ without it, and the rules of the root `CLAUDE.md` hold as written.
      the version, `README.md`'s row, the tag, `main` moved and the push are left to it.
 9. **The release closed**: the version (a minor one after the e-mail work's, chosen then),
     the record in `docs/RUNBOOK.md`, `README.md`'s versions, the tag, the push.
-   **As done (2026-11-28)**, with the brief `prompts/lang-l07-release.md`; nothing deployed again.
+   **As done (2026-11-28)**, with the brief `prompts/14-languages/lang-l07-release.md`; nothing deployed again.
    - The cloud read first and found as item 8 left it: `shared-calendar-api` `UPDATE_COMPLETE`
      at item 8's deploy, `DefaultLanguage` `it`.
    - The version `v3.1.0`, a minor one: nothing breaks an old client

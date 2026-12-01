@@ -282,7 +282,7 @@ nothing deployed, no `aws` command run.
 stack, at the two widths, as `alice` and as `admin`, then the stack restarted so that the
 local accounts have their documented passwords again.
 
-**As done (2026-11-23).** Brief `prompts/e05-step-p3-implementation.md`. Nothing under
+**As done (2026-11-23).** Brief `prompts/10-change-password/e05-step-p3-implementation.md`. Nothing under
 `backend/` or `shared/src` changed; nothing deployed, no `aws` command run.
 
 - *The three decisions taken before the code* (by the Product Owner, on the recommendations):
@@ -385,7 +385,7 @@ local accounts have their documented passwords again.
 **Check:** the gate; the local smoke test green; the cloud one green, or reported as not run;
 the walk at the deployed page done, or reported as not run.
 
-**As done (2026-11-23), part A.** Brief `prompts/e06-step-p4-implementation.md`. Nothing under
+**As done (2026-11-23), part A.** Brief `prompts/10-change-password/e06-step-p4-implementation.md`. Nothing under
 `backend/src`, `frontend/src` or `shared/src` and neither `template.yaml` changed; nothing
 deployed, no `aws` command run.
 

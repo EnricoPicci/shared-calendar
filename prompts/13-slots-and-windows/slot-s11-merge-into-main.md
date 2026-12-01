@@ -10,7 +10,7 @@ deploy would take the cloud back to quarter hours: the API would refuse the 5-mi
 the windows of whole hours already stored, and the page would lose their lists.
 
 1. **No mail session working in the folder `shared-calendar`** while this one runs, and nothing
-   uncommitted there except, if you like, `prompts/mail-m09-stage-domain-deploy.md` (untracked;
+   uncommitted there except, if you like, `prompts/12-email/mail-m09-stage-domain-deploy.md` (untracked;
    the merge does not touch it).
 2. **The local stack is one per machine.** Stop the one of `shared-calendar-slot-5min`
    (`npm run local:down -w backend` there). The session will ask you to start it from
@@ -18,7 +18,7 @@ the windows of whole hours already stored, and the page would lose their lists.
    own table and a fake mail).
 3. `nvm use`, then open the session **in the folder `shared-calendar`**, on `main`. This brief is
    committed on `slot-5min` and reaches `main` with the merge; before it, read it with
-   `git show slot-5min:prompts/slot-s11-merge-into-main.md`.
+   `git show slot-5min:prompts/13-slots-and-windows/slot-s11-merge-into-main.md`.
 
 ## Brief
 

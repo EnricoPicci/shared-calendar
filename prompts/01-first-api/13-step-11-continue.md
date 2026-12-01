@@ -14,7 +14,7 @@ for `bootstrap-admin`, `smoke` and `budget`.
 ## Brief
 
 Continue plan step 11 (first cloud deployment) from where the previous session stopped.
-Brief 12 (`prompts/12-step-11-implementation.md`) still applies in full, including how we work:
+Brief 12 (`prompts/01-first-api/12-step-11-implementation.md`) still applies in full, including how we work:
 I run every command that changes AWS or asks for a secret; you may run read-only AWS commands;
 the admin and smoke passwords never go through the conversation. Read `docs/RUNBOOK.md` first:
 it is the operator summary written at the end of the previous session.

@@ -60,7 +60,7 @@ Then read the code the step measures and walks through: `frontend/index.html`,
   Chromium, installed outside the repository (the package in a scratch folder, the browser in
   `~/.cache/ms-playwright/`). The same way is fine; nothing of it goes into the repository.
   The lessons of those checks are in `docs/FRONTEND_ARCHITECTURE.md` section 8 and in the
-  brief of step 68 (`prompts/91-step-68-implementation.md`, "Where we are"). Three to keep in
+  brief of step 68 (`prompts/07-frontend-views/91-step-68-implementation.md`, "Where we are"). Three to keep in
   front: wait until no request is under way, not for a fixed time; a button the page does not
   offer cannot be pressed, so a line that times out may be the script's fault; a line that
   failed is run again alone, not the whole walk.

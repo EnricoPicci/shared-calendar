@@ -16,8 +16,8 @@ v2 (2026-11-29): step cal1 done, the facts tried and every one holding; item R12
 written by what the trial's deletion showed; finding F10's base measured. v1 (2026-11-28): the
 plan, after the Product Owner's decisions of the brief, the confirmation of K26 to K32 and the
 answers to two questions of planning (section 2).
-**Brief:** `prompts/cal-c02-revise-design-and-plan.md`; `prompts/cal-c03-step-cal1-the-facts.md`
-for step cal1; `prompts/cal-c04-part-b-the-back-end-to-the-gate.md` for part B.
+**Brief:** `prompts/15-multi-calendar/cal-c02-revise-design-and-plan.md`; `prompts/15-multi-calendar/cal-c03-step-cal1-the-facts.md`
+for step cal1; `prompts/15-multi-calendar/cal-c04-part-b-the-back-end-to-the-gate.md` for part B.
 **Governed by:** `docs/MULTI_CALENDAR_ARCHITECTURE.md` (decisions K1 to K32, points Q1 to Q6),
 and through it `docs/ARCHITECTURE.md`, `docs/SHARED_CALENDAR_SPEC.md`,
 `docs/EMAIL_ARCHITECTURE.md`, `docs/MULTILANGUAGE_ARCHITECTURE.md` (decisions L1 to L16),
@@ -1384,7 +1384,7 @@ new pool, whose deletion protection stops the deploy, and after R10a its data is
 - **The daily mail in Italian**, owed on `main` (`docs/RUNBOOK.md` section 5.12), is seen at
   R10 at the latest.
 
-**As done (the release, 2026-11-30)**, by the brief `prompts/cal-c05-release-v4.md`, every
+**As done (the release, 2026-11-30)**, by the brief `prompts/15-multi-calendar/cal-c05-release-v4.md`, every
 item on the Product Owner's word; the record is `docs/RUNBOOK.md` section 5.13.
 
 - **R1 to R3** (`6015d2f`): `main` had not moved; the full regression green; the walk of

@@ -2,7 +2,7 @@
 
 A summary of the session of 2026-11-21 in which the Product Owner (Enrico) and Claude Code
 produced `docs/CONVERSATIONAL_ARCHITECTURE.md` from the brief
-`prompts/a1-idea-for-conversational-interface.md`. It keeps what explains how we worked and
+`prompts/09-assistant/a1-idea-for-conversational-interface.md`. It keeps what explains how we worked and
 what we clarified, and leaves out the details.
 
 ## How the session went, at a glance
@@ -152,4 +152,4 @@ said so, since it changed something he had not asked to change.
 |---|---|
 | `docs/CONVERSATIONAL_ARCHITECTURE.md` | The architecture of the conversational interface, the base for the implementation plan |
 | `.claude/rules/diagrams.md` | The rule for diagrams that read well in VS Code's Preview |
-| `prompts/a1-conversation.md` | This summary |
+| `prompts/09-assistant/a1-conversation.md` | This summary |

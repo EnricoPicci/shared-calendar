@@ -409,7 +409,7 @@ Test cases (`tests/integration/journeys.test.ts`), in order:
 
 **Goal:** the repository shows its three components at a glance: `backend/` (everything built in steps 1–12), `frontend/` (reserved for the browser app), `shared/` (the API contract and the username rule, extracted from `src/lib`). npm workspaces, one lock file, `docs/` and `prompts/` stay at the root.
 
-- Layout and the rules for it: `docs/FOLDER_STRUCTURE.md` (decided 2026-11-04, brief 20; applied by brief 21, `prompts/21-step-20-implementation.md`).
+- Layout and the rules for it: `docs/FOLDER_STRUCTURE.md` (decided 2026-11-04, brief 20; applied by brief 21, `prompts/02-monorepo/21-step-20-implementation.md`).
 - Numbered 20, not 13, to leave 13–19 for back-end follow-ups (section 6).
 - What the implementation found: `sam build --build-in-source` alone runs an `npm update --omit dev` per function, which in a workspace strips the root's development tools. The build therefore uses SAM's beta npm-workspace support (`SAM_CLI_BETA_NODEJS_MONOREPO=1`, `cached = false`; `docs/FOLDER_STRUCTURE.md` 4.3). The lock file was carried over, not regenerated, so every resolved dependency version is unchanged.
 

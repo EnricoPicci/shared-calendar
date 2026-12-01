@@ -2,8 +2,8 @@
 
 A summary of the session of 2026-11-28 in which the Product Owner and operator (Enrico) and
 Claude Code cut step m10 of `docs/EMAIL_PLAN.md` in two, from the brief
-`prompts/mail-m10-split-step-m10.md`, then ran its part A, from the brief
-`prompts/mail-m11-stage-on-part-a-deploy.md`: the stack `shared-calendar-api` at `MailStage=on`
+`prompts/12-email/mail-m10-split-step-m10.md`, then ran its part A, from the brief
+`prompts/12-email/mail-m11-stage-on-part-a-deploy.md`: the stack `shared-calendar-api` at `MailStage=on`
 while AWS still keeps the account in SES's sandbox. It keeps what explains how we worked and what
 we decided, and leaves out the details, which live in the plan and in `docs/RUNBOOK.md` section
 5.11.

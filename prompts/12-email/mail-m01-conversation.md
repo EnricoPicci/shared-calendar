@@ -2,7 +2,7 @@
 
 A summary of the session of 2026-11-25 in which the Product Owner (Enrico) and Claude Code
 turned a one-paragraph idea, "what would it mean to send e-mail from the app?", into
-`docs/EMAIL_ARCHITECTURE.md`, from the brief `prompts/mail-m01-integrate-mail-idea.md`. It keeps
+`docs/EMAIL_ARCHITECTURE.md`, from the brief `prompts/12-email/mail-m01-integrate-mail-idea.md`. It keeps
 what explains how we worked and what we decided, and leaves out the details, which live in the
 document.
 

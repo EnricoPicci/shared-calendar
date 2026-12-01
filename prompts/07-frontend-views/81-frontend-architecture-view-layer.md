@@ -1,7 +1,7 @@
 ## Brief
 
 Consolidate the decision on the front end's view layer, taken on 2026-11-16 after brief
-`prompts/80-design-view-layer.md`: **the views are written in plain HTML and CSS, with one
+`prompts/07-frontend-views/80-design-view-layer.md`: **the views are written in plain HTML and CSS, with one
 TypeScript module script**. Write the first version of `docs/FRONTEND_ARCHITECTURE.md`, the
 document the repository has been waiting for (`CLAUDE.md`, `docs/FOLDER_STRUCTURE.md` section 7,
 `docs/FRONTEND_SERVICES.md`). It writes no application code and installs nothing.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v5 — **done** (2026-11-21): steps 70 to 73 (briefs `prompts/94-step-70-implementation.md` to `prompts/97-step-73-implementation.md`). The template and the deploy command are written, "Sign out" revokes, **the page is deployed** (stack `shared-calendar-web`) and the documents say so. **Done with checks of step 72 still owed**, at the deployed page: a refresh with the revoked token refused by the real Cognito, a session renewed after its fifteen minutes, "Sign out" with the network off, a reload and the console, and the rest of the walk with the phone width. They are listed under step 72 and are the open items of `docs/RUNBOOK.md` section 5.5; until they are done, nothing says that they hold. The plan stays in the repository as the record of the order of work |
+| Status | v5 — **done** (2026-11-21): steps 70 to 73 (briefs `prompts/08-frontend-deploy/94-step-70-implementation.md` to `prompts/08-frontend-deploy/97-step-73-implementation.md`). The template and the deploy command are written, "Sign out" revokes, **the page is deployed** (stack `shared-calendar-web`) and the documents say so. **Done with checks of step 72 still owed**, at the deployed page: a refresh with the revoked token refused by the real Cognito, a session renewed after its fifteen minutes, "Sign out" with the network off, a reload and the console, and the rest of the walk with the phone width. They are listed under step 72 and are the open items of `docs/RUNBOOK.md` section 5.5; until they are done, nothing says that they hold. The plan stays in the repository as the record of the order of work |
 | Scope | Everything needed to go from the views that run locally to **the page in use on the web**: the hosting's template and the deploy command, logout, the first deployment, the documents. Steps 70 to 73 |
 | Not in scope | The session across a reload, the size of the bundle, a domain of our own: the open points O3, O9 and O10 of `docs/FRONTEND_ARCHITECTURE.md` section 10. Any change to the API, to `shared/` or to a view beyond "Sign out" |
 | Governed by | `docs/FRONTEND_ARCHITECTURE.md` section 13 (the hosting and the deployment), `docs/FRONTEND_SERVICES.md` (the services; logout from step 71), `docs/ARCHITECTURE.md` section 8.1 (the deploy gate) and `CLAUDE.md` (cloud safety, the hard rules). On any conflict with this plan, they win |
@@ -60,7 +60,7 @@ Not settled then, and settled by a step: the design of the logout service (step 
 
 ### Step 70 — The hosting's template and the deploy command (≈ 6 h, no cloud) — done
 
-**Done 2026-11-21** (brief `prompts/94-step-70-implementation.md`). What was built is said in
+**Done 2026-11-21** (brief `prompts/08-frontend-deploy/94-step-70-implementation.md`). What was built is said in
 `docs/FRONTEND_ARCHITECTURE.md` section 13 (v14) and its decisions 154 to 158; what differs from
 the list below:
 
@@ -117,7 +117,7 @@ without a deployment.
 
 ### Step 71 — Logout (≈ 5 h, no cloud) — done
 
-**Done 2026-11-21** (brief `prompts/95-step-71-implementation.md`), in two parts with a review
+**Done 2026-11-21** (brief `prompts/08-frontend-deploy/95-step-71-implementation.md`), in two parts with a review
 between them: the design (`docs/FRONTEND_SERVICES.md` v8, section 20), then the code. What was
 built is said there and in `docs/FRONTEND_ARCHITECTURE.md` sections 6 and 13.7 (v16); what
 differs from the list below, or adds to it:
@@ -163,7 +163,7 @@ The step as planned:
 
 ### Step 72 — The first deployment (≈ 3 h, needs explicit instruction) — done
 
-**Done 2026-11-21** (brief `prompts/96-step-72-implementation.md`). The record, with the
+**Done 2026-11-21** (brief `prompts/08-frontend-deploy/96-step-72-implementation.md`). The record, with the
 change set, the outputs, every check and who did it, is `docs/RUNBOOK.md` section 5.5. In
 short, and what differs from the list below:
 
@@ -271,7 +271,7 @@ changes and ends with the four checks. Checkpoint: the page is deployed.
 
 ### Step 73 — Documentation and hand-over (≈ 2 h) — done
 
-**Done 2026-11-21** (brief `prompts/97-step-73-implementation.md`). Documents only: no file
+**Done 2026-11-21** (brief `prompts/08-frontend-deploy/97-step-73-implementation.md`). Documents only: no file
 under `frontend/`, `backend/`, `shared/` or `scripts/` changed, and nothing was deployed. What
 differs from the list below:
 

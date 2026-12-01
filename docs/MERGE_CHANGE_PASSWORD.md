@@ -6,7 +6,7 @@
 | What it is | The steps that join the branch `change-password` to `main`, the decisions the Product Owner takes before they start, and how each conflict is to be resolved |
 | What it is not | A source of truth. What the code and the page are is in the documents of `CLAUDE.md` ("Where the truth lives"); this page only says how two lines of work are joined |
 | Model | `docs/MERGE_DEPLOY_FRONTEND.md`, the merge of `deploy-frontend`, whose strategy this one follows |
-| Brief | `prompts/e04-merge-into-main.md` |
+| Brief | `prompts/10-change-password/e04-merge-into-main.md` |
 
 ## 1. The two lines of work
 
@@ -80,7 +80,7 @@ All seven were taken by the Product Owner on 2026-11-23, each as recommended in 
 
 Each step is done by Claude Code on your instruction; none acts in the cloud.
 
-1. **Start clean.** In this worktree: commit `prompts/e04-merge-into-main.md` and this document
+1. **Start clean.** In this worktree: commit `prompts/10-change-password/e04-merge-into-main.md` and this document
    to `change-password` (or keep them for the merge commit: either is fine), then
    `git fetch origin`.
 2. **A work branch from main.** `git switch -c merge-change-password origin/main`, then

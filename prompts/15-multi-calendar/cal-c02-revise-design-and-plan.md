@@ -29,7 +29,7 @@ plan's steps do, when they build. `npm run lint` stays green.
 
 Read these first:
 - `docs/MULTI_CALENDAR_ARCHITECTURE.md`, whole, and `docs/MULTI_CALENDAR_SEQUENCE.md`.
-- `prompts/cal-c01-conversation.md`: how the design was reached and what I corrected.
+- `prompts/15-multi-calendar/cal-c01-conversation.md`: how the design was reached and what I corrected.
 - After the merge: `docs/MULTILANGUAGE_ARCHITECTURE.md` (sections 4, 5, 7 to 9, 11, 17) and
   `docs/MULTILANGUAGE_PLAN.md` (its findings, its rules of the run, phase B);
   `docs/EMAIL_PLAN.md` step m10, parts A and B; `docs/RUNBOOK.md` sections 3.3, 3.4, 5.11 and

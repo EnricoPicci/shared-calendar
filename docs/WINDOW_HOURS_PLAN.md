@@ -1,16 +1,16 @@
 # Shared Calendar: windows of whole hours, slots counted from the window's start (implementation plan)
 
 **Version:** v7 (2026-11-25): merged into `main` (the note at the end of section 6). v6 (2026-11-25): step w5 done, the release `v2.5.0` (its "As done" notes), with brief
-`prompts/slot-s10-step-w5-release.md`; the plan is finished. v5 (2026-11-25): step w4 done (its "As done" note), with brief
-`prompts/slot-s09-step-w4-implementation.md`; two decisions of the Product Owner added beside
+`prompts/13-slots-and-windows/slot-s10-step-w5-release.md`; the plan is finished. v5 (2026-11-25): step w4 done (its "As done" note), with brief
+`prompts/13-slots-and-windows/slot-s09-step-w4-implementation.md`; two decisions of the Product Owner added beside
 decision 6 (section 2, 6a and 6b). v4 (2026-11-25): step w3 done (its "As done" note), with brief
-`prompts/slot-s08-step-w3-implementation.md`; two decisions of the Product Owner added beside Q1
+`prompts/13-slots-and-windows/slot-s08-step-w3-implementation.md`; two decisions of the Product Owner added beside Q1
 and Q4 (section 2). v3 (2026-11-25): steps w1 and w2 done (their "As done" notes), with brief
-`prompts/slot-s07-pair-w1-w2-implementation.md`; decision 5 restated (the server's 400 names the
+`prompts/13-slots-and-windows/slot-s07-pair-w1-w2-implementation.md`; decision 5 restated (the server's 400 names the
 field), F5 and F9 corrected. v2 (2026-11-25): the proposals of F6, F7 and F10 decided by the
 Product Owner, Q5 to Q8 (section 2). v1 (2026-11-25): the plan, after the Product Owner's eight
 decisions of the brief and the answers to four questions of planning (section 2).
-**Brief:** `prompts/slot-s06-plan-window-whole-hours.md`.
+**Brief:** `prompts/13-slots-and-windows/slot-s06-plan-window-whole-hours.md`.
 **Governed by:** `docs/SHARED_CALENDAR_SPEC.md`, `docs/ARCHITECTURE.md`,
 `docs/FRONTEND_SERVICES.md`, `docs/FRONTEND_ARCHITECTURE.md`,
 `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict those documents win, and this plan is
@@ -49,7 +49,7 @@ The rest follows:
 ## 2. Decided before the first step
 
 **The brief's decisions** (the Product Owner, 2026-11-25), numbered as in
-`prompts/slot-s06-plan-window-whole-hours.md`:
+`prompts/13-slots-and-windows/slot-s06-plan-window-whole-hours.md`:
 
 | # | Decision |
 |---|---|
@@ -507,7 +507,7 @@ Nothing here is run without an explicit instruction in the request of the step (
 test green in the cloud; the operator's look.
 
 **As done (step w5, parts A and B, 2026-11-25),** with brief
-`prompts/slot-s10-step-w5-release.md`. **A.** The check written into `docs/RUNBOOK.md` section
+`prompts/13-slots-and-windows/slot-s10-step-w5-release.md`. **A.** The check written into `docs/RUNBOOK.md` section
 5.10 (three read-only queries of the `calendar` table and a few lines of `node`) and run at
 `e302668`: two windows listed, neither holding a booked appointment, the pattern Monday
 13:00–14:45 of `piscina` (valid from 2026-11-22, no end) and the one-off window 2026-12-03

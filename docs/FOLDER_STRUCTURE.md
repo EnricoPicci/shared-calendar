@@ -2,10 +2,10 @@
 
 | | |
 |---|---|
-| Status | v5 (2026-12-01) — the folder of the entry files, `backend/src/functions/`, and the list and the two checks that go with it (`docs/FUNCTION_GROUPS_PLAN.md` step g1) added to the tree and to section 3. v4 (2026-11-29) — the files of the super-user's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal15) added to the tree and to section 7. v3 (2026-11-29) — the files of the person's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal14) added to the tree and to section 7. v2 (2026-11-27) — the files of the languages (`docs/MULTILANGUAGE_PLAN.md` finding F14) added to the tree and to section 3. v1 — applied on 2026-11-04 (plan step 20) |
+| Status | v6 (2026-12-01) — `prompts/` grouped in one numbered folder per theme (section 8). v5 (2026-12-01) — the folder of the entry files, `backend/src/functions/`, and the list and the two checks that go with it (`docs/FUNCTION_GROUPS_PLAN.md` step g1) added to the tree and to section 3. v4 (2026-11-29) — the files of the super-user's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal15) added to the tree and to section 7. v3 (2026-11-29) — the files of the person's screens of the page (`docs/MULTI_CALENDAR_PLAN.md` step cal14) added to the tree and to section 7. v2 (2026-11-27) — the files of the languages (`docs/MULTILANGUAGE_PLAN.md` finding F14) added to the tree and to section 3. v1 — applied on 2026-11-04 (plan step 20) |
 | Date | 2026-11-04 |
 | Supersedes | `docs/ARCHITECTURE.md` section 12 ("Proposed repository layout") |
-| Brief | `prompts/20-org-folders-for-client-and-server.md` (decision), `prompts/21-step-20-implementation.md` (move) |
+| Brief | `prompts/02-monorepo/20-org-folders-for-client-and-server.md` (decision), `prompts/02-monorepo/21-step-20-implementation.md` (move) |
 
 This repository holds every part of the application: the back end that exists today (the
 shared calendar's API, with its Hello World route, `docs/ARCHITECTURE.md`), the browser front end (`docs/FRONTEND_ARCHITECTURE.md`), and the
@@ -56,7 +56,7 @@ stays at the root.
 ├── README.md                    # written by plan step 12
 ├── docs/                        # repository-wide documentation (section 8)
 │   └── journeys/                # the integration journeys explained in simple words (section 8)
-├── prompts/                     # the numbered briefs that produced the documents and the code
+├── prompts/                     # the briefs that produced the documents and the code, one numbered folder per theme (section 8)
 │
 ├── backend/                     # ── the API ──────────────────────────────────────────────
 │   ├── package.json             # name "backend"; runtime deps; scripts build/verify/deploy/local:*
@@ -565,7 +565,7 @@ must look like so that it fits the repository:
 
 What exists:
 
-- **The services layer, since 2026-11-05** (brief `prompts/31-implement-login-service.md`, design
+- **The services layer, since 2026-11-05** (brief `prompts/03-frontend-services/31-implement-login-service.md`, design
   `docs/FRONTEND_SERVICES.md`): plain TypeScript with `rxjs` and `shared/`, in `src/services/`,
   with `typecheck`, `lint`, `test:unit` and `verify`.
 - **The foundation of the view layer, since 2026-11-19** (`docs/FRONTEND_VIEW_PLAN.md` step 60,
@@ -732,8 +732,10 @@ repository, they cross-reference each other, and `CLAUDE.md` points at them.
   share.
 - `docs/RENAME_PLAN.md` says why Hello World (`/hello`, `…hello-messages`) kept its name when
   the project became "shared-calendar".
-- `prompts/` keeps one numbered sequence for the whole repository, whichever component a brief
-  concerns.
+- `prompts/` holds one numbered folder per theme of the work, in the order the themes were
+  taken up (`01-first-api/`, `12-email/`, `15-multi-calendar/`), whichever component a brief
+  concerns. A brief goes in its theme's folder and is numbered in sequence inside it; a new
+  theme gets the next number. A brief moves only with every reference to it.
 
 ---
 
@@ -757,7 +759,7 @@ depth and need no change. After the move the generated files appear here:
 
 ## 10. How it was applied
 
-Applied on 2026-11-04 as plan step 20 (brief `prompts/21-step-20-implementation.md`): every
+Applied on 2026-11-04 as plan step 20 (brief `prompts/02-monorepo/21-step-20-implementation.md`): every
 file moved with `git mv`, so `git log --follow` shows its history from before the move. The
 lock file was carried over rather than regenerated, so no dependency version changed.
 `docs/ARCHITECTURE.md` v10 records the move and points here for the layout.

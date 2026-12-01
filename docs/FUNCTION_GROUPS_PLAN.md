@@ -7,10 +7,10 @@ g2 done, `read` grouped. v2 (2026-12-01): step g1 done, the mechanism and the tw
 the trial of `sam local` answered (section 7). The rhythm agreed for the rest: g2 to g5 in one
 run, a commit a step, then g6 alone. v1 (2026-12-01): the plan, after the Product Owner's
 answers to two questions (section 2).
-**Brief:** `prompts/perm-p02-plan-the-seven-functions.md`; step g1,
-`prompts/perm-p03-step-g1-the-mechanism-and-the-two-checks.md`; steps g2 to g5,
-`prompts/perm-p04-steps-g2-to-g5-the-groupings.md`; step g6,
-`prompts/perm-p05-step-g6-the-release.md`.
+**Brief:** `prompts/18-function-groups/perm-p02-plan-the-seven-functions.md`; step g1,
+`prompts/18-function-groups/perm-p03-step-g1-the-mechanism-and-the-two-checks.md`; steps g2 to g5,
+`prompts/18-function-groups/perm-p04-steps-g2-to-g5-the-groupings.md`; step g6,
+`prompts/18-function-groups/perm-p05-step-g6-the-release.md`.
 **Governed by:** `docs/ARCHITECTURE.md`, `docs/CONVERSATIONAL_ARCHITECTURE.md`,
 `docs/FOLDER_STRUCTURE.md`; the choice and its reasons are `docs/FUNCTION_COUNT_OPTIONS.md`
 (option D, its section 4.4, with `deleteCalendar` kept alone). On any conflict the governing

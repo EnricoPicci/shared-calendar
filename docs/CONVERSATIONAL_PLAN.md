@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v3, **done** (2026-11-24): every step c00 to c16 with its acceptance check; the assistant is built, merged into `docs/ARCHITECTURE.md` (its change log, v13, closed) and deployed. v2, planned (2026-11-21, brief `prompts/a2-plan-implementation-conversational-interface.md`). Steps c00 to c16. **Step c00 done** 2026-11-21 (brief `prompts/a3-step-c00-implementation.md`). **Step c01 done** 2026-11-21 (brief `prompts/a4-step-c01-implementation.md`). **Step c02 done** 2026-11-21 (brief `prompts/a5-step-c02-implementation.md`). **Step c03 done** 2026-11-21 (no brief: asked for in the session of step c02). **Step c04 done** 2026-11-21 (brief `prompts/a6-step-c04-implementation.md`). **Step c05 done** 2026-11-21 (brief `prompts/a7-step-c05-implementation.md`). **Step c06 done** 2026-11-22 (brief `prompts/a8-step-c06-implementation.md`). **Step c07 done** 2026-11-22 (brief `prompts/a9-step-c07-implementation.md`). **Step c08 done** 2026-11-22 (brief `prompts/a10-step-c08-implementation.md`). **Step c09 done** 2026-11-22 (brief `prompts/a11-step-c09-implementation.md`). **Step c10 done** 2026-11-22 (brief `prompts/a12-step-c10-implementation.md`). **Step c11 done** 2026-11-22 (brief `prompts/a13-step-c11-implementation.md`). **Step c12 done** 2026-11-22 (brief `prompts/a14-step-c12-implementation.md`): the assistant is a panel at the bottom of every screen, not a screen, by a decision of the Product Owner. **Step c13 done** 2026-11-23 (brief `prompts/a15-step-c13-implementation.md`): the walk has the panel, open point P6 is closed as built. **Step c14 done** 2026-11-23 (brief `prompts/a17-step-c14-implementation.md`): the key's script, the smoke test's exchange, the two parameters in `backend/samconfig.toml`, the runbook's section 3.2; nothing deployed. **Step c15 done** 2026-11-23 (brief `prompts/a18-step-c15-implementation.md`): the assistant deployed to `shared-calendar-api`, the key stored, the page released again with the panel; P1 and P2 closed, P7 seen. **Step c16 done** 2026-11-24 (brief `prompts/a19-step-c16-implementation.md`): the hand-over, documents only |
+| Status | v3, **done** (2026-11-24): every step c00 to c16 with its acceptance check; the assistant is built, merged into `docs/ARCHITECTURE.md` (its change log, v13, closed) and deployed. v2, planned (2026-11-21, brief `prompts/09-assistant/a2-plan-implementation-conversational-interface.md`). Steps c00 to c16. **Step c00 done** 2026-11-21 (brief `prompts/09-assistant/a3-step-c00-implementation.md`). **Step c01 done** 2026-11-21 (brief `prompts/09-assistant/a4-step-c01-implementation.md`). **Step c02 done** 2026-11-21 (brief `prompts/09-assistant/a5-step-c02-implementation.md`). **Step c03 done** 2026-11-21 (no brief: asked for in the session of step c02). **Step c04 done** 2026-11-21 (brief `prompts/09-assistant/a6-step-c04-implementation.md`). **Step c05 done** 2026-11-21 (brief `prompts/09-assistant/a7-step-c05-implementation.md`). **Step c06 done** 2026-11-22 (brief `prompts/09-assistant/a8-step-c06-implementation.md`). **Step c07 done** 2026-11-22 (brief `prompts/09-assistant/a9-step-c07-implementation.md`). **Step c08 done** 2026-11-22 (brief `prompts/09-assistant/a10-step-c08-implementation.md`). **Step c09 done** 2026-11-22 (brief `prompts/09-assistant/a11-step-c09-implementation.md`). **Step c10 done** 2026-11-22 (brief `prompts/09-assistant/a12-step-c10-implementation.md`). **Step c11 done** 2026-11-22 (brief `prompts/09-assistant/a13-step-c11-implementation.md`). **Step c12 done** 2026-11-22 (brief `prompts/09-assistant/a14-step-c12-implementation.md`): the assistant is a panel at the bottom of every screen, not a screen, by a decision of the Product Owner. **Step c13 done** 2026-11-23 (brief `prompts/09-assistant/a15-step-c13-implementation.md`): the walk has the panel, open point P6 is closed as built. **Step c14 done** 2026-11-23 (brief `prompts/09-assistant/a17-step-c14-implementation.md`): the key's script, the smoke test's exchange, the two parameters in `backend/samconfig.toml`, the runbook's section 3.2; nothing deployed. **Step c15 done** 2026-11-23 (brief `prompts/09-assistant/a18-step-c15-implementation.md`): the assistant deployed to `shared-calendar-api`, the key stored, the page released again with the panel; P1 and P2 closed, P7 seen. **Step c16 done** 2026-11-24 (brief `prompts/09-assistant/a19-step-c16-implementation.md`): the hand-over, documents only |
 | Scope | Everything needed to go from `docs/CONVERSATIONAL_ARCHITECTURE.md` v2, a proposal, to the assistant built, tested locally, judged with the real model, shown in its panel, deployed to `shared-calendar-api` and smoke-tested |
 | Not in scope | A second channel (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 16). The deployment of the front end, which has its own stack and plan (`docs/FRONTEND_DEPLOY_PLAN.md`); this plan only releases the page again after the back end (step c15). Creating and deleting users by conversation (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 3.1) |
 | Governed by | `docs/CONVERSATIONAL_ARCHITECTURE.md` for what is not built yet. `docs/ARCHITECTURE.md`, `docs/FRONTEND_SERVICES.md` and `docs/FRONTEND_ARCHITECTURE.md` for everything that exists, and for each part of the assistant from the step that merges it into them (section 4). On any conflict with this plan, they win |
@@ -46,7 +46,7 @@ only when asked.
 ### 2.1 Settled before the first step
 
 Decided in the clarification round of the brief
-(`prompts/a2-plan-implementation-conversational-interface.md`):
+(`prompts/09-assistant/a2-plan-implementation-conversational-interface.md`):
 
 | Question | Decision | What it means for the plan |
 |---|---|---|
@@ -798,7 +798,7 @@ and deleted.
 blocking requests by hand, the proposed hours reported as they came. Checkpoint: every tool of
 `docs/CONVERSATIONAL_ARCHITECTURE.md` section 3 exists.
 
-**As done** (2026-11-22, brief `prompts/a10-step-c08-implementation.md`). The step as planned;
+**As done** (2026-11-22, brief `prompts/09-assistant/a10-step-c08-implementation.md`). The step as planned;
 every tool of `docs/CONVERSATIONAL_ARCHITECTURE.md` section 3 exists and the stopgap paragraph
 of `INSTRUCTIONS` is gone. No route, function, role or permission was added, and no calendar
 handler or module of `backend/src/lib` was touched.
@@ -934,7 +934,7 @@ instructions; a refusal names the appointments in the way.
 **Acceptance:** the gate green twice; P3's numbers and the decision taken at the review written
 in `docs/CONVERSATIONAL_ARCHITECTURE.md` section 9 and 18.2; the log search empty.
 
-**As done** (2026-11-22, brief `prompts/a11-step-c09-implementation.md`). No tool, route,
+**As done** (2026-11-22, brief `prompts/09-assistant/a11-step-c09-implementation.md`). No tool, route,
 function, role or permission was added. The step differed from its text in these points:
 
 - **Two limits were added to the product, decided by the Product Owner in the session.** The
@@ -1234,7 +1234,7 @@ Documents: `docs/FRONTEND_SERVICES.md`, a section for the service.
 **Acceptance:** `npm run verify -w frontend` green; `RUN_INTEGRATION=1 npm run test:integration
 -w frontend` green against the fake; the root gate green.
 
-**As done** (2026-11-22, brief `prompts/a13-step-c11-implementation.md`). The service, its unit
+**As done** (2026-11-22, brief `prompts/09-assistant/a13-step-c11-implementation.md`). The service, its unit
 tests, three journeys with their pages, and the documents. Nothing changed in `backend/`, in
 `shared/` or in the fake Claude; no existing test changed; `frontend/src/logic`,
 `frontend/src/views`, `index.html` and `style.css` are untouched.
@@ -1422,7 +1422,7 @@ browser check line by line; the front end's journeys and the root gate green;
 
 #### As done (2026-11-22)
 
-Brief `prompts/a14-step-c12-implementation.md`. Nothing changed in `backend/`, `shared/`,
+Brief `prompts/09-assistant/a14-step-c12-implementation.md`. Nothing changed in `backend/`, `shared/`,
 `frontend/src/services/`, the fake or the journeys.
 
 **What was built.** `assistant.model.ts` (245 lines) and `assistant.screen.ts` (380 lines) in
@@ -1532,7 +1532,7 @@ and the whole walk, line by line; P6 written as decided in
 
 #### As done (2026-11-23)
 
-Brief `prompts/a15-step-c13-implementation.md`. Nothing changed in `backend/`, `shared/`,
+Brief `prompts/09-assistant/a15-step-c13-implementation.md`. Nothing changed in `backend/`, `shared/`,
 `frontend/src/services/`, the fake, the journeys or the instructions.
 
 **The gate and the walk.** The root gate was green on a fresh stack. On a second fresh, seeded
@@ -1623,7 +1623,7 @@ Owner.
 
 #### As done (2026-11-23)
 
-Brief `prompts/a17-step-c14-implementation.md`, with three decisions of the Product Owner: the
+Brief `prompts/09-assistant/a17-step-c14-implementation.md`, with three decisions of the Product Owner: the
 daily limit in the cloud is 30, the spend limit on the Anthropic workspace 10 USD, the smoke
 test's sentence "What are the calendar's settings right now?". Nothing changed in
 `backend/src/`, `shared/`, `frontend/` or the template; nothing was deployed and no command
@@ -1729,7 +1729,7 @@ AWS bill's forecast is unchanged.
 
 #### As done (2026-11-23)
 
-Brief `prompts/a18-step-c15-implementation.md`, with three decisions of the Product Owner: one
+Brief `prompts/09-assistant/a18-step-c15-implementation.md`, with three decisions of the Product Owner: one
 change confirmed through the panel in the cloud, the spending limit not provoked, the commits
 pushed before the deployment. The record, with every figure, is `docs/RUNBOOK.md` section 5.6;
 here what bears on the plan. The operator ran every command that changed the cloud, each on
@@ -1798,7 +1798,7 @@ to a section that moved); no document says the assistant is a proposal; the chec
 
 #### As done (2026-11-24)
 
-Brief `prompts/a19-step-c16-implementation.md`. The Product Owner confirmed four proposals
+Brief `prompts/09-assistant/a19-step-c16-implementation.md`. The Product Owner confirmed four proposals
 before anything was written: `docs/CONVERSATIONAL_ARCHITECTURE.md` stays as the assistant's
 design, the way `docs/SHARED_CALENDAR_SPEC.md` stayed for the calendar; `docs/ARCHITECTURE.md`
 gets requirement F6 and the assistant in the overview's diagram; root `CLAUDE.md` gains two

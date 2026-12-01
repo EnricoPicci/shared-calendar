@@ -1,6 +1,6 @@
 # Shared Calendar: times on 5-minute steps, and "from" drives "to" (implementation plan)
 
-**Version:** v9 (2026-11-25): **the plan is finished**: step s6 done, the API and the page deployed from `slot-5min`, tag `v2.4.0` (`docs/RUNBOOK.md` section 5.9); the merge into `main` meets what section 6 lists. A new rule decided by the Product Owner at the release (a User's hour starting on any 5-minute step) is planned apart. v8 (2026-11-25): open point O1 decided by the Product Owner: this plan is released alone, from its branch, as `v2.4.0`, before the mail work; the merge into `main` follows the release. Step s6 part B and section 6 rewritten; brief `prompts/slot-s05-step-s6-release.md`. v7 (2026-11-25): the pair s4 with s5 done, the page's times as an hour and a minute, a start that sets the end, and a short appointment drawn 15 minutes tall; looked at in a browser on the local stack. v6 (2026-11-25): the two points left to the pair s4 with s5 decided by the
+**Version:** v9 (2026-11-25): **the plan is finished**: step s6 done, the API and the page deployed from `slot-5min`, tag `v2.4.0` (`docs/RUNBOOK.md` section 5.9); the merge into `main` meets what section 6 lists. A new rule decided by the Product Owner at the release (a User's hour starting on any 5-minute step) is planned apart. v8 (2026-11-25): open point O1 decided by the Product Owner: this plan is released alone, from its branch, as `v2.4.0`, before the mail work; the merge into `main` follows the release. Step s6 part B and section 6 rewritten; brief `prompts/13-slots-and-windows/slot-s05-step-s6-release.md`. v7 (2026-11-25): the pair s4 with s5 done, the page's times as an hour and a minute, a start that sets the end, and a short appointment drawn 15 minutes tall; looked at in a browser on the local stack. v6 (2026-11-25): the two points left to the pair s4 with s5 decided by the
 Product Owner before it starts, under F7 (more than three columns are one block, whatever the
 reason) and F8 (the two lists of a time in a group named "Start" or "End"). v5 (2026-11-25): step s3 done, the assistant's words and two requests more in
 its evaluation; **the paid run of the evaluation moved to step s6, part B**, on the code
@@ -12,7 +12,7 @@ Product Owner; F7 changed: a short block and the one that follows it stand side 
 one check and one stop each (decided by the Product Owner); four stops instead of six. v1
 (2026-11-25): the plan, after the Product Owner's answers to eight questions (section 2). No
 step done.
-**Brief:** `prompts/slot-s01-plan-5-minute-steps.md`.
+**Brief:** `prompts/13-slots-and-windows/slot-s01-plan-5-minute-steps.md`.
 **Governed by:** `docs/SHARED_CALENDAR_SPEC.md`, `docs/ARCHITECTURE.md`,
 `docs/FRONTEND_SERVICES.md`, `docs/FRONTEND_ARCHITECTURE.md`,
 `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict those documents win, and this plan is
@@ -232,7 +232,7 @@ brief, `prompts/slot-s02-…` onwards.
 (`.claude/rules/diagrams.md`). No stop: step s2 follows, and the review is of both.
 
 **As done (2026-11-25).** Documents only. Brief
-`prompts/slot-s02-pair-s1-s2-implementation.md`, which also records F1, F7 and F8 as decided.
+`prompts/13-slots-and-windows/slot-s02-pair-s1-s2-implementation.md`, which also records F1, F7 and F8 as decided.
 
 - *`docs/SHARED_CALENDAR_SPEC.md` v19.* **Decision D32, the time step**, in a table of its own
   after D31: 5 minutes, the slot unchanged, nothing migrated, the step written once. D2 and
@@ -367,7 +367,7 @@ nothing).
 
 **As done (2026-11-25).** Changes under `backend/src/assistant`, `backend/tests` and `docs/`
 only; nothing deployed, no `aws` command run, nothing paid. Brief
-`prompts/slot-s03-step-s3-implementation.md`, changed before the step started to leave the
+`prompts/13-slots-and-windows/slot-s03-step-s3-implementation.md`, changed before the step started to leave the
 paid run out.
 
 - *`backend/src/assistant/prompt.ts`:* in the paragraph on blocking time, "Hours are on the
@@ -438,7 +438,7 @@ the merge; the paid run to make, with what to read by hand (part B).
 No stop: step s5 follows.
 
 **As done (2026-11-25).** Changes under `frontend/`, `docs/` and `.claude/rules/` only;
-nothing deployed, no `aws` command run. Brief `prompts/slot-s04-pair-s4-s5-implementation.md`.
+nothing deployed, no `aws` command run. Brief `prompts/13-slots-and-windows/slot-s04-pair-s4-s5-implementation.md`.
 
 - *`frontend/src/logic/times.ts`, new:* the minutes of an hour on `TIME_STEP_MINUTES` (only 00
   for the hour 24), a time taken apart and put together, the hours of a form of a window
@@ -550,7 +550,7 @@ Nothing here is run without an explicit instruction in the request of the step (
 
 **Check:** B green before C; the smoke test green in the cloud; the operator's look.
 
-**As done (2026-11-25).** Brief `prompts/slot-s05-step-s6-release.md`, with the Product
+**As done (2026-11-25).** Brief `prompts/13-slots-and-windows/slot-s05-step-s6-release.md`, with the Product
 Owner's decisions for this step: nothing pushed; the smoke test's new lines in the calendar
 journey; the walk at a real phone width; the deploy when the operator chooses; a quick look by
 hand at the deployed page, everything made there deleted; the tag made locally.

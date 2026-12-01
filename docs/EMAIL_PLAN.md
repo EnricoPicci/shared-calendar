@@ -13,7 +13,7 @@ the tag `v3.0.0`) and B (after production access: the Users invited again, the t
 the verified addresses kept or deleted at the operator's choice, the documents closed), each with its start, its check and its
 "As done" note, since AWS's answer on production access can take days and everything else can be
 proven before it (the Product Owner's decisions, with the brief
-`prompts/mail-m10-split-step-m10.md`); section 4's row m10, section 5.2 and section 7 follow.
+`prompts/12-email/mail-m10-split-step-m10.md`); section 4's row m10, section 5.2 and section 7 follow.
 v13 (2026-11-26): step m9 done, its "As done" note written; the daily mail's hour
 moved from step m9 to step m10, since its routes answer `503` at the stage `domain`
 (`docs/EMAIL_ARCHITECTURE.md` section 9.1). v12 (2026-11-25): the branch `slot-5min` (times on 5-minute steps and windows of
@@ -36,7 +36,7 @@ v2 (2026-11-25): the deletion of the existing Users moved from a step m0 at the 
 to step m9, just before the first cloud deploy; the five proposals F1 to F5 decided as proposed;
 a test User for the operator made in step m9 (F15) (the Product Owner's decisions). v1 (2026-11-25): the
 plan, for review. No step done.
-**Brief:** `prompts/mail-m02-plan-email-implementation.md`.
+**Brief:** `prompts/12-email/mail-m02-plan-email-implementation.md`.
 **Governed by:** `docs/EMAIL_ARCHITECTURE.md` for everything not built yet; `docs/ARCHITECTURE.md`,
 `docs/SHARED_CALENDAR_SPEC.md`, `docs/CONVERSATIONAL_ARCHITECTURE.md`, `docs/FRONTEND_SERVICES.md`
 and `docs/FRONTEND_ARCHITECTURE.md` for what exists, and for each part of e-mail from the step that
@@ -707,7 +707,7 @@ Documents: section 4's row m6, with the root `CLAUDE.md`'s rule on `confirmPropo
 proposal shown and confirmed, by a look.
 
 **As done (2026-11-25).** Root `typecheck`, `lint` and `test:unit` green, 100 % lines (shared
-577 tests, back end 1 993, front end 2 959). Brief `prompts/mail-m06-assistant-mail-tool-implementation.md`.
+577 tests, back end 1 993, front end 2 959). Brief `prompts/12-email/mail-m06-assistant-mail-tool-implementation.md`.
 
 - **Built as planned**: `backend/src/assistant/tools/sendCalendarMail.ts` (input
   `MailCalendarBody`, kind of read `details`), its sentence `changes.sendCalendarMail` and the
@@ -808,7 +808,7 @@ expired session is looked at in the cloud, in step m9's check: cognito-local acc
 **As done (2026-11-25).** Root `typecheck`, `lint` and `test:unit` green, 100 % lines (shared
 577 tests, back end 1 993, front end 3 033). The new journey block alone green, 4 tests, twice in
 a row; the whole of `login.service.test.ts` green, 9. Brief
-`prompts/mail-m07-first-sign-in-implementation.md`.
+`prompts/12-email/mail-m07-first-sign-in-implementation.md`.
 
 - **What Cognito and cognito-local answered.** cognito-local 5.3.0 answers a temporary password's
   `InitiateAuth` with `ChallengeName: NEW_PASSWORD_REQUIRED` and a `Session`, and
@@ -899,7 +899,7 @@ Builds:
 Documents: section 4's row m8.
 
 Built in three parts, each with its check, a review and its commit (the brief
-`prompts/mail-m08-invitation-implementation.md`): **A**, the invitation (`shared/`, the back
+`prompts/12-email/mail-m08-invitation-implementation.md`): **A**, the invitation (`shared/`, the back
 end's code, the page, the journeys, the root `CLAUDE.md`'s rule); **B**, the stages
 (`template.yaml`, `samconfig.toml`, `test-user`'s target `cloud`); **C**, the smoke test and the
 documents. `backend/src/lib/password.ts` goes with the password of the creation; the smoke test
@@ -910,7 +910,7 @@ makes its own passwords, checked against the pool's rule.
 (creation with the last look, the states, resend).
 
 **As done (2026-11-25), in three parts.** A, the invitation, committed `254b3f8` with the brief
-`prompts/mail-m08-invitation-implementation.md`; B, the stages, committed `223a49a`; C, the smoke
+`prompts/12-email/mail-m08-invitation-implementation.md`; B, the stages, committed `223a49a`; C, the smoke
 test and the documents. After each part root `typecheck`, `lint` and `test:unit` green, 100 %
 lines.
 
@@ -1114,7 +1114,7 @@ Built in two parts, each with its brief, its check and its "As done" note, as st
 the stage `on` in SES's sandbox, every recipient an address verified in SES, and the release
 `v3.0.0`; **B**, once AWS grants production access, the Users invited again and the documents
 closed. The cut (the Product Owner's decision, 2026-11-28, brief
-`prompts/mail-m10-split-step-m10.md`): AWS's answer can take days, and everything but mailing an
+`prompts/12-email/mail-m10-split-step-m10.md`): AWS's answer can take days, and everything but mailing an
 address that is not verified can be deployed and proven before it
 (`docs/EMAIL_ARCHITECTURE.md` section 13.2).
 

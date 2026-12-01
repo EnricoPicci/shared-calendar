@@ -2,7 +2,7 @@
 
 A summary of the session of 2026-11-21 in which the Product Owner (Enrico) and Claude Code
 carried out step c00 of `docs/CONVERSATIONAL_PLAN.md`, the first step of the conversational
-interface, from the brief `prompts/a3-step-c00-implementation.md`. It keeps what explains how we
+interface, from the brief `prompts/09-assistant/a3-step-c00-implementation.md`. It keeps what explains how we
 worked and what we decided, and leaves out the details.
 
 ## How the session went, at a glance
@@ -157,4 +157,4 @@ It also reported three things nobody had asked about:
 | `docs/CONVERSATIONAL_ARCHITECTURE.md` | v3: under way, the field of a refused change named, the formal "lei" recorded |
 | `docs/CONVERSATIONAL_PLAN.md` | Step c00 done, with an "As done" note |
 | `docs/FOLDER_STRUCTURE.md`, `shared/CLAUDE.md`, `CLAUDE.md` | The new folder, and "under way" in place of "not built" |
-| `prompts/a3-conversation.md` | This summary |
+| `prompts/09-assistant/a3-conversation.md` | This summary |

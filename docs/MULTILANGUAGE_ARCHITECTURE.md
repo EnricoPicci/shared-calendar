@@ -4,7 +4,7 @@
 |---|---|
 | Status | Built and deployed (`docs/MULTILANGUAGE_PLAN.md`), released as `v3.1.0` (`docs/RUNBOOK.md` section 5.12). The decisions of section 2.2, the proposals of section 2.3 and every open point (section 16) are confirmed by the Product Owner (2026-11-27); L7 was changed by the plan's decision P1. The facts about the local Cognito and about the cloud's pool are tried (section 17) |
 | Date | 2026-11-27 |
-| Brief | `prompts/lang-l01-multilanguage-idea.md`, with the answers of the clarification round (section 2.2) |
+| Brief | `prompts/14-languages/lang-l01-multilanguage-idea.md`, with the answers of the clarification round (section 2.2) |
 | Builds on | `docs/ARCHITECTURE.md` (section 5.1, the user pool), `docs/EMAIL_ARCHITECTURE.md` (sections 4, 5, 6 and 7), `docs/FRONTEND_ARCHITECTURE.md` (section 12.4, the language), `docs/CONVERSATIONAL_ARCHITECTURE.md` (section 4.2, the language of a conversation) |
 | Would add to the stack | One deploy parameter (`DefaultLanguage`), one small function that words Cognito's invitation, one line on the user pool's app client. No table, no route |
 | Would change | Every text a person reads: the pages, the mailer's mails and their Excel files, the invitation, the assistant's fixed sentences. A fifth fact about every person: their language |

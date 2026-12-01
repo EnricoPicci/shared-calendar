@@ -45,7 +45,7 @@ Then read the code this step builds on:
 
 - The views are complete (`docs/FRONTEND_VIEW_PLAN.md`, done). The hosting is decided and
   planned: `docs/FRONTEND_ARCHITECTURE.md` v13 and `docs/FRONTEND_DEPLOY_PLAN.md` v1, written
-  with brief `prompts/93-deploy-frontend.md`. Check `git status -sb` and `git log` rather than
+  with brief `prompts/08-frontend-deploy/93-deploy-frontend.md`. Check `git status -sb` and `git log` rather than
   trusting this line: those documents may be committed or not when you start.
 - `frontend/` has no `template.yaml`, no `samconfig.toml` and no `deploy` script. The root has
   no `scripts/deploy-gate.sh`.

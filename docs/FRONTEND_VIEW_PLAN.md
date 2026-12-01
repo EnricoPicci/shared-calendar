@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v10 — **done** (2026-11-20): steps 60 to 69, every one with its acceptance check; the views are written, tested and walked in a browser against the local stack (`docs/FRONTEND_WALK.md`). The plan stays in the repository as the record of the order of work. Planned 2026-11-16 (brief `prompts/82-plan-view-layer-implementation.md`); step 69 done on 2026-11-20 (brief `prompts/92-step-69-implementation.md`). Before: v9 — under way (planned 2026-11-16, brief `prompts/82-plan-view-layer-implementation.md`). Step 60 done on 2026-11-19 (brief `prompts/83-step-60-implementation.md`). Step 61 done on 2026-11-19 (brief `prompts/84-step-61-implementation.md`). Step 62 done on 2026-11-19 (brief `prompts/85-step-62-implementation.md`). Step 63 done on 2026-11-19 (brief `prompts/86-step-63-implementation.md`). Step 64 done on 2026-11-19 (brief `prompts/87-step-64-implementation.md`). Step 65 done on 2026-11-19 (brief `prompts/88-step-65-implementation.md`). Step 66 done on 2026-11-20 (brief `prompts/89-step-66-implementation.md`). Step 67 done on 2026-11-20 (brief `prompts/90-step-67-implementation.md`). Step 68 done on 2026-11-20 (brief `prompts/91-step-68-implementation.md`): every screen of section 3 exists) |
+| Status | v10 — **done** (2026-11-20): steps 60 to 69, every one with its acceptance check; the views are written, tested and walked in a browser against the local stack (`docs/FRONTEND_WALK.md`). The plan stays in the repository as the record of the order of work. Planned 2026-11-16 (brief `prompts/07-frontend-views/82-plan-view-layer-implementation.md`); step 69 done on 2026-11-20 (brief `prompts/07-frontend-views/92-step-69-implementation.md`). Before: v9 — under way (planned 2026-11-16, brief `prompts/07-frontend-views/82-plan-view-layer-implementation.md`). Step 60 done on 2026-11-19 (brief `prompts/07-frontend-views/83-step-60-implementation.md`). Step 61 done on 2026-11-19 (brief `prompts/07-frontend-views/84-step-61-implementation.md`). Step 62 done on 2026-11-19 (brief `prompts/07-frontend-views/85-step-62-implementation.md`). Step 63 done on 2026-11-19 (brief `prompts/07-frontend-views/86-step-63-implementation.md`). Step 64 done on 2026-11-19 (brief `prompts/07-frontend-views/87-step-64-implementation.md`). Step 65 done on 2026-11-19 (brief `prompts/07-frontend-views/88-step-65-implementation.md`). Step 66 done on 2026-11-20 (brief `prompts/07-frontend-views/89-step-66-implementation.md`). Step 67 done on 2026-11-20 (brief `prompts/07-frontend-views/90-step-67-implementation.md`). Step 68 done on 2026-11-20 (brief `prompts/07-frontend-views/91-step-68-implementation.md`): every screen of section 3 exists) |
 | Scope | Everything needed to go from the services layer that exists to **all the views written, tested and running in a browser against the local stack**: the tooling, the shell, the logic layer and one view per screen. Steps 60 to 69 |
 | Not in scope | Hosting, the CORS configuration, the Content-Security-Policy of the hosting, logout as a designed service, the session across a reload, the cloud deployment of the front end. They are the open points O1, O2, O3, O5 and O7 of `docs/FRONTEND_ARCHITECTURE.md` section 10 and get their own plan |
 | Governed by | `docs/FRONTEND_ARCHITECTURE.md` (the rules of the view layer), `docs/FRONTEND_SERVICES.md` (the services the views use), `docs/SHARED_CALENDAR_SPEC.md` section 16.8 (what the views need), `docs/ARCHITECTURE.md` section 4 (the API). On any conflict with this plan, they win |
@@ -15,13 +15,13 @@
 | v2 | 2026-11-19 | Step 61, decided before its implementation: "today", for the week the screen opens on, is taken in the default time zone (`DEFAULT_TIME_ZONE` of `shared/`), not in the zone the settings give; the week screen makes no request for the settings. The limit this accepts is in `docs/FRONTEND_ARCHITECTURE.md` section 5.1. Step 61's bullet on "today" and its line on the seed (which also books a few appointments for `alice`) are corrected. |
 | v3 | 2026-11-19 | Step 62 gains a reload of the week every time the browser's tab becomes visible again, so that a booking made by someone else is seen without a sign-out. No change to the back end: the API has no way to push, and a WebSocket connection would be a feature of its own, outside this plan (section 8, decision 11). |
 | v4 | 2026-11-19 | Step 63: how a change is made on the screen is decided, with the Product Owner, before the step's implementation, and no longer "to settle first". The step's text says the interaction as decided: the banner, any week while moving, what ends a move and what does not, the book dialog as the confirmation, the note always sent, and the known limit of a move inside a full window. Section 8, decision 10 says so for step 63; step 68's interaction is still to propose. |
-| v5 | 2026-11-19 | Step 64: three choices about the screen were made with the Product Owner before the step's implementation (brief `prompts/87-step-64-implementation.md`), and the step's text says them: the list's time zone is read from the settings; the history's period is chosen with two dates and opens on the 30 days that end today; "Change" from the list goes to the week, with step 63's banner and confirmation. The step's browser check is brought in line. |
-| v6 | 2026-11-19 | Step 65: four choices about the settings screen were made with the Product Owner before the step's implementation (brief `prompts/88-step-65-implementation.md`), and the step's text says them: "No limit" as a checkbox, what the form shows beside its fields, unsaved values lost with no question, and what follows a save. The step also carries two wordings decided at the reviews of steps 63 and 64 (the labels "Start" and "End" of the book dialog; a sentence of its own for the limit met by a change), and records that the history of "My appointments" keeps its default period. |
-| v7 | 2026-11-20 | Step 66: four choices about the users screen were made with the Product Owner before the step's implementation (brief `prompts/89-step-66-implementation.md`), and the step's text says them: no "Copy" button, the password dialog closed by its button only, a confirmation with two buttons before a delete, and a row with the username only. The step's text also says where the generated password is and is not, and its browser check is brought in line. |
-| v8 | 2026-11-20 | Step 67: four choices about the availability screen were made with the Product Owner before the step's implementation (brief `prompts/90-step-67-implementation.md`), and the step's text says them: creating is a fixed form and changing is a dialog; every pattern is listed, an ended one marked; "Change" is one call; a pattern's start and end are two lists on the 15-minute grid. The step's text also says what the screen reads, where a refusal is shown, and the conflicts list's three places, and its browser check is brought in line. The status line no longer says that step 66 waits for review. |
-| v9 | 2026-11-20 | Step 68: nine choices about the screen were made with the Product Owner before the step's implementation (brief `prompts/91-step-68-implementation.md`), and the step's text says them in the place of "to settle first": the date is chosen on the availability screen; "this day only" is a list put together and saved in one go; "not available" is a button of its own that asks first; an extra window is created and deleted, not edited; a past date is refused; two windows of the list that overlap are refused at "Add"; "Show" is refused while the list is open; the dialog that confirms has neutral words; the logic of the part is a second object. Its browser check is brought in line. Section 8, decision 10 says so. The status line no longer says that step 67 waits for review. |
+| v5 | 2026-11-19 | Step 64: three choices about the screen were made with the Product Owner before the step's implementation (brief `prompts/07-frontend-views/87-step-64-implementation.md`), and the step's text says them: the list's time zone is read from the settings; the history's period is chosen with two dates and opens on the 30 days that end today; "Change" from the list goes to the week, with step 63's banner and confirmation. The step's browser check is brought in line. |
+| v6 | 2026-11-19 | Step 65: four choices about the settings screen were made with the Product Owner before the step's implementation (brief `prompts/07-frontend-views/88-step-65-implementation.md`), and the step's text says them: "No limit" as a checkbox, what the form shows beside its fields, unsaved values lost with no question, and what follows a save. The step also carries two wordings decided at the reviews of steps 63 and 64 (the labels "Start" and "End" of the book dialog; a sentence of its own for the limit met by a change), and records that the history of "My appointments" keeps its default period. |
+| v7 | 2026-11-20 | Step 66: four choices about the users screen were made with the Product Owner before the step's implementation (brief `prompts/07-frontend-views/89-step-66-implementation.md`), and the step's text says them: no "Copy" button, the password dialog closed by its button only, a confirmation with two buttons before a delete, and a row with the username only. The step's text also says where the generated password is and is not, and its browser check is brought in line. |
+| v8 | 2026-11-20 | Step 67: four choices about the availability screen were made with the Product Owner before the step's implementation (brief `prompts/07-frontend-views/90-step-67-implementation.md`), and the step's text says them: creating is a fixed form and changing is a dialog; every pattern is listed, an ended one marked; "Change" is one call; a pattern's start and end are two lists on the 15-minute grid. The step's text also says what the screen reads, where a refusal is shown, and the conflicts list's three places, and its browser check is brought in line. The status line no longer says that step 66 waits for review. |
+| v9 | 2026-11-20 | Step 68: nine choices about the screen were made with the Product Owner before the step's implementation (brief `prompts/07-frontend-views/91-step-68-implementation.md`), and the step's text says them in the place of "to settle first": the date is chosen on the availability screen; "this day only" is a list put together and saved in one go; "not available" is a button of its own that asks first; an extra window is created and deleted, not edited; a past date is refused; two windows of the list that overlap are refused at "Add"; "Show" is refused while the list is open; the dialog that confirms has neutral words; the logic of the part is a second object. Its browser check is brought in line. Section 8, decision 10 says so. The status line no longer says that step 67 waits for review. |
 
-| v10 | 2026-11-20 | Step 69, the closing, done: the plan is done. Six choices were made with the Product Owner before the step (brief `prompts/92-step-69-implementation.md`), and the step's text says what was done where it differs from what was planned: the walk is a document of its own, `docs/FRONTEND_WALK.md`, and stays a written list; two wordings left open at steps 67 and 68 are settled; the verdict on the fallback is a proposal for the review; nothing of `prototypes/view-plain/LOADING_SEQUENCE.md` is kept as a page. The status line no longer says that step 68 waits for review. |
+| v10 | 2026-11-20 | Step 69, the closing, done: the plan is done. Six choices were made with the Product Owner before the step (brief `prompts/07-frontend-views/92-step-69-implementation.md`), and the step's text says what was done where it differs from what was planned: the walk is a document of its own, `docs/FRONTEND_WALK.md`, and stays a written list; two wordings left open at steps 67 and 68 are settled; the verdict on the fallback is a proposal for the review; nothing of `prototypes/view-plain/LOADING_SEQUENCE.md` is kept as a page. The status line no longer says that step 68 waits for review. |
 
 ---
 
@@ -48,7 +48,7 @@ only when asked.
 ## 2. What is settled before the first step
 
 Three open points of `docs/FRONTEND_ARCHITECTURE.md` section 10 blocked the first view. They were
-decided with this plan (clarification round of brief `prompts/82-plan-view-layer-implementation.md`); step 60
+decided with this plan (clarification round of brief `prompts/07-frontend-views/82-plan-view-layer-implementation.md`); step 60
 writes them into `docs/FRONTEND_ARCHITECTURE.md` v2.
 
 | Open point | Decision | What it means for the plan |
@@ -266,7 +266,7 @@ is open stays as it is.
 **Goal:** the appointment detail is complete: note and change, enabled according to the rules.
 
 **How a change is made on the screen**, decided with the Product Owner before any code (brief
-`prompts/86-step-63-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
+`prompts/07-frontend-views/86-step-63-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
 section 11, decisions 43 to 49). The service takes the appointment's id and the new
 appointment's fields, the same as a booking's without the User (`AppointmentsService.change`).
 
@@ -311,7 +311,7 @@ and end; signing out while moving leaves nothing.
 appointment's detail from it.
 
 **Three choices about the screen**, made with the Product Owner before any code (brief
-`prompts/87-step-64-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
+`prompts/07-frontend-views/87-step-64-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
 section 11, decisions 55, 59 and 60):
 
 - **The time zone comes from the settings.** The list's answer does not name the calendar's
@@ -365,7 +365,7 @@ Administrator's forms, and the simplest: how a value is refused, with its field 
 request sent, is settled here for the forms that follow.
 
 **Four choices about the screen**, made with the Product Owner before any code (brief
-`prompts/88-step-65-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
+`prompts/07-frontend-views/88-step-65-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
 section 11, decisions 70 to 73):
 
 - **"No limit"** for the maximum of upcoming appointments is a checkbox beside the number
@@ -406,7 +406,7 @@ found before the check are put back.
 **Goal:** the Administrator lists, creates and deletes users.
 
 **Four choices about the screen**, made with the Product Owner before any code (brief
-`prompts/89-step-66-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
+`prompts/07-frontend-views/89-step-66-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
 section 11, decisions 77 to 80):
 
 - **The password dialog has no "Copy" button.** The password is a plain text, selected and
@@ -461,7 +461,7 @@ the document after the dialog is closed and after the view is left.
 **Goal:** the Administrator manages the availability types and the weekly patterns.
 
 **Four choices about the screen**, made with the Product Owner before any code (brief
-`prompts/90-step-67-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
+`prompts/07-frontend-views/90-step-67-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
 section 11, decisions 89 to 92):
 
 - **Creating is a fixed form, changing is a dialog.** Above each list a form that creates;
@@ -520,7 +520,7 @@ keyboard only. Everything the check created is removed at its end.
 windows.
 
 **Nine choices about the screen**, made with the Product Owner before any code (brief
-`prompts/91-step-68-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
+`prompts/07-frontend-views/91-step-68-implementation.md`; the reasons are in `docs/FRONTEND_ARCHITECTURE.md`
 section 11, decisions 109 to 117):
 
 - **The date is chosen on the availability screen**: a third part, "A single date", with a
@@ -608,7 +608,7 @@ width; everything by keyboard only. Everything the check created is removed at i
 end's checks and the front end's); the whole walk passes, line by line; no comment or document in
 the repository refers to a deleted file.
 
-**As done** (2026-11-20, brief `prompts/92-step-69-implementation.md`), where it differs from the
+**As done** (2026-11-20, brief `prompts/07-frontend-views/92-step-69-implementation.md`), where it differs from the
 five points above or makes them precise:
 
 - **The walk** is a document of its own, `docs/FRONTEND_WALK.md`, beside

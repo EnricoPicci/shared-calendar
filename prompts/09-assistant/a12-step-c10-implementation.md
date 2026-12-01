@@ -53,7 +53,7 @@ Read these in full first:
   `AssistantModel` and `AssistantDailyMessageLimit`).
 - `docs/COMMANDS.md` sections 3 and 4: the local stack, section 3.4 on the real Claude, the
   daily limit of the local stack, `seed:local`.
-- The first brief, `prompts/a1-idea-for-conversational-interface.md`: its examples of what a
+- The first brief, `prompts/09-assistant/a1-idea-for-conversational-interface.md`: its examples of what a
   person asks are the first requests of the list.
 
 Then read the code this step builds on:

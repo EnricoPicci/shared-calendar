@@ -2067,7 +2067,7 @@ no password, token or address.
 The API and the page at `8540b88`, on the branch `multi-calendar`; `main` and the cloud before
 it at `v3.1.0` (section 5.12), `main` unmoved, so item R1 merged nothing. Released as `v4.0.0`:
 the tag on this record's commit, the branch merged into `main` (`README.md` "Versions"). The
-release followed section 2.5, items R1 to R10a, in the brief `prompts/cal-c05-release-v4.md`'s
+release followed section 2.5, items R1 to R10a, in the brief `prompts/15-multi-calendar/cal-c05-release-v4.md`'s
 four parts. Who did what: the operator ran every command that changes the cloud, the paid
 evaluation and the deletion of the old items in a terminal inside `script -q`, typed every
 address and password, and looked at the page and the mails; the session ran the local checks,
