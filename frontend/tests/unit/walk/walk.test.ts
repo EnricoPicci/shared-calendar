@@ -2,7 +2,8 @@ import { addDays, weekdayOf } from '@shared-calendar/shared';
 import { datesFor, firstOfMonthBefore } from '../../walk/dates';
 
 // The parts of the walk's scripts that decide something with no browser (frontend/tests/walk):
-// the dates that follow from the day of the walk, and the report of a run.
+// the dates that follow from the day of the walk, the report of a run, and which walk a change
+// asks for.
 
 const WALK = `${import.meta.dirname}/../../walk`;
 
@@ -14,6 +15,18 @@ const { report, documentChecks, checkOf } = (await import(reportFile)) as {
   report: (lines: Line[], markdown: string, options?: { mailOff?: boolean }) => Report;
   documentChecks: (markdown: string) => string[];
   checkOf: (name: string) => string | null;
+};
+
+type Part = { file: string; mode: string; mailOff: boolean };
+type Asks = { release?: boolean; whole?: boolean; english?: boolean; texts?: boolean; screens?: string[]; files?: string[] };
+type Ask = Asks & { why: string; backend?: boolean };
+const levelsFile = `${WALK}/levels.mjs`;
+const { partsOf, askOf, askOfChange, nameOf, FILES } = (await import(levelsFile)) as {
+  partsOf: (asks: Asks) => Part[];
+  askOf: (path: string) => Ask;
+  askOfChange: (paths: string[]) => { lines: (Ask & { path: string })[]; asks: Asks; backend: boolean };
+  nameOf: (asks: Asks) => string;
+  FILES: { file: string; modes: string[] }[];
 };
 
 describe('the dates of the walk', () => {
@@ -98,5 +111,88 @@ describe('the report of a run of the walk', () => {
   it('says so when every check of the document is recorded', () => {
     const all = documentChecks(DOCUMENT).map((n) => line(n, true));
     expect(report(all, DOCUMENT, { mailOff: true }).text).toContain('no file recorded: none.');
+  });
+});
+
+describe('which walk for which change', () => {
+  const runs = (asks: Asks) => partsOf(asks).map(({ file, mode }) => `${file} ${mode}`);
+  const every = FILES.flatMap(({ file, modes }) => modes.map((mode) => `${file} ${mode}`));
+
+  it('the release\'s walk and the walk with no argument are every file in every mode', () => {
+    expect(runs({ release: true })).toEqual(every);
+    expect(runs({ whole: true })).toEqual(every);
+    expect(partsOf({ release: true }).filter((part) => part.mailOff).map(({ file }) => file)).toEqual(['6-6-mail-off']);
+  });
+
+  it('the whole English walk leaves out the sign-in screen in Italian alone', () => {
+    expect(every.filter((run) => !runs({ english: true }).includes(run))).toEqual(['2-sign-in 1280 it', '2-sign-in 390 it']);
+  });
+
+  it('the texts\' walk is the sign-in screen and the languages, in all their modes', () => {
+    expect(runs({ texts: true })).toEqual([
+      '2-sign-in 1280 en', '2-sign-in 1280 it', '2-sign-in 390 en', '2-sign-in 390 it',
+      '6-7-languages 1280 it',
+      '6-7-every-screen 1280 en', '6-7-every-screen 1280 it', '6-7-every-screen 1280 padded', '6-7-every-screen 390 en', '6-7-every-screen 390 it', '6-7-every-screen 390 padded',
+    ]);
+  });
+
+  it('a screen\'s walk is its sections in English, at the phone\'s width where they are listed there, and the look at 390', () => {
+    expect(runs({ screens: ['appointments'] })).toEqual(['3-4-appointments 1280 en', '6-7-every-screen 390 en', '6-7-every-screen 390 it', '6-7-every-screen 390 padded']);
+    expect(runs({ screens: ['login'] })).toEqual([
+      '2-sign-in 1280 en', '2-sign-in 390 en', '6-1-choose-password 1280 en', '6-1-choose-password 390 en', '6-7-languages 1280 it',
+      '6-7-every-screen 390 en', '6-7-every-screen 390 it', '6-7-every-screen 390 padded',
+    ]);
+    // The languages' own screen: the look of every screen in the six modes.
+    expect(runs({ screens: ['language'] }).filter((run) => run.startsWith('6-7-every-screen'))).toHaveLength(6);
+  });
+
+  it('what is asked together is walked once, in the order of the files', () => {
+    expect(runs({ screens: ['users', 'calendars'], files: ['0-reset'] })).toEqual([
+      '0-reset 1280 en', '3-1-calendars 1280 en', '4-1-calendar 1280 en', '4-4-users 1280 en', '4-4-users 390 en', '6-3-invitations 1280 en', '6-4-leave 1280 en', '6-6-mail-off 1280 en',
+      '6-7-every-screen 390 en', '6-7-every-screen 390 it', '6-7-every-screen 390 padded',
+    ]);
+    expect(runs({})).toEqual([]);
+  });
+
+  it('a file of one screen asks for that screen, a file of every screen for the whole English walk', () => {
+    expect(askOf('frontend/src/views/week.view.ts')).toMatchObject({ screens: ['week'] });
+    expect(askOf('frontend/src/logic/times.ts')).toMatchObject({ screens: ['week', 'availability'] });
+    expect(askOf('frontend/src/services/users.types.ts')).toMatchObject({ screens: ['users'] });
+    for (const path of ['frontend/src/views/shell.ts', 'frontend/src/services/api.ts', 'frontend/style.css', 'frontend/index.html', 'frontend/src/main.ts', 'frontend/src/views/unknown.view.ts', 'shared/src/api.ts', 'frontend/tests/walk/support/see.ts', 'frontend/tests/walk/run.mjs', 'frontend/scripts/walk-reset.mjs']) {
+      expect(askOf(path), path).toMatchObject({ english: true });
+    }
+    expect(askOf('frontend/src/services/hello.service.ts')).toEqual({ why: 'no screen uses it: no walk' });
+  });
+
+  it('the texts ask for the texts\' walk, the mails\' and the assistant\'s with the sections that read them', () => {
+    expect(askOf('frontend/src/texts/texts.it.ts')).toMatchObject({ texts: true });
+    expect(askOf('shared/src/mail/texts.en.ts')).toMatchObject({ texts: true, files: ['3-5-mail', '4-3-settings', '4-8-mail', '5-super-user', '6-3-invitations'] });
+    expect(askOf('shared/src/assistant/texts.ts')).toMatchObject({ texts: true, screens: ['assistant'] });
+    expect(askOf('shared/src/language/formats.it.ts')).toMatchObject({ texts: true, english: true });
+  });
+
+  it('a file of the walk asks for itself, and the back end, the documents and the tests for no walk', () => {
+    expect(askOf('frontend/tests/walk/3-2-week.walk.ts')).toMatchObject({ files: ['3-2-week'] });
+    expect(askOf('frontend/tests/walk/9-gone.walk.ts').files).toBeUndefined();
+    expect(askOf('backend/src/handlers/me.ts')).toMatchObject({ backend: true });
+    expect(askOf('backend/template.yaml')).toMatchObject({ backend: true });
+    for (const path of ['docs/FRONTEND_WALK.md', 'frontend/tests/unit/views/shell.test.ts', 'backend/tests/integration/calendar.test.ts', 'CLAUDE.md']) {
+      expect(askOf(path), path).toEqual({ why: 'no walk' });
+    }
+  });
+
+  it('a change asks for all that its files ask for, each screen once', () => {
+    const change = askOfChange(['frontend/src/views/week.view.ts', 'frontend/src/logic/week.model.ts', 'frontend/src/texts/texts.en.ts', 'backend/src/handlers/me.ts', 'docs/COMMANDS.md']);
+    expect(change.asks).toEqual({ english: false, texts: true, screens: ['week'], files: [] });
+    expect(change.backend).toBe(true);
+    expect(change.lines.map((line) => line.path)).toHaveLength(5);
+    expect(askOfChange(['docs/COMMANDS.md'])).toMatchObject({ asks: { english: false, texts: false, screens: [], files: [] }, backend: false });
+  });
+
+  it('says in words what is asked', () => {
+    expect(nameOf({ release: true })).toBe('the release\'s walk');
+    expect(nameOf({ whole: true })).toBe('the whole walk');
+    expect(nameOf({ english: true, texts: true, screens: ['week', 'users'], files: ['0-reset'] })).toBe('the whole English walk, the texts\' walk, the walk of "week", "users", the files 0-reset');
+    expect(nameOf({ english: false, texts: false, screens: [], files: [] })).toBe('no walk');
   });
 });

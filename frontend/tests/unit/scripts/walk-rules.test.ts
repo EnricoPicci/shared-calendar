@@ -6,10 +6,14 @@ type Module = {
   documentChecks: (markdown: string) => DocumentCheck[];
   fileChecks: (source: string) => { number: string; body: string }[];
   problems: (markdown: string, files: Record<string, string>) => string[];
+  provedRows: (markdown: string) => { number: string; file: string; name: string }[];
+  markProblems: (markdown: string, sourceOf: (path: string) => string | null) => string[];
+  levelProblems: (tables: Tables, walkFiles: string[], sourceFiles: string[]) => string[];
 };
+type Tables = { FILES: { file: string }[]; SCREENS: Record<string, string[]>; SOURCES: Record<string, string[] | string> };
 // A path held in a variable: the compiler does not look for types of a Node script.
 const file = `${import.meta.dirname}/../../../../scripts/walk-rules.mjs`;
-const { documentChecks, fileChecks, problems } = (await import(file)) as Module;
+const { documentChecks, fileChecks, problems, provedRows, markProblems, levelProblems } = (await import(file)) as Module;
 
 const DOCUMENT = [
   '# The walk',
@@ -88,6 +92,81 @@ describe('the rules of the walk\'s files', () => {
       '2-sign-in.walk.ts holds a selector (they are named once, in frontend/tests/walk/page/).',
       '2-sign-in.walk.ts holds a fixed sleep.',
       '2-sign-in.walk.ts holds a wait whose failure is swallowed.',
+    ]);
+  });
+});
+
+describe('the rule of the mark of a check the tests prove', () => {
+  const MARKED = [
+    '## 2. The sign-in screen',
+    '1. `[K]` Type a wrong password.',
+    '2. `[T]` `[=]` Sign in.',
+    '## 9. The checks the tests prove',
+    '| Check | The file | The test |',
+    '|---|---|---|',
+    '| 2 | `tests/login.test.ts` | pending: the button is disabled |',
+    '| 2 | `tests/shell.test.ts` | it\'s "Calendars" \\| or the week |',
+    '## 10. After',
+    '| 1 | `tests/other.test.ts` | not a row of the table |',
+  ].join('\n');
+  const TESTS: Record<string, string> = {
+    'tests/login.test.ts': "it('pending: the button is disabled', () => {});",
+    'tests/shell.test.ts': "it('it\\'s \"Calendars\" | or the week', () => {});",
+  };
+  const sourceOf = (path: string) => TESTS[path] ?? null;
+
+  it('reads the rows of the table and of no other', () => {
+    expect(provedRows(MARKED)).toEqual([
+      { number: '2', file: 'tests/login.test.ts', name: 'pending: the button is disabled' },
+      { number: '2', file: 'tests/shell.test.ts', name: 'it\'s "Calendars" | or the week' },
+    ]);
+  });
+
+  it('finds nothing when every marked check names tests that are there', () => {
+    expect(markProblems(MARKED, sourceOf)).toEqual([]);
+  });
+
+  it('names a mark with no row and a row with no mark', () => {
+    expect(markProblems(MARKED.replace('1. `[K]`', '1. `[T]`').replace('2. `[T]` ', '2. '), sourceOf)).toEqual([
+      'Check 1 is marked [T] and the table "The checks the tests prove" of docs/FRONTEND_WALK.md names no test for it.',
+      'The table "The checks the tests prove" of docs/FRONTEND_WALK.md has a row for check 2, which is not marked [T].',
+    ]);
+  });
+
+  it('names a test\'s file that is gone and a test renamed', () => {
+    expect(markProblems(MARKED, (path) => (path === 'tests/login.test.ts' ? "it('pending: the button is off', () => {});" : null))).toEqual([
+      'Check 2 is marked [T] by a test of tests/login.test.ts that is not there any more: "pending: the button is disabled".',
+      'Check 2 is marked [T] by a test of tests/shell.test.ts, which is not there.',
+    ]);
+  });
+});
+
+describe('the tables that choose a walk, against the folders', () => {
+  const TABLES: Tables = {
+    FILES: [{ file: '2-sign-in' }, { file: '3-2-week' }],
+    SCREENS: { login: ['2-sign-in'], week: ['3-2-week'] },
+    SOURCES: { 'views/login.view.ts': ['login'], 'logic/week.model.ts': ['week'], 'views/shell.ts': 'english' },
+  };
+  const SOURCE_FILES = ['views/login.view.ts', 'logic/week.model.ts', 'views/shell.ts'];
+
+  it('finds nothing when every file is named', () => {
+    expect(levelProblems(TABLES, ['2-sign-in', '3-2-week'], SOURCE_FILES)).toEqual([]);
+  });
+
+  it('names a file of the walk that is not listed and a listed one that is gone', () => {
+    expect(levelProblems(TABLES, ['2-sign-in', '4-1-calendar'], SOURCE_FILES)).toEqual([
+      '4-1-calendar.walk.ts is not in FILES of frontend/tests/walk/levels.mjs: no walk runs it.',
+      'FILES of frontend/tests/walk/levels.mjs names 3-2-week, and there is no 3-2-week.walk.ts.',
+    ]);
+  });
+
+  it('names a screen\'s file that is no file of the walk, a file of the page with no row, a row with no file and a screen there is not', () => {
+    const tables: Tables = { ...TABLES, SCREENS: { login: ['2-sign-in', '9-gone'] }, SOURCES: { ...TABLES.SOURCES, 'logic/old.ts': ['login'] } };
+    expect(levelProblems(tables, ['2-sign-in', '3-2-week'], [...SOURCE_FILES, 'views/new.view.ts'])).toEqual([
+      'The screen "login" of frontend/tests/walk/levels.mjs names 9-gone, which is not a file of the walk.',
+      'frontend/src/views/new.view.ts has no row in SOURCES of frontend/tests/walk/levels.mjs: say which screens\' walk a change to it asks for.',
+      'SOURCES of frontend/tests/walk/levels.mjs gives logic/week.model.ts the screen "week", which SCREENS does not have.',
+      'SOURCES of frontend/tests/walk/levels.mjs has a row for logic/old.ts, and frontend/src/logic/old.ts is not there.',
     ]);
   });
 });

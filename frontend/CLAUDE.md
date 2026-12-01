@@ -14,10 +14,11 @@ per file); the sizes in its section 7.1. The layout: `docs/FOLDER_STRUCTURE.md` 
 commands in full (`dev`, `seed:local`, `build`, the integration tests, `deploy`):
 `docs/COMMANDS.md` sections 4, 5 and 6.
 
-After a change to the view layer, walk the screens it changes (`docs/FRONTEND_WALK.md`, by
-hand in a browser); the whole walk belongs to the full regression (root `CLAUDE.md`, "Working
-rhythm"). When a screen changes what one of its checks says, the check changes in the same
-commit. The rules for the views' tests, the page and the style sheet load on their own
+After a change to the view layer, walk the screens it changes: `npm run walk -w frontend --
+--changed` chooses from the files changed (`docs/FRONTEND_WALK.md` section 1); the whole walk
+(`-- release`) belongs to the full regression (root `CLAUDE.md`, "Working rhythm"). When a
+screen changes what one of its checks says, the check and its file of `tests/walk/` change in
+the same commit. The rules for the views' tests, the page and the style sheet load on their own
 when those files are touched (`.claude/rules/frontend-views.md`).
 
 ## Folder map
@@ -87,8 +88,8 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   `unit`) holds the bundle's constants, with the tests of the walk's reset and of
   `scripts/check-walk.mjs`; `tests/walk/` walks `docs/FRONTEND_WALK.md` in a browser
   (`npm run walk -w frontend`; `.claude/rules/walk.md` loads with its files, and its `README.md`
-  says what a green run proves), with `tests/unit/walk/walk.test.ts` for its dates and its
-  report; `tests/integration/` (`local.ts`,
+  says what a green run proves; `levels.mjs` holds which walk a change asks for), with
+  `tests/unit/walk/walk.test.ts` for its dates, its report and its levels; `tests/integration/` (`local.ts`,
   `login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
   `change-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
   `invitations.test.ts`, `mail.test.ts` and `calendars.test.ts` (both with `local:lambda`), `mail-settings.test.ts`; `assistant.test.ts`, against the fake Claude only: `claude.ts`,

@@ -584,9 +584,25 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     lists for it: every section in English at 1280 × 800; section 2 in Italian and at
     390 × 844 too; the files whose section holds a check written for a phone's width at
     390 × 844 too; the languages themselves in Italian; the look of every screen in English, in
-    Italian and in the padded test language at both widths. The whole of it takes about six and a half minutes. At the end: one
+    Italian and in the padded test language at both widths. The whole of it takes about seven minutes; the whole English walk about six and a half, the texts' walk a minute and a half, a screen's walk from 40 seconds to two minutes. At the end: one
     line per check and mode, the checks of the document no file recorded, the time of each
     mode; it exits 1 when a check is no or not run, or a file failed.
+  - **Less than the whole walk**, by what follows `--` (which walk for which change:
+    `docs/FRONTEND_WALK.md` section 1; the tables are `frontend/tests/walk/levels.mjs`):
+    - `-- --changed` walks what the files changed since the last commit ask for, the ones git
+      does not know yet included, and first says what each file asks for; `-- --changed
+      <commit>` compares with another commit, `-- --changed <a>..<b>` asks for the files
+      changed between two. A change that asks for nothing walks nothing and needs no stack.
+      The back end's files choose no walk: when a change alters a route's answer that a screen
+      shows, name the screen.
+    - `-- screen <name> [<name>…]` walks the sections of those screens (`login`, `calendars`,
+      `week`, `appointments`, `mail`, `me`, `assistant`, `password`, `settings`, `users`,
+      `availability`, `all-calendars`, `language`) and the look of every screen at 390 × 844.
+    - `-- texts` walks section 2 and section 6.7 in all their modes.
+    - `-- english` walks every section in English, section 6.7 as it is written.
+    - `-- release` walks every file in every mode, section 6.6 included (as `--mail-off`).
+    - `--plan` beside any of these says what would be walked and walks nothing.
+    - A walk shorter than the document prints its own checks alone, not the ones it left.
   - `-- --file <name>` (`-- --file 2-sign-in`) runs one file alone, in its modes: 15 s for
     section 2 in its four. `TAG=<tag>` names what the run creates (`walk-<tag>-a`,
     "Walk <tag>"); a run without it makes its own.

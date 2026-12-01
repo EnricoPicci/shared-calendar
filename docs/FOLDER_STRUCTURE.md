@@ -207,9 +207,10 @@ stays at the root.
 │   │   │                        # scripts/bundle.test.ts, the bundle's constants, and
 │   │   │                        # scripts/walk-state.test.ts and walk-seed.test.ts, the reset's decisions and data,
 │   │   │                        # scripts/walk-rules.test.ts, the lint's rules of the walk; walk/walk.test.ts,
-│   │   │                        # the dates and the report of the walk
+│   │   │                        # the dates, the report and the levels of the walk
 │   │   ├── walk/                # the walk of docs/FRONTEND_WALK.md in a browser (Playwright),
-│   │   │                        # run by npm run walk -w frontend (run.mjs, report.mjs). One
+│   │   │                        # run by npm run walk -w frontend (run.mjs, report.mjs, and
+│   │   │                        # levels.mjs: which walk a change asks for). One
 │   │   │                        # <section>-<name>.walk.ts per section (vitest's
 │   │   │                        # project walk), on support/ (the modes, the words by key, the
 │   │   │                        # windows, the keyboard, the waits, a check, the stack, what a
@@ -607,8 +608,8 @@ of that plan's section 3 exists, and the plan is done. The folder holds nothing 
 that came before the choice: its two prototypes were in a folder `prototypes/` at the root,
 outside the workspaces, and were deleted at that step (they are in git history; commit
 `f2ade74` is the last that holds them). The walk through every screen in a browser, the check
-to repeat after a later change, is `docs/FRONTEND_WALK.md`; the script that ran it in a
-headless browser is not in the repository, and no end-to-end test tool is.
+to repeat after a later change, is `docs/FRONTEND_WALK.md`, walked by hand or by the files of
+`frontend/tests/walk/` (`npm run walk -w frontend`).
 
 - **The hosting's template and the deploy command, since 2026-11-21**
   (`docs/FRONTEND_DEPLOY_PLAN.md` step 70, design `docs/FRONTEND_ARCHITECTURE.md` section 13):

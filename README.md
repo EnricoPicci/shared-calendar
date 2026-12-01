@@ -46,7 +46,7 @@ Where the full story is:
 | `docs/FRONTEND_SERVICES.md` | The front end's services layer: the `SessionStore` and one service per remote call (login, refresh, logout, Hello World, the person, the calendars, a calendar's users, the calendar), in `frontend/src/services/` |
 | `docs/FRONTEND_ARCHITECTURE.md` | The front end's pages: how a view is written, the logic between the services and the views, the shell; and how the page is hosted and deployed (its section 13) |
 | `docs/FRONTEND_DEPLOY_PLAN.md` | In which order the hosting was built and deployed (steps 70 to 73; done, with a few checks at the deployed page still owed, listed in `docs/RUNBOOK.md` section 5.5) |
-| `docs/FRONTEND_WALK.md` | The walk through every screen in a browser, by hand: part of the full regression, run before a release |
+| `docs/FRONTEND_WALK.md` | The walk through every screen in a browser, by hand or by `npm run walk -w frontend`: whole before a release, the changed screens after a change |
 | `docs/journeys/` | The integration journeys explained in simple words, one page per `describe` block (index in `docs/journeys/README.md`) |
 | `docs/COMMANDS.md` | The complete list of commands, with the notes that go with each, and the local stack's quirks |
 | `CLAUDE.md` | Working rules for Claude Code (one more per package: `backend/CLAUDE.md`, `frontend/CLAUDE.md`, `shared/CLAUDE.md`; path-scoped rules in `.claude/rules/`) |
@@ -225,9 +225,10 @@ The sign-in screen has a list of languages; "My details" keeps the chosen one in
 `http://localhost:5173/?padded` shows the page in a test language where every text is between
 ⟦ ⟧, so a word written straight into the code stands out (`docs/COMMANDS.md` section 5).
 
-**To check every screen after a change**: `docs/FRONTEND_WALK.md`, one list of checks to do
-by hand in the browser, as a User of two calendars, as an Administrator and as a super-user,
-from a fresh, seeded local stack.
+**To check every screen after a change**: `docs/FRONTEND_WALK.md`, one list of checks in the
+browser, as a User of two calendars, as an Administrator and as a super-user. A person can
+follow it by hand; `npm run walk -w frontend` walks it in a browser without a window, whole
+or, with `-- --changed`, only what the files of a change ask for (`docs/COMMANDS.md` section 5).
 
 Layout: `backend/` holds `src/handlers/` (one Lambda per file), `src/lib/` (the only code that
 touches the AWS SDK), `src/assistant/` (the assistant's core), `tests/`, `scripts/`, `template.yaml` and `docker-compose.yml`; `shared/src/`

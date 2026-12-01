@@ -1,6 +1,6 @@
 # Shared Calendar: a faster walk, as safe as today's (plan)
 
-**Version:** v11 (2026-12-01): step k7 done, its note under the step: section 6.7 walked by two files, the phone's checks at 390, the scripts of the release gone; the whole walk 7 min 12 s with section 6.6, and block 3 ends at the stop for review. v10 (2026-12-01): step k6 done, its note under the steps k4 to k6: sections 5 and 6.1 to 6.6 walked by seven files, 57 checks in about 50 seconds, section 6.6 with its restarts 40 seconds more. v9 (2026-12-01): step k5 done, its note under the steps k4 to k6: section 4 walked by ten files, 112 checks in about a minute and a half. v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+**Version:** v12 (2026-12-01): step k8 done, its note under the step: the levels as arguments of the one command, `-- --changed` choosing from the files of a change, the mark `[T]` on thirteen checks with the lint that keeps it true, the documents; the times of the levels measured (section 7.3); block 4 stops here for review, before step k9. v11 (2026-12-01): step k7 done, its note under the step: section 6.7 walked by two files, the phone's checks at 390, the scripts of the release gone; the whole walk 7 min 12 s with section 6.6, and block 3 ends at the stop for review. v10 (2026-12-01): step k6 done, its note under the steps k4 to k6: sections 5 and 6.1 to 6.6 walked by seven files, 57 checks in about 50 seconds, section 6.6 with its restarts 40 seconds more. v9 (2026-12-01): step k5 done, its note under the steps k4 to k6: section 4 walked by ten files, 112 checks in about a minute and a half. v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
 standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
 (section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
 written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
@@ -190,6 +190,10 @@ Some checks are steps more than checks: they make or undo what others need (90, 
 could ever be skipped. The plan does not mark them.
 
 ### 4.2 The checks proved whole by named tests
+
+**As it turned out (step k8):** thirteen of the twenty-seven below took the mark; the note of
+step k8 says which did not and why, and `docs/FRONTEND_WALK.md` section 9 is the list that
+counts from now on. The table below is planning's, kept as it was written.
 
 The evidence: each test was found by its name in the file; the bodies of about half were read.
 **A check gets its mark `[T]` only in step k8, after the body of each test named here is read
@@ -402,6 +406,12 @@ Which sections are a screen's (the table lives as data beside the scripts, one r
 
 ### 6.2 What each level covers
 
+**As built (step k8), where it differs from the table below:** a level walks whole files,
+never single checks, so the `[T]` checks are walked at every level; what several files of a
+change ask for is walked together, not only the highest; no whole section is walked in
+Italian or padded (the Product Owner's decision after step k7). The note of step k8 says
+each, and `docs/FRONTEND_WALK.md` section 1 is the table that counts.
+
 A **mode** is a width and a language: `1280 en`, `1280 it`, `390 en`, `390 it`, `390 padded`,
 `1280 padded`.
 
@@ -492,11 +502,11 @@ are estimates, **to be replaced by measures in the "As done" of steps k1, k2 and
 
 | Level | Today | After k1 and k2 | After k8 |
 |---|---|---|---|
-| The release's walk, by a session | About 60 minutes, and two restarts of the stack | **14 min 34 s, measured** (step k1): one clean run of the kept scripts in every mode, section 6.6 included, on a stack that takes 48 s to start; then reading the result. With step k2 no restart: the run with its two resets (25 s each) is **14 minutes, measured**, and follows the root `verify` (4 minutes) on the same stack. After step k3 the reset is **1.4 s, measured**, and section 2 on the frame **15 s in four modes, measured** | About 20 to 25 minutes, unattended: the sleeps are gone, the keyboard and the fuller conditions take some of that back |
-| The whole English walk | Not run alone | **10 minutes, measured** (step k1) | About 10 to 12 minutes |
-| The texts' walk | The record of `v3.1.0`: section 18 at two widths, a script written for it, most of a session | About 15 minutes, the scripts of 6.7 and the two looks | About 8 to 10 minutes |
-| The screen's walk | A script written for the step each time: 10 to 20 minutes | The kept script of the section: about 5 minutes with its set-up | 1 to 4 minutes |
-| By hand, by a person, whole | Not measured; a day's work | The same | Shorter by the `[T]` checks, about thirty |
+| The release's walk, by a session | About 60 minutes, and two restarts of the stack | **14 min 34 s, measured** (step k1): one clean run of the kept scripts in every mode, section 6.6 included, on a stack that takes 48 s to start; then reading the result. With step k2 no restart: the run with its two resets (25 s each) is **14 minutes, measured**, and follows the root `verify` (4 minutes) on the same stack. After step k3 the reset is **1.4 s, measured**, and section 2 on the frame **15 s in four modes, measured** | **7 min 53 s on a fresh stack, 7 min 10 s after `verify`, measured**, unattended, section 6.6 included |
+| The whole English walk | Not run alone | **10 minutes, measured** (step k1) | **6 min 29 s, measured**, section 6.6 left out |
+| The texts' walk | The record of `v3.1.0`: section 18 at two widths, a script written for it, most of a session | About 15 minutes, the scripts of 6.7 and the two looks | **1 min 27 s, measured** |
+| The screen's walk | A script written for the step each time: 10 to 20 minutes | The kept script of the section: about 5 minutes with its set-up | **39 s to 1 min 59 s, measured** ("appointments", "users", "week") |
+| By hand, by a person, whole | Not measured; a day's work | The same | Shorter by the thirteen `[T]` checks |
 
 The cost of the plan, as honestly as it can be said before starting: k1 and k2 are a session
 each; k3 to k7 rewrite about 5,000 lines against a live stack, section by section, and are
@@ -1044,6 +1054,128 @@ it; the report no longer names checks "walked at 1280 only".
   section 6.1 says. **The release's walk whole, on a fresh stack and again after `verify` and a
   reset: every check yes**, check 230 aside. The times of the four levels in the note, in the
   place of the estimates of section 7.3.
+
+**As done, step k8 (2026-12-01).** The one command takes the level as its argument, and
+`frontend/tests/walk/levels.mjs` holds, as data, what each walks: the files with their modes
+(`FILES`, moved out of `run.mjs`), the files of the sections that are each screen's
+(`SCREENS`, thirteen screens) and the screens each file of `frontend/src/views`, `logic` and
+`services` belongs to (`SOURCES`, 98 rows). `run.mjs` reads the arguments, says what it will
+walk and walks it.
+
+- **The arguments.** `-- screen <name> [<name>…]`, `-- texts`, `-- english`, `-- release`;
+  `-- --changed` (the files changed since the last commit, the ones git does not know yet
+  included), `-- --changed <commit>` and `-- --changed <a>..<b>`; `--plan` beside any of them
+  prints the files and modes and walks nothing; `--file` and `--mail-off` as before. With no
+  argument the command walks every file in every mode, as before. A change that asks for
+  nothing ends at once and needs no stack. A walk shorter than the document prints its own
+  checks alone.
+- **The times, measured on this machine** (section 7.3): the release's walk
+  **7 min 53 s** on a fresh stack and **7 min 10 s** after `verify` (61 runs, 520 lines yes);
+  the whole English walk **6 min 29 s** (44 runs, 497 yes, section 6.6 left out); the texts'
+  walk **1 min 27 s** (11 runs, 91 yes); a screen's walk **39 s** for "appointments" (4 runs,
+  32 yes), **55 s** for "users" (6 runs, 56 yes, section 6.6 left out) and **1 min 59 s** for
+  "week", the largest (12 runs, 163 yes). The look of every screen at 390 in three languages
+  is 27 s of each screen's walk. A fresh stack took 44 s, the root `verify` 4 min 26 s.
+- **The check, `--changed` on three commits of the history** (`--changed <commit>^..<commit>
+  --plan`). One screen, `ab19f6e` (the way back from "Choose your password": the login's view
+  and logic): the walk of "login", eight runs. The texts, `6015d2f` (the four Italian wordings
+  of the release, the page's and the mails'): the texts' walk and the five sections that read
+  a mail. The style sheet, `259e0d6` (the fix of `v2.4.0`): the whole English walk. **Step
+  cal14's commit, which the plan named for "one screen", asks for the whole English walk and
+  rightly so**: it changed `index.html`, `style.css` and the shell beside its screens. Of the
+  last 150 commits that touched the page or `shared/`, fifteen ask for less than the whole
+  English walk: a change that stays inside one screen is the rarer kind here.
+- **The check, the release's walk whole:** on a fresh stack (`local:down`, `local:up`,
+  `local:api`, `local:lambda`) **every check yes, 520 lines**, checks 230 and 230a alone not
+  recorded (the deployed page's); then the root `verify` green; then the release's walk
+  again, after its own reset, **every check yes, 520 lines**. `typecheck`, `lint` and
+  `test:unit` green (the front end's 3 758 tests, 100 % of the lines).
+- **One stall on the way, not the walk's.** The first `verify` after the first walk hung in
+  the back end's journey `calendar-life`: the local API stopped answering a route, the stall
+  of `sam local` that `docs/COMMANDS.md` section 3.3 describes. The API was the one section
+  6.6 of the walk had started in the background, as it does at every release's walk. After a
+  restart of `local:api` the same `verify` was green, that journey included. Once is not a
+  pattern; if it comes back after a release's walk, the order "walk, restart `local:api`,
+  `verify`" is the cure to write into `docs/RUNBOOK.md`.
+- **The mark `[T]`: thirteen checks, of the twenty-seven of section 4.2.** Three readers, each
+  with nine checks, read the body of every test named there against the check's text of
+  `docs/FRONTEND_WALK.md` v28, split the check into the things it asks to see, and looked for
+  another test where a named one proved less. **Marked: 36, 43, 44, 133, 134, 143, 150, 164,
+  173, 217, 224, 234 and 247**, with 50 rows in the document's new section 9; for 36, 133,
+  173, 224 and 247 the proof needed tests that section 4.2 did not name, which the rows hold.
+- **Not marked, a step for others** (section 5.4, rule 5): **2** (check 3 signs out of the
+  session it opens), **28** (check 29 closes its dialog and reads the sentence its setting
+  causes), **175** (check 178 cancels its booking).
+- **Not marked, a part no test proves.** **16**: that the appointment is there behind the
+  open dialog after the refusal. **72**: the page's side of a waiting proposal replaced by a
+  new one; the two page tests named are another case. **77**: the bar at the bottom, a look,
+  and the panel collapsed and then opened empty on "Calendars". **89**: the hints on coming
+  back to the screen, and the empty form at `#/password` reached from "Calendars". **98**: no
+  journey has the Administrator still offered the slot at the hour the User is busy
+  elsewhere, only a unit test of the back end; the third test named proves check 98a.
+  **109 and 110**: no test runs the operator's command `npm run mail:daily` or reads the
+  mailer's line in the terminal, and the daily files' column order and the backup's exact
+  date are held by unit tests only. **145**: an empty date with a day on show, that the day
+  stays, is proved for a past date alone. **174**: no journey has the Administrator refused
+  for times that overlap in part across two slots. **185**: no test of the page draws a
+  window or a slot at five past. **253**: a browser really offline is the browser's; the
+  tests reject a mocked request.
+- **What that means, said plainly.** Section 1 of this plan said "about thirty"; it is
+  thirteen, and a person's walk by hand is shorter by thirteen checks, not thirty. Planning
+  found the tests by their names; read whole, half of them prove a neighbouring case. For
+  eight of the fourteen (16, 72, 77 but for its look, 89, 98, 145, 174, 185) a test of the
+  page or one assertion of a journey would complete the proof: **a proposal for step k9**,
+  beside the cases of section 4.3, by rule 4 of section 5.4. Nothing of it is built here.
+- **The lint** (`scripts/check-walk.mjs`, rules in `scripts/walk-rules.mjs`, tested in
+  `frontend/tests/unit/scripts/walk-rules.test.ts`): a check marked `[T]` with no row, a row
+  whose check is not marked, a row whose file is gone, a row whose `it` is not in its file;
+  a file of the walk not listed in `FILES` and a listed one that is gone; a screen that names
+  no file of the walk; a file of `frontend/src/views`, `logic` or `services` with no row in
+  `SOURCES`, a row with no file, a row with a screen there is not.
+- **Not as planned.**
+  - **A level walks whole files, never single checks, and a file walks its `[T]` checks.**
+    Section 6.2 said "every check but the `[T]` ones". A check stands on the ones before it in
+    its file, a marked check costs a second or two, and a file that skipped one would have to
+    be proved green without it, mark by mark. The mark shortens a person's walk by hand, as
+    decision D3 says; it buys the scripts nothing, and the documents say so.
+  - **What a change's files ask for is walked together**, not only "the highest level":
+    a change to a screen and to the texts walks that screen's sections and the texts' walk.
+  - **The texts' walk holds no section but 2 and 6.7**: section 6.2 added "the sections of the
+    screens whose texts changed" in Italian and padded; the files of the other sections walk
+    in English only (step k7, and the Product Owner's decision after it), and they read the
+    page's words by their key, so an English run of them proves nothing about a reworded
+    text. The mails' texts add the five sections that read a mail, the assistant's texts the
+    walk of "assistant", through `--changed`.
+  - **The whole English walk is the release's walk less section 2 in Italian and section
+    6.6**: it keeps section 6.7 as it is written, the look of every screen in the six modes
+    included, since "the widths" of a change to the style sheet are seen there.
+  - **`--changed` compares with the last commit by default**, since a step is committed at
+    its end; "the commit before the step" is `-- --changed <commit>` when more than one
+    commit is the change.
+  - **The back end's files choose no walk**: whether a route's answer that a screen shows
+    changed cannot be read from a file's name. The command says so when it meets one, and the
+    screen is named by hand. The rest of `shared/src/` asks for the whole English walk.
+  - **Added to the table of section 6.1**: section 4.1 is the screen "calendars"' too; a file
+    of the walk that changes is walked itself, and what the files stand on (`support/`,
+    `page/`, the runner, the reset) asks for the whole English walk; `detail`, `time.parts`
+    and `times` belong to two screens each; section 6.6, which is "settings"' and "users"',
+    is walked only with `--mail-off`, and the command says when it left it out.
+- **Documents.** `docs/FRONTEND_WALK.md` v29 (the row "What it is not"; section 1, "Which
+  walk for which change" and the mark `[T]`; section 7, a file opened in a real spreadsheet
+  program; section 9, the checks the tests prove). `docs/COMMANDS.md` section 5.
+  `docs/RUNBOOK.md` section 2, step 3 (the release's walk before `verify`), and a note in the
+  record of `v4.0.0`. `docs/FRONTEND_ARCHITECTURE.md` v38 (section 8; decision 130
+  rewritten). `README.md`, `docs/FOLDER_STRUCTURE.md`, `frontend/tests/walk/README.md`.
+  `docs/FRONTEND_VIEW_PLAN.md` is a record and stays as it is.
+- **The memory files.** Root `CLAUDE.md`, 199 lines as before: the line of the walk in "Where
+  the truth lives", "the walk of the screens it changes" in "Working rhythm", one line for
+  `-- --changed` among the everyday commands; to make room, the bullet of the calendar
+  journeys lost "afterwards `seed:local` does nothing" and its pointer, both of which
+  `docs/COMMANDS.md` section 5 says. `frontend/CLAUDE.md`: the paragraph "After a change to
+  the view layer" and `levels.mjs` in the folder map. `.claude/rules/walk.md`: `levels.mjs`
+  in the place of `run.mjs`, the rule of a new file's rows, and the rule of the mark `[T]`
+  (section 5.4) as its own part. `.claude/rules/frontend-views.md`: the command. No section
+  of these files was renamed or removed, so nobody that points at them had to change.
 
 ### Part D. Beside it
 

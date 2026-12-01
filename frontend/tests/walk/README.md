@@ -26,11 +26,29 @@ What it does not say:
 - **A check that depends on the day** (a slot "today", the last day of a month) is recorded as
   not walked today when its text says so.
 
+## Which walk for which change
+
+The whole walk is the release's. `levels.mjs` holds what a shorter one walks, as data: the
+files with their modes (`FILES`), the files of the sections that are each screen's
+(`SCREENS`), and the screens each file of `frontend/src/views`, `logic` and `services` belongs
+to (`SOURCES`). `docs/FRONTEND_WALK.md` section 1 says it in words.
+
+- `-- --changed` reads the files changed since the last commit and walks what they ask for
+  together: a file of one screen asks for that screen's walk, the texts for the texts' walk,
+  a file that is every screen's (the style sheet, the page, the shell, `shared/`) for the whole
+  English walk, a file of the walk for itself. The back end, the documents and the tests ask
+  for none.
+- `-- screen <name>`, `-- texts`, `-- english`, `-- release` ask for a level by name;
+  `--plan` beside any of them prints the files and modes and walks nothing.
+- A screen's walk runs the files of its sections whole, never single checks: a check stands
+  on the ones before it in its file. So a check marked `[T]` in the document, which a person
+  may skip, is walked by its file all the same.
+
 ## The files and their modes
 
 A mode is a width and a language: `1280 en`, `1280 it`, `1280 padded`, `390 en`, `390 it`,
 `390 padded` (`padded` is the test language of `?padded`, in which a word the page did not take
-from its texts shows without ⟦ ⟧). `run.mjs` lists each file with its modes (`FILES`):
+from its texts shows without ⟦ ⟧). `levels.mjs` lists each file with its modes (`FILES`):
 
 - Every section in `1280 en`; section 2, the sign-in screen, in Italian and at 390 too.
 - The files whose section holds a check written for a phone's width (checks 12, 52, 111, 126,
@@ -57,17 +75,19 @@ the last file (`npm run walk:reset -w frontend`), so that the stack is left as s
 in failure when a check is no or not run, or a file failed.
 
 One file alone, in its modes, after its own reset: `npm run walk -w frontend -- --file 2-sign-in`.
+Less than the whole walk: the section above.
 
 ## What is in the folder
 
 - `*.walk.ts`: the sections. `support/`: what they stand on (the modes, the words by key, the
   windows, the keyboard, the waits, a check, the layout, the look of a screen, the stack).
   `page/`: each screen's selectors, named once.
-- `dates.ts`, `report.mjs`: the dates that follow from the day of the walk, and the report of a
-  run; both without a browser, tested in `frontend/tests/unit/walk/`.
+- `dates.ts`, `report.mjs`, `levels.mjs`: the dates that follow from the day of the walk, the
+  report of a run, and which walk a change asks for; all without a browser, tested in
+  `frontend/tests/unit/walk/`.
 - `run.mjs`: the runner.
 - Written by a run, out of git: `results-<tag>.jsonl` (one line a check as it was recorded) and
   `shots/` (the pictures of the screens).
 
-`run.mjs` and `report.mjs` are plain scripts outside the lint; the `.ts` files are in the lint
+`run.mjs`, `report.mjs` and `levels.mjs` are plain scripts outside the lint; the `.ts` files are in the lint
 and in vitest (its project `walk`, only with `RUN_WALK=1`, which the runner sets).
