@@ -1,6 +1,6 @@
 # Shared Calendar: a faster walk, as safe as today's (plan)
 
-**Version:** v10 (2026-12-01): step k6 done, its note under the steps k4 to k6: sections 5 and 6.1 to 6.6 walked by seven files, 57 checks in about 50 seconds, section 6.6 with its restarts 40 seconds more. v9 (2026-12-01): step k5 done, its note under the steps k4 to k6: section 4 walked by ten files, 112 checks in about a minute and a half. v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+**Version:** v11 (2026-12-01): step k7 done, its note under the step: section 6.7 walked by two files, the phone's checks at 390, the scripts of the release gone; the whole walk 7 min 12 s with section 6.6, and block 3 ends at the stop for review. v10 (2026-12-01): step k6 done, its note under the steps k4 to k6: sections 5 and 6.1 to 6.6 walked by seven files, 57 checks in about 50 seconds, section 6.6 with its restarts 40 seconds more. v9 (2026-12-01): step k5 done, its note under the steps k4 to k6: section 4 walked by ten files, 112 checks in about a minute and a half. v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
 standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
 (section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
 written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
@@ -949,6 +949,80 @@ alone, and the lint now takes a part of a section in that list.
   `s67sweep.mjs`. The last old scripts deleted; `frontend/walk/` is gone.
 - **Check:** as k4. And two faults put in on purpose and found: a word written straight in a
   view (the padded look), a button pushed out of a dialog at 390 (the width's look).
+
+**As done, step k7 (2026-12-01).** Section 6.7 is two files, 23 checks. `6-7-languages.walk.ts`
+holds the eighteen checks of the two languages themselves (261 to 270, 273, 274, 276, 278 to
+282) and is walked in Italian, from a browser in English. `6-7-every-screen.walk.ts` holds the
+five looks (271, 272, 275, 277, 283) and is walked in the six modes: English, Italian and
+padded, at 1280 × 800 and at 390 × 844. The ten files whose section holds a check written for
+a phone's width are walked at 390 × 844 too, whole. `s67a.mjs`, `s67c.mjs`, `s67sweep.mjs`,
+`s390.mjs`, `s390b.mjs` and `lib.mjs` are deleted: the walk is files alone. The list of
+sections not rewritten is gone from `scripts/check-walk.mjs`, and with it the rule that read
+it; the report no longer names checks "walked at 1280 only".
+
+- **The time:** `6-7-languages` **14 to 21 s**; `6-7-every-screen` **9 to 10 s a mode**, about a
+  minute in its six; the ten files at 390 **1 min 47 s**. **The whole walk, section 6.6
+  included: 7 min 12 s, green**: 520 lines yes, none no, check 230 alone not recorded (it was
+  11 min 40 s after step k6, and about 15 minutes before the plan). Without section 6.6 about
+  six and a half minutes.
+- **The check.** Each file green alone; the seventeen runs of the part (the two files in their
+  modes and the ten files at 390) three times in an order other than the document's: 50 of 51
+  green, and the one that was not showed a fault of the file, corrected (below), after which
+  that file ran green sixteen times more. No fixed sleep; no click in a `[K]` check (lint).
+  `typecheck`, `lint` and `test:unit` green.
+- **The two faults put in on purpose, each found and undone.** The word "free" of a slot written
+  straight in `frontend/src/logic/week.model.ts`: the padded look said no at once, "not from
+  the texts: free", on every screen that shows the week. The button "Send" of the mail dialog
+  pushed to the right at a phone's width in `frontend/style.css`: the look at 390 said "a
+  dialog scrolls sideways", "outside its dialog: button Send" and "past the window's edge:
+  button Send", and the look at 1280 said nothing. The second was **not found at the first
+  try**: the look took a dialog for a box that scrolls on its own, as the days of the week are,
+  and let pass what lay beyond it. A dialog is no such box now.
+- **What a look asks** (`support/look.ts`), at each of the 38 screens and dialogs of a mode:
+  the page does not scroll sideways; no dialog is wider than the window or scrolls sideways,
+  and its buttons and fields are in it; no button, link, field, label or heading is past the
+  window's edge, unless its own box scrolls; no text is cut without "…"; no button lies over
+  another in a row, the header, a toolbar or a dialog's buttons; `<html lang>` is the run's.
+  For the words: padded, no letters are left once the parts between ⟦ ⟧ and what a person
+  typed are taken away, and at least one text is padded; in English and in Italian, no text on
+  show is a sentence of the other language that this one says differently.
+- **The checks of finding F3 in this part, and what each now looks at.** Checks 271 and 272:
+  each Italian word the check names is asked for by its key at its place (the old script only
+  looked for a short list of English words that must be absent), and every text of every
+  screen is compared with the other language's sentences. Check 273: each word at its place,
+  by keyboard, with a person who has an invitation and no calendar, and the three states of
+  "Users" on three rows. Check 219, padded: it is check 277's own test, the sign-in screen and
+  the super-user's screens with their three dialogs. Check 265: the frame is watched from the
+  click on, so every role and first link it ever showed is known, and they are the English
+  ones alone; the reading of the account's language is held, and no frame shows while it is
+  held (the old script compared a constant with itself). Checks 220 and 236 at 390: their own
+  files are walked at 390 whole, the three dialogs of 220 included; the header's two rows are
+  in checks 277 and 283.
+- **What was corrected in the files at 390**, none a fault of the page. Check 124: the keyboard
+  of check 123 leaves the assistant's panel open, which at a phone's width lies over the
+  screen behind; the check closes it, as a person would. Check 176: the days scroll sideways
+  in their box at 390, and a block is brought in before it is asked to be inside the page.
+  Check 229: "the card takes the width" compared the card with the window, and is now the
+  width its parent gives it.
+- **One fault of a file, found by the shuffled runs and corrected.** Check 272 emptied a date
+  of the history's period before the page had filled in its own period, once in eighteen
+  runs: the page then put the date back and refused nothing. The check waits for the period.
+- **`docs/FRONTEND_WALK.md` v27.** Reworded, the meaning kept: checks 261, 270, 273 and 282.
+  Changed: checks 271 and 272 are walked in each language by an account that holds the
+  page's, so check 272 no longer chooses "Italiano"; check 277 names the super-user's screens;
+  check 281 says `bruno` holds no language. The set-up of section 6.7, with a third invitation.
+- **The page:** no fault found by these checks in any of the six modes. Seen, for the review:
+  what the layout asks holds only where the document says it does. The striped block's words
+  are on one line at 390 and on two at 1280, where a day is narrower; padded they wrap at 390
+  too. A row of "Users" is on one line at 1280 in English and in Italian, not padded. The
+  address signed in with ends with "…" at 390 only. The narrow tab "Full" is cut when padded,
+  as accepted (`docs/MULTILANGUAGE_PLAN.md` section 8). The helpers of `support/layout.ts` say
+  each of these, so no file holds an `if` on its mode.
+- **Not as planned.** `6-7-languages` runs in one mode, Italian, and not in six: it is the
+  check of the change from one language to the other. The other sections' files are walked in
+  English at both widths and not in Italian or padded: in those languages every screen is
+  looked at by `6-7-every-screen`, and each check's own steps by section 2 alone. Whether a
+  whole section should also be walked in Italian is a question for step k8's levels.
 
 ### Part C. Levels
 

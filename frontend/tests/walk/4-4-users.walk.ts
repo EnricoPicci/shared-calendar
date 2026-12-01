@@ -7,7 +7,7 @@ import { weekScreen } from './page/week';
 import { makePerson, personOfTheRun, setTemporaryPassword } from './support/api';
 import { check, consoleIsClean } from './support/check';
 import { ADA, DATES, TAG, addDays, useOneDay } from './support/days';
-import { showWeekOf } from './support/flows';
+import { collapsePanel, showWeekOf } from './support/flows';
 import { choose, press, tabTo, typeIn } from './support/keyboard';
 import { inBlue, inRed, inside, pageScrollsSideways, withinWidth } from './support/layout';
 import { becomes, gone, holds, keyboardOn, says, shown } from './support/see';
@@ -312,6 +312,8 @@ describe('4.4 "Users"', () => {
     const { page } = admin;
     const users = usersScreen(page);
     const { removing } = users;
+    // The keyboard of check 123 opened the panel on its way.
+    await collapsePanel(admin);
     await frame(page).link(words.frame.nav.users).click();
     await users.email.fill(offlineOne.email);
     await users.invite.click();

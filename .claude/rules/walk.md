@@ -29,7 +29,10 @@ Adds to `frontend/CLAUDE.md`. The design is `docs/WALK_PLAN.md` section 5. Paths
 - A wait is on a state of the page, through `support/see.ts` (`says`, `holds`, `shown`, `gone`,
   `becomes`): no `waitForTimeout`, no `.catch(` on a wait (lint).
 - The file runs in every mode the runner lists for it in `run.mjs` (`FILES`), unchanged: a
-  difference between modes belongs in a helper, not in an `if` of the file.
+  difference between modes belongs in a helper, not in an `if` of the file. A file whose section
+  holds a check written for a phone's width is listed at 390 too.
+- A screen or a dialog that is new gets its look in `6-7-every-screen.walk.ts`
+  (`support/look.ts`: no word outside the texts, no text cut, nothing past an edge).
 - A file leaves nothing a later file needs: each starts from the reset.
 
 ## When something changes
@@ -39,12 +42,5 @@ Adds to `frontend/CLAUDE.md`. The design is `docs/WALK_PLAN.md` section 5. Paths
   that file is run: `npm run walk -w frontend -- --file <name>`.
 - When a check says no, say which of three is wrong: the page (reported, not fixed here), the
   file, or the document (its change log names the check).
-- A section rewritten on this frame leaves the list `NOT_REWRITTEN` of
-  `scripts/check-walk.mjs`, and its `s*.mjs` scripts are deleted, in the same commit.
 - A change to what `backend/scripts/local-seed.sh` gives is made in
   `frontend/scripts/walk-seed.mjs` too: `0-reset.walk.ts` fails until the two agree.
-
-## The scripts of the release (`s*.mjs`, `lib.mjs`)
-
-They walk the sections not rewritten yet and are outside the lint. They are corrected only when
-a run shows a fault of theirs, and never extended: a new check is written on the frame.

@@ -6,17 +6,12 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { problems } from './walk-rules.mjs';
 
-// The sections of the document, or the parts of one, still walked by the scripts of the release
-// (frontend/tests/walk/s*.mjs): their checks need no file yet. The list empties as each is
-// rewritten.
-const NOT_REWRITTEN = ['6.7'];
-
 const FOLDER = 'frontend/tests/walk';
 const files = Object.fromEntries(
   readdirSync(FOLDER)
     .filter((name) => name.endsWith('.walk.ts'))
     .map((name) => [`${FOLDER}/${name}`, readFileSync(`${FOLDER}/${name}`, 'utf8')]),
 );
-const found = problems(readFileSync('docs/FRONTEND_WALK.md', 'utf8'), files, NOT_REWRITTEN);
+const found = problems(readFileSync('docs/FRONTEND_WALK.md', 'utf8'), files);
 for (const line of found) console.error(`check-walk: ${line}`);
 process.exit(found.length > 0 ? 1 : 0);

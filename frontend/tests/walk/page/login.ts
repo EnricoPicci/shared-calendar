@@ -19,7 +19,13 @@ export function loginScreen(page: Page) {
     signIn: form.locator('button.primary'),
     error: form.locator('p.error'),
     forgot: form.locator('button.forgot'),
+    title: root.locator('h1'),
+    passwordLabel: form.locator('label').filter({ has: page.locator('input[name=password]') }).locator('span'),
+    // The page's language: the label with its list, the label's words, the list and its choices.
     language: root.locator('label.language'),
+    languageLabel: root.locator('label.language span'),
+    languageList: root.locator('label.language select'),
+    languages: root.locator('label.language select option'),
     forgotten: {
       section: forgotten,
       heading: forgotten.locator('h2'),
@@ -48,3 +54,8 @@ export function loginScreen(page: Page) {
     },
   };
 }
+
+// The language the browser remembers for the page (its local storage), or null; and the language
+// the page says it is written in (`<html lang>`).
+export const rememberedLanguage = (page: Page): Promise<string | null> => page.evaluate(() => localStorage.getItem('shared-calendar.language'));
+export const pageLanguage = (page: Page): Promise<string> => page.evaluate(() => document.documentElement.lang);

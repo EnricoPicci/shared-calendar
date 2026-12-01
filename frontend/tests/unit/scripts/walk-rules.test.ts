@@ -5,7 +5,7 @@ type DocumentCheck = { number: string; marks: string[]; section: string; part: s
 type Module = {
   documentChecks: (markdown: string) => DocumentCheck[];
   fileChecks: (source: string) => { number: string; body: string }[];
-  problems: (markdown: string, files: Record<string, string>, notRewritten: string[]) => string[];
+  problems: (markdown: string, files: Record<string, string>) => string[];
 };
 // A path held in a variable: the compiler does not look for types of a Node script.
 const file = `${import.meta.dirname}/../../../../scripts/walk-rules.mjs`;
@@ -59,39 +59,32 @@ describe('the rules of the walk\'s files', () => {
     expect(found[2]?.body).not.toContain('consoleIsClean');
   });
 
-  it('finds nothing when every check has its place, the sections not rewritten aside', () => {
-    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN }, ['3'])).toEqual([]);
+  const CALENDARS = 'check(5, async () => {\n});\n';
+
+  it('finds nothing when every check has its place', () => {
+    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN, '3-1.walk.ts': CALENDARS })).toEqual([]);
   });
 
-  it('names a check with no file, unless its section is not rewritten or its text says not locally', () => {
-    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN }, [])).toEqual(['Check 5 of docs/FRONTEND_WALK.md is in no file of frontend/tests/walk.']);
+  it('names a check with no file, unless its text says not locally', () => {
+    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN })).toEqual(['Check 5 of docs/FRONTEND_WALK.md is in no file of frontend/tests/walk.']);
   });
 
-  it('names a check in two places, one the document lacks, and a section listed after its file is written', () => {
+  it('names a check in two places and one the document lacks', () => {
     const second = "check(1, async () => {\n});\ncheck(99, async () => {\n});\ncheck(5, async () => {\n});\n";
-    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN, '3-1.walk.ts': second }, ['3'])).toEqual([
+    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN, '3-1.walk.ts': second })).toEqual([
       '3-1.walk.ts holds check 99, which docs/FRONTEND_WALK.md does not have.',
       'Check 1 is in more than one place: 2-sign-in.walk.ts, 3-1.walk.ts.',
-      'Check 5 has its file, and its section 3 is still listed as not rewritten in scripts/check-walk.mjs.',
-    ]);
-  });
-
-  it('takes a part of a section as not rewritten, by its own number', () => {
-    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN }, ['3.1'])).toEqual([]);
-    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN }, ['3.2'])).toEqual(['Check 5 of docs/FRONTEND_WALK.md is in no file of frontend/tests/walk.']);
-    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': SIGN_IN, '3-1.walk.ts': 'check(5, async () => {\n});\n' }, ['3.1'])).toEqual([
-      'Check 5 has its file, and its section 3.1 is still listed as not rewritten in scripts/check-walk.mjs.',
     ]);
   });
 
   it('refuses a click in a check done by keyboard only, and allows it in another', () => {
     const clicked = SIGN_IN.replace('await press(page, login.forgot);', 'await login.forgot.click();');
-    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': clicked }, ['3'])).toEqual(['2-sign-in.walk.ts: check 4a is marked [K], done by keyboard only, and holds a click.']);
+    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': clicked, '3-1.walk.ts': CALENDARS })).toEqual(['2-sign-in.walk.ts: check 4a is marked [K], done by keyboard only, and holds a click.']);
   });
 
   it('refuses a selector, a fixed sleep and a swallowed wait in a section\'s file', () => {
     const bad = `${SIGN_IN}\nawait page.locator('#login').waitFor();\nawait page.waitForTimeout(500);\nawait shown(x).catch(() => {});\n`;
-    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': bad }, ['3'])).toEqual([
+    expect(problems(DOCUMENT, { '2-sign-in.walk.ts': bad, '3-1.walk.ts': CALENDARS })).toEqual([
       '2-sign-in.walk.ts holds a selector (they are named once, in frontend/tests/walk/page/).',
       '2-sign-in.walk.ts holds a fixed sleep.',
       '2-sign-in.walk.ts holds a wait whose failure is swallowed.',

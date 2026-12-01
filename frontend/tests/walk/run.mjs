@@ -1,9 +1,10 @@
-// The whole walk of docs/FRONTEND_WALK.md by one command, `npm run walk -w frontend`: the scripts
-// of this folder one after the other, in their order and in each mode (a width and a language),
-// then one line per check and mode, the checks of the document that no script recorded, and a
-// failing exit when a check is no or a script stopped. It needs the local stack with the API, the
-// mailer's invoke and the page running, and makes the walk's state itself, before the first
-// script and after the last (README.md of this folder).
+// The whole walk of docs/FRONTEND_WALK.md by one command, `npm run walk -w frontend`: the files of
+// this folder (*.walk.ts, run by vitest in its project `walk`) one after the other, each in each
+// of its modes (a width and a language), then one line per check and mode, the checks of the
+// document that no file recorded, and a failing exit when a check is no or a file failed. It
+// needs the local stack with the API, the mailer's invoke and the page running; each file makes
+// the walk's state itself before its first check, and the runner makes it once more after the
+// last file, so that the stack is left as seeded (README.md of this folder).
 //
 // `--mail-off` also walks docs/FRONTEND_WALK.md section 6.6, which needs the API restarted with
 // e-mail switched off and restarted again afterwards: its file (`6-6-mail-off.walk.ts`) stops
@@ -20,60 +21,50 @@ const MAIL_OFF = process.argv.includes('--mail-off');
 // `--file 2-sign-in` runs one file of the frame alone, in its modes.
 const ONLY_FILE = process.argv.includes('--file') ? process.argv[process.argv.indexOf('--file') + 1] : null;
 // The run's tag names what the walk creates (`walk-<tag>-a`, "Walk <tag>"), so that it can be
-// told from the seed's; the phone's part has its own.
+// told from the seed's.
 const TAG = process.env.TAG ?? `k${Date.now().toString(36).slice(-4)}`;
-const PHONE_TAG = `${TAG}p`;
 
-const DESK = { tag: TAG, width: 1280 };
-const PHONE = { tag: PHONE_TAG, width: 390 };
-// Each part: a script, the mode it is counted in, and what it is told. The order is the walk's:
-// a script may need what an earlier one left (README.md of this folder).
-// The files rewritten on the frame (*.walk.ts, run by vitest in its project `walk`) come first:
-// each resets the stack for itself and is run once in each of its modes. Then the scripts of the
-// release that still walk the other sections, in their order.
+// Each file with the modes it is walked in. A file whose section holds a check written for a
+// phone's width is walked at 390 too, whole: its checks ask of the layout what the width of the
+// run allows (support/layout.ts).
+const DESK = ['1280 en'];
+const BOTH_WIDTHS = ['1280 en', '390 en'];
 const FILES = [
   // The walk's own ground: the reset leaves what the back end's seed leaves.
-  { file: '0-reset', modes: ['1280 en'] },
+  { file: '0-reset', modes: DESK },
   { file: '2-sign-in', modes: ['1280 en', '1280 it', '390 en', '390 it'] },
-  { file: '3-1-calendars', modes: ['1280 en'] },
-  { file: '3-2-week', modes: ['1280 en'] },
-  { file: '3-3-busy-elsewhere', modes: ['1280 en'] },
-  { file: '3-4-appointments', modes: ['1280 en'] },
-  { file: '3-5-mail', modes: ['1280 en'] },
-  { file: '3-6-my-details', modes: ['1280 en'] },
-  { file: '3-7-assistant', modes: ['1280 en'] },
-  { file: '3-8-password', modes: ['1280 en'] },
-  { file: '4-1-calendar', modes: ['1280 en'] },
-  { file: '4-2-week', modes: ['1280 en'] },
-  { file: '4-3-settings', modes: ['1280 en'] },
-  { file: '4-4-users', modes: ['1280 en'] },
-  { file: '4-5-availability', modes: ['1280 en'] },
-  { file: '4-6-capacity', modes: ['1280 en'] },
-  { file: '4-7-five-minutes', modes: ['1280 en'] },
-  { file: '4-8-mail', modes: ['1280 en'] },
-  { file: '4-9-assistant-tools', modes: ['1280 en'] },
-  { file: '4-10-details-password', modes: ['1280 en'] },
-  { file: '5-super-user', modes: ['1280 en'] },
-  { file: '6-1-choose-password', modes: ['1280 en'] },
-  { file: '6-2-your-details', modes: ['1280 en'] },
-  { file: '6-3-invitations', modes: ['1280 en'] },
-  { file: '6-4-leave', modes: ['1280 en'] },
-  { file: '6-5-one-after-another', modes: ['1280 en'] },
+  { file: '3-1-calendars', modes: DESK },
+  { file: '3-2-week', modes: BOTH_WIDTHS },
+  { file: '3-3-busy-elsewhere', modes: DESK },
+  { file: '3-4-appointments', modes: DESK },
+  { file: '3-5-mail', modes: BOTH_WIDTHS },
+  { file: '3-6-my-details', modes: DESK },
+  { file: '3-7-assistant', modes: DESK },
+  { file: '3-8-password', modes: DESK },
+  { file: '4-1-calendar', modes: DESK },
+  { file: '4-2-week', modes: DESK },
+  { file: '4-3-settings', modes: BOTH_WIDTHS },
+  { file: '4-4-users', modes: BOTH_WIDTHS },
+  { file: '4-5-availability', modes: DESK },
+  { file: '4-6-capacity', modes: BOTH_WIDTHS },
+  { file: '4-7-five-minutes', modes: BOTH_WIDTHS },
+  { file: '4-8-mail', modes: BOTH_WIDTHS },
+  { file: '4-9-assistant-tools', modes: DESK },
+  { file: '4-10-details-password', modes: DESK },
+  { file: '5-super-user', modes: BOTH_WIDTHS },
+  { file: '6-1-choose-password', modes: BOTH_WIDTHS },
+  { file: '6-2-your-details', modes: BOTH_WIDTHS },
+  { file: '6-3-invitations', modes: DESK },
+  { file: '6-4-leave', modes: DESK },
+  { file: '6-5-one-after-another', modes: DESK },
   // Walked only with `--mail-off`: the file restarts the API itself, twice.
-  { file: '6-6-mail-off', modes: ['1280 en'], mailOff: true },
+  { file: '6-6-mail-off', modes: DESK, mailOff: true },
+  // The two languages themselves: the file starts in a browser in English and walks in Italian.
+  { file: '6-7-languages', modes: ['1280 it'] },
+  // Every screen and its dialogs, looked at in each language and at each width.
+  { file: '6-7-every-screen', modes: ['1280 en', '1280 it', '1280 padded', '390 en', '390 it', '390 padded'] },
 ];
-const PARTS = [
-  ...FILES.flatMap(({ file, modes, mailOff }) => modes.map((mode) => ({ file, mode, tag: TAG, mailOff }))),
-  { script: 's67a', mode: '1280 en', ...DESK },
-  { script: 's67sweep', mode: '1280 en', ...DESK },
-  { script: 's67sweep', mode: '1280 en', ...DESK, env: { PADDED: '1' } },
-  { script: 's67c', mode: '1280 en', ...DESK },
-  { script: 's390', mode: '390 en', ...PHONE },
-  { script: 's390', mode: '390 it', ...PHONE, env: { LANG_: 'it' } },
-  { script: 's390', mode: '390 padded', ...PHONE, env: { PADDED: '1' } },
-  { script: 's390b', mode: '390 en', ...PHONE },
-  { script: 's390b', mode: '390 it', ...PHONE, env: { LANG_: 'it' } },
-];
+const PARTS = FILES.flatMap(({ file, modes, mailOff }) => modes.map((mode) => ({ file, mode, mailOff })));
 
 const seconds = (ms) => `${Math.round(ms / 1000)} s`;
 
@@ -88,9 +79,9 @@ for (const [name, url] of [['the page (npm run dev -w frontend)', 'http://localh
 }
 if (!process.env.DYNAMODB_PORT) console.log('DYNAMODB_PORT is not set: the scripts that call the back end\'s commands will look for DynamoDB Local on port 8000.');
 
-// The state the walk starts from, made without a restart (frontend/scripts/walk-reset.mjs): it
-// runs before the first script, so that a run can follow another run or the journeys, and after
-// the last, so that the stack is left as seeded. It stops the run when the state is not right.
+// The state docs/FRONTEND_WALK.md section 1 asks for, made without a restart
+// (frontend/scripts/walk-reset.mjs): every file makes it before its first check, and the runner
+// once more after the last file, so that the stack is left as seeded.
 function reset(when) {
   const at = Date.now();
   const done = spawnSync(process.execPath, [resolve(DIR, '..', '..', 'scripts', 'walk-reset.mjs')], { cwd: REPO, stdio: 'inherit' });
@@ -100,59 +91,39 @@ function reset(when) {
 
 if (ONLY_FILE && !FILES.some(({ file }) => file === ONLY_FILE)) { console.error(`No file of the walk is named ${ONLY_FILE}: ${FILES.map(({ file }) => file).join(', ')}.`); process.exit(2); }
 mkdirSync(resolve(DIR, 'shots'), { recursive: true });
-for (const tag of [TAG, PHONE_TAG]) rmSync(resolve(DIR, `results-${tag}.jsonl`), { force: true });
+const RESULTS = resolve(DIR, `results-${TAG}.jsonl`);
+rmSync(RESULTS, { force: true });
 
 const began = Date.now();
-const stopped = [];
 const failedFiles = [];
 const times = {};
-// A rewritten file resets the stack before itself. The scripts of the release start from one
-// reset, made after the last rewritten file: a file leaves what it walked (an account that took
-// the language of an Italian run), and the scripts need the state as seeded.
-let scriptsBegun = false;
 for (const part of PARTS) {
   if (part.mailOff && !MAIL_OFF) continue;
   if (ONLY_FILE && part.file !== ONLY_FILE) continue;
-  if (!part.file && !scriptsBegun) {
-    if (!reset('before the scripts')) process.exit(2);
-    scriptsBegun = true;
-  }
-  const name = part.file ?? `${part.script}${part.env ? ` (${Object.entries(part.env).map(([k, v]) => `${k}=${v}`).join(' ')})` : ''}`;
-  console.log(`\n=== ${name}, ${part.mode}`);
+  console.log(`\n=== ${part.file}, ${part.mode}`);
   const at = Date.now();
-  const run = part.file
-    ? spawnSync('npx', ['vitest', 'run', '--project', 'walk', `tests/walk/${part.file}.walk.ts`], {
-      cwd: resolve(DIR, '..', '..'),
-      stdio: 'inherit',
-      env: { ...process.env, RUN_WALK: '1', WALK_MODE: part.mode, WALK_TAG: part.tag, WALK_RESULTS: resolve(DIR, `results-${part.tag}.jsonl`) },
-    })
-    : spawnSync(process.execPath, [resolve(DIR, `${part.script}.mjs`)], {
-      cwd: DIR,
-      stdio: 'inherit',
-      env: { ...process.env, TAG: part.tag, WIDTH: String(part.width), MODE: part.mode, ...part.env },
-    });
+  const run = spawnSync('npx', ['vitest', 'run', '--project', 'walk', `tests/walk/${part.file}.walk.ts`], {
+    cwd: resolve(DIR, '..', '..'),
+    stdio: 'inherit',
+    env: { ...process.env, RUN_WALK: '1', WALK_MODE: part.mode, WALK_TAG: TAG, WALK_RESULTS: RESULTS },
+  });
   const took = Date.now() - at;
   times[part.mode] = (times[part.mode] ?? 0) + took;
-  console.log(`=== ${name}: ${seconds(took)}${run.status === 0 ? '' : `, STOPPED (exit ${run.status ?? run.signal})`}`);
-  // A script of the release that ends in failure stopped before its end. A file of the frame
-  // that ends in failure has said which check is no, or failed outside a check (its reset, its
-  // browser): it is named too.
-  if (run.status !== 0) (part.file ? failedFiles : stopped).push(`${name}, ${part.mode}`);
+  console.log(`=== ${part.file}: ${seconds(took)}${run.status === 0 ? '' : `, FAILED (exit ${run.status ?? run.signal})`}`);
+  // A file that ends in failure has said which check is no, or failed outside a check (its
+  // reset, its browser): it is named at the end.
+  if (run.status !== 0) failedFiles.push(`${part.file}, ${part.mode}`);
 }
 
 const resetAfter = reset('after the walk');
 
-const lines = [TAG, PHONE_TAG].flatMap((tag) => {
-  const file = resolve(DIR, `results-${tag}.jsonl`);
-  return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
-});
+const lines = existsSync(RESULTS) ? readFileSync(RESULTS, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line)) : [];
 const out = report(lines, readFileSync(resolve(REPO, 'docs', 'FRONTEND_WALK.md'), 'utf8'), { mailOff: MAIL_OFF });
 // A file run alone leaves most of the document unwalked: only its own lines are printed.
 console.log(`\n${ONLY_FILE ? out.text.split('\n\n')[0] : out.text}`);
-if (failedFiles.length > 0) console.log(`\nFiles that ended in failure:\n${failedFiles.map((s) => `  ${s}`).join('\n')}`);
-if (stopped.length > 0) console.log(`\nScripts that stopped before their end (their later checks are not recorded):\n${stopped.map((s) => `  ${s}`).join('\n')}`);
+if (failedFiles.length > 0) console.log(`\nFiles that ended in failure:\n${failedFiles.map((name) => `  ${name}`).join('\n')}`);
 console.log(`\nTime: ${Object.entries(times).map(([mode, ms]) => `${mode} ${seconds(ms)}`).join(', ')}; the whole run ${seconds(Date.now() - began)}.`);
 if (!resetAfter) console.log('\nThe reset after the walk did not leave the state of the seed: see its lines above.');
-const failed = out.no > 0 || out.notRun > 0 || stopped.length > 0 || failedFiles.length > 0 || !resetAfter;
-console.log(failed ? `\nNOT GREEN: ${out.no} no, ${out.notRun} not run, ${failedFiles.length} file(s) failed, ${stopped.length} script(s) stopped.` : `\nGreen: ${out.yes} yes, ${out.notToday} not walked today by their text, ${out.missing} of the document's checks not recorded.`);
+const failed = out.no > 0 || out.notRun > 0 || failedFiles.length > 0 || !resetAfter;
+console.log(failed ? `\nNOT GREEN: ${out.no} no, ${out.notRun} not run, ${failedFiles.length} file(s) failed.` : `\nGreen: ${out.yes} yes, ${out.notToday} not walked today by their text, ${out.missing} of the document's checks not recorded.`);
 process.exit(failed ? 1 : 0);

@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { calendarMailText, mailTexts, mineMailText } from '@shared-calendar/shared';
+import { calendarMailText, dailyMailText, mailTexts, mineMailText, type Language } from '@shared-calendar/shared';
 import { MODE } from './mode';
 
 // The mails the local stack's fake mail keeps (docs/COMMANDS.md section 3.5), and their Excel
@@ -38,3 +38,7 @@ export const mineSubject = (from: string, to: string): string => mineMailText(MO
 
 // The subject of the mail of a whole calendar between two dates.
 export const calendarSubject = (name: string, from: string, to: string): string => calendarMailText(MODE.language, { name, from, to, count: 0, file: '' }).subject;
+
+// The subject of a calendar's daily mail of a date, in the language its Administrator holds.
+export const dailySubject = (language: Language, name: string, date: string): string =>
+  dailyMailText(language, { name, date, nextCount: 0, backupFrom: date, nextFile: '', backupFile: '' }).subject;

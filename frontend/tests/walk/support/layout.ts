@@ -127,6 +127,86 @@ export const inGreen = (element: Locator): Promise<boolean> =>
     return green > 80 && green > 1.5 * red && green > 1.2 * blue;
   });
 
-// At a phone's width a card takes the width of the window (nine tenths of it at least); at a
-// wider window there is nothing to ask of it.
-export const takesTheWidth = (element: Locator): Promise<boolean> => element.evaluate((e, phone) => !phone || e.getBoundingClientRect().width >= 0.9 * window.innerWidth, PHONE);
+// At a phone's width a card takes the width: all that its parent gives it inside the parent's
+// own margins. At a wider window there is nothing to ask of it.
+export const takesTheWidth = (element: Locator): Promise<boolean> =>
+  element.evaluate((e, phone) => {
+    if (!phone || e.parentElement === null) return true;
+    const style = getComputedStyle(e.parentElement);
+    const room = e.parentElement.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return e.getBoundingClientRect().width >= room - 1;
+  }, PHONE);
+
+// The rows some named things stand on, from the top, each row from the left: a thing is on a row
+// when its middle is within the row's height. Things not on show, or that say nothing, are left out.
+export async function rowsOf(things: Record<string, Locator>): Promise<string[][]> {
+  const boxes: { name: string; x: number; top: number; bottom: number }[] = [];
+  for (const [name, thing] of Object.entries(things)) {
+    if (!(await thing.isVisible()) || (await thing.innerText()).trim() === '') continue;
+    const box = (await thing.boundingBox())!;
+    boxes.push({ name, x: box.x, top: box.y, bottom: box.y + box.height });
+  }
+  const rows: { top: number; bottom: number; things: typeof boxes }[] = [];
+  for (const box of boxes.sort((a, b) => a.top + a.bottom - (b.top + b.bottom))) {
+    const middle = (box.top + box.bottom) / 2;
+    const row = rows.find((candidate) => middle >= candidate.top && middle <= candidate.bottom);
+    if (row) {
+      row.things.push(box);
+      row.top = Math.min(row.top, box.top);
+      row.bottom = Math.max(row.bottom, box.bottom);
+    } else rows.push({ top: box.top, bottom: box.bottom, things: [box] });
+  }
+  return rows.map((row) => row.things.sort((a, b) => a.x - b.x).map((box) => box.name));
+}
+
+// Whether none of some things lies over another of them.
+export async function noneOverAnother(things: Locator[]): Promise<boolean> {
+  const boxes = (await Promise.all(things.map(async (thing) => ((await thing.isVisible()) ? thing.boundingBox() : null)))).filter((box) => box !== null);
+  return boxes.every((a, i) => boxes.slice(i + 1).every((b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1));
+}
+
+// A row of a list with its buttons: the buttons stand together at the row's right end, and
+// under the row's words at a phone's width, where a row has no room for both on one line.
+export async function buttonsAtTheEnd(row: Locator, words: Locator, buttons: Locator): Promise<boolean> {
+  const [whole, text, group] = [await row.boundingBox(), await words.boundingBox(), await buttons.boundingBox()];
+  if (!whole || !text || !group) return false;
+  const atTheEnd = whole.x + whole.width - (group.x + group.width) < 24;
+  return atTheEnd && (!PHONE || group.y >= text.y + text.height - 1);
+}
+
+// Whether a word may be broken in the middle to fit its place.
+export const breaksWords = (element: Locator): Promise<boolean> => element.evaluate((e) => getComputedStyle(e).wordBreak === 'break-all');
+
+// The header of a signed-in person, by its pieces' names: on two rows at a phone's width, as
+// `rows` names them, and on one row at a desktop's; no piece lies over another and no word is
+// broken in the middle. A calendar's name too long for its row ends with "…", and at a phone's
+// width so does the address signed in with.
+export async function headerIsLaidOut(pieces: Record<'calendarName' | 'username', Locator> & Record<string, Locator>, rows: string[][]): Promise<void> {
+  expect(await rowsOf(pieces)).toEqual(PHONE ? rows : [rows.flat()]);
+  expect(await noneOverAnother(Object.values(pieces))).toBe(true);
+  for (const piece of Object.values(pieces)) expect(await breaksWords(piece)).toBe(false);
+  expect(await endsInDots(pieces.calendarName)).toBe(true);
+  if (PHONE) expect(await endsInDots(pieces.username)).toBe(true);
+}
+
+// Whether a row's words and its buttons share one line, where a row has the room: at a
+// desktop's width, in a language of the page. At a phone's width, and in the padded test
+// language a third longer, the buttons may take a line of their own, and nothing is asked.
+export const onOneLineWhereThereIsRoom = async (words: Locator, buttons: Locator): Promise<boolean> => PHONE || MODE.padded || sideBySide(words, buttons);
+
+// Whether a narrow place shows its whole text, where it can: the padded test language is a
+// third longer than any text such a place was made for, and nothing is asked of it there.
+export const wholeWhereItCan = async (place: Locator): Promise<boolean> => MODE.padded || showsItsValue(place);
+
+// How many lines an element's words are laid out on.
+export const linesOf = (element: Locator): Promise<number> =>
+  element.evaluate((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    return new Set([...range.getClientRects()].filter((box) => box.width > 0).map((box) => Math.round(box.top))).size;
+  });
+
+// Whether an element's words are on one line at a phone's width, where the days of the week
+// are wide enough for it, in a language of the page. A desktop's narrower day may break them,
+// and so may the padded test language, a third longer: nothing is asked there.
+export const onOneLineAtAPhone = async (element: Locator): Promise<boolean> => !PHONE || MODE.padded || (await linesOf(element)) === 1;

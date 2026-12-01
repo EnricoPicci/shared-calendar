@@ -34,6 +34,7 @@ export function availabilityScreen(page: Page) {
   // The fields of a pattern, in the form that creates one and in the dialog that changes one.
   const patternFields = (within: Locator) => ({
     weekday: within.locator('select[name=weekday]'),
+    weekdayNames: within.locator('select[name=weekday] option'),
     ...clock(within),
     type: within.locator('select[name=typeId]'),
     typeHint: within.locator('p.type-hint'),
@@ -95,6 +96,8 @@ export function availabilityScreen(page: Page) {
       // The weekdays that have a pattern, and every pattern's row.
       weekdays: patterns.locator('.groups section.pattern-group h4'),
       rows: patterns.locator('.groups li.pattern-row'),
+      // The "Change" of the first pattern, whichever it is.
+      firstChange: patterns.locator('.groups li.pattern-row button.ask-change').first(),
       validities: patterns.locator('.groups li.pattern-row .validity'),
       // The patterns of a weekday, by its name, and one of them by its hours ("05:00 – 07:00").
       of: (weekday: string) => patterns.locator('.groups section.pattern-group').filter({ has: page.locator('h4', { hasText: exactly(weekday) }) }).locator('li.pattern-row'),

@@ -41,9 +41,8 @@ const FORBIDDEN = [
 ];
 
 // Every breach of the rules, one sentence each. `files`: the walk's files by name with their
-// text. `notRewritten`: the sections of the document, or the parts of one, whose checks
-// are still walked by the scripts of the release, and so need no file yet.
-export function problems(markdown, files, notRewritten) {
+// text.
+export function problems(markdown, files) {
   const out = [];
   const checks = documentChecks(markdown);
   const byNumber = new Map(checks.map((check) => [check.number, check]));
@@ -61,10 +60,8 @@ export function problems(markdown, files, notRewritten) {
   }
   for (const check of checks) {
     const held = holders.get(check.number) ?? [];
-    const listed = notRewritten.find((name) => name === check.section || name === check.part);
     if (held.length > 1) out.push(`Check ${check.number} is in more than one place: ${held.join(', ')}.`);
-    if (held.length === 0 && !check.notLocal && listed === undefined) out.push(`Check ${check.number} of docs/FRONTEND_WALK.md is in no file of frontend/tests/walk.`);
-    if (held.length > 0 && listed !== undefined) out.push(`Check ${check.number} has its file, and its section ${listed} is still listed as not rewritten in scripts/check-walk.mjs.`);
+    if (held.length === 0 && !check.notLocal) out.push(`Check ${check.number} of docs/FRONTEND_WALK.md is in no file of frontend/tests/walk.`);
   }
   return out;
 }

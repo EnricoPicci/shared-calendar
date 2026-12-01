@@ -345,6 +345,8 @@ describe('4.6 The capacity of a type', () => {
     const block = week.group(sunday, '09:00');
     for (const thing of [block, ...(await week.tabs.all())]) {
       await usable(thing);
+      // At a phone's width the days scroll sideways in their box: the thing is brought in.
+      await thing.scrollIntoViewIfNeeded();
       expect(await withinWidth(thing)).toBe(true);
       expect(await covered(thing)).toBe(false);
     }

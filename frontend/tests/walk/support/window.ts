@@ -34,12 +34,13 @@ export function useBrowser(): void {
 }
 
 // Opens a window on the page, in the mode of the run: its size, and its language as the
-// browser's own, which the page takes when it remembers none.
-export async function openWindow(): Promise<Window> {
+// browser's own, which the page takes when it remembers none. `browserLanguage` names another
+// first language for the browser (`de-DE`), for a check that is about that.
+export async function openWindow(browserLanguage?: string): Promise<Window> {
   if (!browser) throw new Error('No browser: the file must call useBrowser() first.');
   const context = await browser.newContext({
     viewport: { width: MODE.width, height: MODE.height },
-    locale: MODE.language === 'it' ? 'it-IT' : 'en-GB',
+    locale: browserLanguage ?? (MODE.language === 'it' ? 'it-IT' : 'en-GB'),
   });
   const page = await context.newPage();
   const sent: Sent[] = [];
@@ -118,3 +119,12 @@ export const backToTheTab = (window: Window): Promise<void> =>
   window.page.evaluate(() => {
     document.dispatchEvent(new Event('visibilitychange'));
   });
+
+// Remembers the page as it is loaded now, and answers the question whether it is still that
+// load: a reload, or a move to another address of the page, makes it another.
+export async function rememberLoad(window: Window): Promise<() => Promise<boolean>> {
+  await window.page.evaluate(() => {
+    Reflect.set(globalThis, 'walkLoad', true);
+  });
+  return () => window.page.evaluate(() => Reflect.get(globalThis, 'walkLoad') === true);
+}

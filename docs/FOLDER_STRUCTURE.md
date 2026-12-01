@@ -207,17 +207,16 @@ stays at the root.
 │   │   │                        # scripts/bundle.test.ts, the bundle's constants, and
 │   │   │                        # scripts/walk-state.test.ts and walk-seed.test.ts, the reset's decisions and data,
 │   │   │                        # scripts/walk-rules.test.ts, the lint's rules of the walk; walk/walk.test.ts,
-│   │   │                        # the dates and the report of the walk's scripts
+│   │   │                        # the dates and the report of the walk
 │   │   ├── walk/                # the walk of docs/FRONTEND_WALK.md in a browser (Playwright),
 │   │   │                        # run by npm run walk -w frontend (run.mjs, report.mjs). One
-│   │   │                        # <section>-<name>.walk.ts per section rewritten (vitest's
+│   │   │                        # <section>-<name>.walk.ts per section (vitest's
 │   │   │                        # project walk), on support/ (the modes, the words by key, the
 │   │   │                        # windows, the keyboard, the waits, a check, the stack, what a
 │   │   │                        # file sets up through the page or straight in the stack) and
 │   │   │                        # page/ (each screen's selectors, named once); 0-reset.walk.ts
 │   │   │                        # holds the reset and the back end's seed together; dates.ts.
-│   │   │                        # The s*.mjs scripts and lib.mjs still walk the other sections,
-│   │   │                        # outside the lint. README.md says what a green run proves
+│   │   │                        # README.md says what a green run proves
 │   │   └── integration/         # login, logout and the services' journeys against the local stack;
 │   │                            # local.ts, their helpers: the sign-in by address, the two
 │   │                            # seeded calendars, the throw-away people made straight in the

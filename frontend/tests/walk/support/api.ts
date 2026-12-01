@@ -154,8 +154,9 @@ export async function removePerson(admin: Call, calendarId: string, personId: st
 
 // The operator's command that starts the daily mail by hand, `npm run mail:daily -w backend`:
 // what it printed. The mailer then works on its own: its mails are awaited at the fake mail.
-export function startDailyMail(): string {
-  const run = spawnSync('npm', ['run', 'mail:daily', '-w', 'backend'], { cwd: REPO, encoding: 'utf8' });
+// With an instant (`2026-12-01T06:00:00.000Z`) the mail is started as if the hour were that one.
+export function startDailyMail(instant?: string): string {
+  const run = spawnSync('npm', ['run', 'mail:daily', '-w', 'backend', ...(instant === undefined ? [] : ['--', instant])], { cwd: REPO, encoding: 'utf8' });
   if (run.status !== 0) throw new Error(`npm run mail:daily -w backend ended in failure: ${run.stderr.trim().split('\n').at(-1) ?? ''}`);
   return run.stdout;
 }

@@ -44,6 +44,8 @@ export function weekScreen(page: Page) {
     // The first hour of the scale at the side of the days: "05:00".
     firstHour: async (): Promise<string> => (await root.locator('ol.hours li').first().innerText()).trim(),
     days,
+    // The headings of the seven days: "Mon 7 Dec".
+    dayNames: root.locator('.days section.day h3'),
     daysBox: root.locator('.days'),
     todayColumns: root.locator('.days section.day.today'),
     // The column of a date, when it is the one marked as today.

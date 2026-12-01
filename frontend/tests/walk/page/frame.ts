@@ -37,3 +37,29 @@ export const typeAddress = (page: Page, hash: string): Promise<void> => page.eva
 
 // The part of the page's address after the #: the screen on show.
 export const addressOf = (page: Page): Promise<string> => page.evaluate(() => location.hash);
+
+// Watches the frame from now on: every role and every first link of the navigation it shows
+// while it is on screen is kept, so that a check can say whether the frame ever showed the words
+// of another language, even for a moment. `framesSeen` answers what was kept, each once.
+export const watchFrame = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    const seen = new Set<string>();
+    Reflect.set(globalThis, 'walkFrames', seen);
+    const app = document.querySelector<HTMLElement>('#app')!;
+    const note = (): void => {
+      if (app.hidden) return;
+      for (const selector of ['header.bar .role', 'nav a.nav-link']) {
+        const text = (app.querySelector(selector)?.textContent ?? '').trim();
+        if (text !== '') seen.add(text);
+      }
+    };
+    new MutationObserver(note).observe(app, { subtree: true, childList: true, characterData: true, attributes: true });
+    note();
+  });
+export const framesSeen = (page: Page): Promise<string[]> => page.evaluate(() => [...(Reflect.get(globalThis, 'walkFrames') as Set<string>)]);
+
+// The pieces of the header that show something, by name.
+export function headerPieces(page: Page) {
+  const { title, calendarName, toCalendars, username, role, signOut } = frame(page);
+  return { title, calendarName, toCalendars, username, role, signOut };
+}

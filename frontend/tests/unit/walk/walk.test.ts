@@ -56,11 +56,9 @@ describe('the report of a run of the walk', () => {
 
   it('reads the checks of the document and the check of a recorded name', () => {
     expect(documentChecks(DOCUMENT)).toEqual(['1', '2', '4a', '12', '257', '258', '275']);
-    expect(checkOf('176@1280')).toBe('176');
-    expect(checkOf('4a it')).toBe('4a');
-    expect(checkOf('202 (n)')).toBe('202');
-    expect(checkOf('390 padded')).toBeNull();
-    expect(checkOf('look')).toBeNull();
+    expect(checkOf('176')).toBe('176');
+    expect(checkOf('4a')).toBe('4a');
+    expect(checkOf('console 2-sign-in')).toBeNull();
   });
 
   it('keeps the last result of a check in a mode, and each mode apart', () => {
@@ -72,13 +70,13 @@ describe('the report of a run of the walk', () => {
   });
 
   it('lists the checks nobody recorded, the mail-off ones apart unless they were asked for', () => {
-    const lines = [line('1', true), line('2', true), line('390 en', true, '390 en')];
+    const lines = [line('1', true), line('2', true), line('1', true, '390 en')];
     const out = report(lines, DOCUMENT);
-    expect(out.text).toContain('no script recorded: 4a, 12, 275.');
+    expect(out.text).toContain('no file recorded: 4a, 12, 275.');
     expect(out.text).toContain('(--mail-off): 257, 258, 259, 260.');
     expect(out.missing).toBe(3);
     const asked = report(lines, DOCUMENT, { mailOff: true });
-    expect(asked.text).toContain('no script recorded: 4a, 12, 257, 258, 275.');
+    expect(asked.text).toContain('no file recorded: 4a, 12, 257, 258, 275.');
     expect(asked.text).not.toContain('--mail-off');
   });
 
@@ -99,6 +97,6 @@ describe('the report of a run of the walk', () => {
 
   it('says so when every check of the document is recorded', () => {
     const all = documentChecks(DOCUMENT).map((n) => line(n, true));
-    expect(report(all, DOCUMENT, { mailOff: true }).text).toContain('no script recorded: none.');
+    expect(report(all, DOCUMENT, { mailOff: true }).text).toContain('no file recorded: none.');
   });
 });

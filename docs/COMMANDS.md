@@ -576,26 +576,26 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     After a change of Playwright's version, the same command again.
   - Needs the stack running and the page: `local:up`, `local:api`, `local:lambda` (once
     `local:api` has built), `dev`; and `DYNAMODB_PORT` as for every command. It says which of
-    them does not answer and stops. **It needs no fresh stack and no seed**: it runs
-    `walk:reset` (below) before its first script and after its last, so it can follow another
-    walk or the root `verify`, and it leaves the stack as seeded. **Whatever was in the three
-    tables is lost.**
-  - First the sections rewritten check by check (`*.walk.ts`, vitest's project `walk`): section
-    2 in English and in Italian at 1280 × 800 and at 390 × 844, sections 3 and 4 in English at
-    1280 × 800 (eighteen files, about two and a half minutes), each file after a reset of its own. Then the scripts of the release in their order, in English at 1280 × 800, and every
-    screen at 390 × 844 in English, in Italian and in the padded test language. At
-    the end: one line per check and mode (the last result of a check wins), the checks of the
-    document no script recorded, the time of each mode; it exits 1 when a check is no or not
-    run, or a script stopped.
-  - `-- --file <name>` (`-- --file 2-sign-in`) runs one rewritten file alone, in its modes:
-    15 s for section 2 in its four. `TAG=<tag>` names what the run creates (`walk-<tag>-a`, "Walk <tag>"); a
-    run without it makes its own.
+    them does not answer and stops. **It needs no fresh stack and no seed**: every file runs
+    `walk:reset` (below) before its first check and the runner once more after the last file,
+    so it can follow another walk or the root `verify`, and it leaves the stack as seeded.
+    **Whatever was in the three tables is lost.**
+  - One file a section (`*.walk.ts`, vitest's project `walk`), each in the modes `run.mjs`
+    lists for it: every section in English at 1280 × 800; section 2 in Italian and at
+    390 × 844 too; the files whose section holds a check written for a phone's width at
+    390 × 844 too; the languages themselves in Italian; the look of every screen in English, in
+    Italian and in the padded test language at both widths. The whole of it takes about six and a half minutes. At the end: one
+    line per check and mode, the checks of the document no file recorded, the time of each
+    mode; it exits 1 when a check is no or not run, or a file failed.
+  - `-- --file <name>` (`-- --file 2-sign-in`) runs one file alone, in its modes: 15 s for
+    section 2 in its four. `TAG=<tag>` names what the run creates (`walk-<tag>-a`,
+    "Walk <tag>"); a run without it makes its own.
   - `-- --mail-off` also walks section 6.6 (checks 257 to 260): its file **stops whatever
     serves port 3000**, starts `local:api` in the background with `MAIL_STAGE` `off`, and after
     two checks starts it again with `on`, about 45 s in all. A `local:api` running in a terminal is ended by
     it, and the one it leaves writes to a file of the temporary folder, whose path it prints.
-  - **What a green run proves and what it does not**, the order of the scripts and how to run
-    one alone: `frontend/tests/walk/README.md`. It writes `results-<tag>.jsonl` and `shots/`
+  - **What a green run proves and what it does not**, and each file's modes:
+    `frontend/tests/walk/README.md`. It writes `results-<tag>.jsonl` and `shots/`
     in that folder, both git-ignored.
   - Never while the integration tests of either package run: they share the one local stack.
 - `npm run walk:reset -w frontend` (`frontend/scripts/walk-reset.mjs`): puts the local stack in

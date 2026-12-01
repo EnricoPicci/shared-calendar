@@ -1,3 +1,4 @@
+import { assistantPanel } from '../page/assistant';
 import { availabilityScreen } from '../page/availability';
 import { calendarsScreen } from '../page/calendars';
 import { detailDialog } from '../page/detail';
@@ -191,4 +192,13 @@ export async function invite(admin: Window, email: string): Promise<void> {
   await shown(users.inviting.answer);
   await users.inviting.close.click();
   await gone(users.inviting.dialog);
+}
+
+// Collapses the assistant's panel when it is open: the keyboard opens it on its way past the
+// panel's field, and at a phone's width the open panel lies over most of the screen behind.
+export async function collapsePanel(window: Window): Promise<void> {
+  const panel = assistantPanel(window.page);
+  if (!(await panel.talk.isVisible())) return;
+  await panel.close.click();
+  await gone(panel.talk);
 }
