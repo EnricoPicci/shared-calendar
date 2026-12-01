@@ -1,4 +1,5 @@
-import { dateFormats } from '@shared-calendar/shared';
+import { dateFormats, RETENTION } from '@shared-calendar/shared';
+import { OPERATOR } from './operator';
 import type { PageTexts } from './texts';
 
 const GENERAL = 'Something went wrong. Please try again.';
@@ -23,7 +24,36 @@ export const PAGE_TEXTS_EN: PageTexts = {
       confirm: 'Confirm',
       retry: 'Try again',
     },
-    frame: { title: 'Shared calendar', signOut: 'Sign out', calendars: 'Calendars', screens: 'Screens' },
+    frame: { title: 'Shared calendar', signOut: 'Sign out', calendars: 'Calendars', screens: 'Screens', privacy: 'Privacy' },
+    // The privacy notice. The operator's name and address are written here, in each language:
+    // there is one installation (docs/GDPR_PLAN.md proposal P4). The lengths of keeping are
+    // shared/'s RETENTION, which the code that deletes reads too.
+    privacy: {
+      heading: 'Privacy notice',
+      intro: 'This page says which personal data the shared calendar holds about you, what for, for how long, and what you can ask.',
+      whoHeading: 'Who holds your data',
+      who: `The shared calendar is run by ${OPERATOR.name}, who answers for your account. For anything about your data, write to ${OPERATOR.email}.`,
+      keepers: 'Each calendar has an Administrator: the person or the business that invited you. The Administrator answers for the appointments of that calendar, and may add a notice of their own, which you find in that calendar.',
+      dataHeading: 'Which data, and what for',
+      account: 'Your account: your e-mail address, to sign in and to write to you; your first and last name, so that the Administrators of your calendars know who books; a postal address, only if you type one, which would only serve for an invoice; your language, to write to you in it; your password, stored in a form nobody can read.',
+      calendars: 'Your calendars: which calendars you were invited to and which you are in, and your appointments in them, each with its day, time, type and note, who booked it and who cancelled it.',
+      technical: 'Technical records: the address your connection comes from (IP), the address asked for and the time, to keep the service safe and working. No cookie is used, nothing is measured for statistics or advertising, and nothing is loaded from another company.',
+      groundHeading: 'On what ground',
+      ground: 'The data is needed to give you the service you asked for when you accepted an invitation: a calendar in which you book appointments (article 6(1)(b) of the GDPR). No consent is asked because none is needed, and the data is used for nothing else.',
+      seenHeading: 'Who sees it',
+      seen: 'You see your own details and appointments. Once you accept an invitation, the Administrator of that calendar sees your name, your e-mail address, your postal address if you gave one and your appointments in that calendar, and receives them by e-mail as a file. The other people of a calendar see only that a time is taken, never by whom. Whoever runs the platform can reach the data to keep the service working.',
+      suppliersHeading: 'Suppliers, and data outside the European Union',
+      suppliers: 'The data is stored, and the e-mails are sent, with Amazon Web Services in Stockholm, in the European Union.',
+      assistant: 'The assistant at the bottom of the page is Claude, a service of Anthropic, in the United States. Only when you write to it, your message and what it reads to answer you (your appointments and, for an Administrator, the names and the appointments of the calendar) are sent to Anthropic, under the safeguards the GDPR asks for such a transfer. If you never write to the assistant, nothing is sent.',
+      keptHeading: 'For how long',
+      kept: `Your account lasts until you leave your last calendar or are removed from it: it is then deleted. An appointment is deleted ${RETENTION.appointmentMonths} months after its day, and the record of its changes after ${RETENTION.eventDays} days. A conversation with the assistant is deleted after 48 hours, the technical records after 14 days. An e-mail that was sent stays in the mailbox of whoever received it.`,
+      rightsHeading: 'Your rights',
+      rights: 'You can read and correct your details in "My details", see your appointments and receive them as a file, and leave a calendar: with your last calendar your account is deleted.',
+      asking: 'You can also ask for a copy of your data, for its correction or deletion, or for its use to be limited, and you can object to it: write to the address above or, for the appointments of a calendar, to its Administrator. You will have an answer within one month.',
+      complaintHeading: 'Complaints',
+      complaint: 'If you think your data is handled wrongly, you can complain to the data protection authority of your country. In Italy it is the Garante per la protezione dei dati personali (www.garanteprivacy.it).',
+      updated: 'Last updated: 1 December 2026.',
+    },
     login: { email: 'E-mail address', password: 'Password', signIn: 'Sign in', language: 'Language' },
     choose: {
       heading: 'Choose your password',

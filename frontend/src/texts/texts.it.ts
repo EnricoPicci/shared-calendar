@@ -1,4 +1,5 @@
-import { dateFormats } from '@shared-calendar/shared';
+import { dateFormats, RETENTION } from '@shared-calendar/shared';
+import { OPERATOR } from './operator';
 import type { PageTexts } from './texts';
 
 const GENERALE = 'Qualcosa non ha funzionato. Riprovi.';
@@ -28,7 +29,34 @@ export const PAGE_TEXTS_IT: PageTexts = {
       confirm: 'Conferma',
       retry: 'Riprova',
     },
-    frame: { title: 'Calendario condiviso', signOut: 'Esci', calendars: 'Calendari', screens: 'Pagine' },
+    frame: { title: 'Calendario condiviso', signOut: 'Esci', calendars: 'Calendari', screens: 'Pagine', privacy: 'Privacy' },
+    // The privacy notice, as in English: the operator's name and address, and shared/'s RETENTION.
+    privacy: {
+      heading: 'Informativa sulla privacy',
+      intro: 'Questa pagina dice quali dati personali il calendario condiviso conserva su di lei, a che cosa servono, per quanto tempo, e che cosa può chiedere.',
+      whoHeading: 'Chi conserva i suoi dati',
+      who: `Il calendario condiviso è gestito da ${OPERATOR.name}, che risponde del suo account. Per qualsiasi cosa sui suoi dati, scriva a ${OPERATOR.email}.`,
+      keepers: 'Ogni calendario ha un Amministratore: la persona o l’attività che le ha mandato l’invito. L’Amministratore risponde degli appuntamenti di quel calendario, e può aggiungere una propria informativa, che lei trova in quel calendario.',
+      dataHeading: 'Quali dati, e a che cosa servono',
+      account: 'Il suo account: il suo indirizzo e-mail, per accedere e per scriverle; il suo nome e cognome, perché gli Amministratori dei suoi calendari sappiano chi prenota; un indirizzo postale, solo se lo scrive, che servirebbe solo per una fattura; la sua lingua, per scriverle in quella; la sua password, conservata in una forma che nessuno può leggere.',
+      calendars: 'I suoi calendari: per quali calendari ha ricevuto un invito e di quali fa parte, e i suoi appuntamenti in ciascuno, con giorno, ora, tipo e nota, chi lo ha prenotato e chi lo ha annullato.',
+      technical: 'Registri tecnici: l’indirizzo da cui arriva la sua connessione (IP), l’indirizzo richiesto e l’ora, per tenere il servizio sicuro e funzionante. Non si usa alcun cookie, nulla è misurato per statistiche o pubblicità, e nulla è caricato da un’altra società.',
+      groundHeading: 'Su quale base',
+      ground: 'I dati servono a darle il servizio che ha chiesto accettando un invito: un calendario in cui prenotare appuntamenti (articolo 6, paragrafo 1, lettera b, del GDPR). Non le viene chiesto alcun consenso perché non serve, e i dati non sono usati per altro.',
+      seenHeading: 'Chi li vede',
+      seen: 'Lei vede i suoi dati e i suoi appuntamenti. Dopo che ha accettato un invito, l’Amministratore di quel calendario vede il suo nome, il suo indirizzo e-mail, il suo indirizzo postale se lo ha dato e i suoi appuntamenti in quel calendario, e li riceve per e-mail in un file. Le altre persone di un calendario vedono solo che un orario è occupato, mai da chi. Chi gestisce la piattaforma può raggiungere i dati per far funzionare il servizio.',
+      suppliersHeading: 'Fornitori, e dati fuori dall’Unione europea',
+      suppliers: 'I dati sono conservati, e le e-mail sono inviate, con Amazon Web Services a Stoccolma, nell’Unione europea.',
+      assistant: 'L’assistente in fondo alla pagina è Claude, un servizio di Anthropic, negli Stati Uniti. Solo quando lei gli scrive, il suo messaggio e ciò che l’assistente legge per risponderle (i suoi appuntamenti e, per un Amministratore, i nomi e gli appuntamenti del calendario) sono inviati ad Anthropic, con le garanzie che il GDPR chiede per un tale trasferimento. Se non scrive mai all’assistente, nulla viene inviato.',
+      keptHeading: 'Per quanto tempo',
+      kept: `Il suo account dura finché lei non lascia il suo ultimo calendario, o finché l’Amministratore non la toglie dall’ultimo: allora è eliminato. Un appuntamento è eliminato ${RETENTION.appointmentMonths} mesi dopo il suo giorno, e la registrazione delle sue modifiche dopo ${RETENTION.eventDays} giorni. Una conversazione con l’assistente è eliminata dopo 48 ore, i registri tecnici dopo 14 giorni. Un’e-mail inviata resta nella casella di chi l’ha ricevuta.`,
+      rightsHeading: 'I suoi diritti',
+      rights: 'Può leggere e correggere i suoi dati in «I miei dati», vedere i suoi appuntamenti e riceverli in un file, e lasciare un calendario: con l’ultimo calendario il suo account è eliminato.',
+      asking: 'Può anche chiedere una copia dei suoi dati, la loro correzione o eliminazione, o che il loro uso sia limitato, e può opporsi: scriva all’indirizzo qui sopra o, per gli appuntamenti di un calendario, al suo Amministratore. Avrà una risposta entro un mese.',
+      complaintHeading: 'Reclami',
+      complaint: 'Se ritiene che i suoi dati siano trattati in modo scorretto, può presentare un reclamo all’autorità per la protezione dei dati del suo paese. In Italia è il Garante per la protezione dei dati personali (www.garanteprivacy.it).',
+      updated: 'Ultimo aggiornamento: 1 dicembre 2026.',
+    },
     login: { email: 'Indirizzo e-mail', password: 'Password', signIn: 'Accedi', language: 'Lingua' },
     choose: {
       heading: 'Scelga la sua password',

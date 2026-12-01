@@ -99,6 +99,8 @@ The mailer runs in the background, so the test waits for one mail to
 - its text holds "Hello, you have been invited to a calendar. Sign in at https://example.com to
   accept or decline." (`https://example.com` is the page's address on the local stack, the
   default of the template's parameter `PageAddress`);
+- its text holds "How your personal data is handled: https://example.com#/privacy", the address
+  of the platform's privacy notice;
 - it has no file attached;
 - none of these words is in its subject, its text or its HTML: "Studio Ada", "Studio Bruno",
   "Studio", "Ada", "Lovelace", `admin@example.com`, "Bruno", "Munari", `bruno@example.com`, and

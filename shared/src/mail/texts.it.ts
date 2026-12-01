@@ -19,6 +19,7 @@ export const MAIL_TEXTS_IT: MailTexts = {
     hello: 'Buongiorno, ha ricevuto un invito a un calendario condiviso.',
     signIn: { before: 'Acceda da ', address: ' con il suo indirizzo e-mail, ', password: ', e con questa password temporanea: ', after: '.' },
     next: "Le verrà chiesto di scegliere una password sua, poi potrà accettare o rifiutare l'invito. La password temporanea vale una sola volta e scade dopo 7 giorni.",
+    privacy: 'Come sono trattati i suoi dati personali: ',
     unexpected: 'Se non si aspettava questa e-mail, la ignori.',
   },
   passwordCode: {
@@ -49,9 +50,9 @@ export const MAIL_TEXTS_IT: MailTexts = {
       items: lines.map((a) => `${shortDate(a.date)}, ${a.start}–${a.end}, ${a.type}, ${STATUSES[a.status]}`),
     };
   },
-  waitingInvitation: ({ page }) => ({
+  waitingInvitation: ({ page, privacy }) => ({
     subject: 'Un invito la sta aspettando',
-    paragraphs: [`Buongiorno, ha ricevuto un invito a un calendario. Acceda da ${page} per accettarlo o rifiutarlo.`],
+    paragraphs: [`Buongiorno, ha ricevuto un invito a un calendario. Acceda da ${page} per accettarlo o rifiutarlo.`, `Come sono trattati i suoi dati personali: ${privacy}`],
   }),
   closing: ({ name, count, file }) => ({
     subject: `Calendario «${name}»: eliminato, ultima copia di sicurezza`,

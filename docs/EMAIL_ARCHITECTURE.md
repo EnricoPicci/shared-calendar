@@ -65,8 +65,8 @@ once.
   taken out of SES's "sandbox" by a request to AWS (section 8). Until then no mail reaches an
   address that is not verified in SES.
 - **Personal data grows**: names, an e-mail and a postal address for every person, and Excel
-  files with names sitting in a mailbox. The purpose of each fact goes into the privacy notice,
-  for the GDPR page that will come (section 12.3).
+  files with names sitting in a mailbox. The purpose of each fact is in the privacy notice
+  (section 12.3).
 - **Two rules of the design change** (section 17): the first password is now temporary and
   e-mailed, and the system now sends e-mail. The creation route's answer changes shape, which
   breaks an old client: the release is a new major version, v3.0.0.
@@ -312,12 +312,10 @@ password" (the same rule and the same live checks as the change-password screen,
 signs the person in as usual. Cognito's challenge session lasts 3 minutes: past that, the screen
 says so and sends the person back to the sign-in.
 
-**The future GDPR page plugs in here.** The first sign-in becomes a short sequence of gates,
-each shown once: 1. choose your password (Cognito's, this document), 2. accept the privacy
-terms (later, the app's own). Unlike the first, the second must be enforced by the server too
-(a "consent version accepted" fact checked by the authorizer or by each route), because Cognito
-knows nothing of it; that design belongs to the GDPR requirement, not here. Nothing in this
-proposal makes it harder.
+**No consent is asked at the first sign-in.** The data is held to give the person the service
+they accepted an invitation to, which needs no consent (`docs/GDPR_ANALYSIS.md` section 2): the
+person is told instead, by the privacy notice of the platform, which the page shows at
+`#/privacy` without a sign-in and which both invitations link (section 6.6).
 
 ### 5.3 Resend, and a wrong address
 
@@ -683,11 +681,13 @@ Examples, in English; the Italian words, approved by the Product Owner, are in
 `shared/src/mail/texts.it.ts` (and `docs/MULTILANGUAGE_PLAN.md` section 7):
 
 - Cognito's invitation, to a person with no account yet (`MailTexts.invitation`). Subject
-  "Your invitation to the shared calendar". Body, four paragraphs: "Hello, you have been invited
+  "Your invitation to the shared calendar". Body, five paragraphs: "Hello, you have been invited
   to a shared calendar." "Sign in at {page address} with your e-mail address, {username}, and
   this temporary password: {password}." "You will be asked to choose your own password, then you
   can accept or decline the invitation. The temporary password works once and expires in 7
-  days." "If you did not expect this e-mail, ignore it." Cognito fills the two placeholders: the
+  days." "If you did not expect this e-mail, ignore it." "How your personal data is handled:
+  {page address}#/privacy", the link to the privacy notice (`privacyAddress` of
+  `shared/src/privacy.ts`). Cognito fills the two placeholders: the
   username's with the person's e-mail address, the name they sign in with, and the password's
   with the temporary password. The invitation function of section 5.1 gives the words. The mail
   names no calendar: Cognito hands the function the account, not the reason it was made. The
@@ -696,7 +696,8 @@ Examples, in English; the Italian words, approved by the Product Owner, are in
   calendario condiviso. …". The pool's `InviteMessageTemplate` holds the same English sentences.
 - The mailer's invitation, to a person who has an account (`MailTexts.waitingInvitation`).
   Subject "An invitation is waiting for you". Body: "Hello, you have been invited to a calendar.
-  Sign in at {page address} to accept or decline." No calendar's name and no inviter's name: the
+  Sign in at {page address} to accept or decline." Then a line of its own: "How your personal
+  data is handled: {page address}#/privacy". No calendar's name and no inviter's name: the
   page shows both after the sign-in.
 - Daily. Subject "Calendar "{name}": next 7 days and backup, {date}", `{name}` the calendar's
   name between quotation marks, since a person may administer several
@@ -999,7 +1000,8 @@ configuration set's ARNs.
   appointments keep the username only, as today; Excel files already mailed are outside the
   system, in the Administrator's mailbox.
 - **Access**: `GET /me` shows a person what is held about them.
-- **The consent page** (future): section 5.2 says where it plugs in.
+- **The privacy notice**: the page's `#/privacy`, linked by both invitations (sections 5.2 and
+  6.6). No consent page: `docs/GDPR_ANALYSIS.md` section 2.
 
 ### 12.4 Logs
 

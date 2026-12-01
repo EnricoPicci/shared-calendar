@@ -369,6 +369,38 @@ export type HtmlTexts = {
     calendars: string;
     // The navigation's name for a screen reader.
     screens: string;
+    // The link to the privacy notice, on the sign-in screen and under every screen of the frame.
+    privacy: string;
+  };
+  // The privacy notice of the platform, at the address #/privacy, open to anybody
+  // (docs/GDPR_ANALYSIS.md section 6, G1): its heading, a first sentence, then one heading and
+  // its paragraphs per matter, and the day the text was last changed.
+  privacy: {
+    heading: string;
+    intro: string;
+    whoHeading: string;
+    who: string;
+    // What a calendar's Administrator answers for.
+    keepers: string;
+    dataHeading: string;
+    account: string;
+    calendars: string;
+    technical: string;
+    groundHeading: string;
+    ground: string;
+    seenHeading: string;
+    seen: string;
+    suppliersHeading: string;
+    suppliers: string;
+    assistant: string;
+    keptHeading: string;
+    kept: string;
+    rightsHeading: string;
+    rights: string;
+    asking: string;
+    complaintHeading: string;
+    complaint: string;
+    updated: string;
   };
   // `email` names the sign-in's field, and the field of the users screen's form.
   login: { email: string; password: string; signIn: string; language: string };
@@ -552,7 +584,7 @@ export type Budgets<T> = { [K in keyof T]?: T[K] extends string | ((...args: nev
 // the state of a person in a row of the users, and of a calendar in a row of "All calendars".
 export const PAGE_TEXT_BUDGETS: Budgets<PageTexts> = {
   html: {
-    frame: { title: 24, signOut: 12, calendars: 14 },
+    frame: { title: 24, signOut: 12, calendars: 14, privacy: 20 },
     common: { cancel: 16, close: 12, change: 14 },
     login: { signIn: 20 },
     choose: { submit: 24 },

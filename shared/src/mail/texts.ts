@@ -1,5 +1,6 @@
 import type { AppointmentStatus, CancelReason } from '../calendar/types';
 import type { Language } from '../language/languages';
+import { privacyAddress } from '../privacy';
 import { MAIL_TEXTS_EN } from './texts.en';
 import { MAIL_TEXTS_IT } from './texts.it';
 
@@ -60,6 +61,8 @@ export type MailTexts = {
     signIn: { before: string; address: string; password: string; after: string };
     // What happens after the sign-in, and how long the temporary password lasts.
     next: string;
+    // The words before the link to the privacy notice, which ends the mail.
+    privacy: string;
     unexpected: string;
   };
   // The words of Cognito's mail to a person who forgot their password and asked the sign-in
@@ -83,7 +86,8 @@ export type MailTexts = {
   // The mailer's invitation, to a person who already has an account. It names no calendar and no
   // inviter: a mail is read on lock screens and forwarded, and the page shows both after the
   // sign-in (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.5).
-  waitingInvitation: (facts: WaitingInvitationFacts) => MailParts;
+  // `privacy` is the address of the privacy notice, which the mail gives in a line of its own.
+  waitingInvitation: (facts: WaitingInvitationFacts & { privacy: string }) => MailParts;
   // The last backup of a deleted calendar, to its Administrator and to every super-user
   // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2).
   closing: (facts: ClosingMailFacts) => MailParts;
@@ -142,16 +146,18 @@ function mail(language: Language, { subject, paragraphs, items }: MailParts): Ma
  * it fills in after: the username with the person's e-mail address, the name they sign in with
  * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 5.5); the password never passes through this code.
  * It names no calendar, and it has no footer: a reply to it does not reach the Administrator who
- * invited.
+ * invited. Its last line is the link to the privacy notice (docs/GDPR_ANALYSIS.md section 6, G1).
  */
 export function invitationMailText(language: Language, { username, password, page }: InvitationFacts): { subject: string; html: string } {
   const { invitation: say } = mailTexts(language);
   const link = `<a href="${escapeHtml(page)}">${escapeHtml(page)}</a>`;
+  const privacy = privacyAddress(page);
   const paragraphs = [
     escapeHtml(say.hello),
     `${escapeHtml(say.signIn.before)}${link}${escapeHtml(say.signIn.address)}${escapeHtml(username)}${escapeHtml(say.signIn.password)}${escapeHtml(password)}${escapeHtml(say.signIn.after)}`,
     escapeHtml(say.next),
     escapeHtml(say.unexpected),
+    `${escapeHtml(say.privacy)}<a href="${escapeHtml(privacy)}">${escapeHtml(privacy)}</a>`,
   ];
   return { subject: say.subject, html: `<div lang="${language}">${paragraphs.map((p) => `<p>${p}</p>`).join('\n')}</div>` };
 }
@@ -188,9 +194,9 @@ export function mineMailText(language: Language, facts: MineMailFacts): MailText
   return mail(language, mailTexts(language).mine(facts));
 }
 
-/** The mailer's invitation: an invitation to a calendar is waiting, and where to sign in. */
+/** The mailer's invitation: an invitation to a calendar is waiting, where to sign in, and where the privacy notice is. */
 export function waitingInvitationMailText(language: Language, facts: WaitingInvitationFacts): MailText {
-  return mail(language, mailTexts(language).waitingInvitation(facts));
+  return mail(language, mailTexts(language).waitingInvitation({ ...facts, privacy: privacyAddress(facts.page) }));
 }
 
 /** The closing mail of a deleted calendar, with its last backup. */

@@ -809,6 +809,8 @@ describe('a person invited by two calendars has one account, and the two answers
     expect(mail?.to).toEqual([email]);
     expect(mail?.subject).toBe('An invitation is waiting for you');
     expect(mail?.text).toContain('Hello, you have been invited to a calendar. Sign in at https://example.com to accept or decline.');
+    // The mail says where the privacy notice is.
+    expect(mail?.text).toContain('How your personal data is handled: https://example.com#/privacy');
     expect(mail?.attachments).toEqual([]);
     // Neither calendar's name, and nothing of either Administrator, anywhere in the mail.
     const whole = `${mail?.subject}\n${mail?.text}\n${mail?.html}`;

@@ -37,7 +37,8 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   One result/state pair per method, except `assistant`: one stream, `outcome$`, for its six
   calls. Input checked with the shared schemas before sending. Tokens live only in the
   `SessionStore`: no result, state or service field holds one.
-- `index.html`: all the markup, everything `hidden`: the login `#login`, which also holds
+- `index.html`: all the markup, everything `hidden`: the privacy notice `#privacy`, shown at
+  `#/privacy` to anybody; the login `#login`, which also holds
   "Choose your password" and the forgotten password; the frame `#app` with
   the header, the navigation and `main.screen`, which holds `#calendars`, `#all-calendars` (a
   super-user's, shown in the place of `#calendars`) and `#details`, the
@@ -64,7 +65,8 @@ when those files are touched (`.claude/rules/frontend-views.md`).
   details' fields and the Edit dialog, shared by `details` and `me`; `time.parts.ts`, the two
   lists (hour, minute) of one time in a form; `page-texts.ts`, which fills the page's keys.
 - `src/texts/`: every word of the page: `texts.ts` (the type `PageTexts`, the budgets,
-  `pageTexts`), one object per language (`texts.en.ts`, `texts.it.ts`), and `padded.ts`, the
+  `pageTexts`), one object per language (`texts.en.ts`, `texts.it.ts`), `operator.ts` (who runs the platform,
+  as the privacy notice names them), and `padded.ts`, the
   test language of `?padded` (dev server and tests only). Same lint rules as `src/logic/`.
 - `src/logic/`: pure models (`texts.ts`, `language.ts`, `week.model.ts`, `booking.ts`,
   `appointment.detail.ts`, `appointments.model.ts`, `settings.model.ts`, `users.model.ts`,

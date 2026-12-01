@@ -170,7 +170,8 @@ stays at the root.
 │   │   │                        # of Cognito) and api.ts
 │   │   ├── texts/               # every word of the page, one object per language: texts.ts (the
 │   │   │                        # type PageTexts, the budgets, pageTexts(language)), texts.en.ts,
-│   │   │                        # texts.it.ts, padded.ts (the test language ?padded, never
+│   │   │                        # texts.it.ts, operator.ts (who runs the platform, named in the
+│   │   │                        # privacy notice), padded.ts (the test language ?padded, never
 │   │   │                        # shipped); no DOM, imports shared/ only
 │   │   │                        # (docs/MULTILANGUAGE_ARCHITECTURE.md section 5.1)
 │   │   ├── logic/               # between the services and the views, no DOM: texts.ts (times,
@@ -252,6 +253,7 @@ stays at the root.
     │   ├── roles.ts             # Role, the two roles inside a calendar
     │   ├── user.ts              # the rules of a person's four facts: PersonName, EmailAddress,
     │   │                        # PostalAddress, PROFILE_LIMITS (architecture section 4)
+    │   ├── privacy.ts           # the privacy notice's address: PRIVACY_HASH, privacyAddress
     │   ├── retention.ts         # RETENTION: how long an appointment, a calendar event and a
     │   │                        # Hello World message are kept (docs/GDPR_ANALYSIS.md section 6)
     │   ├── password.ts          # the pool's password rule: PASSWORD_POLICY, the 32 symbols,
@@ -666,7 +668,7 @@ to repeat after a later change, is `docs/FRONTEND_WALK.md`, walked by hand or by
   dependency, no new function, no journey.
 - **The languages, since 2026-11-27** (`docs/MULTILANGUAGE_PLAN.md` steps l3 to l5 and l8,
   design `docs/MULTILANGUAGE_ARCHITECTURE.md` section 5): `src/texts/` (`texts.ts`, the type
-  `PageTexts` and the budgets; `texts.en.ts`, `texts.it.ts`; `padded.ts`, the test language of
+  `PageTexts` and the budgets; `texts.en.ts`, `texts.it.ts`; `operator.ts`, who runs the platform; `padded.ts`, the test language of
   `?padded`, used by the views' tests and the dev server only), under the same lint rules as
   the logic layer (no DOM, no global). `src/views/page-texts.ts` fills the keys `index.html`
   holds instead of words (`data-text`, `data-label`); `src/logic/language.ts`, the page's

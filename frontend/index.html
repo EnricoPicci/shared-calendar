@@ -10,6 +10,37 @@
   <body>
     <!-- Everything starts hidden: the script shows the login or the frame (src/views/shell.ts). -->
 
+    <!-- The privacy notice of the platform (src/views/shell.ts), at the address #/privacy: anybody
+         reads it, signed in or not, and while it is on show the style sheet hides the login and
+         the frame, which come after it. "Back" leads to the address the person came from. -->
+    <main id="privacy" class="privacy" aria-labelledby="privacy-heading" hidden>
+      <a class="back" href="#/" data-text="common.back"></a>
+      <h1 id="privacy-heading" tabindex="-1" data-text="privacy.heading"></h1>
+      <p data-text="privacy.intro"></p>
+      <h2 data-text="privacy.whoHeading"></h2>
+      <p data-text="privacy.who"></p>
+      <p data-text="privacy.keepers"></p>
+      <h2 data-text="privacy.dataHeading"></h2>
+      <p data-text="privacy.account"></p>
+      <p data-text="privacy.calendars"></p>
+      <p data-text="privacy.technical"></p>
+      <h2 data-text="privacy.groundHeading"></h2>
+      <p data-text="privacy.ground"></p>
+      <h2 data-text="privacy.seenHeading"></h2>
+      <p data-text="privacy.seen"></p>
+      <h2 data-text="privacy.suppliersHeading"></h2>
+      <p data-text="privacy.suppliers"></p>
+      <p data-text="privacy.assistant"></p>
+      <h2 data-text="privacy.keptHeading"></h2>
+      <p data-text="privacy.kept"></p>
+      <h2 data-text="privacy.rightsHeading"></h2>
+      <p data-text="privacy.rights"></p>
+      <p data-text="privacy.asking"></p>
+      <h2 data-text="privacy.complaintHeading"></h2>
+      <p data-text="privacy.complaint"></p>
+      <p class="updated" data-text="privacy.updated"></p>
+    </main>
+
     <!-- The login view (src/views/login.view.ts); its sign-in form is hidden while "Choose your
          password" or the forgotten password is shown in its place -->
     <main id="login" class="login" hidden>
@@ -97,6 +128,8 @@
           <li class="need"></li>
         </template>
       </section>
+      <!-- The way to the privacy notice, whatever the login shows -->
+      <p class="legal"><a href="#/privacy" data-text="frame.privacy"></a></p>
     </main>
 
     <!-- The frame of the application, for a signed-in person (src/views/shell.ts) -->
@@ -1091,6 +1124,8 @@
             </form>
           </dialog>
         </section>
+        <!-- Under every screen: the way to the privacy notice -->
+        <footer class="legal"><a href="#/privacy" data-text="frame.privacy"></a></footer>
       </main>
 
       <!-- The detail of one appointment, with what can be done to it

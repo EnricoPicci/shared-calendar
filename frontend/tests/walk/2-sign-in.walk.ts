@@ -1,16 +1,19 @@
 import { calendarsScreen } from './page/calendars';
-import { addressOf, frame } from './page/frame';
+import { addressOf, frame, typeAddress } from './page/frame';
 import { loginScreen } from './page/login';
 import { passwordScreen } from './page/password';
+import { privacyNotice } from './page/privacy';
 import { check, consoleIsClean } from './support/check';
 import { press, typeIn } from './support/keyboard';
+import { pageScrollsSideways, withinWidth } from './support/layout';
 import { becomes, gone, holds, keyboardOn, outOfUse, says, shown, usable } from './support/see';
 import { PASSWORDS, addressOf as mailOf, confirmationCodeOf, useReset } from './support/stack';
 import { hold, inWords, mark, openWindow, since, useBrowser, type Window } from './support/window';
 import { words } from './support/words';
 
 // "The sign-in screen" of docs/FRONTEND_WALK.md section 2: its checks 1 to 4 and those of the
-// forgotten password, 4a to 4d. One window, one person at a time.
+// forgotten password, 4a to 4d, and of the privacy notice, 4e to 4h. One window, one person at a
+// time.
 describe('2. The sign-in screen', () => {
   useReset();
   useBrowser();
@@ -182,6 +185,82 @@ describe('2. The sign-in screen', () => {
     await shown(app.root);
     await app.signOut.click();
     await shown(login.form);
+  });
+
+  check('4e', async () => {
+    const { page } = window;
+    const login = loginScreen(page);
+    const notice = privacyNotice(page);
+    const { privacy } = words.html;
+    await says(notice.fromLogin, words.html.frame.privacy);
+    await typeIn(page, login.email, mailOf('alice'));
+    await press(page, notice.fromLogin);
+    await shown(notice.root);
+    await becomes(() => addressOf(page), '#/privacy');
+    await says(notice.heading, privacy.heading);
+    await says(notice.back, words.html.common.back);
+    await becomes(() => notice.parts.allInnerTexts(), [privacy.whoHeading, privacy.dataHeading, privacy.groundHeading, privacy.seenHeading, privacy.suppliersHeading, privacy.keptHeading, privacy.rightsHeading, privacy.complaintHeading]);
+    await says(notice.updated, privacy.updated);
+    await keyboardOn(notice.heading);
+    // Alone on the page: no sign-in form, no frame.
+    await gone(login.root);
+    await gone(frame(page).root);
+    for (const paragraph of await notice.paragraphs.all()) expect(await withinWidth(paragraph)).toBe(true);
+    expect(await pageScrollsSideways(page)).toBe(false);
+  });
+
+  check('4f', async () => {
+    const { page } = window;
+    const login = loginScreen(page);
+    const notice = privacyNotice(page);
+    await press(page, notice.back);
+    await shown(login.form);
+    await gone(notice.root);
+    await holds(login.email, mailOf('alice'));
+    await login.email.fill('');
+  });
+
+  check('4g', async () => {
+    const { page } = window;
+    const login = loginScreen(page);
+    const notice = privacyNotice(page);
+    const from = mark(window);
+    await typeAddress(page, '#/privacy');
+    await page.reload();
+    await shown(notice.root);
+    await says(notice.heading, words.html.privacy.heading);
+    await gone(login.root);
+    // Nobody is signed in, and the notice asks the server for nothing.
+    expect(since(window, from).filter((request) => !request.path.startsWith('/cognito')).map(inWords)).toEqual([]);
+    await press(page, notice.back);
+    await shown(login.form);
+    await gone(notice.root);
+  });
+
+  check('4h', async () => {
+    const { page } = window;
+    const login = loginScreen(page);
+    const app = frame(page);
+    const notice = privacyNotice(page);
+    for (const who of ['alice', 'admin'] as const) {
+      await login.email.fill(mailOf(who));
+      await login.password.fill(PASSWORDS[who]);
+      await login.signIn.click();
+      await shown(app.root);
+      await shown(notice.fromFrame);
+      const address = await addressOf(page);
+      await notice.fromFrame.click();
+      await shown(notice.root);
+      await gone(app.root);
+      await becomes(() => addressOf(page), '#/privacy');
+      await notice.back.click();
+      await shown(app.root);
+      await gone(notice.root);
+      await becomes(() => addressOf(page), address);
+      await says(app.username, mailOf(who));
+      await app.signOut.click();
+      await shown(login.form);
+    }
   });
 
   // The answers the checks ask for: the wrong password of check 1, the address with no account

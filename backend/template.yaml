@@ -168,6 +168,8 @@ Resources:
               <p>You will be asked to choose your own password, then you can accept or decline the
               invitation. The temporary password works once and expires in 7 days.</p>
               <p>If you did not expect this e-mail, ignore it.</p>
+              <p>How your personal data is handled:
+              <a href="${PageAddress}#/privacy">${PageAddress}#/privacy</a></p>
           - !Ref AWS::NoValue
       # At MailStage 'on' the invitation's words come from the invitation function below, in the
       # person's or the installation's language (docs/MULTILANGUAGE_ARCHITECTURE.md section 7):

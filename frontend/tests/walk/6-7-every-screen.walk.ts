@@ -7,6 +7,7 @@ import { detailDialog } from './page/detail';
 import { frame, headerPieces } from './page/frame';
 import { meScreen } from './page/me';
 import { passwordScreen } from './page/password';
+import { privacyNotice } from './page/privacy';
 import { settingsScreen } from './page/settings';
 import { usersScreen } from './page/users';
 import { weekScreen } from './page/week';
@@ -309,6 +310,13 @@ describe('6.7 Every screen, in the language and at the width of the run', () => 
     const all = allCalendarsScreen(page);
     const seen = looks(superuser, 'superuser');
     await seen.at('the sign-in screen');
+    // The privacy notice, read from the sign-in screen.
+    const notice = privacyNotice(page);
+    await notice.fromLogin.click();
+    await says(notice.heading, words.html.privacy.heading);
+    await seen.at('the privacy notice');
+    await notice.back.click();
+    await gone(notice.root);
     await signIn(superuser, 'superuser');
     await says(all.heading, words.html.all.heading);
     await shown(all.row('Studio Bruno'));

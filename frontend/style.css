@@ -58,6 +58,20 @@ fieldset.clock label { min-width: 0; }
 .forgot-password .failure:empty { display: none; }
 .forgot-password .actions { justify-content: flex-start; }
 
+/* The privacy notice: a column of text, alone on the page. While it is on show, the login and
+   the frame, which follow it in the page, are not drawn. */
+.privacy { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; line-height: 1.5; overflow-wrap: anywhere; }
+.privacy h1 { font-size: 1.4rem; margin: 1rem 0 0.5rem; }
+.privacy h1:focus { outline: none; }
+.privacy h2 { font-size: 1.05rem; margin: 1.5rem 0 0.25rem; }
+.privacy p { margin: 0.5rem 0 0; }
+.privacy .back { color: #1d5fd1; }
+.privacy .updated { margin-top: 1.5rem; font-size: 0.85rem; color: #52606d; }
+.privacy:not([hidden]) ~ * { display: none; }
+/* The link to the privacy notice, under the login and under every screen */
+.legal { margin: 1.5rem 0 0; font-size: 0.85rem; }
+.legal a { color: #52606d; }
+
 /* The frame: the header with who is signed in, the navigation, the screen */
 .bar { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 1rem; background: #1f2933; color: #fff; }
 .bar .calendar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.75; }

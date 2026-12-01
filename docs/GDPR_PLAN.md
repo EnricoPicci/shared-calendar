@@ -279,7 +279,9 @@ Documents only, written here and finished by the Product Owner with the lawyer.
 
 ### Step y6 — The release
 
-Only when asked. `main` merged into `gdpr` if it has moved; the full regression (`verify`,
+Only when asked. **Before anything else**, the Product Owner writes who runs the platform in
+`frontend/src/texts/operator.ts`, in the place of the two texts between square brackets that
+step y2 left there: the release does not go out while the notice names nobody. `main` merged into `gdpr` if it has moved; the full regression (`verify`,
 every journey, the whole walk, `smoke` locally); `gdpr` merged into `main`; the API deployed,
 then the page (`npm run deploy`, each only on an explicit instruction); the Hello World
 messages already in the cloud deleted once (F1), by a command the step writes and the

@@ -1,4 +1,4 @@
-import type { CalendarSummary, Language, MyCalendar, PersonResponse, Role } from '@shared-calendar/shared';
+import { PRIVACY_HASH, type CalendarSummary, type Language, type MyCalendar, type PersonResponse, type Role } from '@shared-calendar/shared';
 import { combineLatest, fromEvent, merge, Subject, Subscription, type Observable } from 'rxjs';
 import { distinctUntilChanged, filter, map, skip, startWith, take } from 'rxjs/operators';
 import { AllCalendarsScreen } from '../logic/all-calendars.screen';
@@ -591,6 +591,10 @@ export function mountShell(
   // session stream then notifies null. Cognito is told after, and its answer is shown nowhere.
   find('#app .sign-out').onclick = () => logout.logout();
 
+  // The address the person was at before the privacy notice, which its "Back" leads to: the last
+  // one typed or followed, or the one the frame put in its place, which sends no event.
+  let before = '#/';
+
   // What the login says the next time it is shown: "Password changed" after a change, or that
   // the account was ended with its last calendar, set below and given to the login view once, in
   // the words of the language in use.
@@ -816,6 +820,8 @@ export function mountShell(
       .subscribe(() => {
         const me = known();
         const hash = window.location.hash;
+        // While the privacy notice is read the frame stays as it is, and so does the address.
+        if (hash === PRIVACY_HASH) return;
         const place = placeIn(hash);
         let address: string;
         if (me !== null && !me.superuser && lacksDetails(me)) {
@@ -831,6 +837,7 @@ export function mountShell(
           else address = stand(chosen.calendarId, () => open(chosen, account, renamed)).go(chosen.calendarId === place.calendarId ? place.path : '');
         }
         if (window.location.hash !== address) window.history.replaceState(null, '', address);
+        before = address;
       });
 
     session.add(() => {
@@ -936,6 +943,26 @@ export function mountShell(
     return arrival;
   };
 
+  // The privacy notice, on show for as long as the address is its own, for anybody: the login or
+  // the frame stays under it, hidden by the style sheet, and is found again as it was. "Back"
+  // leads to the address the person was at before, or to the page's start for a person who
+  // arrived at the notice from a mail. The heading takes the keyboard, so that a screen reader
+  // starts reading there (docs/GDPR_ANALYSIS.md section 6, G1).
+  const privacy = find('#privacy');
+  const back = find<HTMLAnchorElement>('#privacy .back');
+  const reading = fromEvent(window, 'hashchange')
+    .pipe(startWith(null))
+    .subscribe(() => {
+      const hash = window.location.hash;
+      const asked = hash === PRIVACY_HASH;
+      if (asked) back.setAttribute('href', before);
+      else if (hash !== '') before = hash;
+      if (asked && privacy.hidden) {
+        privacy.hidden = false;
+        find('#privacy h1').focus();
+      } else if (!asked) privacy.hidden = true;
+    });
+
   // What is on screen: the login view, or one person's frame.
   let current: Subscription | undefined;
 
@@ -963,6 +990,9 @@ export function mountShell(
   subscription.add(() => {
     current?.unsubscribe();
     filled.unsubscribe();
+    reading.unsubscribe();
+    privacy.hidden = true;
+    back.setAttribute('href', '#/');
     loginRoot.hidden = true;
     frame.hidden = true;
   });

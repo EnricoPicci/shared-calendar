@@ -23,13 +23,15 @@ describe('index.html', () => {
   it('starts with everything hidden: the script decides what is shown', () => {
     loadPage();
     const top = [...document.body.children];
-    expect(top.map((element) => element.id)).toEqual(['login', 'app']);
+    expect(top.map((element) => element.id)).toEqual(['privacy', 'login', 'app']);
     expect(top.every((element) => (element as HTMLElement).hidden)).toBe(true);
   });
 
   it('every screen of the frame has an id and starts hidden; the navigation and the lists start empty', () => {
     loadPage();
-    const screens = [...document.querySelectorAll<HTMLElement>('#app main.screen > :not(template)')];
+    // After the screens, the footer with the link to the privacy notice, which is no screen.
+    expect(document.querySelector('#app main.screen > :last-child')!.matches('footer.legal')).toBe(true);
+    const screens = [...document.querySelectorAll<HTMLElement>('#app main.screen > :not(template, footer)')];
     expect(screens.map((element) => element.id)).toEqual(['calendars', 'all-calendars', 'details', 'week', 'appointments', 'settings', 'users', 'availability', 'password', 'me']);
     expect(screens.every((element) => element.hidden)).toBe(true);
     expect(document.querySelector('#app .nav')!.children).toHaveLength(0);

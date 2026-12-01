@@ -190,7 +190,8 @@ describe('the invitation', () => {
       '<div lang="en"><p>Hello, you have been invited to a shared calendar.</p>\n' +
         '<p>Sign in at <a href="https://calendar.example.com">https://calendar.example.com</a> with your e-mail address, {username}, and this temporary password: {####}.</p>\n' +
         '<p>You will be asked to choose your own password, then you can accept or decline the invitation. The temporary password works once and expires in 7 days.</p>\n' +
-        '<p>If you did not expect this e-mail, ignore it.</p></div>',
+        '<p>If you did not expect this e-mail, ignore it.</p>\n' +
+        '<p>How your personal data is handled: <a href="https://calendar.example.com#/privacy">https://calendar.example.com#/privacy</a></p></div>',
     );
     expect(mail.html).not.toContain('Username');
     expect(mail.html).not.toContain('Administrator');
@@ -213,7 +214,8 @@ describe('the invitation', () => {
       '<div lang="it"><p>Buongiorno, ha ricevuto un invito a un calendario condiviso.</p>\n' +
         '<p>Acceda da <a href="https://calendar.example.com">https://calendar.example.com</a> con il suo indirizzo e-mail, {username}, e con questa password temporanea: {####}.</p>\n' +
         "<p>Le verrà chiesto di scegliere una password sua, poi potrà accettare o rifiutare l&#39;invito. La password temporanea vale una sola volta e scade dopo 7 giorni.</p>\n" +
-        '<p>Se non si aspettava questa e-mail, la ignori.</p></div>',
+        '<p>Se non si aspettava questa e-mail, la ignori.</p>\n' +
+        '<p>Come sono trattati i suoi dati personali: <a href="https://calendar.example.com#/privacy">https://calendar.example.com#/privacy</a></p></div>',
     );
   });
 
@@ -258,8 +260,9 @@ describe('the invitation to a person who has an account, and the closing mail', 
   it('the invitation says that one is waiting and where to sign in, and names no calendar and no inviter', () => {
     const mail = waitingInvitationMailText('en', { page: 'https://calendar.example.com' });
     expect(mail.subject).toBe('An invitation is waiting for you');
-    expect(mail.text).toBe(`Hello, you have been invited to a calendar. Sign in at https://calendar.example.com to accept or decline.\n\n${MAIL_FOOTER}\n`);
-    expect(mail.html.split('\n')).toHaveLength(2);
+    expect(mail.text).toBe(`Hello, you have been invited to a calendar. Sign in at https://calendar.example.com to accept or decline.\n\nHow your personal data is handled: https://calendar.example.com#/privacy\n\n${MAIL_FOOTER}\n`);
+    expect(mail.html.split('\n')).toHaveLength(3);
+    expect(waitingInvitationMailText('it', { page: 'https://calendar.example.com' }).text).toContain('Come sono trattati i suoi dati personali: https://calendar.example.com#/privacy');
   });
 
   it('the closing mail names the calendar in its subject and its file in its body, one appointment and several', () => {

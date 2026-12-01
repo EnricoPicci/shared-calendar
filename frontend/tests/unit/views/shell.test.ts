@@ -931,6 +931,67 @@ describe('the navigation', () => {
     vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockRestore();
   });
 
+  it('the privacy notice is on show at #/privacy for a person who is not signed in, with "Back" to the page\'s start, and goes with the address', async () => {
+    const { loginRoot } = mounted();
+    const notice = find('#privacy');
+    expect(notice.hidden).toBe(true);
+    expect(find<HTMLAnchorElement>('#login .legal a').getAttribute('href')).toBe('#/privacy');
+
+    window.location.hash = '#/privacy';
+    await vi.waitFor(() => expect(notice.hidden).toBe(false));
+    expect(find('#privacy h1').textContent).toBe('Privacy notice');
+    expect(document.activeElement).toBe(find('#privacy h1'));
+    expect(find('#privacy .back').getAttribute('href')).toBe('#/');
+    // The login stays as it was, under the notice.
+    expect(loginRoot.hidden).toBe(false);
+
+    window.location.hash = '#/';
+    await vi.waitFor(() => expect(notice.hidden).toBe(true));
+    expect(loginRoot.hidden).toBe(false);
+  });
+
+  it('the privacy notice read from a calendar leaves the frame as it is: the address is not put right, "Back" leads to the screen left, and the week is not loaded again', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
+    const { frame } = mounted(ALICE);
+    await weekDrawn();
+    const drawn = days()[0];
+    const week = window.location.hash;
+    const notice = find('#privacy');
+    expect(find<HTMLAnchorElement>('#app .legal a').getAttribute('href')).toBe('#/privacy');
+
+    window.location.hash = '#/privacy';
+    await vi.waitFor(() => expect(notice.hidden).toBe(false));
+    expect(window.location.hash).toBe('#/privacy');
+    expect(find('#privacy .back').getAttribute('href')).toBe(week);
+    expect(frame.hidden).toBe(false);
+
+    window.location.hash = week;
+    await vi.waitFor(() => expect(notice.hidden).toBe(true));
+    expect(find('#week').hidden).toBe(false);
+    expect(days()[0]).toBe(drawn);
+    expect(apiCalls()).toHaveLength(1);
+  });
+
+  it('"Back" of the privacy notice leads to the address the frame chose at the landing, not to the one signed in at', async () => {
+    fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
+    mounted(ALICE);
+    await weekDrawn();
+    const landed = window.location.hash;
+    expect(landed).toBe('#/calendars/01M6DMBE00CA1ENDAR00000001/week');
+    window.location.hash = '#/privacy';
+    await vi.waitFor(() => expect(find('#privacy').hidden).toBe(false));
+    expect(find('#privacy .back').getAttribute('href')).toBe(landed);
+  });
+
+  it('ending the shell while the privacy notice is on show hides it, and puts "Back" as it was', async () => {
+    mounted(ALICE);
+    window.location.hash = '#/privacy';
+    await vi.waitFor(() => expect(find('#privacy').hidden).toBe(false));
+    shell?.unsubscribe();
+    expect(find('#privacy').hidden).toBe(true);
+    expect(find('#privacy .back').getAttribute('href')).toBe('#/');
+  });
+
   it('an unknown address typed while the week is on show is put right, and the week is neither left nor loaded again', async () => {
     fetchMock.mockResolvedValueOnce(json(200, winterWeek()));
     mounted(ALICE);
