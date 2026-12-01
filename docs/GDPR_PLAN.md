@@ -1,6 +1,9 @@
 # Shared calendars: the GDPR changes (implementation plan)
 
-**Version:** v1 (2026-12-01): the plan, from the decisions of `docs/GDPR_ANALYSIS.md` section 9.
+**Version:** v2 (2026-12-01): the five proposals decided by the Product Owner (section 2); a
+calendar's own notice is a text typed in the application, not a web address, which changes
+finding F5 and step y3. v1 (2026-12-01): the plan, from the decisions of
+`docs/GDPR_ANALYSIS.md` section 9.
 **Brief:** `prompts/19-gdpr/gdpr-g01-the-problem.md`; the analysis it asked for is
 `docs/GDPR_ANALYSIS.md`, and this plan builds its section 6.
 **Governed by:** `docs/ARCHITECTURE.md`, `docs/MULTI_CALENDAR_ARCHITECTURE.md`,
@@ -22,7 +25,8 @@ documents beside it:
 - **The postal address optional** (G4): an invitation is accepted with the two names alone.
 - **A privacy notice** (G1): one page of the platform, in English and Italian, readable
   without signing in, linked from every screen and from the two invitation mails. A calendar
-  may add the web address of a notice of its own, shown inside it and on its invitation.
+  may add a notice of its own, a text its Administrator types, shown inside it and on its
+  invitation.
 - **Retention** (G2): a daily job deletes, calendar by calendar, the appointments whose day
   is more than 24 months ago and the calendar events older than 60 days.
 - **The documents** (O1 to O4): the notice's text, a register of processing, the page of the
@@ -46,15 +50,21 @@ The Product Owner's decisions, numbered as in `docs/GDPR_ANALYSIS.md` section 9:
 | 7 | 24 months is one value for the platform, not a setting of each calendar. |
 | 8 | The appointments of a person who left or was removed are deleted after the 24 months, like the others. |
 
-**Proposed by this plan, to confirm before the step that needs each:**
+**The plan's five proposals, decided by the Product Owner on 2026-12-01:**
 
-| # | Proposal | Step |
+| # | Decision | Step |
 |---|---|---|
-| P1 | A calendar's own notice is a **web address** (`https`, at most 500 characters), not a text: nothing to translate, nothing to keep in step. | y3 |
+| P1 | A calendar's own notice is **a text typed in the application** by its Administrator (the proposal was a web address; a business may have no site). | y3 |
 | P2 | **Calendar events live 60 days.** Nothing reads them yet (`docs/SHARED_CALENDAR_SPEC.md` section 15: an outbox for notifications that do not exist); 60 days leaves room to build them. | y4 |
-| P3 | **The notice's text is drafted in step y2**, in both languages, from `docs/GDPR_ANALYSIS.md` section 8 row O2, and marked as a draft in the plan until the lawyer has read it. The release does not wait for the lawyer while you are the only Administrator. | y2 |
+| P3 | **The notice's text is drafted in step y2**, in both languages, from `docs/GDPR_ANALYSIS.md` section 8 row O2, read by the Product Owner and then by the lawyer. The release does not wait for the lawyer while the Product Owner is the only Administrator. | y2 |
 | P4 | **The operator's name and contact in the notice are texts**, in `frontend/src/texts/`, not parameters of the deployment: there is one installation. | y2 |
 | P5 | **The release is `v4.2.0`**, the API then the page. | y6 |
+
+**What P1 leaves to this plan**, proposed here and built so unless said otherwise: the notice
+is **one text**, in the language or languages its Administrator chooses to write, at most
+5 000 characters, shown as plain text exactly as typed. Not one text per language of the
+page: the Administrator knows which languages their people read, and the application has
+nothing to translate or to keep in step.
 
 ## 3. What planning found
 
@@ -94,15 +104,22 @@ words used before the function answers, gains the same sentence. The mailer's in
 no calendar (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5.4) and keeps naming none: it
 carries the platform's notice only.
 
-**F5. A calendar's own notice (y3).** The person must see it before Accept, and the
-invitations a person sees come from `GET /me` (`MyInvitation` and `MyCalendar` in
-`shared/src/person.ts`: the calendar's identifier, name and role). So the address is an
-attribute of the calendar's item, answered in both lists as `privacyUrl` (`null` for none),
-and written by `PUT /calendars/{calendarId}` (`renameCalendar`, the Administrator or a
-super-user), whose body gains the optional field. No new route, function or permission. The
-link opens in a new tab; the page's content policy (`frontend/template.yaml`) restricts what
-the page loads, not where a link leads. The assistant has no tool for it: it stays in the
-pages (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 3.1 gains the row).
+**F5. A calendar's own notice (y3).** The person must be able to read it before Accept, and
+the invitations a person sees come from `GET /me` (`MyInvitation` and `MyCalendar` in
+`shared/src/person.ts`: the calendar's identifier, name and role). A text of up to 5 000
+characters per calendar does not belong in that answer, which is read after every sign-in:
+each of the two lists gains only `hasPrivacyNotice`, and the text is read when asked, by a
+new route, `GET /calendars/{calendarId}/privacy`. Like accepting and declining, that route
+cannot ask the gate, since an invited person is nothing on the calendar yet: it answers a
+super-user and a person whose link to the calendar is `accepted` or `pending`, and `404` to
+anybody else, as for a calendar that does not exist. It joins the function `read` in
+`FUNCTION_ROUTES`, whose role already reads the table `calendar`. The text is an attribute of
+the calendar's item, written by `PUT /calendars/{calendarId}` (`renameCalendar`, the
+Administrator or a super-user), whose body gains the optional field; `null` takes it away. It
+is a calendar's data, like its name, not one of the page's texts: the rule of the root
+`CLAUDE.md` on texts does not apply to it, and the page shows it as text, never as HTML. The
+eraser deletes it with the calendar's item. The assistant has no tool for it and never reads
+it: it stays in the pages (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 3.1 gains the row).
 
 **F6. What the job deletes (y4).** A calendar's appointments are one partition,
 `CAL#<calendarId>#APPT`, sorted by start: "older than the cut" is one `Query` with
@@ -162,7 +179,7 @@ deployed before step y6.
 |---|---|---|
 | y1 | Hello World's week; the address optional | shared, back end, page, template |
 | y2 | The platform's notice: the page, the link on the screens and in the invitations | page, shared texts, back end, template |
-| y3 | A calendar's own notice | shared, back end, page |
+| y3 | A calendar's own notice | shared, back end, page, the function groups |
 | y4 | Retention: the daily job | shared, back end, template |
 | y5 | The documents: register, breach page, what the lawyer is asked | documents only |
 | y6 | The release `v4.2.0` | merge, regression, deploy when asked |
@@ -206,19 +223,24 @@ deployed before step y6.
 
 ### Step y3 — A calendar's own notice
 
-- `shared/`: `PrivacyUrl` (P1); the body of `PUT /calendars/{calendarId}` gains it, optional,
-  `null` to take it away; `MyCalendar`, `MyInvitation` and the super-user's list answer it.
-- Back end: the calendar's item keeps `privacyUrl`; `renameCalendar` writes the name, the
-  address or both; `GET /me` and `GET /calendars` answer it (F5).
-- Page: the Administrator's field beside the calendar's name; the link "Privacy of this
-  calendar" in the frame when the calendar has one, and on the invitation, before Accept and
-  Decline.
-- Documents: `docs/ARCHITECTURE.md` sections 4 and 5.3, `docs/MULTI_CALENDAR_ARCHITECTURE.md`
-  sections 7.1 and 9.1, `docs/FRONTEND_SERVICES.md` and `docs/FRONTEND_ARCHITECTURE.md`,
+- `shared/`: `PrivacyNotice` (plain text, 1 to 5 000 characters after trimming, line feeds
+  kept, no other control character, as the postal address); the body of
+  `PUT /calendars/{calendarId}` gains it, optional, `null` to take it away; `MyCalendar`,
+  `MyInvitation` and the super-user's list gain `hasPrivacyNotice`; the answer of the new
+  route.
+- Back end: the calendar's item keeps `privacyNotice`; `renameCalendar` writes the name, the
+  notice or both; the handler of `GET /calendars/{calendarId}/privacy`, in the function
+  `read`, with its lint entry (F5).
+- Page: the Administrator's field, with its count of characters, beside the calendar's name;
+  the link "Privacy of this calendar", in the frame when the calendar has a notice and on the
+  invitation before Accept and Decline, which opens the text in a dialog.
+- Documents: `docs/ARCHITECTURE.md` sections 4, 5.3 and 7.1, `docs/MULTI_CALENDAR_ARCHITECTURE.md`
+  sections 7.1, 9.1 and 12.1, `docs/FRONTEND_SERVICES.md` and `docs/FRONTEND_ARCHITECTURE.md`,
   `docs/CONVERSATIONAL_ARCHITECTURE.md` section 3.1.
 - **Acceptance:** `typecheck`, `lint`, `test:unit`; the journeys of a calendar's life and of
-  the two Administrators (one calendar's address is never answered to the other's people),
-  with their pages; the walk of "Calendars" with an invitation, and of the Administrator's
+  the two Administrators (a calendar's notice is `404` to the other calendar's people, read
+  by an invited person, gone for a person whose invitation was withdrawn), with their pages;
+  the walk of "Calendars" with an invitation, of the frame's link and of the Administrator's
   field.
 
 ### Step y4 — Retention

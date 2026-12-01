@@ -8,7 +8,7 @@ and from the application as it stands in `docs/ARCHITECTURE.md`,
 
 | | |
 |---|---|
-| Version | v7, 2026-12-01 |
+| Version | v8, 2026-12-01 |
 | Status | An analysis with the Product Owner's decisions (section 9). Nothing here is built. A plan with steps follows |
 | Not legal advice | A consultant's reading of the law applied to the code. The points marked **(lawyer)** are confirmed by a privacy lawyer before real customers' data is entered |
 
@@ -19,6 +19,7 @@ and from the application as it stands in `docs/ARCHITECTURE.md`,
 | v5 | 2026-12-01 | The retention period confirmed at 24 months. No sentence about health practices in the contract |
 | v6 | 2026-12-01 | **Read again on the application of `v4.1.0`**: several calendars, the super-user, one account per person, two languages. Much of what was missing is built: a person types and corrects their own details, leaves a calendar, loses the account with the last calendar; a calendar is deleted whole; no name is stored in a table. The four changes stay, each smaller; the notice becomes one text of the platform, in two languages (G1) |
 | v7 | 2026-12-01 | The three points v6 left open, decided: one notice of the platform, and a calendar may add its own (G1); 24 months as one value for the platform; the appointments of a person who left wait for the 24 months like the others, so removing and leaving change nothing (G2) |
+| v8 | 2026-12-01 | A calendar's own notice is a text typed in the application, not a web address (G1; `docs/GDPR_PLAN.md` decision P1) |
 
 ---
 
@@ -165,13 +166,12 @@ accepted. The consent step sketched in `docs/EMAIL_ARCHITECTURE.md` section 5.2 
 when this is built. The platform's notice says that each calendar's Administrator answers for
 the appointments in it and is the first to ask.
 
-- **A calendar may add a notice of its own**: an optional setting of the calendar, the web
-  address of the business's own notice, typed by its Administrator. When set, it is shown as
-  a second link, "Privacy of this calendar", inside the calendar and **on the invitation
-  before Accept**, which is the moment the person decides to join. An address and not a text:
-  the business writes it once, in the languages it wants, where it already keeps its own
-  pages, and the application has nothing to translate. A calendar without one shows the
-  platform's notice alone.
+- **A calendar may add a notice of its own**: an optional text typed by its Administrator,
+  in the language or languages they choose. When there is one, a second link, "Privacy of
+  this calendar", shows it inside the calendar and **on the invitation before Accept**, which
+  is the moment the person decides to join. A text and not a web address, so that a business
+  with no site of its own can have one. A calendar without one shows the platform's notice
+  alone.
 
 ### G2. Appointments are deleted
 
