@@ -428,7 +428,7 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   journeys write the two seeded calendars and their links again after emptying the table.
 - `DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w frontend`: runs `frontend/tests/integration`
   (`login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
-  `change-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
+  `change-password.test.ts`, `forgot-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
   `invitations.test.ts`, `calendars.test.ts`, `mail.test.ts`, `mail-settings.test.ts` and `assistant.test.ts`: the services against cognito-local on 9229
   and the API on 3000, `docs/FRONTEND_SERVICES.md` section 14; the sign-out's is its section
   20.9: `alice` only, no table touched, every session it opens signed out at its end; the mail's needs
@@ -445,8 +445,10 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   appointments and ends an account left in no calendar), first
   too, so a run can follow a failed one. The people made that way: `fe-calendar`,
   `fe-calendar-b`, `fe-password`, `fe-mail`, the assistant's three, `fe-two` (a User of both
-  seeded calendars), and three in no calendar, `fe-first` (the first sign-in, given a temporary
-  password by `setTemporaryPassword`), `fe-language` and `fe-answer`.
+  seeded calendars), and four in no calendar, `fe-first` (the first sign-in, given a temporary
+  password by `setTemporaryPassword`), `fe-language`, `fe-answer` and `fe-forgot` (the forgotten
+  password: `forgot-password.test.ts` reads its code in cognito-local's data file under
+  `backend/.cognito/db`, so it runs on the machine of the stack).
   `change-password.test.ts` changes the password of `fe-password` only, never
   of `admin` or `alice`. **Four blocks invite, since an invitation is their story**
   (`docs/FRONTEND_SERVICES.md` section 14.13): `the invitation` of `login.service.test.ts`

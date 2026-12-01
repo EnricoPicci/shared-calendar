@@ -106,6 +106,7 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`frontend/profiles.md`](frontend/profiles.md) | `frontend/tests/integration/profiles.test.ts`, `profiles` |
 | [`frontend/mail.md`](frontend/mail.md) | `frontend/tests/integration/mail.test.ts`, `the mail of the calendar` |
 | [`frontend/mail-settings.md`](frontend/mail-settings.md) | `frontend/tests/integration/mail-settings.test.ts`, `the daily mail settings` |
+| [`frontend/forgot-password.md`](frontend/forgot-password.md) | `frontend/tests/integration/forgot-password.test.ts`, `forgotten password` |
 | [`frontend/first-sign-in.md`](frontend/first-sign-in.md) | `frontend/tests/integration/login.service.test.ts`, `first sign-in with a temporary password` |
 | [`frontend/invitation.md`](frontend/invitation.md) | `frontend/tests/integration/login.service.test.ts`, `the invitation` |
 | [`frontend/language.md`](frontend/language.md) | `frontend/tests/integration/language.test.ts`, `the language of a person` |
@@ -130,6 +131,7 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`backend/calendar-gate.md`](backend/calendar-gate.md) | `backend/tests/integration/calendar.test.ts`, `who may enter the calendar (the gate)` |
 | [`backend/calendar-capacity.md`](backend/calendar-capacity.md) | `backend/tests/integration/calendar.test.ts`, `the capacity of a type (AC-37 to AC-44)` |
 | [`backend/calendar-time-step.md`](backend/calendar-time-step.md) | `backend/tests/integration/calendar.test.ts`, `times on 5-minute steps and windows of whole hours (AC-45 to AC-52)` |
+| [`backend/calendar-in-the-way.md`](backend/calendar-in-the-way.md) | `backend/tests/integration/calendar.test.ts`, `an appointment in the way of a change to one date (AC-25 on the other routes of a date)` |
 | [`backend/calendar-two-calendars.md`](backend/calendar-two-calendars.md) | `backend/tests/integration/calendar.test.ts`, `two calendars, each with its own data (the calendar in the path)` |
 | [`backend/two-administrators.md`](backend/two-administrators.md) | `backend/tests/integration/two-administrators.test.ts`, `two Administrators who must not see each other` |
 | [`backend/calendar-life.md`](backend/calendar-life.md) | `backend/tests/integration/calendar-life.test.ts`, `the life of a calendar: created, renamed, deleted, and nothing of it left` |

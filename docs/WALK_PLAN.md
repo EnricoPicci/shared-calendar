@@ -1,6 +1,6 @@
 # Shared Calendar: a faster walk, as safe as today's (plan)
 
-**Version:** v12 (2026-12-01): step k8 done, its note under the step: the levels as arguments of the one command, `-- --changed` choosing from the files of a change, the mark `[T]` on thirteen checks with the lint that keeps it true, the documents; the times of the levels measured (section 7.3); block 4 stops here for review, before step k9. v11 (2026-12-01): step k7 done, its note under the step: section 6.7 walked by two files, the phone's checks at 390, the scripts of the release gone; the whole walk 7 min 12 s with section 6.6, and block 3 ends at the stop for review. v10 (2026-12-01): step k6 done, its note under the steps k4 to k6: sections 5 and 6.1 to 6.6 walked by seven files, 57 checks in about 50 seconds, section 6.6 with its restarts 40 seconds more. v9 (2026-12-01): step k5 done, its note under the steps k4 to k6: section 4 walked by ten files, 112 checks in about a minute and a half. v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+**Version:** v13 (2026-12-01): step k9 done, its note under the step: the cases of section 4.3 in the journeys, the journey of the forgotten password, the tests of the page asked for after step k8, the mark `[T]` on eight more checks (twenty-one in all); **the plan is finished**. v12 (2026-12-01): step k8 done, its note under the step: the levels as arguments of the one command, `-- --changed` choosing from the files of a change, the mark `[T]` on thirteen checks with the lint that keeps it true, the documents; the times of the levels measured (section 7.3); block 4 stops here for review, before step k9. v11 (2026-12-01): step k7 done, its note under the step: section 6.7 walked by two files, the phone's checks at 390, the scripts of the release gone; the whole walk 7 min 12 s with section 6.6, and block 3 ends at the stop for review. v10 (2026-12-01): step k6 done, its note under the steps k4 to k6: sections 5 and 6.1 to 6.6 walked by seven files, 57 checks in about 50 seconds, section 6.6 with its restarts 40 seconds more. v9 (2026-12-01): step k5 done, its note under the steps k4 to k6: section 4 walked by ten files, 112 checks in about a minute and a half. v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
 standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
 (section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
 written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
@@ -243,6 +243,9 @@ promises, and no test presses Tab.
 For these the tests of the page are there and the journey's case is missing. Step k9 adds the
 case to a journey; the check then stays for its browser part, or takes the mark `[T]` when it
 has none.
+
+**As it turned out (step k9):** every case of the table is in a journey; of its checks, 25, 30
+and 104 took the mark. The note of step k9 says where each case is and why the others stay.
 
 | Checks | The case no journey has |
 |---|---|
@@ -506,7 +509,7 @@ are estimates, **to be replaced by measures in the "As done" of steps k1, k2 and
 | The whole English walk | Not run alone | **10 minutes, measured** (step k1) | **6 min 29 s, measured**, section 6.6 left out |
 | The texts' walk | The record of `v3.1.0`: section 18 at two widths, a script written for it, most of a session | About 15 minutes, the scripts of 6.7 and the two looks | **1 min 27 s, measured** |
 | The screen's walk | A script written for the step each time: 10 to 20 minutes | The kept script of the section: about 5 minutes with its set-up | **39 s to 1 min 59 s, measured** ("appointments", "users", "week") |
-| By hand, by a person, whole | Not measured; a day's work | The same | Shorter by the thirteen `[T]` checks |
+| By hand, by a person, whole | Not measured; a day's work | The same | Shorter by the `[T]` checks: thirteen after step k8, twenty-one after step k9 |
 
 The cost of the plan, as honestly as it can be said before starting: k1 and k2 are a session
 each; k3 to k7 rewrite about 5,000 lines against a live stack, section by section, and are
@@ -1187,6 +1190,87 @@ walk and walks it.
   their row, by the rule of section 5.4.
 - **Check:** the journeys the step changes, run alone; their pages checked with the skill
   `explain-journey`.
+
+**As done, step k9 (2026-12-01).** Every case of section 4.3 is in a journey, the forgotten
+password has a journey of its own, and the tests of the page that the note of step k8 proposed
+for checks 16, 72, 89, 98, 145, 174 and 185 are written, as the Product Owner asked with the
+step. Eight more checks took the mark `[T]`: 16, 25, 30, 98, 104, 145, 174 and 185. Twenty-one
+checks are marked. No file of `frontend/src`, `backend/src` or `shared/src` changed, and no
+check of the walk was reworded.
+
+- **The cases in `backend/tests/integration/calendar.test.ts`** (117 tests, 105 before; the
+  file alone runs in about 20 seconds):
+
+  | Checks | The case | The block, and the test |
+  |---|---|---|
+  | 25, 27, 30 | A User's own change refused: `user_busy` onto an hour the Administrator booked for them, `booking_notice_too_short`, the limit | `change (route 20)`: "dave’s own change is refused as a booking would be: …" |
+  | 26, 104 | No slot under the notice, none past the horizon, the Administrator offered them all | `booking (route 17)`: "what the view offers follows the settings: …" |
+  | 104 | The horizon is each calendar's own: 7 days in the first take alice's slots there and leave the second's | the block of the two calendars, its second test, whose name gained that sentence |
+  | 29 | "Until when" follows the cancellation notice, and the note's route still answers | `listing, note and cancel`: "until when dave may cancel follows the setting: …" |
+  | 137 | A pattern that ends at 24:00, created, changed to it, stored, listed and in the view | `weekly patterns (routes 7–10)`: "a pattern may end at 24:00: …" |
+  | 139 | A pattern's hours changed, and the pattern deleted, each refused for an appointment in the way | `booking (route 17)`: "the pattern’s hours changed to start at 10:00, and the pattern deleted, …" |
+  | 153 | The day's own hours saved shorter, the return to the weekly patterns and the deletion of an extra window, each refused, then accepted once the appointments are cancelled | a block of its own, `an appointment in the way of a change to one date (AC-25 on the other routes of a date)`, six tests, with the throw-away User `way-alice` |
+  | 174, 187 | The Administrator refused as a User is: `user_busy` over a part of the User's own hour, `outside_availability` before, across the end of and outside the window | `booking (route 17)`: "the Administrator is refused too: …" |
+  | 185 | The Administrator's view of the window at five past the hour | `AC-45`, which now asks both the User and the Administrator, and whose name says so |
+
+  The three new tests of the block of the booking stand after its sixteenth and before its
+  last, which counts one event a booking: they book nothing.
+- **Check 98** in `backend/tests/integration/two-administrators.test.ts`, its test 5: the
+  Administrator's view of the hour a User is busy in the other calendar still offers that
+  hour. The test's name says so.
+- **Checks 4b and 4c**: `frontend/tests/integration/forgot-password.test.ts`, new, six tests
+  against the local Cognito with the throw-away account `fe-forgot`: an address with no
+  account answered as one that has it, a wrong code, a password the rule refuses not sent,
+  the right code, the new password signing in and the old one not, the code spent.
+  **It reads the code where the walk reads it**, with `confirmationCodeOf` of
+  `frontend/tests/walk/support/stack.ts`: the emulator sends no mail and keeps the code in
+  its data file, so a journey imports a helper of the walk, which the plan did not foresee.
+  The other way round, a second copy of the reader, was worse.
+- **The tests of the page**, 3764 unit tests in the front end (3757 before), coverage as before:
+  - `shell.test.ts`: a booking refused `user_busy` by an appointment the page did not have,
+    with the week read again behind the open dialog (16); an empty date and a date before
+    today with a day on show (145); the form of the password empty again after the week, and
+    at `#/password` outside a calendar (89); the Administrator's week with a window at five
+    past the hour (185, and the page's side of 98);
+  - `assistant.screen.test.ts` and `assistant.view.test.ts`: a message while a proposal waits
+    answered with a new proposal (72).
+- **The marks.** Three readers again, each given the checks' text, the rule and the tests,
+  and asked to refuse in doubt.
+
+  | Check | Mark | Why |
+  |---|---|---|
+  | 16, 25, 30, 98, 145, 185 | Yes | Every thing asked is proved, the page's side and the server's |
+  | 104 | Yes | The reader refused it for one thing, that the other calendar's week stays as it was; the case of the two calendars above was added for it |
+  | 174 | Yes | The journey is the walk's very case. The sentence and the open dialog are proved by tests of the neighbouring cases on the same path, with no single test of the page for the Administrator's refusal: the weakest of the eight |
+  | 26 | No | It leaves the notice at 720 hours, and check 27 puts it back: marked, a person who skipped 27 too would walk on with it. As 175 and 178 in step k8 |
+  | 27 | No | Its first step undoes what check 26 left |
+  | 72 | No | Its proof is whole, but its two messages are counted by checks 73 to 76 ("2 messages left today" to the limit) |
+  | 89 | No | Its proof is whole, but it signs in and leaves the form that check 90 types into, as check 2 does for check 3 |
+  | 29, 139, 153 | No | Each makes or undoes what a later check needs; the journeys now hold their server's side |
+  | 137, 187, 4b, 4c | No | Each keeps a part for the browser: the keyboard, the dialog, the screen of the sign-in |
+
+  Checks 26 and 27, 72 and 89 could take the mark if the walk's text moved a step from one
+  check to the next (the value put back inside 26, the sign-in inside 90, the count of 73 to
+  76 not resting on 72). That rewords checks and their files, and was not done here.
+- **Not asked for and not done:** check 77, which the note of step k8 named with the others
+  and the Product Owner's list left out.
+- **The pages**, written and checked with the skill `explain-journey`: new
+  `docs/journeys/backend/calendar-in-the-way.md` and `docs/journeys/frontend/forgot-password.md`;
+  refreshed `backend/calendar-booking.md` (tests 17 to 19 new, the last now test 20),
+  `backend/calendar-time-step.md`, `backend/calendar-two-calendars.md`,
+  `backend/two-administrators.md`; `docs/journeys/README.md` and the people of
+  `docs/journeys/concepts.md`. The blocks of the weekly patterns, of the listing and of the
+  change have no page yet (`docs/journeys/PLAN.md`), so their new tests have none either.
+- **Documents.** `docs/FRONTEND_WALK.md` v30 (the eight marks, their rows in section 9).
+  `docs/FRONTEND_SERVICES.md` v23 (section 14.15, the journey of the forgotten password).
+  `docs/COMMANDS.md` section 4, `docs/FOLDER_STRUCTURE.md` and `frontend/CLAUDE.md`: the new
+  file among the page's journeys.
+- **The check.** `npm run typecheck`, `npm run lint` and `npm run test:unit` green at the
+  root. Run alone and green: `backend/tests/integration/calendar.test.ts` (117),
+  `backend/tests/integration/two-administrators.test.ts` (10),
+  `frontend/tests/integration/forgot-password.test.ts` (6). The walk was not run: no file of
+  the page and none of the walk changed. The local tables were put back with
+  `npm run walk:reset -w frontend` after the calendar's journeys emptied them.
 
 ---
 

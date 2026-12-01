@@ -278,6 +278,18 @@ describe('mountAssistant', () => {
       expect(changes().map((row) => [row.querySelector('.summary')!.textContent, row.querySelector('.outcome')!.textContent])).toEqual([['first', 'Done'], ['second', 'Not done. This time is full: there is no place left.']]);
     });
 
+    it('a waiting proposal that a new one takes the place of: the same block with the new change alone, its two buttons in use, and a press reaches the screen once', () => {
+      const { assistant$, screen } = mounted(opened({ proposal: proposal({ actions: [{ summary: 'first', outcome: '' }, { summary: 'second', outcome: '' }] }) }));
+      const block = one('.proposal');
+      assistant$.next(opened({ proposal: proposal({ actions: [{ summary: 'asked again', outcome: '' }] }) }));
+      expect(one('.proposal')).toBe(block);
+      expect([block.hidden, one('.asks').textContent, one('.proposal .actions').hidden]).toEqual([false, 'Shall I make this change?', false]);
+      expect(changes().map((row) => [row.querySelector('.summary')!.textContent, row.querySelector('.outcome')!.textContent])).toEqual([['asked again', '']]);
+      expect([one('.confirm').textContent, one('.decline').textContent, one<HTMLButtonElement>('.confirm').disabled, one<HTMLButtonElement>('.decline').disabled]).toEqual(['Confirm', "Don't", false, false]);
+      one<HTMLButtonElement>('.decline').click();
+      expect(calls(screen)).toMatchObject({ decline: 1, confirm: 0 });
+    });
+
     it('no proposal any more: the block is hidden and empty, its buttons ready for the next one', () => {
       const { assistant$ } = mounted(opened({ proposal: proposal({ buttons: 'none', actions: [{ summary: 'first', outcome: 'Done' }] }) }));
       assistant$.next(opened());

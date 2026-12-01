@@ -227,7 +227,9 @@ stays at the root.
 │   │                            # super-user (with local:lambda);
 │   │                            # assistant.test.ts against the fake Claude, with claude.ts,
 │   │                            # the check that refuses the real one; change-password.test.ts,
-│   │                            # the change of one's own password at cognito-local
+│   │                            # the change of one's own password at cognito-local;
+│   │                            # forgot-password.test.ts, a code asked for and a new
+│   │                            # password set with it
 │   └── (generated, git-ignored) coverage/  dist/
 │
 └── shared/                      # ── what both import ─────────────────────────────────────
