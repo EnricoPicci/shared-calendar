@@ -2279,6 +2279,40 @@ token or address.
 - **The way back**, not needed: `git checkout v4.0.0`, the gate, the deploy, and the 42
   functions come back; no table, account or mail setting is touched either way.
 
+### 5.15 The GDPR changes, `v4.2.0` (`docs/GDPR_PLAN.md` step y6, 2026-12-01)
+
+The API and the page at `8457025`, on the branch `gdpr`; the cloud before them at `v4.1.0`
+(section 5.14), `main` unmoved since the branch began. The steps are section 2.6. Who did
+what: the operator read the change set, executed it, ran the smoke test in their own terminal
+and looked at the page; the session ran the local checks, read the change set with the
+operator, released the page on the operator's word, and saw no password, token or address.
+
+- **Y1.** `main` had not moved: nothing to merge.
+- **Y2, the full regression**, green: the release's walk, `npm run walk -w frontend --
+  release` (one check said no, 211, the walk's own fault: its End key scrolls the page now
+  that the settings hold a part below the calendar's name; the right arrow in its place, the
+  file walked again, 38 yes); `npm run smoke -w backend -- local`, 86 lines PASS; the root
+  `verify` at `8457025` on a clean tree (3209 back-end unit tests, 706 shared, 3842 of the
+  page, 368 in the journeys `verify` runs); the page's 144 journeys.
+- **Y3, the change set**, read before it was executed: **8 Add** (`RetentionFunction`,
+  `RetentionRole`, `RetentionLogGroup`, `RetentionSchedule`, `RetentionScheduleRole`,
+  `RetentionErrorsAlarm`, and the permissions of the two routes of a calendar's privacy
+  notice); **Modify**, every one with replacement `False`: the functions and their roles,
+  `HttpApi`, `MessagesTable` (its time to live), `DailyMailSchedule` with its role, and
+  `PeoplePool`, listed because it names the invitation function whose code changed;
+  `InviteMessagePermission` `Conditional`, on the pool's unchanged address. No Remove, no
+  replacement.
+- **Y4 and Y5.** `npm run deploy -w backend` by the operator, then **the smoke test in the
+  cloud: PASSED.**
+- **Y6, the page**: a second `verify`, the first being 37 minutes old, then
+  `npm run deploy -w frontend`: `No changes to deploy` for the hosting, the four files
+  uploaded, the four checks `PASS`. From outside, with no credentials: the page holds the
+  notice's part, and `GET /api/calendars/<calendarId>/privacy` answers `401`.
+
+**Open** (section 2.6): Y7, the operator's look at the deployed page; Y8, the Hello World
+messages written before this release, deleted once; Y9, the retention's first run, the
+morning after.
+
 ## 6. A person's password: what to tell them
 
 Nobody can change another person's password: not an Administrator, not a super-user, not the
