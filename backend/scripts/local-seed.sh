@@ -280,8 +280,9 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # parameter (default Europe/Rome, or --parameter-overrides) must stay its one source. The
 # functions that also read an account in Cognito get the pool, the emulator's address and the
 # dummy credentials in a section of their own: ReadFunction (the caller's own account, a
-# calendar's Administrator, the names of a calendar's Users), HelloFunction, UpdateMeFunction,
-# AcceptInvitationFunction and DeclineInvitationFunction (the caller's own account),
+# calendar's Administrator, the names of a calendar's Users), CalendarWriteFunction (the names
+# of a calendar's Users, the caller's own account after an invitation's answer), HelloFunction
+# and UpdateMeFunction (the caller's own account),
 # InviteUserFunction and ResendInvitationFunction (the invited person's account),
 # CreateCalendarFunction and InviteAdministratorFunction (the account of a
 # calendar's Administrator),
@@ -290,8 +291,7 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # for an invitation that was then not written), also get SKIP_GLOBAL_SIGN_OUT: cognito-local has no AdminUserGlobalSignOut and answers
 # "Unsupported", so no account could be ended locally; in the cloud the variable stays empty
 # and the sign-out runs (deletePerson in src/lib/cognito.ts),
-# the four appointment functions that write (the names of a calendar's Users), the three assistant functions that run tools, which run the code of those
-# routes, and the mailer and the mail route (the recipient's address).
+# the three assistant functions that run tools, which run the code of those routes, and the mailer and the mail route (the recipient's address).
 # ASSISTANT_TABLE, like CALENDAR_TABLE, reaches every function that declares it in template.yaml:
 # an assistant function gets the table's local name by declaring the variable.
 #
@@ -398,31 +398,13 @@ EOF
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
-  "BookAppointmentFunction": {
+  "CalendarWriteFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
   "ReadFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "UpdateAppointmentNoteFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "CancelAppointmentFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "ChangeAppointmentFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",
@@ -455,18 +437,6 @@ EOF
     "AWS_SECRET_ACCESS_KEY": "local"
   },
   "UpdateMeFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "AcceptInvitationFunction": {
-    "USER_POOL_ID": "$POOL_ID",
-    "COGNITO_ENDPOINT": "http://cognito:9229",
-    "AWS_ACCESS_KEY_ID": "local",
-    "AWS_SECRET_ACCESS_KEY": "local"
-  },
-  "DeclineInvitationFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
     "AWS_ACCESS_KEY_ID": "local",

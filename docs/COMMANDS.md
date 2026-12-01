@@ -148,9 +148,9 @@ in `template.yaml`. `env.local.json` sets `CALENDAR_TABLE` and `DYNAMODB_ENDPOIN
 `Parameters` section, which `sam local` applies to every function declaring the variable: a new
 calendar function needs no seed line, unless it also calls Cognito (`ReadFunction`, the nine
 routes that only read, reads there the caller's account, the Administrators' addresses and the
-Users' names; the four functions that write an appointment, `BookAppointmentFunction`,
-`UpdateAppointmentNoteFunction`, `CancelAppointmentFunction` and `ChangeAppointmentFunction`,
-read there the names in the Administrator's answer: each has its own section with
+Users' names; `CalendarWriteFunction`, the eighteen routes that write inside a calendar and
+the answers to an invitation, reads there the names in the Administrator's answer and the
+caller's own details: each has its own section with
 `USER_POOL_ID`, `COGNITO_ENDPOINT` and the dummy credentials, like
 `CreateUserFunction`; `RemoveUserFunction`, `LeaveCalendarFunction` and `EraserFunction`, which end in Cognito an
 account left with no link, each have such a section too, with `SKIP_GLOBAL_SIGN_OUT`, and so do `InviteUserFunction` and
@@ -181,11 +181,11 @@ template's default is `off`, which makes `POST /calendars/{calendarId}/mail` ans
 `MAIL_TABLE`, `SES_ENDPOINT` (the fake mail), `LAMBDA_ENDPOINT` and `MAILER_FUNCTION` (the
 mailer as `local:lambda` names it); and sections of their own for `MailerFunction` and
 `SendCalendarMailFunction`, which call Cognito. The five functions of the people of a calendar
-(`InviteUserFunction`, `ResendInvitationFunction`, `UpdateMeFunction`,
-`AcceptInvitationFunction`, `DeclineInvitationFunction`) have sections of their own too, with
+(`InviteUserFunction`, `ResendInvitationFunction`, `UpdateMeFunction`, and the answers to an
+invitation in `CalendarWriteFunction`) have sections of their own too, with
 the pool and the emulator's address; so have two of a calendar's life,
-`CreateCalendarFunction` and `InviteAdministratorFunction`. `RenameCalendarFunction` and
-`DeleteCalendarFunction` call no Cognito and need none. `Parameters` also holds
+`CreateCalendarFunction` and `InviteAdministratorFunction`. `DeleteCalendarFunction` calls no
+Cognito and needs none. `Parameters` also holds
 `ERASER_FUNCTION`, the eraser as `local:lambda` names it (`EraserFunction`), which the mailer
 starts after the closing mail of a deleted calendar: the deletion of a calendar needs
 `local:lambda` running, and its closing mail is read in the fake mail.

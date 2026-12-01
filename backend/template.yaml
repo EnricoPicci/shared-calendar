@@ -1282,76 +1282,6 @@ Resources:
                   Resource: !GetAtt MailerFunction.Arn
           - !Ref AWS::NoValue
 
-  # PUT /calendars/{calendarId} (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7.1 and 9.1, the
-  # calendar's Administrator or a super-user): gives the calendar a new name. It reads the calendar
-  # table (the gate, the calendar), and in one transaction updates the calendar's item, puts the
-  # new name's item and deletes the old name's: the three shared sets, read, write and delete. It
-  # touches no account and no other table.
-  RenameCalendarFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: renameCalendar.handler
-      Role: !GetAtt RenameCalendarRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref RenameCalendarLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
-        RenameCalendar:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: PUT
-            Path: /calendars/{calendarId}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/renameCalendar.ts
-
-  RenameCalendarLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-renameCalendar
-      RetentionInDays: 14
-
-  RenameCalendarRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-        - !Ref CalendarDeletePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RenameCalendarLogGroup}:log-stream:*
-
   # DELETE /calendars/{calendarId} (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7.2 and 9.1, a
   # super-user): asks for the deletion of a calendar. It reads the calendar table (the gate) and
   # marks the calendar as being deleted, one update of the calendar's item (CalendarWritePolicy,
@@ -1620,163 +1550,6 @@ Resources:
                   - cognito-idp:AdminUpdateUserAttributes
                 Resource: !GetAtt PeoplePool.Arn
 
-  # POST /me/invitations/{calendarId}/accept (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.2 and
-  # 9.2, the invited person): makes the caller's own pending link accepted, once the account holds
-  # the three details, and answers as GET /me. It reads and writes the calendar table (the link,
-  # in a transaction that also checks the calendar still exists: CalendarBookPolicy) and reads
-  # one account, the caller's (AdminGetUser).
-  AcceptInvitationFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: acceptInvitation.handler
-      Role: !GetAtt AcceptInvitationRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref AcceptInvitationLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
-        AcceptInvitation:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /me/invitations/{calendarId}/accept
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/acceptInvitation.ts
-
-  AcceptInvitationLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-acceptInvitation
-      RetentionInDays: 14
-
-  AcceptInvitationRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-        - !Ref CalendarBookPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${AcceptInvitationLogGroup}:log-stream:*
-        - PolicyName: read-own-details
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
-
-  # POST /me/invitations/{calendarId}/decline (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.2
-  # and 9.2, the invited person): makes the caller's own pending link declined and answers as
-  # GET /me. The table and the account as for accepting.
-  DeclineInvitationFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: declineInvitation.handler
-      Role: !GetAtt DeclineInvitationRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref DeclineInvitationLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
-        DeclineInvitation:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: POST
-            Path: /me/invitations/{calendarId}/decline
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/declineInvitation.ts
-
-  DeclineInvitationLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-declineInvitation
-      RetentionInDays: 14
-
-  DeclineInvitationRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-        - !Ref CalendarBookPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeclineInvitationLogGroup}:log-stream:*
-        - PolicyName: read-own-details
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
   # DELETE /calendars/{calendarId}/users/{userId} (docs/MULTI_CALENDAR_ARCHITECTURE.md sections
   # 6.3 and 9.3, the calendar's Administrator or a super-user): removes a User, or an invitation,
   # from the calendar. In the calendar table it deletes the person's link and cancels their
@@ -1952,26 +1725,45 @@ Resources:
                   - cognito-idp:AdminDeleteUser
                 Resource: !GetAtt PeoplePool.Arn
   # ---------------------------------------------------------------------------
-  # Calendar functions that write (docs/SHARED_CALENDAR_SPEC.md section 14.1), one per route,
-  # written like HelloFunction; the reads of a calendar are in ReadFunction. Each one gets the
-  # calendar table and time zone in its environment, its own log group, and its own role: the
-  # inline write-own-logs statement plus the shared permission sets its route needs.
+  # The calendar's writes (docs/SHARED_CALENDAR_SPEC.md section 14.1): one function for every
+  # route that writes inside one calendar; the reads of a calendar are in ReadFunction. Its role
+  # holds the shared permission sets of the calendar table, its log group is its own.
   # ---------------------------------------------------------------------------
 
-  # PUT /calendars/{calendarId}/settings (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 2, Administrator only):
-  # replaces the settings under the lock.
-  UpdateCalendarSettingsFunction:
+  # The function "calendarWrite" (docs/ARCHITECTURE.md section 7.1): the eighteen routes that
+  # write inside one calendar, and the caller's answer to an invitation, each answered by its own
+  # handler, picked by the route key in src/functions/calendarWrite.ts.
+  #   PUT …/settings; POST …/types, PUT and DELETE …/types/{typeId}; POST …/patterns, PUT and
+  #     DELETE …/patterns/{patternId}; PUT and DELETE …/overrides/{date}; POST …/windows and
+  #     DELETE …/windows/{windowId}: the settings and the availability, the Administrator's
+  #     (docs/SHARED_CALENDAR_SPEC.md section 11.1).
+  #   POST …/appointments, PATCH …/appointments/{appointmentId}, POST …/{appointmentId}/cancel
+  #     and …/change: a booking, its note, its cancellation and its change
+  #     (docs/SHARED_CALENDAR_SPEC.md section 11.1).
+  #   PUT /calendars/{calendarId}: a calendar's new name (docs/MULTI_CALENDAR_ARCHITECTURE.md
+  #     section 9.1).
+  #   POST /me/invitations/{calendarId}/accept and …/decline: the caller's answer to their own
+  #     invitation (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
+  # What the role allows: the four shared sets of the calendar table (read, write, delete, and
+  # the ConditionCheckItem of a booking and of a link's write), and reading one account of the
+  # pool of people at a time by identifier (AdminGetUser: the Users' names in the Administrator's
+  # answers, the caller's own details after an invitation's answer). It holds nothing of the
+  # table mail, cannot start a function, and can create, change or end no account.
+  # The endpoints are empty in the cloud: only the local stack fills them.
+  CalendarWriteFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: updateCalendarSettings.handler
-      Role: !GetAtt UpdateCalendarSettingsRole.Arn
+      Handler: calendarWrite.handler
+      Role: !GetAtt CalendarWriteRole.Arn
       LoggingConfig:
-        LogGroup: !Ref UpdateCalendarSettingsLogGroup
+        LogGroup: !Ref CalendarWriteLogGroup
       Environment:
         Variables:
           CALENDAR_TABLE: !Ref CalendarTable
           CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
           DYNAMODB_ENDPOINT: ''
+          USER_POOL_ID: !Ref PeoplePool
+          COGNITO_ENDPOINT: ''
       Events:
         UpdateCalendarSettings:
           Type: HttpApi
@@ -1979,985 +1771,108 @@ Resources:
             ApiId: !Ref HttpApi
             Method: PUT
             Path: /calendars/{calendarId}/settings
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/updateCalendarSettings.ts
-
-  UpdateCalendarSettingsLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-updateCalendarSettings
-      RetentionInDays: 14
-
-  UpdateCalendarSettingsRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdateCalendarSettingsLogGroup}:log-stream:*
-
-  # POST /calendars/{calendarId}/types (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 4, Administrator only):
-  # creates a type under the lock.
-  CreateAvailabilityTypeFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: createAvailabilityType.handler
-      Role: !GetAtt CreateAvailabilityTypeRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref CreateAvailabilityTypeLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
         CreateAvailabilityType:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
             Path: /calendars/{calendarId}/types
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/createAvailabilityType.ts
-
-  CreateAvailabilityTypeLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-createAvailabilityType
-      RetentionInDays: 14
-
-  CreateAvailabilityTypeRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CreateAvailabilityTypeLogGroup}:log-stream:*
-
-  # PUT /calendars/{calendarId}/types/{typeId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 5, Administrator
-  # only): renames a type under the lock.
-  RenameAvailabilityTypeFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: renameAvailabilityType.handler
-      Role: !GetAtt RenameAvailabilityTypeRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref RenameAvailabilityTypeLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
         RenameAvailabilityType:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: PUT
             Path: /calendars/{calendarId}/types/{typeId}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/renameAvailabilityType.ts
-
-  RenameAvailabilityTypeLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-renameAvailabilityType
-      RetentionInDays: 14
-
-  RenameAvailabilityTypeRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RenameAvailabilityTypeLogGroup}:log-stream:*
-
-  # DELETE /calendars/{calendarId}/types/{typeId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 6,
-  # Administrator only): deletes a type nothing current refers to, under the lock.
-  DeleteAvailabilityTypeFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: deleteAvailabilityType.handler
-      Role: !GetAtt DeleteAvailabilityTypeRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref DeleteAvailabilityTypeLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
         DeleteAvailabilityType:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: DELETE
             Path: /calendars/{calendarId}/types/{typeId}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/deleteAvailabilityType.ts
-
-  DeleteAvailabilityTypeLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-deleteAvailabilityType
-      RetentionInDays: 14
-
-  DeleteAvailabilityTypeRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarDeletePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeleteAvailabilityTypeLogGroup}:log-stream:*
-
-  # POST /calendars/{calendarId}/patterns (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 8, Administrator
-  # only): creates a weekly pattern under the lock, checked for overlaps and for appointments it
-  # would leave outside the availability.
-  CreatePatternFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: createPattern.handler
-      Role: !GetAtt CreatePatternRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref CreatePatternLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
         CreatePattern:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
             Path: /calendars/{calendarId}/patterns
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/createPattern.ts
-
-  CreatePatternLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-createPattern
-      RetentionInDays: 14
-
-  CreatePatternRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CreatePatternLogGroup}:log-stream:*
-
-  # PUT /calendars/{calendarId}/patterns/{patternId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 9,
-  # Administrator only): replaces a weekly pattern under the lock, with the same checks.
-  UpdatePatternFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: updatePattern.handler
-      Role: !GetAtt UpdatePatternRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref UpdatePatternLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
         UpdatePattern:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: PUT
             Path: /calendars/{calendarId}/patterns/{patternId}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/updatePattern.ts
-
-  UpdatePatternLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-updatePattern
-      RetentionInDays: 14
-
-  UpdatePatternRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdatePatternLogGroup}:log-stream:*
-
-  # DELETE /calendars/{calendarId}/patterns/{patternId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 10,
-  # Administrator only): deletes a weekly pattern under the lock, unless an appointment would fall
-  # outside the availability.
-  DeletePatternFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: deletePattern.handler
-      Role: !GetAtt DeletePatternRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref DeletePatternLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
         DeletePattern:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: DELETE
             Path: /calendars/{calendarId}/patterns/{patternId}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/deletePattern.ts
-
-  DeletePatternLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-deletePattern
-      RetentionInDays: 14
-
-  DeletePatternRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarDeletePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeletePatternLogGroup}:log-stream:*
-
-  # PUT /calendars/{calendarId}/overrides/{date} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 11,
-  # Administrator only): sets or replaces the override of a date under the lock, checked for
-  # overlaps and for appointments it would leave outside the availability.
-  SetOverrideFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: setOverride.handler
-      Role: !GetAtt SetOverrideRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref SetOverrideLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
         SetOverride:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: PUT
             Path: /calendars/{calendarId}/overrides/{date}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/setOverride.ts
-
-  SetOverrideLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-setOverride
-      RetentionInDays: 14
-
-  SetOverrideRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${SetOverrideLogGroup}:log-stream:*
-
-  # DELETE /calendars/{calendarId}/overrides/{date} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 12,
-  # Administrator only): removes the override of a date under the lock, so the weekly patterns apply
-  # again, with the same checks.
-  DeleteOverrideFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: deleteOverride.handler
-      Role: !GetAtt DeleteOverrideRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref DeleteOverrideLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
         DeleteOverride:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: DELETE
             Path: /calendars/{calendarId}/overrides/{date}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/deleteOverride.ts
-
-  DeleteOverrideLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-deleteOverride
-      RetentionInDays: 14
-
-  DeleteOverrideRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarDeletePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeleteOverrideLogGroup}:log-stream:*
-
-  # POST /calendars/{calendarId}/windows (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 13, Administrator
-  # only): adds a one-off window on a date under the lock, checked for overlaps and the limit of 10
-  # per date.
-  CreateOneOffWindowFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: createOneOffWindow.handler
-      Role: !GetAtt CreateOneOffWindowRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref CreateOneOffWindowLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
         CreateOneOffWindow:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
             Path: /calendars/{calendarId}/windows
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/createOneOffWindow.ts
-
-  CreateOneOffWindowLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-createOneOffWindow
-      RetentionInDays: 14
-
-  CreateOneOffWindowRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CreateOneOffWindowLogGroup}:log-stream:*
-
-  # DELETE /calendars/{calendarId}/windows/{windowId} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 14,
-  # Administrator only): removes a one-off window under the lock, unless an appointment would fall
-  # outside the availability.
-  DeleteOneOffWindowFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: deleteOneOffWindow.handler
-      Role: !GetAtt DeleteOneOffWindowRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref DeleteOneOffWindowLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
         DeleteOneOffWindow:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: DELETE
             Path: /calendars/{calendarId}/windows/{windowId}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/deleteOneOffWindow.ts
-
-  DeleteOneOffWindowLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-deleteOneOffWindow
-      RetentionInDays: 14
-
-  DeleteOneOffWindowRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarDeletePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeleteOneOffWindowLogGroup}:log-stream:*
-
-  # POST /calendars/{calendarId}/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 17, Administrator
-  # and Users): books an appointment under the lock, with its event (docs/SHARED_CALENDAR_SPEC.md
-  # section 15.2) in the same transaction. The Administrator books for a User named in the body by
-  # identifier, who must hold an accepted link to the calendar, and is answered the appointment with
-  # that User's first and last name: the function reads the Users' accounts in Cognito by
-  # identifier (AdminGetUser), which only reads, on the pool of people only. COGNITO_ENDPOINT is empty in the cloud: only the local stack fills it.
-  BookAppointmentFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: bookAppointment.handler
-      Role: !GetAtt BookAppointmentRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref BookAppointmentLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
+        RenameCalendar:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /calendars/{calendarId}
         BookAppointment:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
             Path: /calendars/{calendarId}/appointments
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/bookAppointment.ts
-
-  BookAppointmentLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-bookAppointment
-      RetentionInDays: 14
-
-  BookAppointmentRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-        - !Ref CalendarBookPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${BookAppointmentLogGroup}:log-stream:*
-        - PolicyName: read-people
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
-
-  # PATCH /calendars/{calendarId}/appointments/{appointmentId} (docs/SHARED_CALENDAR_SPEC.md section 11.1,
-  # route 18, Administrator and the appointment's User): sets or clears the note of an active appointment
-  # not yet ended, under the lock, with its event. The Administrator's answer names the User by
-  # first and last name, read in Cognito (USER_POOL_ID, AdminGetUser on the pool of people, read-only).
-  UpdateAppointmentNoteFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: updateAppointmentNote.handler
-      Role: !GetAtt UpdateAppointmentNoteRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref UpdateAppointmentNoteLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
         UpdateAppointmentNote:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: PATCH
             Path: /calendars/{calendarId}/appointments/{appointmentId}
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/updateAppointmentNote.ts
-
-  UpdateAppointmentNoteLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-updateAppointmentNote
-      RetentionInDays: 14
-
-  UpdateAppointmentNoteRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdateAppointmentNoteLogGroup}:log-stream:*
-        - PolicyName: read-people
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
-
-  # POST /calendars/{calendarId}/appointments/{appointmentId}/cancel (docs/SHARED_CALENDAR_SPEC.md section 11.1,
-  # route 19, Administrator and the appointment's User): cancels an active appointment not yet ended
-  # (a User only with enough notice), under the lock, with its event. The appointment is kept as
-  # cancelled, never deleted; what is deleted is the person's booked time of it
-  # (CalendarDeletePolicy). The Administrator's answer names the User by first and last name,
-  # read in Cognito (USER_POOL_ID, AdminGetUser on the pool of people, read-only).
-  CancelAppointmentFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: cancelAppointment.handler
-      Role: !GetAtt CancelAppointmentRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref CancelAppointmentLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
         CancelAppointment:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
             Path: /calendars/{calendarId}/appointments/{appointmentId}/cancel
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/cancelAppointment.ts
-
-  CancelAppointmentLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-cancelAppointment
-      RetentionInDays: 14
-
-  CancelAppointmentRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-        - !Ref CalendarWritePolicy
-        - !Ref CalendarDeletePolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CancelAppointmentLogGroup}:log-stream:*
-        - PolicyName: read-people
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
-
-  # POST /calendars/{calendarId}/appointments/{appointmentId}/change (docs/SHARED_CALENDAR_SPEC.md section 11.1,
-  # route 20, Administrator and the appointment's User): cancels the old appointment (cancelReason
-  # changed) and books the new one for the same User in one transaction under the lock, with one
-  # appointment.changed event. Like booking it checks the person's link to the calendar (CalendarBookPolicy), and it deletes
-  # the old appointment's booked time of the person (CalendarDeletePolicy).
-  # The User's sub is stored on the old appointment; Cognito is asked only for the first and last
-  # name in the Administrator's answer (USER_POOL_ID, AdminGetUser on the pool of people, read-only).
-  ChangeAppointmentFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: changeAppointment.handler
-      Role: !GetAtt ChangeAppointmentRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref ChangeAppointmentLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
         ChangeAppointment:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: POST
             Path: /calendars/{calendarId}/appointments/{appointmentId}/change
+        AcceptInvitation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /me/invitations/{calendarId}/accept
+        DeclineInvitation:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /me/invitations/{calendarId}/decline
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2971,15 +1886,15 @@ Resources:
         Banner:
           - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
         EntryPoints:
-          - src/handlers/changeAppointment.ts
+          - src/functions/calendarWrite.ts
 
-  ChangeAppointmentLogGroup:
+  CalendarWriteLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-changeAppointment
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-calendarWrite
       RetentionInDays: 14
 
-  ChangeAppointmentRole:
+  CalendarWriteRole:
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
@@ -2992,8 +1907,8 @@ Resources:
       ManagedPolicyArns:
         - !Ref CalendarReadPolicy
         - !Ref CalendarWritePolicy
-        - !Ref CalendarBookPolicy
         - !Ref CalendarDeletePolicy
+        - !Ref CalendarBookPolicy
       Policies:
         - PolicyName: write-own-logs
           PolicyDocument:
@@ -3003,7 +1918,7 @@ Resources:
                 Action:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ChangeAppointmentLogGroup}:log-stream:*
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${CalendarWriteLogGroup}:log-stream:*
         - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'

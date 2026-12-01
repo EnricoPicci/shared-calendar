@@ -1358,8 +1358,9 @@ exercise the real path.
 
 One handler per route. The table below says what each route needs; which Lambda function serves
 it, with which role, is `docs/ARCHITECTURE.md` section 7.1, "The functions and their roles": the
-routes that only read (1, 3, 7, 15, 16, 21) share the function `read`, whose role is the union of
-theirs. The handler names follow the existing style (`hello.ts`, `getMe.ts`).
+routes that only read (1, 3, 7, 15, 16, 21) share the function `read`, and those that write
+(2, 4 to 6, 8 to 14, 17 to 20) the function `calendarWrite`; each role is the union of its
+routes'. The handler names follow the existing style (`hello.ts`, `getMe.ts`).
 
 | Route # | Handler (`backend/src/handlers/`) | DynamoDB actions on `calendar` | Cognito actions |
 |---|---|---|---|

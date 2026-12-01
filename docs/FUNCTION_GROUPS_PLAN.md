@@ -1,6 +1,7 @@
 # Back end: the 44 routes in eight functions (implementation plan)
 
-**Version:** v3 (2026-12-01): step g2 done, `read` grouped. v2 (2026-12-01): step g1 done, the mechanism and the two checks, nothing grouped;
+**Version:** v4 (2026-12-01): step g3 done, `calendarWrite` grouped. v3 (2026-12-01): step
+g2 done, `read` grouped. v2 (2026-12-01): step g1 done, the mechanism and the two checks, nothing grouped;
 the trial of `sam local` answered (section 7). The rhythm agreed for the rest: g2 to g5 in one
 run, a commit a step, then g6 alone. v1 (2026-12-01): the plan, after the Product Owner's
 answers to two questions (section 2).
@@ -465,6 +466,19 @@ Documents: section 7.1, `calendarWrite`'s part and its sentences of section 4.8;
 **Check:** the short one; `calendar.test.ts` and `journeys.test.ts` (the invitations
 accepted and declined), and `assistant.test.ts`, whose confirmed changes run these handlers
 inside `confirmProposal`: nothing of it moves, and the run shows it.
+
+**As done (2026-12-01).** `src/functions/calendarWrite.ts`; `CalendarWriteFunction`, role and
+log group as section 4.2, the 54 resources of the eighteen old functions removed, the new
+block placed under the template's header of the calendar's writes; `calendarWrite` in
+`GROUPED`; one section `CalendarWriteFunction` in `local-seed.sh` in the place of six. The
+check: typecheck, lint, the back end's unit tests (100 % line coverage held), `sam validate
+--lint`; the three journeys, 308 tests, green against this worktree's own stack.
+
+- `docs/ARCHITECTURE.md` section 7.1: the row of `calendarWrite` in the table of the
+  functions, its sentences in the list of what the code alone guarantees; the row "Least
+  privilege IAM" lost the lists of the calendar's roles, `renameCalendar` and the two answers
+  to an invitation. Section 2.1, `docs/COMMANDS.md` section 3.2, `docs/SHARED_CALENDAR_SPEC.md`
+  section 14.1 and `docs/FOLDER_STRUCTURE.md` follow.
 
 ### Step g4 — `mailStart` and `accounts` (a pair)
 

@@ -111,7 +111,7 @@ export const FUNCTION_ROUTES = {
 // The functions of FUNCTION_ROUTES that the template already holds as one function with an entry
 // file. Every route of a function that is not named here has a function of its own, whose entry
 // is its handler's file.
-export const GROUPED = ['read'];
+export const GROUPED = ['read', 'calendarWrite'];
 
 const NODE_GLOBALS = ['process', 'Buffer', 'global', 'require', '__dirname', '__filename'].map((name) => ({
   name,
