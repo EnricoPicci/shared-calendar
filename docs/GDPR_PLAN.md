@@ -1,6 +1,8 @@
 # Shared calendars: the GDPR changes (implementation plan)
 
-**Version:** v5 (2026-12-01): step y5 written (the register, the breach page, the list for
+**Version:** v6 (2026-12-01): step y6 run, the plan finished: released as `v4.2.0`, the
+steps in `docs/RUNBOOK.md` section 2.6 and the record in its section 5.15; the retention's
+first run is looked at the morning after. v5 (2026-12-01): step y5 written (the register, the breach page, the list for
 the lawyer); the Product Owner wrote who runs the platform in `frontend/src/texts/operator.ts`,
 which step y6 asked for first. v4 (2026-12-01): step y4 built, as planned (finding F6 settled: the job takes the
 calendar's lock; step y4 says what was added to the plan's list); the Product Owner accepted

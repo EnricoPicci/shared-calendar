@@ -769,6 +769,7 @@ and read again with "Privacy of this calendar"; "My details" saved with the addr
 section 1, the count first, then the deletion:
 
 ```bash
+export AWS_PROFILE=shared-calendar-admin
 T=shared-calendar-api-hello-messages
 aws dynamodb scan --table-name "$T" --filter-expression "attribute_not_exists(expiresAt)" --select COUNT --query Count --region eu-north-1
 aws dynamodb scan --table-name "$T" --filter-expression "attribute_not_exists(expiresAt)" \
@@ -2309,9 +2310,16 @@ operator, released the page on the operator's word, and saw no password, token o
   uploaded, the four checks `PASS`. From outside, with no credentials: the page holds the
   notice's part, and `GET /api/calendars/<calendarId>/privacy` answers `401`.
 
-**Open** (section 2.6): Y7, the operator's look at the deployed page; Y8, the Hello World
-messages written before this release, deleted once; Y9, the retention's first run, the
-morning after.
+- **Y7, the operator's look** at the deployed page: fine.
+- **Y8, the Hello World messages written before this release**: deleted by the operator with
+  the commands of section 2.6, in a terminal with `AWS_PROFILE` set (without it the commands
+  use the default profile and fail at its sign-in); the count of messages with no expiry is
+  then `0`.
+- **Y10.** Released as `v4.2.0`: the tag on this record's commit (`README.md` "Versions"),
+  `gdpr` merged into `main`, both pushed with the tag.
+
+**Open:** Y9, the retention's first run, at 03:15 UTC of 2026-12-02: its lines in the log
+group `/aws/lambda/shared-calendar-api-retention` (section 7.6), `outcome` `done`.
 
 ## 6. A person's password: what to tell them
 
