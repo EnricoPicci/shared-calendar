@@ -27,7 +27,8 @@
     "assistant:eval": "bash scripts/assistant-eval.sh",
     "budget": "bash scripts/budget.sh",
     "mail:send": "bash scripts/mail-send.sh",
-    "mail:daily": "bash scripts/mail-daily.sh"
+    "mail:daily": "bash scripts/mail-daily.sh",
+    "retention:run": "bash scripts/retention-run.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",

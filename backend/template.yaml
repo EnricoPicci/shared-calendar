@@ -2090,6 +2090,121 @@ Resources:
                   - lambda:InvokeFunction
                 Resource: !GetAtt MailerFunction.Arn
 
+  # The retention (docs/GDPR_ANALYSIS.md section 6, G2): no route of its own. Once a day its timer
+  # starts it; Lambda keeps the request, runs it, and tries a failed run twice more (Lambda's own
+  # setting for a start in the background, left as it is). In every active calendar it deletes the
+  # appointments whose day is 24 months old and the calendar events written 60 days ago, a page at
+  # a time; a calendar being deleted is left to the eraser.
+  # What it may do, and nothing more: in the calendar table, read (GetItem, Query) and delete
+  # items, with the update of a lock that every delete carries (CalendarReadPolicy and
+  # CalendarDeletePolicy: GetItem, Query, DeleteItem, UpdateItem, exactly what it uses; it can put
+  # no item). It reaches no other table and nothing of the pool of people, sends no mail and
+  # starts no function.
+  # Its time: 900 s, the most Lambda allows, for the day when many calendars have much to delete;
+  # a run that has little time left stops itself and throws, and the retry, or the next day's run,
+  # goes on where it stopped. The endpoint is empty in the cloud: only the local stack fills it.
+  RetentionFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: retention.handler
+      Role: !GetAtt RetentionRole.Arn
+      MemorySize: 256
+      Timeout: 900
+      LoggingConfig:
+        LogGroup: !Ref RetentionLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/retention.ts
+
+  RetentionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-retention
+      RetentionInDays: 14
+
+  RetentionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+        - !Ref CalendarDeletePolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${RetentionLogGroup}:log-stream:*
+
+  # The daily timer of the retention: at 03:15 UTC, a quiet hour and not the minute 0 at which the
+  # daily mail starts, EventBridge Scheduler starts the retention in the background. The hour need
+  # not follow the calendar's clock: the function itself works out, in the calendar's time zone,
+  # which day is 24 months old. No flexible window.
+  RetentionSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Description: Starts, once a day, the deletion of the appointments and calendar events kept long enough.
+      ScheduleExpression: cron(15 3 * * ? *)
+      ScheduleExpressionTimezone: UTC
+      FlexibleTimeWindow:
+        Mode: 'OFF'
+      State: ENABLED
+      Target:
+        Arn: !GetAtt RetentionFunction.Arn
+        RoleArn: !GetAtt RetentionScheduleRole.Arn
+        Input: '{"kind":"retention"}'
+
+  # The timer's own role: only EventBridge Scheduler may take it, and only for a schedule of this
+  # AWS account; it may do one thing, start the retention, and no other function.
+  RetentionScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: start-retention
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt RetentionFunction.Arn
+
   # The eraser (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, steps 3 and 4): no route of its
   # own. The mailer starts it in the background once the closing mail of a calendar being deleted
   # is sent; Lambda keeps the request, runs it, and tries a failed run twice more (Lambda's own
@@ -2415,6 +2530,29 @@ Resources:
           Value: !Ref EraserFunction
       Statistic: Sum
       Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      # No run means no data, which is normal here, not an alarm.
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Ref AlarmTopic
+
+  # Fires when a run of the retention fails at least once in a day: old appointments or events
+  # that could not all be deleted. Lambda counts each failed attempt, its own two retries
+  # included. Nothing is lost by a failure: the next day's run deletes what this one left. The
+  # period is a day because the function runs once a day.
+  RetentionErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: The daily deletion of old appointments and calendar events failed at least once in a day.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref RetentionFunction
+      Statistic: Sum
+      Period: 86400
       EvaluationPeriods: 1
       Threshold: 0
       ComparisonOperator: GreaterThanThreshold

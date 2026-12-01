@@ -371,6 +371,16 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   day: to send a calendar's mail again the same day, delete that day's mark (`PK`
   `CAL#<calendarId>#DAILY`, `SK` the date) in the table `mail` at http://localhost:8001. Nothing
   seeds the mail settings.
+- **The retention by hand**: `npm run retention:run -w backend`. The daily timer of the cloud
+  does not run locally; this starts the retention (`RetentionFunction`) once through
+  `local:lambda`, waits and prints its result, such as `{"outcome": "done", "calendarCount": 2,
+  "doneCount": 2, "deleted": {"appointments": 0, "events": 0}}`. It takes no argument and reads
+  the clock: in every local calendar that is not being deleted it deletes the appointments
+  whose day is 24 months old and the calendar events written 60 days ago
+  (`docs/ARCHITECTURE.md` section 4, "Retention"). The seed writes nothing that old, so a
+  fresh stack answers zeros; what it did for each calendar is in the terminal of
+  `local:lambda`, one line a calendar. It has nothing to do with mail, and is listed here
+  because it needs `local:lambda`.
 - **`MAIL_ALLOW_NOW`**: `local:up` writes it `true` into `env.local.json` for the mailer and for
   the starter of the daily mail alone, so that the script and the journeys may give the daily
   mail its "now", which the starter passes on to each calendar's run. The template declares it

@@ -6,7 +6,7 @@ import { mockClient } from 'aws-sdk-client-mock';
 // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 10.2): it answers the three commands the module
 // sends, and a transaction is all or nothing, as DynamoDB's is. It knows the conditions, the
 // updates (`SET #name = :value, …`, `REMOVE #name`, and `ADD #name :value` of a set to a set) and the key conditions of a query (a whole partition, from a
-// sort key on, between two, with or without a limit) that the module writes and no other: an
+// sort key on, before a sort key, between two, with or without a limit) that the module writes and no other: an
 // unknown one fails the test.
 //
 // The table `mail` is a second table in the same fake, for the erasing of a calendar
@@ -96,10 +96,11 @@ export function tableFake() {
 
   // The items of one partition a key condition selects, in the order of their sort keys.
   const query = (input: Queried): Item[] => {
-    const { ':pk': partition, ':from': from, ':to': to } = input.ExpressionAttributeValues;
+    const { ':pk': partition, ':from': from, ':to': to, ':before': before } = input.ExpressionAttributeValues;
     const selects: Record<string, (sk: string) => boolean> = {
       'PK = :pk': () => true,
       'PK = :pk AND SK >= :from': (sk) => sk >= String(from),
+      'PK = :pk AND SK < :before': (sk) => sk < String(before),
       'PK = :pk AND SK BETWEEN :from AND :to': (sk) => sk >= String(from) && sk <= String(to),
     };
     const select = selects[input.KeyConditionExpression ?? ''];

@@ -2023,6 +2023,47 @@ export async function eraseCalendarPage(calendarId: string, kind: EraseKind): Pr
   return result;
 }
 
+// ── Retention (docs/GDPR_ANALYSIS.md section 6, G2) ─────────────────────────────────────────────
+// What is deleted because it is old, a page at a time, by the daily run of
+// handlers/retention.ts, which only loops. Both kinds are sorted by an instant, the appointments
+// by their start and the events by the moment they were written, so "older than the cut" is the
+// start of the partition: one query, no scan.
+
+/** The kinds of item the retention deletes in pages, in the order it goes through them. */
+export const RETENTION_KINDS = ['appointments', 'events'] as const;
+export type RetentionKind = (typeof RETENTION_KINDS)[number];
+
+/**
+ * Deletes one page of a calendar's appointments, or of its events, that are older than `before`,
+ * an instant: the first of them, in one transaction under the calendar's lock, as every write of
+ * the calendar is. An appointment goes with its pointer and, when it is still `booked`, with its
+ * person's booked time, as in the erasing of a calendar; `deleted` counts the appointments, or the
+ * events. An item whose instant is `before` itself is kept. Null, with nothing deleted, when the
+ * calendar is not `active` or is gone: one being deleted is the eraser's. A lock lost three times
+ * throws ConcurrentUpdateError; what earlier pages deleted stays deleted.
+ */
+export async function deleteOldPage(calendarId: string, kind: RetentionKind, before: string): Promise<ErasedPage | null> {
+  const scope = scopeOf(calendarId);
+  if ((await readCalendar(calendarId))?.state !== 'active') return null;
+  const size = kind === 'appointments' ? ERASE_PAGE.appointments : ERASE_PAGE.others;
+  const { result } = await withCalendarLock<ErasedPage>(calendarId, async () => {
+    const page = await documentClient.send(
+      new QueryCommand({
+        TableName: scope.table,
+        KeyConditionExpression: 'PK = :pk AND SK < :before',
+        ExpressionAttributeValues: { ':pk': pk(scope, ERASE_PARTITION[kind]), ':before': before },
+        ConsistentRead: true,
+        Limit: size,
+      })
+    );
+    const items = page.Items ?? [];
+    if (items.length === 0) return { write: null, result: { deleted: 0, more: false } };
+    const write = items.flatMap((item) => (kind === 'appointments' ? appointmentDeletes(scope, item) : [deleteItem(scope.table, { PK: item.PK, SK: item.SK })]));
+    return { write, result: { deleted: items.length, more: page.LastEvaluatedKey !== undefined } };
+  });
+  return result;
+}
+
 /**
  * The first half of the erasing of one link of a calendar being deleted: the item under the
  * person (PERSON#<personId>#LINK / <calendarId>) is deleted, under the person's lock, as every

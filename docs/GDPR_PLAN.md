@@ -1,7 +1,9 @@
 # Shared calendars: the GDPR changes (implementation plan)
 
-**Version:** v3 (2026-12-01): steps y1 to y3 built. Step y3 was built simpler than v2 planned
-it, for the Product Owner to accept or refuse (finding F5 and step y3 say how): two routes of
+**Version:** v4 (2026-12-01): step y4 built, as planned (finding F6 settled: the job takes the
+calendar's lock; step y4 says what was added to the plan's list); the Product Owner accepted
+step y3 as built. v3 (2026-12-01): steps y1 to y3 built. Step y3 was built simpler than v2 planned
+it (finding F5 and step y3 say how): two routes of
 the notice's own, and a button that is always there, in place of a field in three answers of
 the API and a change to the rename. v2 (2026-12-01): the five proposals decided by the Product Owner (section 2); a
 calendar's own notice is a text typed in the application, not a web address, which changes
@@ -141,9 +143,9 @@ gone. An appointment goes with its pointer (`APPTID#…`) and, if still `booked`
 booked time (`PERSON#<id>#BUSY`): `appointmentDeletes` in `backend/src/lib/calendarDb.ts`
 already builds exactly these for the eraser. The eraser's page (`eraseCalendarPage`) only
 works on a calendar being deleted and takes everything; the job needs its sibling with a
-bound. To settle in the step: whether the job takes the calendar's lock (the eraser does;
-items this old cannot be written by anyone else, but one way for every write is simpler to
-reason about).
+bound. **Settled in the step:** the job takes the calendar's lock, as the eraser does: items
+this old cannot be written by anyone else, but one way for every write is simpler to reason
+about, and the cost is one more item a transaction.
 
 **F7. The cut (y4).** "24 months after the appointment's day": the cut is the local midnight,
 in the calendar's time zone, that starts the day 24 months before today
@@ -276,6 +278,15 @@ Built as finding F5 says, simpler than v2 planned.
   person's time; a calendar being deleted is left to the eraser); a new journey with its page:
   appointments written at old dates, the job run, the old ones gone from the list and the
   young ones there. No screen changes.
+- **As built.** `deleteOldPage` in `backend/src/lib/calendarDb.ts`, `retentionCuts` in
+  `shared/src/retention.ts`, the function `RetentionFunction` with `RetentionRole`,
+  `RetentionSchedule` (03:15 UTC, daily), `RetentionScheduleRole`, `RetentionLogGroup` and
+  `RetentionErrorsAlarm` (a failure in a day). The journey is
+  `backend/tests/integration/retention.test.ts`, its page `docs/journeys/backend/retention.md`.
+  Beside the plan's list: `docs/RUNBOOK.md` section 7.6, what to do when the alarm's mail
+  arrives. The cut is on an appointment's start, and an appointment that starts on the first
+  day kept stays until the next day's run. The job takes no "now" from outside, locally
+  either: the journey writes its old items straight in the local table.
 
 ### Step y5 — The documents
 

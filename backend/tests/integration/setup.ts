@@ -812,6 +812,20 @@ export async function itemsNaming(text: string): Promise<{ calendar: CalendarIte
   return { calendar: await scan(CALENDAR_TABLE), mail: await scan(MAIL_TABLE) };
 }
 
+// Runs the retention once through `npm run local:lambda`, synchronously, as
+// `npm run retention:run` does, and gives its result: by then every active calendar was gone
+// through and what is old enough was deleted.
+export async function runRetention(): Promise<Record<string, unknown>> {
+  const res = await fetch(`http://127.0.0.1:${LAMBDA_PORT}/2015-03-31/functions/RetentionFunction/invocations`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'retention' }),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`The run of the retention answered ${res.status}: ${text}`);
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
 /** The event the starter of the daily mail is started with (backend/src/lib/mailerEvent.ts): no calendar. */
 export type DailyStartEventInput = { kind: 'daily'; now?: string };
 

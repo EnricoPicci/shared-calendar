@@ -75,8 +75,10 @@ stays at the root.
 │   │   │                        # invitation function, Cognito's "custom message" trigger, on
 │   │   │                        # no route (docs/MULTILANGUAGE_ARCHITECTURE.md section 7);
 │   │   │                        # mailer.ts sends every mail of ours, dailyStarter.ts starts
-│   │   │                        # the mailer once for each calendar every hour, and eraser.ts
-│   │   │                        # deletes what a calendar being deleted holds, all three on
+│   │   │                        # the mailer once for each calendar every hour, eraser.ts
+│   │   │                        # deletes what a calendar being deleted holds, and
+│   │   │                        # retention.ts deletes once a day what is kept long enough
+│   │   │                        # (docs/ARCHITECTURE.md section 4, "Retention"), all four on
 │   │   │                        # no route either
 │   │   ├── functions/           # the entry file of each function that serves several routes:
 │   │   │                        # a table from the route to its handler (docs/ARCHITECTURE.md

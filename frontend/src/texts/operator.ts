@@ -2,6 +2,6 @@
 // address a person writes to about their data. Written here and not given at the deployment,
 // since there is one installation (docs/GDPR_PLAN.md proposal P4).
 export const OPERATOR = {
-  name: '[name of the operator]',
-  email: '[e-mail address of the operator]',
+  name: 'Enrico Piccinin',
+  email: 'enrico.piccinin@gmail.com',
 } as const;

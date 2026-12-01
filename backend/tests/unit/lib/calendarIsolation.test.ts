@@ -74,6 +74,9 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
   eraseCalendarPage: async (c) => {
     for (const kind of calendarDb.ERASE_KINDS) await calendarDb.eraseCalendarPage(c, kind);
   },
+  deleteOldPage: async (c) => {
+    for (const kind of calendarDb.RETENTION_KINDS) await calendarDb.deleteOldPage(c, kind, NOW);
+  },
   eraseLinkUnderPerson: (c) => calendarDb.eraseLinkUnderPerson(c, PERSON),
   eraseLink: (c) => calendarDb.eraseLink(c, PERSON),
   eraseCalendarItself: (c) => calendarDb.eraseCalendarItself(c),

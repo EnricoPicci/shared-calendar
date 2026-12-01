@@ -28,10 +28,12 @@ Paths in this file are relative to `backend/`.
   whose Administrators must learn nothing of each other; it empties no table),
   `calendar-life.test.ts` (calendars created, renamed and deleted, with the closing mail and
   the eraser; it empties no table, and its calendars are gone at its end),
+  `retention.test.ts` (old appointments and events written by hand and the retention run; it
+  empties no table),
   `assistant.test.ts` (the assistant's), `mail.test.ts` (the mail's, which also need
   `local:lambda` and the fake mail).
 - `scripts/`: shell scripts behind the npm scripts (`local-seed.sh`, `local-api.sh`,
-  `local-lambda.sh`, `mail-send.sh`, `mail-daily.sh`, `verify.sh`, `deploy.sh`, `bootstrap-superuser.sh`, `test-user.sh`, `smoke.sh`,
+  `local-lambda.sh`, `mail-send.sh`, `mail-daily.sh`, `retention-run.sh`, `verify.sh`, `deploy.sh`, `bootstrap-superuser.sh`, `test-user.sh`, `smoke.sh`,
   `assistant-key.sh`, `assistant-eval.sh`, `budget.sh`, `check-sam.sh`, `old-items.sh`; `target.sh`,
   `cognito.mjs`, `parameters.mjs` and `old-items.mjs` are helpers of those, the last tested in
   `tests/unit/scripts/`).
@@ -365,6 +367,11 @@ parameters → body →
   calendar that is `deleting` holds in both tables, ends the accounts left with no link, and
   deletes the calendar's own item last. It throws when it fails or runs out of time, and the
   next run goes on where it stopped; one log line a run, the counts by kind.
+- `retention.ts`, no route: started once a day by its timer, or by `npm run retention:run`. In
+  every active calendar it deletes the appointments whose day is 24 months old and the events
+  written 60 days ago (`deleteOldPage` of `lib/calendarDb.ts`, the cuts from `retentionCuts` of
+  `shared/`); a calendar that fails is counted, the others go on, and the run throws at its end.
+  One log line a calendar and one a run, the counts alone.
 - A calendar's own privacy notice (`docs/ARCHITECTURE.md` section 4, "A calendar's own privacy
   notice"): `setCalendarPrivacy.ts` (`PUT …/privacy`, admin, through the gate;
   `calendarDb.setPrivacyNotice`, a text or `null`) and `getCalendarPrivacy.ts` (`GET …/privacy`).

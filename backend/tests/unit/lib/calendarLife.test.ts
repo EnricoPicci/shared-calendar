@@ -375,3 +375,78 @@ describe('erasing a calendar', () => {
     await expect(db.eraseCalendarItself(A)).rejects.toThrow('the writes are stopped');
   });
 });
+
+describe('deleting what is old', () => {
+  // The cut: midnight in Rome of 1 December 2024.
+  const CUT = '2024-11-30T23:00:00.000Z';
+  // An appointment of calendar A as stored, moved to another start: its item, its pointer and,
+  // when booked, alice's booked time.
+  const old = (appointmentId: string, start: string, status: 'booked' | 'cancelled') => {
+    const model = appointmentsOf(table, A).find((item) => String(item.SK).endsWith('#A-ALICE-0'))!;
+    const pointer = table.get(`CAL#${A}#APPTID#A-ALICE-0`, 'APPTID')!;
+    const busy = busyOf(table, ALICE).find((item) => String(item.SK).endsWith('#A-ALICE-0'))!;
+    table.put({ ...model, SK: `${start}#${appointmentId}`, appointmentId, start, status });
+    table.put({ ...pointer, PK: `CAL#${A}#APPTID#${appointmentId}`, start });
+    if (status === 'booked') table.put({ ...busy, SK: `${start}#${appointmentId}` });
+  };
+  const idsOf = (calendarId: string) => appointmentsOf(table, calendarId).map((item) => String(item.SK).split('#')[1]);
+
+  beforeEach(async () => {
+    await book(db, A, 'A-ALICE-0', ALICE, hour(0), hour(1));
+    await book(db, B, 'B-ALICE-2', ALICE, hour(2), hour(3));
+  });
+
+  it('appointments before the cut go, each with its pointer and, when booked, its booked time; one at the cut and the young ones stay', async () => {
+    old('OLD-BOOKED', '2024-11-30T22:00:00.000Z', 'booked');
+    old('OLD-CANCELLED', '2023-05-01T08:00:00.000Z', 'cancelled');
+    old('AT-THE-CUT', CUT, 'booked');
+    const lock = table.get(`CAL#${A}#LOCK`, 'LOCK')!.version as number;
+
+    await expect(db.deleteOldPage(A, 'appointments', CUT)).resolves.toEqual({ deleted: 2, more: false });
+
+    // The lock, two appointments with their pointers, and the booked time of the one still booked.
+    expect(table.transactions().at(-1)!.map((item) => Object.keys(item)[0])).toEqual(['Update', ...Array<string>(5).fill('Delete')]);
+    expect(table.get(`CAL#${A}#LOCK`, 'LOCK')).toMatchObject({ version: lock + 1 });
+    expect(idsOf(A)).toEqual(['AT-THE-CUT', 'A-ALICE-0']);
+    expect(table.get(`CAL#${A}#APPTID#OLD-BOOKED`, 'APPTID')).toBeUndefined();
+    expect(table.get(`CAL#${A}#APPTID#OLD-CANCELLED`, 'APPTID')).toBeUndefined();
+    expect(table.get(`CAL#${A}#APPTID#AT-THE-CUT`, 'APPTID')).toBeDefined();
+    expect(busyOf(table, ALICE).map((item) => String(item.SK).split('#')[1]).sort()).toEqual(['A-ALICE-0', 'AT-THE-CUT', 'B-ALICE-2']);
+    expectBookedTimesInStep(table);
+    // Nothing of the other calendar, and no event, was touched.
+    expect(idsOf(B)).toEqual(['B-ALICE-2']);
+    expect(eventsOf(table, A)).toHaveLength(1);
+    // Nothing old is left: nothing is written.
+    const sent = table.transactions().length;
+    await expect(db.deleteOldPage(A, 'appointments', CUT)).resolves.toEqual({ deleted: 0, more: false });
+    expect(table.transactions()).toHaveLength(sent);
+  });
+
+  it('more old appointments than a page: 30 at a time, more until the last page', async () => {
+    for (let n = 0; n < 40; n++) old(`X${String(n).padStart(2, '0')}`, '2020-01-01T08:00:00.000Z', 'booked');
+    await expect(db.deleteOldPage(A, 'appointments', CUT)).resolves.toEqual({ deleted: 30, more: true });
+    expect(table.transactions().at(-1)!.length).toBeLessThanOrEqual(100);
+    await expect(db.deleteOldPage(A, 'appointments', CUT)).resolves.toEqual({ deleted: 10, more: false });
+    expect(idsOf(A)).toEqual(['A-ALICE-0']);
+    expectBookedTimesInStep(table);
+  });
+
+  it('events before the cut go, a page of 90, alone; the young ones and the appointments stay', async () => {
+    const event = eventsOf(table, A)[0]!;
+    for (let n = 0; n < 100; n++) table.put({ ...event, SK: `2020-01-01T08:00:00.000Z#E${String(n).padStart(3, '0')}` });
+    const cut = '2026-01-01T00:00:00.000Z';
+    await expect(db.deleteOldPage(A, 'events', cut)).resolves.toEqual({ deleted: 90, more: true });
+    await expect(db.deleteOldPage(A, 'events', cut)).resolves.toEqual({ deleted: 10, more: false });
+    expect(eventsOf(table, A)).toEqual([event]);
+    expect(idsOf(A)).toEqual(['A-ALICE-0']);
+    expect(eventsOf(table, B)).toHaveLength(1);
+  });
+
+  it('a calendar being deleted, or gone, is not touched: null, nothing deleted', async () => {
+    old('OLD-BOOKED', '2020-01-01T08:00:00.000Z', 'booked');
+    await db.markCalendarDeleting(A);
+    const before = everything();
+    for (const calendarId of [A, NONE]) for (const kind of db.RETENTION_KINDS) await expect(db.deleteOldPage(calendarId, kind, CUT)).resolves.toBeNull();
+    expect(everything()).toBe(before);
+  });
+});

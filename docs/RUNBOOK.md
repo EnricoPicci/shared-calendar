@@ -5,7 +5,7 @@ start, updating the API's stack, releasing the page, deploying from scratch, the
 key and alarm, the one-time
 setup done during plan step 11 that is easy to forget, what to tell a person about their
 password (section 6), and the day-to-day of several calendars: a super-user made and removed, a
-deletion that is stuck, an account left over, a daily mail that did not start (section 7). The
+deletion that is stuck, an account left over, a daily mail that did not start, the daily deletion of old appointments (section 7). The
 release of several calendars, `v4.0.0`, is section 2.5. The tools a machine needs, with their
 versions, are in `README.md`, "Prerequisites". The why behind each rule is in `docs/ARCHITECTURE.md` and `CLAUDE.md`. Which AWS
 identity to sign in with (Identity Center user, root, Builder ID) is in `docs/AWS_ACCOUNTS.md`.
@@ -2555,3 +2555,34 @@ super-user inside the calendar:
   calendar); `mine` in the place of `calendar` for a User's own. It counts nothing.
 
 Both mails land in the fake mail, http://localhost:8025.
+
+### 7.6 `RetentionErrorsAlarm`: the daily deletion of old appointments failed
+
+**What runs.** Once a day, at 03:15 UTC, the function `retention` deletes in every active
+calendar the appointments whose day is 24 months old and the calendar events written 60 days
+ago (`docs/ARCHITECTURE.md` section 4, "Retention"). The alarm's mail arrives when a run
+failed at least once in a day.
+
+**Nothing is lost and nothing is urgent**: what a run did not delete, the next day's run
+deletes. One alarm needs only a look; the same alarm several days in a row needs its cause
+found.
+
+1. Read the function's lines of the day, the log group `/aws/lambda/shared-calendar-api-retention`:
+
+   ```
+   aws logs tail /aws/lambda/shared-calendar-api-retention --since 1d --profile shared-calendar-admin --region eu-north-1
+   ```
+
+2. The run's last line has `outcome` `error`, `failedCount` and `reasons`, the names of the
+   errors; a line `calendar_failed` names each calendar that failed, by its identifier, with
+   what was deleted of it before the failure.
+
+| `reasons` holds | What it means | What to do |
+|---|---|---|
+| `OutOfTimeError` | the run had more to delete than fits in 15 minutes | nothing: Lambda's two retries and the next days go on where it stopped |
+| `ConcurrentUpdateError` | a calendar was being written at that moment, three times in a row | nothing: the next run deletes it |
+| `ProvisionedThroughputExceededException` | the table's write capacity was used up | nothing once; if it returns daily, the deletion is larger than a day's capacity allows: tell the developer |
+| anything else | a fault | tell the developer, with the lines |
+
+**On the local stack** (`docs/COMMANDS.md` section 3.5): `DYNAMODB_PORT=8002 npm run
+retention:run -w backend` runs it once and prints its answer.
