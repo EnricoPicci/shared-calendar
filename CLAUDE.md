@@ -69,9 +69,11 @@ one that is fixed:
 - The assistant changes the calendar, or sends a mail, only through `confirmProposal`, after the
   person's button, and reaches it through a route's handler, never through `backend/src/lib/calendarDb.ts`.
 - IAM policies never use a wildcard action or resource, but the mailer's `identity/*` while SES
-  keeps the account in its sandbox (`docs/EMAIL_PLAN.md` step m10). One role per function, with
-  only what its route needs, on its user pool and/or table. The calendar's DynamoDB permissions
-  are shared managed policies on the `calendar` table, attached per role (`docs/ARCHITECTURE.md` section 7.1).
+  keeps the account in its sandbox (`docs/EMAIL_PLAN.md` step m10). One role per function, on its
+  user pool and/or table. A function holds the routes that an error must not be able to carry
+  further than its own row of `docs/ARCHITECTURE.md` section 7.1; a new route joins the narrowest
+  function that holds what it needs, in `FUNCTION_ROUTES` of `eslint.config.js`. The calendar's
+  DynamoDB permissions are shared managed policies on the `calendar` table, attached per role.
 - A person's first password is temporary: Cognito makes it, e-mails it and forces its change at
   the first sign-in; the API never sees or answers it. Two exceptions, both the operator's
   commands: `bootstrap-superuser` sets a super-user's as permanent, `test-user` gives its User a
@@ -102,8 +104,7 @@ Applies to every comment in every file. The whole rule, with its examples and th
 test names, is `.claude/rules/comments.md`, which loads when a file of code is read.
 
 - A comment says in plain words what the code does or why, so that it can be read without
-  opening a document. A reference to the documentation backs up the comment, it does not
-  replace it.
+  opening a document. A reference to the documentation backs up the comment, never replaces it.
 - A reference names the document by its path, in the same sentence as the item it points at,
   every time (`docs/SHARED_CALENDAR_SPEC.md R-BOOK-02`, `docs/ARCHITECTURE.md section 4`):
   never a nickname ("spec 8.4") or a bare item ("section 9.4", "R-BOOK-02"). The reference must
@@ -122,8 +123,9 @@ test names, is `.claude/rules/comments.md`, which loads when a file of code is r
 - Prefer the simplest design that meets the architecture. Do not add libraries, abstractions or
   AWS services the architecture does not call for.
 - Tests: vitest with globals enabled (`describe`, `it`, `expect` need no import). 100 % line
-  coverage is enforced on `backend/src/lib`, `backend/src/assistant`, `shared/src` and
-  `frontend/src`: new code there comes with its tests. Unit tests reach no network and no AWS.
+  coverage is enforced on `backend/src/lib`, `backend/src/assistant`, `backend/src/functions`,
+  `shared/src` and `frontend/src`: new code there comes with its tests. Unit tests reach no
+  network and no AWS.
 
 ## Everyday commands
 
@@ -167,14 +169,12 @@ What goes wrong most often:
   seed's state back with no restart, **emptying the local tables**; the walk runs it itself.
 - Never run the back end's integration tests, the front end's or the walk at the same time:
   they share one local stack and nothing prevents it.
-- After `npm run build -w backend`, restart `local:api`. Always build through npm, never a raw
-  `sam build`.
+- After `npm run build -w backend`, restart `local:api`. Build through npm, never a raw `sam build`.
 - In a Codespace, and for the shell's own quirks: `docs/COMMANDS.md` sections 1 and 3.3.
 
 ## Folder map
 
-The annotated tree, the root's files included, and where a new file goes: `docs/FOLDER_STRUCTURE.md`
-sections 2 and 3. Each package's own `CLAUDE.md` (`backend/`, `frontend/`, `shared/`) has its map.
+The annotated tree and where a new file goes: `docs/FOLDER_STRUCTURE.md` sections 2 and 3; each package's `CLAUDE.md` has its map.
 
 ## Changing these files
 

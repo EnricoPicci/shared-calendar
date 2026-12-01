@@ -1,6 +1,6 @@
 # Back end: the 44 routes in eight functions (implementation plan)
 
-**Version:** v2 (2026-12-01): step g1 done, the mechanism and the two checks, nothing grouped;
+**Version:** v3 (2026-12-01): step g2 done, `read` grouped. v2 (2026-12-01): step g1 done, the mechanism and the two checks, nothing grouped;
 the trial of `sam local` answered (section 7). The rhythm agreed for the rest: g2 to g5 in one
 run, a commit a step, then g6 alone. v1 (2026-12-01): the plan, after the Product Owner's
 answers to two questions (section 2).
@@ -433,6 +433,25 @@ Does not: touch another function; change a handler.
 
 **Check:** the short one; `journeys.test.ts`, `calendar.test.ts` and
 `two-administrators.test.ts` of the back end, which call the nine reads.
+
+**As done (2026-12-01).** `src/functions/read.ts`; in the template `ReadFunction`, `ReadRole`
+and `ReadLogGroup` as section 4.1, the 27 resources of the nine reads removed; `read` in
+`GROUPED`; one section `ReadFunction` in `local-seed.sh` in the place of five. The check:
+typecheck, lint, the unit tests of the three packages (100 % line coverage held),
+`sam validate --lint`; the three journeys, 174 tests, green against this worktree's own stack.
+
+- The entries get one unit test for all, `backend/tests/unit/functions/entries.test.ts`: for
+  each function of `GROUPED` and each of its routes, the handlers replaced by stand-ins
+  (`vi.doMock`), the route's key reaches the handler `FUNCTION_ROUTES` names. It is what keeps
+  `src/functions` at 100 %.
+- The root `CLAUDE.md`: the rule on roles as written above, and `backend/src/functions` in the
+  list of 100 % coverage (left over from g1). To stay under 200 lines, three sentences were
+  made shorter in place (the comment rule, the build after `npm run build`, the folder map);
+  nothing moved.
+- `docs/ARCHITECTURE.md` section 7.1: the row "Least privilege IAM" opens with the rule, and
+  a subsection "The functions and their roles" under the table of controls holds the table of
+  the functions and the list "what the code alone guarantees"; the row keeps, for now, the
+  functions of one route. Also the template's two header comments on functions.
 
 ### Step g3 — `calendarWrite`
 

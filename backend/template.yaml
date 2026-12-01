@@ -604,15 +604,18 @@ Resources:
       RetentionInDays: 14
 
   # ---------------------------------------------------------------------------
-  # Functions. Each one has its own log group (14-day retention) and its own IAM role.
+  # Functions. Each one has its own log group (14-day retention) and its own IAM role. A function
+  # serves one route or several: which routes share a function, and so a role, is the list
+  # FUNCTION_ROUTES of eslint.config.js (docs/ARCHITECTURE.md section 7.1); a function of several
+  # routes starts at its entry file, src/functions/<name>.ts, which hands each route to its handler.
   #
   # Environment variables set to '' are only used locally: env.local.json fills them
   # for sam local, and the code treats an empty value as "not set" (use AWS defaults).
   # sam local can only override variables that are declared here, hence the ''.
   #
-  # Each role only lets the function write its own logs and call the exact AWS
-  # actions it needs, on the one pool or table it works with (calendar roles: the shared
-  # permission sets of their route, which may include one read action the route does not
+  # Each role only lets the function write its own logs and call the AWS actions its
+  # routes need, on the one pool or table it works with (calendar roles: the shared
+  # permission sets of their routes, which may include one read action a route does not
   # call; see CalendarReadPolicy). The log permission
   # ends in "log-stream:*" because Lambda names a new log stream per container at
   # run time; it cannot reach any other log group.
@@ -764,17 +767,31 @@ Resources:
                   - cognito-idp:AdminGetUser
                 Resource: !GetAtt PeoplePool.Arn
 
-  # GET /me (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2; every person who is signed in): the
-  # caller's own details, the calendars they are in and their open invitations. Reads one account
-  # of the pool of people, the caller's (AdminGetUser), and in the calendar table the caller's links
-  # and the calendars they name (CalendarReadPolicy).
-  GetMeFunction:
+  # The function "read" (docs/ARCHITECTURE.md section 7.1): the nine routes that only read, each
+  # answered by its own handler, picked by the route key in src/functions/read.ts. Whatever an
+  # error in one of them could do, it can write and delete nothing, anywhere.
+  #   GET /me: the caller's own details, calendars and open invitations
+  #     (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2).
+  #   GET /calendars: every calendar, for a super-user (docs/MULTI_CALENDAR_ARCHITECTURE.md
+  #     section 9.1).
+  #   GET /calendars/{calendarId}/settings, /types, /patterns, /view, /appointments: a
+  #     calendar's settings, availability types, weekly patterns, view of a date range and
+  #     appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1).
+  #   GET /calendars/{calendarId}/users: the people invited to a calendar as Users
+  #     (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.3).
+  #   GET /calendars/{calendarId}/mail/settings: the daily mail's settings
+  #     (docs/EMAIL_ARCHITECTURE.md section 9.1); anything but MAIL_STAGE 'on' answers 503.
+  # What the role allows: read the calendar table (CalendarReadPolicy), read one account of the
+  # pool of people at a time by identifier (AdminGetUser: the caller's own, an Administrator's, a
+  # User's names), and read one item of the mail table (GetItem, the daily mail's settings).
+  # The endpoints are empty in the cloud: only the local stack fills them.
+  ReadFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: getMe.handler
-      Role: !GetAtt GetMeRole.Arn
+      Handler: read.handler
+      Role: !GetAtt ReadRole.Arn
       LoggingConfig:
-        LogGroup: !Ref GetMeLogGroup
+        LogGroup: !Ref ReadLogGroup
       Environment:
         Variables:
           CALENDAR_TABLE: !Ref CalendarTable
@@ -782,6 +799,8 @@ Resources:
           DYNAMODB_ENDPOINT: ''
           USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
+          MAIL_STAGE: !Ref MailStage
+          MAIL_TABLE: !Ref MailTable
       Events:
         GetMe:
           Type: HttpApi
@@ -789,86 +808,54 @@ Resources:
             ApiId: !Ref HttpApi
             Method: GET
             Path: /me
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/getMe.ts
-
-  GetMeLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-getMe
-      RetentionInDays: 14
-
-  GetMeRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${GetMeLogGroup}:log-stream:*
-        - PolicyName: read-own-profile
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
-
-  # GET /calendars/{calendarId}/users (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.3, the
-  # calendar's Administrator or a super-user): the people invited to the calendar as Users, each
-  # with the state of their link, and those who accepted with their details. The links are read in
-  # the calendar table (CalendarReadPolicy, which also serves the gate: the caller's own link);
-  # each person's account is read in Cognito, one at a time and by identifier (AdminGetUser on the
-  # pool of people, which only reads). COGNITO_ENDPOINT and DYNAMODB_ENDPOINT are empty in the
-  # cloud: only the local stack fills them.
-  ListCalendarUsersFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: listCalendarUsers.handler
-      Role: !GetAtt ListCalendarUsersRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref ListCalendarUsersLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
+        ListCalendars:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars
+        GetCalendarSettings:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars/{calendarId}/settings
+        ListAvailabilityTypes:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars/{calendarId}/types
+        ListPatterns:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars/{calendarId}/patterns
+        GetCalendar:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars/{calendarId}/view
+        ListAppointments:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars/{calendarId}/appointments
         ListCalendarUsers:
           Type: HttpApi
           Properties:
             ApiId: !Ref HttpApi
             Method: GET
             Path: /calendars/{calendarId}/users
+        GetMailSettings:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars/{calendarId}/mail/settings
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -882,15 +869,15 @@ Resources:
         Banner:
           - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
         EntryPoints:
-          - src/handlers/listCalendarUsers.ts
+          - src/functions/read.ts
 
-  ListCalendarUsersLogGroup:
+  ReadLogGroup:
     Type: AWS::Logs::LogGroup
     Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-listCalendarUsers
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-read
       RetentionInDays: 14
 
-  ListCalendarUsersRole:
+  ReadRole:
     Type: AWS::IAM::Role
     Properties:
       AssumeRolePolicyDocument:
@@ -911,7 +898,7 @@ Resources:
                 Action:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListCalendarUsersLogGroup}:log-stream:*
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ReadLogGroup}:log-stream:*
         - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
@@ -920,6 +907,15 @@ Resources:
                 Action:
                   - cognito-idp:AdminGetUser
                 Resource: !GetAtt PeoplePool.Arn
+        - PolicyName: read-mail-settings
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                Resource: !GetAtt MailTable.Arn
+
   # POST /calendars/{calendarId}/users (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 5.1 and 9.3,
   # the calendar's Administrator or a super-user): invites a person, by e-mail address, as a User.
   # What it may do, and nothing more: read and write the calendar table (the gate, and the link,
@@ -1156,84 +1152,6 @@ Resources:
   # Each has its own log group and its own role, like every function. The eraser, which deletes
   # what a calendar being deleted holds, has no route and stands after the mailer, which starts it.
   # ---------------------------------------------------------------------------
-
-  # GET /calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.1, a super-user): every calendar,
-  # with its state, its Administrator's address and the number of its Users. It only reads: the
-  # calendars and their links in the calendar table (CalendarReadPolicy), and each Administrator's
-  # account in Cognito, one at a time and by identifier (AdminGetUser on the pool of people). The
-  # endpoints are empty in the cloud: only the local stack fills them.
-  ListCalendarsFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: listCalendars.handler
-      Role: !GetAtt ListCalendarsRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref ListCalendarsLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
-        ListCalendars:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /calendars
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/listCalendars.ts
-
-  ListCalendarsLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-listCalendars
-      RetentionInDays: 14
-
-  ListCalendarsRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListCalendarsLogGroup}:log-stream:*
-        - PolicyName: read-people
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
 
   # POST /calendars (docs/MULTI_CALENDAR_ARCHITECTURE.md sections 7.1 and 9.1, a super-user): makes
   # a calendar and invites its Administrator by e-mail address. What it may do is what the
@@ -2034,76 +1952,11 @@ Resources:
                   - cognito-idp:AdminDeleteUser
                 Resource: !GetAtt PeoplePool.Arn
   # ---------------------------------------------------------------------------
-  # Calendar functions (docs/SHARED_CALENDAR_SPEC.md section 14.1), one per route, written like
-  # HelloFunction. Each one gets the calendar table and time zone in its environment, its own log
-  # group, and its own role: the inline write-own-logs statement plus the shared permission sets its
-  # route needs.
+  # Calendar functions that write (docs/SHARED_CALENDAR_SPEC.md section 14.1), one per route,
+  # written like HelloFunction; the reads of a calendar are in ReadFunction. Each one gets the
+  # calendar table and time zone in its environment, its own log group, and its own role: the
+  # inline write-own-logs statement plus the shared permission sets its route needs.
   # ---------------------------------------------------------------------------
-
-  # GET /calendars/{calendarId}/settings (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 1): the settings, or
-  # the defaults until the first save.
-  GetCalendarSettingsFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: getCalendarSettings.handler
-      Role: !GetAtt GetCalendarSettingsRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref GetCalendarSettingsLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
-        GetCalendarSettings:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /calendars/{calendarId}/settings
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/getCalendarSettings.ts
-
-  GetCalendarSettingsLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-getCalendarSettings
-      RetentionInDays: 14
-
-  GetCalendarSettingsRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${GetCalendarSettingsLogGroup}:log-stream:*
 
   # PUT /calendars/{calendarId}/settings (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 2, Administrator only):
   # replaces the settings under the lock.
@@ -2170,71 +2023,6 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${UpdateCalendarSettingsLogGroup}:log-stream:*
-
-  # GET /calendars/{calendarId}/types (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 3): every availability
-  # type, sorted by name.
-  ListAvailabilityTypesFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: listAvailabilityTypes.handler
-      Role: !GetAtt ListAvailabilityTypesRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref ListAvailabilityTypesLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
-        ListAvailabilityTypes:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /calendars/{calendarId}/types
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/listAvailabilityTypes.ts
-
-  ListAvailabilityTypesLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-listAvailabilityTypes
-      RetentionInDays: 14
-
-  ListAvailabilityTypesRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListAvailabilityTypesLogGroup}:log-stream:*
 
   # POST /calendars/{calendarId}/types (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 4, Administrator only):
   # creates a type under the lock.
@@ -2433,71 +2221,6 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeleteAvailabilityTypeLogGroup}:log-stream:*
-
-  # GET /calendars/{calendarId}/patterns (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 7, Administrator only):
-  # every weekly pattern, by weekday and start.
-  ListPatternsFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: listPatterns.handler
-      Role: !GetAtt ListPatternsRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref ListPatternsLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-      Events:
-        ListPatterns:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /calendars/{calendarId}/patterns
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/listPatterns.ts
-
-  ListPatternsLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-listPatterns
-      RetentionInDays: 14
-
-  ListPatternsRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListPatternsLogGroup}:log-stream:*
 
   # POST /calendars/{calendarId}/patterns (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 8, Administrator
   # only): creates a weekly pattern under the lock, checked for overlaps and for appointments it
@@ -2698,85 +2421,6 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${DeletePatternLogGroup}:log-stream:*
-
-  # GET /calendars/{calendarId}/view (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 15, Administrator and Users):
-  # the calendar view of a date range (at most 31 days): windows, free slots, busy intervals and
-  # appointments. A read: no lock, no write. For the Administrator the appointments name their
-  # Users by first and last name: the calendar's links name the Users, and each one's account is
-  # read in Cognito by identifier (USER_POOL_ID, AdminGetUser on the pool of people, which only
-  # reads); COGNITO_ENDPOINT is empty in the cloud, only the local stack fills it.
-  GetCalendarFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: getCalendar.handler
-      Role: !GetAtt GetCalendarRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref GetCalendarLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
-        GetCalendar:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /calendars/{calendarId}/view
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/getCalendar.ts
-
-  GetCalendarLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-getCalendar
-      RetentionInDays: 14
-
-  GetCalendarRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${GetCalendarLogGroup}:log-stream:*
-        - PolicyName: read-people
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
 
   # PUT /calendars/{calendarId}/overrides/{date} (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 11,
   # Administrator only): sets or replaces the override of a date under the lock, checked for
@@ -3118,85 +2762,6 @@ Resources:
                   - logs:CreateLogStream
                   - logs:PutLogEvents
                 Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${BookAppointmentLogGroup}:log-stream:*
-        - PolicyName: read-people
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - cognito-idp:AdminGetUser
-                Resource: !GetAtt PeoplePool.Arn
-
-  # GET /calendars/{calendarId}/appointments (docs/SHARED_CALENDAR_SPEC.md section 11.1, route 16, Administrator
-  # and Users): the appointments of a date range (at most 92 days) or the upcoming ones, filtered by
-  # status; a User's own only. A read: no lock, no write. The Administrator's answer names each
-  # appointment's User by first and last name, which no appointment stores: the function reads
-  # them in Cognito, the accounts of the calendar's Users (USER_POOL_ID, and the one permission
-  # AdminGetUser on the pool of people, which only reads). COGNITO_ENDPOINT is empty in the cloud.
-  ListAppointmentsFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: listAppointments.handler
-      Role: !GetAtt ListAppointmentsRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref ListAppointmentsLogGroup
-      Environment:
-        Variables:
-          CALENDAR_TABLE: !Ref CalendarTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          DYNAMODB_ENDPOINT: ''
-          USER_POOL_ID: !Ref PeoplePool
-          COGNITO_ENDPOINT: ''
-      Events:
-        ListAppointments:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /calendars/{calendarId}/appointments
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/listAppointments.ts
-
-  ListAppointmentsLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-listAppointments
-      RetentionInDays: 14
-
-  ListAppointmentsRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${ListAppointmentsLogGroup}:log-stream:*
         - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
@@ -4499,84 +4064,6 @@ Resources:
                     - lambda:InvokeFunction
                   Resource: !GetAtt MailerFunction.Arn
           - !Ref AWS::NoValue
-
-  # GET /calendars/{calendarId}/mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1, the Administrator only): the daily
-  # mail's settings, or the defaults until the first save. MAIL_STAGE is the stack's stage:
-  # anything but 'on' answers 503. CALENDAR_TIME_ZONE is read with the table's name, as the other
-  # mail functions do. DYNAMODB_ENDPOINT is empty in the cloud: only the local stack fills it.
-  GetMailSettingsFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: getMailSettings.handler
-      Role: !GetAtt GetMailSettingsRole.Arn
-      LoggingConfig:
-        LogGroup: !Ref GetMailSettingsLogGroup
-      Environment:
-        Variables:
-          MAIL_STAGE: !Ref MailStage
-          MAIL_TABLE: !Ref MailTable
-          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
-          CALENDAR_TABLE: !Ref CalendarTable
-          DYNAMODB_ENDPOINT: ''
-      Events:
-        GetMailSettings:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Method: GET
-            Path: /calendars/{calendarId}/mail/settings
-    Metadata:
-      BuildMethod: esbuild
-      BuildProperties:
-        Minify: true
-        Target: es2022
-        Format: esm
-        OutExtension:
-          - .js=.mjs
-        Sourcemap: true
-        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
-        Banner:
-          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
-        EntryPoints:
-          - src/handlers/getMailSettings.ts
-
-  GetMailSettingsLogGroup:
-    Type: AWS::Logs::LogGroup
-    Properties:
-      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-getMailSettings
-      RetentionInDays: 14
-
-  # What the route may do: read one item of the mail table (GetItem, the settings), nothing more.
-  GetMailSettingsRole:
-    Type: AWS::IAM::Role
-    Properties:
-      AssumeRolePolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Effect: Allow
-            Principal:
-              Service: lambda.amazonaws.com
-            Action: sts:AssumeRole
-      ManagedPolicyArns:
-        - !Ref CalendarReadPolicy
-      Policies:
-        - PolicyName: write-own-logs
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - logs:CreateLogStream
-                  - logs:PutLogEvents
-                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${GetMailSettingsLogGroup}:log-stream:*
-        - PolicyName: read-mail-settings
-          PolicyDocument:
-            Version: '2012-10-17'
-            Statement:
-              - Effect: Allow
-                Action:
-                  - dynamodb:GetItem
-                Resource: !GetAtt MailTable.Arn
 
   # PUT /calendars/{calendarId}/mail/settings (docs/EMAIL_ARCHITECTURE.md section 9.1, the Administrator only): saves the
   # daily mail's settings, on or off and the hour. The variables are those of GET /calendars/{calendarId}/mail/settings.

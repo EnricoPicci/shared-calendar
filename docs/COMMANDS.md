@@ -146,8 +146,9 @@ printf '%s' 'Alice-Local-Pass-1!' | COGNITO_URL=http://localhost:9229 \
 Every calendar function declares `CALENDAR_TABLE`, `CALENDAR_TIME_ZONE` and `DYNAMODB_ENDPOINT`
 in `template.yaml`. `env.local.json` sets `CALENDAR_TABLE` and `DYNAMODB_ENDPOINT` once, in its
 `Parameters` section, which `sam local` applies to every function declaring the variable: a new
-calendar function needs no seed line, unless it also calls Cognito (the six functions that answer an appointment,
-`BookAppointmentFunction`, `GetCalendarFunction`, `ListAppointmentsFunction`,
+calendar function needs no seed line, unless it also calls Cognito (`ReadFunction`, the nine
+routes that only read, reads there the caller's account, the Administrators' addresses and the
+Users' names; the four functions that write an appointment, `BookAppointmentFunction`,
 `UpdateAppointmentNoteFunction`, `CancelAppointmentFunction` and `ChangeAppointmentFunction`,
 read there the names in the Administrator's answer: each has its own section with
 `USER_POOL_ID`, `COGNITO_ENDPOINT` and the dummy credentials, like
@@ -182,7 +183,7 @@ mailer as `local:lambda` names it); and sections of their own for `MailerFunctio
 `SendCalendarMailFunction`, which call Cognito. The five functions of the people of a calendar
 (`InviteUserFunction`, `ResendInvitationFunction`, `UpdateMeFunction`,
 `AcceptInvitationFunction`, `DeclineInvitationFunction`) have sections of their own too, with
-the pool and the emulator's address; so have three of a calendar's life, `ListCalendarsFunction`,
+the pool and the emulator's address; so have two of a calendar's life,
 `CreateCalendarFunction` and `InviteAdministratorFunction`. `RenameCalendarFunction` and
 `DeleteCalendarFunction` call no Cognito and need none. `Parameters` also holds
 `ERASER_FUNCTION`, the eraser as `local:lambda` names it (`EraserFunction`), which the mailer

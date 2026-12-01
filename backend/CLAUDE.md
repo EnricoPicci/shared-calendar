@@ -12,7 +12,8 @@ Paths in this file are relative to `backend/`.
 - `package.json` (name `backend`, scripts), `template.yaml`, `samconfig.toml`,
   `docker-compose.yml`, `tsconfig.json`, `vitest.config.ts`.
 - `src/handlers/`: one Lambda entry point per file.
-- `src/functions/`: the entry file of each function that serves several routes (none yet; `routes.ts` below).
+- `src/functions/`: the entry file of each function that serves several routes (`routes.ts` below);
+  their test, `tests/unit/functions/entries.test.ts`, hands each route of `GROUPED` to a stand-in.
 - `src/assistant/`: the assistant's core, which the assistant's handlers call.
 - `src/lib/`: back-end modules; the only place that touches the AWS SDK.
 - `tests/unit/`: vitest unit tests, mirroring `src/` (e.g. `tests/unit/lib/http.test.ts`).

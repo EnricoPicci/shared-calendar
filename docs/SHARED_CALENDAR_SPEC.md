@@ -1356,8 +1356,10 @@ exercise the real path.
 
 ### 14.1 Functions
 
-One function per route, as in architecture section 2.1. Each has its own log group (14 days) and
-its own IAM role. The handler names follow the existing style (`hello.ts`, `getMe.ts`).
+One handler per route. The table below says what each route needs; which Lambda function serves
+it, with which role, is `docs/ARCHITECTURE.md` section 7.1, "The functions and their roles": the
+routes that only read (1, 3, 7, 15, 16, 21) share the function `read`, whose role is the union of
+theirs. The handler names follow the existing style (`hello.ts`, `getMe.ts`).
 
 | Route # | Handler (`backend/src/handlers/`) | DynamoDB actions on `calendar` | Cognito actions |
 |---|---|---|---|
@@ -1422,7 +1424,8 @@ response + one log line. Coverage stays at 100 % lines on `src/lib`.
 
 - New resource `CalendarTable` (13.1) and output `CalendarTableName`.
 - New parameter `CalendarTimeZone` (default `Europe/Rome`), passed to the calendar functions.
-- 21 new functions, each with its log group and its own role, written like `HelloFunction`. The
+- The routes' functions, each with its log group and its own role, written like `HelloFunction`
+  (which function serves which route: `docs/ARCHITECTURE.md` section 7.1). The
   template should make the most of `Globals` (runtime, architecture, memory, timeout; the build
   `Metadata`, which SAM cannot put in `Globals`, stays one repeated block). Section 20, decision T2,
   explains why the one-function-per-route pattern is kept.
