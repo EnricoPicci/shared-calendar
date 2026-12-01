@@ -54,7 +54,7 @@ export function consoleIsClean(windows: () => Window[], expected: { line: RegExp
     const problems: string[] = [];
     for (const { line, times } of expected) {
       const found = left.filter((candidate) => line.test(candidate));
-      if (found.length !== times) problems.push(`${found.length} lines like ${String(line)}, not ${times}`);
+      if (found.length !== times) problems.push(`${found.length} lines like ${String(line)}, not ${times}: ${found.join(' | ')}`);
       for (const one of found) left.splice(left.indexOf(one), 1);
     }
     for (const line of left) problems.push(`not expected: ${line}`);

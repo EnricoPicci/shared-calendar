@@ -1,5 +1,5 @@
 import { resolve } from 'node:path';
-import { mailTexts, mineMailText } from '@shared-calendar/shared';
+import { calendarMailText, mailTexts, mineMailText } from '@shared-calendar/shared';
 import { MODE } from './mode';
 
 // The mails the local stack's fake mail keeps (docs/COMMANDS.md section 3.5), and their Excel
@@ -35,3 +35,6 @@ export async function sheetOf(mail: Mail, fileName: string): Promise<{ name: str
 export const mailWords = mailTexts(MODE.language);
 // The subject of the mail of a person's own appointments between two dates.
 export const mineSubject = (from: string, to: string): string => mineMailText(MODE.language, { from, to, appointments: [], file: '' }).subject;
+
+// The subject of the mail of a whole calendar between two dates.
+export const calendarSubject = (name: string, from: string, to: string): string => calendarMailText(MODE.language, { name, from, to, count: 0, file: '' }).subject;

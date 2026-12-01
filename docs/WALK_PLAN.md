@@ -1,6 +1,6 @@
 # Shared Calendar: a faster walk, as safe as today's (plan)
 
-**Version:** v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
+**Version:** v9 (2026-12-01): step k5 done, its note under the steps k4 to k6: section 4 walked by ten files, 112 checks in about a minute and a half. v8 (2026-12-01): step k4 done, its note under the steps k4 to k6: section 3 walked by eight files, 88 checks in about 50 seconds. v7 (2026-12-01): step k3 done, its note under the step, its measures in section 7.3; one of its three faults is not found as the step worded it, and the note says why. v6 (2026-11-30): the Product Owner's three decisions at the stop of block 1 (section 2, D8 to D10): a merge before block 2, the three conditions changed in step k1 accepted, the fast reset built in step k3. v5 (2026-11-30): step k2 done, its note under the step, its measures in section 7.3; block 1 is finished. v4 (2026-11-30): step k1 done, its note under the step, its measures in section 7.3. v3 (2026-11-30): the work runs in four blocks, with the Product Owner's two
 standing permissions (section 9). v2 (2026-11-30): the Product Owner's seven decisions
 (section 2), with the rule that keeps the mark `[T]` true; the plan is ready for step k1. v1 (2026-11-30): the plan,
 written from the brief `prompts/walk-k01-plan-an-efficient-walk.md`. Nothing is built.
@@ -823,6 +823,63 @@ new check 37a. `s3a.mjs` and `s44.mjs` are deleted, and `s38.mjs` is no longer r
   a phone's width too, are walked at 1280 only until step k7 runs these files at 390; the
   files are written for every mode but have been run in `1280 en` (3.1 and 3.6 in Italian
   too).
+
+**As done, step k5 (2026-12-01).** Section 4 is ten files, one a subsection
+(`4-1-calendar.walk.ts` to `4-10-details-password.walk.ts`), 112 checks: the 111 of the
+document and the new check 98a. `s37.mjs`, `s4a.mjs`, `s45.mjs` to `s48.mjs` and `s38.mjs` are
+deleted; section 4 has left the list of `scripts/check-walk.mjs`.
+
+- **The time:** the ten files one after the other, each after its own reset, **about 90
+  seconds** (3 to 20 s a file). Green three times in a row in three orders other than the
+  document's, after two faults of the files themselves were found by those runs and corrected
+  (below). No click in a `[K]` check, in the file or behind a helper (65 of the 112 checks are
+  `[K]`). The whole walk with the remaining scripts took **13 min 28 s** and had one no, check
+  250 (below); corrected, its script walked alone is green. The whole walk was not run a second
+  time.
+- **What each file needs it makes itself**, after its reset: the people of the run of sections
+  4.4 (but the one whose invitation and first sign-in are walked), 4.6 and 4.9 are made
+  straight in the stack, as are the early types and windows that check 200 takes away.
+- **The checks never scripted:** 109 and 110. The file starts `npm run mail:daily -w backend`
+  itself and reads its answer, then the mail of "Studio Ada" with its two files at the fake
+  mail; the second start sends no new mail.
+- **Decision D5, the second of its two checks:** check 98a, "Former user". The set-up of 4.2
+  makes a person of the run, writes an ended appointment of yesterday for them straight in the
+  local table and removes the person through the API; the week and the detail name "Former
+  user", and the detail offers no action. Its point of section 7 of `docs/FRONTEND_WALK.md` is
+  removed.
+- **The checks of finding F3 in this part, and what each now looks at.** Check 104: every day
+  later than three days from today, in this week and in the next, has no free slot, and
+  "Studio Bruno" has its own (it is walked on any weekday). Check 108: the `PUT` and the `GET`
+  in their order, the sentence, the field, the sentence gone at an edit, and no request from
+  the settings above. Check 128: the refusal is the hint's own words, twice, and no request.
+  Check 138: the word "ended" and the quieter look are in the condition, and the pattern in
+  force has neither (in January the ended pattern is the January before). Check 162: the two
+  blocks have the same width, do not overlap, and stand at the left of a tab less than half as
+  wide; check 165 the same for three, the tab grey, hatched and in front. Check 190: the five
+  drawn as the Administrator sees them and "You", the one slot left, then none. Checks 176,
+  191 and 198 are written for whatever width the file runs at (every block, tab, row and list
+  inside the page, not covered, in use; the lists of a time side by side with their whole
+  value in the book dialog, the three forms and the dialog of a pattern; the proposal's line
+  inside the panel, on a proposal on show): at 390 they are walked in step k7. Check 177: the
+  four lines of 409 are counted, and whose window each is in.
+- **`docs/FRONTEND_WALK.md` v25.** Reworded, the meaning kept: checks 98 (its second half is
+  98a), 104, 117 (a field for an address drops the spaces around what is typed) and 198 (the
+  sentence is sent once more, to have a proposal on show). The set-up lines of 4.4, 4.6, 4.8
+  (two mails, three messages) and 4.9. No check was found wrong in what it means.
+- **The page:** no fault found by these 112 checks. Two things seen that are as designed:
+  the screen "Availability" puts today in its date field a moment after it opens, over a date
+  typed before that; a message sent while the panel still reads the conversation is not sent.
+  A person is not fast enough for either.
+- **Two faults of the files, found by the shuffled runs and corrected.** A date typed in
+  "Availability" before the screen had put today in its field (one helper, `showDate`, now
+  waits for it); a list read row by row while the page drew it again (read in one look).
+- **Not as planned.** A list is chosen by keyboard by typing the choice's words: the arrow
+  keys open the list in this browser on this machine. When the browser still remembers what
+  was typed in the list before, the words do not land, and `choose` waits 1.1 seconds for the
+  browser to forget, since no state of the page tells it: the one fixed wait of the frame, in
+  `support/keyboard.ts`, on a second try only. The old script of section 6.5 (`s65.mjs`) lost
+  what a deleted script left it, the booking check 250 looks at: it now books that
+  appointment itself and cancels it, until step k6 rewrites the section.
 
 ### Step k7 — The languages and the widths
 

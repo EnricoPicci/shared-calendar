@@ -1,4 +1,4 @@
-import type { Page } from 'playwright';
+import type { Locator, Page } from 'playwright';
 
 // The screen "Settings" of frontend/index.html (`#settings`): the calendar's settings, the daily
 // e-mail and the calendar's name, each a form of its own.
@@ -8,9 +8,48 @@ export type Setting = (typeof SETTINGS)[number];
 export function settingsScreen(page: Page) {
   const root = page.locator('#settings');
   const form = root.locator('form.settings:not(.daily):not(.naming)');
+  const daily = root.locator('form.settings.daily');
+  const naming = root.locator('form.settings.naming');
+  const marked = async (field: Locator): Promise<boolean> => (await field.getAttribute('aria-invalid')) === 'true';
   return {
     root,
     heading: root.locator('.toolbar h2'),
+    // The names of the form's fields, the range under each, and the refusals that say something.
+    labels: form.locator('.field > label:not(.check) > span'),
+    ranges: form.locator('p.range'),
+    refusal: (name: Setting) => form.locator('.field').filter({ has: page.locator(`input[name=${name}]`) }).locator('p.refusal'),
+    // Whether a field is marked as in fault.
+    marked,
+    noLimitLabel: form.locator('label.check span'),
+    zone: form.locator('p.about').first(),
+    lastSaved: form.locator('p.last-saved'),
+    // The headings of the parts under the calendar's settings.
+    parts: root.locator('h3'),
+    // The part "Daily e-mail".
+    daily: {
+      part: root.locator('section.daily-mail'),
+      form: daily,
+      enabled: daily.locator('input[name=dailyEnabled]'),
+      enabledLabel: daily.locator('label.check span'),
+      hour: daily.locator('input[name=dailyHour]'),
+      hourLabel: daily.locator('.field label span'),
+      range: daily.locator('p.range'),
+      refusal: daily.locator('p.refusal'),
+      about: daily.locator('p.about'),
+      failure: daily.locator('p.failure'),
+      saved: daily.locator('p.saved'),
+      save: daily.locator('button.submit'),
+    },
+    // The part "Calendar name".
+    naming: {
+      form: naming,
+      name: naming.locator('input[name=calendarName]'),
+      label: naming.locator('label span'),
+      refusal: naming.locator('p.refusal'),
+      failure: naming.locator('p.failure'),
+      saved: naming.locator('p.saved'),
+      save: naming.locator('button.submit'),
+    },
     form,
     // A setting's field, by its name in the API.
     field: (name: Setting) => form.locator(`input[name=${name}]`),

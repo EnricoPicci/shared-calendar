@@ -1,11 +1,12 @@
+import { availabilityScreen } from '../page/availability';
 import { detailDialog } from '../page/detail';
 import { frame } from '../page/frame';
 import { settingsScreen, SETTINGS, type Setting } from '../page/settings';
 import type { Locator } from 'playwright';
 import { weekScreen } from '../page/week';
-import { DATES, addDays } from './days';
-import { press } from './keyboard';
-import { becomes, gone, shown } from './see';
+import { DATES, TODAY, addDays } from './days';
+import { press, typeDate } from './keyboard';
+import { becomes, gone, holds, says, shown } from './see';
 import { mark, since, type Window } from './window';
 import { words } from './words';
 
@@ -124,4 +125,23 @@ export async function move(window: Window, from: { date: string; time: string },
   await gone(week.book.dialog);
   await gone(week.moving.banner);
   await shown(week.appointment(to.date, to.time).first());
+}
+
+// In "Availability", part "A single date": shows a date, by the pointer or by keyboard. The
+// screen just opened puts today in the field once it knows the calendar's day, over anything
+// typed before: with no day on show yet, that is awaited first.
+export async function showDate(window: Window, date: string, by: 'pointer' | 'keyboard' = 'pointer'): Promise<void> {
+  const { page } = window;
+  const part = availabilityScreen(page).date;
+  if (!(await part.shown.isVisible())) await holds(part.field, TODAY);
+  if (by === 'keyboard') {
+    await typeDate(page, part.field, date);
+    await holds(part.field, date);
+    await press(page, part.show);
+  } else {
+    await part.field.fill(date);
+    await holds(part.field, date);
+    await part.show.click();
+  }
+  await says(part.inWords, words.dates.fullDate(date));
 }

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { toInstant } from '@shared-calendar/shared';
@@ -53,7 +54,18 @@ export async function apiAs(who: Who | { email: string; password: string }): Pro
 // `walk-<tag>-<letter>@example.com`, the password `Walk-<tag>-User-2?`, the name "Walk
 // <tag>-<letter>". `shownAs` is how the Administrator's screens show them.
 export type Person = { email: string; password: string; id: string; shownAs: string };
-export const personOfTheRun = (letter: string): Omit<Person, 'id'> => ({ email: `walk-${TAG}-${letter}@example.com`, password: `Walk-${TAG}-User-2?`, shownAs: `Walk ${TAG}-${letter}` });
+// The one without a letter is `walk-<tag>@example.com`, "Walk <tag>".
+export const personOfTheRun = (letter: string): Omit<Person, 'id'> => {
+  const name = letter === '' ? TAG : `${TAG}-${letter}`;
+  return { email: `walk-${name}@example.com`, password: `Walk-${TAG}-User-2?`, shownAs: `Walk ${name}` };
+};
+
+// Gives an invited account a temporary password of the walk's own, as an invitation does: its
+// next sign-in is asked for a new one. The invitation's own password is in cognito-local's log,
+// which two invitations close together can cross.
+export async function setTemporaryPassword(email: string, password: string): Promise<void> {
+  await cognito('AdminSetUserPassword', { UserPoolId: env().USER_POOL_ID, Username: email, Password: password, Permanent: false });
+}
 
 // Makes a person of the run straight in the stack, as the journeys make theirs: the account
 // with its three details and its password, and the accepted link of a User in a calendar. Not
@@ -132,4 +144,18 @@ export async function writeEndedAppointment(calendarId: string, personId: string
   });
   await putCalendarItem({ PK: { S: `CAL#${calendarId}#APPTID#${id}` }, SK: { S: 'APPTID' }, sk: { S: `${start}#${id}` } });
   await putCalendarItem({ PK: { S: `PERSON#${personId}#BUSY` }, SK: { S: `${start}#${id}` }, end: { S: end }, calendarId: { S: calendarId } });
+}
+
+// As the calendar's Administrator, through the API: removes a person from the calendar, which
+// ends an account that has no other calendar.
+export async function removePerson(admin: Call, calendarId: string, personId: string): Promise<void> {
+  await admin('DELETE', `/calendars/${calendarId}/users/${personId}`);
+}
+
+// The operator's command that starts the daily mail by hand, `npm run mail:daily -w backend`:
+// what it printed. The mailer then works on its own: its mails are awaited at the fake mail.
+export function startDailyMail(): string {
+  const run = spawnSync('npm', ['run', 'mail:daily', '-w', 'backend'], { cwd: REPO, encoding: 'utf8' });
+  if (run.status !== 0) throw new Error(`npm run mail:daily -w backend ended in failure: ${run.stderr.trim().split('\n').at(-1) ?? ''}`);
+  return run.stdout;
 }

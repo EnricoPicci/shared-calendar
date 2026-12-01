@@ -10,6 +10,14 @@ export const pageScrollsSideways = (page: Page): Promise<boolean> => page.evalua
 // Whether a box holds more than its width shows, so that it scrolls sideways inside itself.
 export const scrollsSideways = (box: Locator): Promise<boolean> => box.evaluate((element) => element.scrollWidth > element.clientWidth + 1);
 
+// Whether an element lies between the window's left and right edges, wherever it is up or down
+// the page: nothing of it is cut at a side.
+export const withinWidth = (element: Locator): Promise<boolean> =>
+  element.evaluate((e) => {
+    const box = e.getBoundingClientRect();
+    return box.width > 0 && box.left >= 0 && box.right <= document.documentElement.clientWidth + 1;
+  });
+
 // Whether an element lies whole inside the window, and whether inside another element.
 export const insideWindow = (element: Locator): Promise<boolean> =>
   element.evaluate((e) => {
@@ -62,3 +70,52 @@ export async function leftOf(first: Locator, second: Locator): Promise<boolean> 
 export async function daysAreLaidOut(page: Page, daysBox: Locator): Promise<void> {
   expect({ daysScroll: await scrollsSideways(daysBox), pageScrolls: await pageScrollsSideways(page) }).toEqual({ daysScroll: PHONE, pageScrolls: false });
 }
+
+// Whether an element's words are written in blue.
+export const inBlue = (element: Locator): Promise<boolean> =>
+  element.evaluate((e) => {
+    const [red = 0, green = 0, blue = 0] = (getComputedStyle(e).color.match(/\d+/g) ?? []).map(Number);
+    return blue > red + 60 && blue > green + 60;
+  });
+
+// Some blocks stand side by side with the same width each, none over another, all at the left
+// of the thing named last.
+export async function evenlyBeside(blocks: Locator, then: Locator): Promise<boolean> {
+  const boxes = (await blocks.evaluateAll((all) => all.map((e) => e.getBoundingClientRect()).map((box) => ({ left: box.left, right: box.right, top: box.top })))).sort((a, b) => a.left - b.left);
+  const last = await then.boundingBox();
+  if (!last || boxes.length === 0) return false;
+  const width = boxes[0]!.right - boxes[0]!.left;
+  return boxes.every((box, index) => {
+    const next = boxes[index + 1];
+    return Math.abs(box.right - box.left - width) <= 2 && Math.abs(box.top - boxes[0]!.top) <= 1 && box.right <= (next ? next.left : last.x) + 1;
+  });
+}
+
+// An element's background is drawn with stripes, and its colour has no hue: grey and hatched.
+export const greyAndHatched = (element: Locator): Promise<boolean> =>
+  element.evaluate((e) => {
+    const style = getComputedStyle(e);
+    const [red, green, blue] = (style.backgroundColor.match(/\d+/g) ?? []).map(Number);
+    return style.backgroundImage.includes('gradient') && Math.max(red!, green!, blue!) - Math.min(red!, green!, blue!) <= 16;
+  });
+
+// An element has a double border.
+export const doubleBorder = (element: Locator): Promise<boolean> => element.evaluate((e) => getComputedStyle(e).borderTopStyle === 'double');
+
+// How tall an element is, in pixels.
+export const heightOf = (element: Locator): Promise<number> => element.evaluate((e) => e.getBoundingClientRect().height);
+
+// What an element says is on one line: it is no taller than a line and a half of its text.
+export const onOneLine = (element: Locator): Promise<boolean> =>
+  element.evaluate((e) => {
+    const style = getComputedStyle(e);
+    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.3;
+    const inner = e.getBoundingClientRect().height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom) - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth);
+    return inner <= line * 1.5 + 1;
+  });
+
+// Words too long for their element end in "…" and do not break or spill.
+export const endsInDots = (element: Locator): Promise<boolean> => element.evaluate((e) => getComputedStyle(e).textOverflow === 'ellipsis' && getComputedStyle(e).overflow.includes('hidden'));
+
+// A list shows its whole value: nothing of it is cut at its right.
+export const showsItsValue = (list: Locator): Promise<boolean> => list.evaluate((e) => e.scrollWidth <= e.clientWidth + 1);

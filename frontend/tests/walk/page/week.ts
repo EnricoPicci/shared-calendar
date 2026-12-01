@@ -12,6 +12,7 @@ export function weekScreen(page: Page) {
   const book = root.locator('dialog.book');
   const mail = root.locator('dialog.mail');
   const moving = root.locator('.moving');
+  const group = root.locator('dialog.group');
   // The column of a date: its heading is the date as the page writes it ("Tue 8 Dec").
   const day = (date: string): Locator => days.filter({ has: page.locator('h3', { hasText: new RegExp(`^${escape(words.dates.shortDate(date))}$`) }) });
   const startsAt = (time: string): Locator => page.locator('.time', { hasText: new RegExp(`^${time}`) });
@@ -40,6 +41,8 @@ export function weekScreen(page: Page) {
     failure: root.locator('p.failure'),
     zone: root.locator('p.zone'),
     legend: root.locator('ul.legend li'),
+    // The first hour of the scale at the side of the days: "05:00".
+    firstHour: async (): Promise<string> => (await root.locator('ol.hours li').first().innerText()).trim(),
     days,
     daysBox: root.locator('.days'),
     todayColumns: root.locator('.days section.day.today'),
@@ -51,6 +54,43 @@ export function weekScreen(page: Page) {
     windows: (date: string) => day(date).locator('.block.window'),
     slots: root.locator('.days button.slot'),
     slotsOf: (date: string) => day(date).locator('button.slot'),
+    // The slots of a day that no appointment touches, by their times ("11:05–12:05").
+    freeSlotsOf: (date: string) => day(date).locator('button.slot:not(.tab) .time'),
+    // The appointments of a day too short for an hour's look, drawn a quarter of an hour tall.
+    shortOnesOf: (date: string) => day(date).locator('button.appointment.short'),
+    // The narrow tabs beside the appointments, each the slot its appointment fills.
+    tabs: root.locator('.days button.slot.tab'),
+    stripes: root.locator('.days .block.busy.elsewhere'),
+    // The tabs of a day, and the one of a time; a tab of a time with no place left is "full".
+    tabsOf: (date: string) => day(date).locator('button.slot.tab'),
+    tab: (date: string, time: string) => {
+      const tab = day(date).locator('button.slot.tab').filter({ has: startsAt(time) });
+      return Object.assign(tab, { places: tab.locator('.places') });
+    },
+    fullTabs: root.locator('.days button.slot.tab.full'),
+    // What each tab on show says: "Full", "1 left".
+    tabPlaces: root.locator('.days button.slot.tab .places'),
+    // The times of every slot a day offers, and whose each of its appointments is.
+    slotTimesOf: (date: string) => day(date).locator('button.slot .time'),
+    ownersOf: (date: string) => day(date).locator('button.appointment .who'),
+    // What a free slot says of its places: "free", "2 of 3 places left".
+    placesOf: (date: string, time: string) => day(date).locator('button.slot').filter({ has: startsAt(time) }).locator('.places'),
+    // A time that is full, as a User sees it: "09:00–10:00 busy".
+    busy: (date: string, time: string) => day(date).locator('.block.busy:not(.elsewhere)').filter({ has: startsAt(time) }),
+    // Every block of a day, of any kind.
+    blocksOf: (date: string) => day(date).locator('.block'),
+    // The appointments of one time that are over its type's capacity, as one block; and the
+    // list it opens, one row per appointment.
+    group: (date: string, time: string) => day(date).locator('button.appointment.group').filter({ has: startsAt(time) }),
+    grouped: {
+      dialog: group,
+      what: group.locator('.what'),
+      when: group.locator('.when'),
+      rows: group.locator('ul.people button.person'),
+      times: group.locator('ul.people button.person .time'),
+      names: group.locator('ul.people button.person .who'),
+      close: group.locator('button.close'),
+    },
     slot: (date: string, time: string) => day(date).locator('button.slot').filter({ has: startsAt(time) }),
     appointments: root.locator('.days button.appointment'),
     // Whose each appointment on show is.
@@ -75,11 +115,26 @@ export function weekScreen(page: Page) {
       // The line of the new time: in a change it starts with "To:".
       whatLine: book.locator('p').filter({ has: page.locator('.what') }),
       forUser: book.locator('select[name=userId]'),
+      // The people the list "For" offers, by name.
+      people: book.locator('select[name=userId] option'),
       start: book.locator('select[name=start-hour]'),
       end: book.locator('select[name=end-hour]'),
+      startMinute: book.locator('select[name=start-minute]'),
+      endMinute: book.locator('select[name=end-minute]'),
+      minutes: book.locator('select[name=start-minute] option'),
+      startHours: book.locator('select[name=start-hour] option'),
+      endHours: book.locator('select[name=end-hour] option'),
+      endMinutes: book.locator('select[name=end-minute] option'),
+      // The start and the end as the four lists hold them: "09:00", "10:00".
+      times: async (): Promise<string[]> => {
+        const value = (name: string): Promise<string> => book.locator(`select[name=${name}]`).inputValue();
+        return [`${await value('start-hour')}:${await value('start-minute')}`, `${await value('end-hour')}:${await value('end-minute')}`];
+      },
       note: book.locator('textarea[name=note]'),
       failure: book.locator('p.error'),
       anyway: book.locator('.anyway'),
+      anywayQuestion: book.locator('.anyway p span:not([hidden])'),
+      force: book.locator('.anyway button.force'),
       close: book.locator('button.close'),
       submit: book.locator('button.submit'),
     },

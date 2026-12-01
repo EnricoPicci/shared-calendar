@@ -1,4 +1,5 @@
 import type { Locator, Page } from 'playwright';
+import { eventually } from './see';
 
 // The keyboard of a check marked `[K]` in docs/FRONTEND_WALK.md: a thing of the page is reached
 // with Tab, pressed with Enter, typed into. No pointer.
@@ -72,4 +73,35 @@ export async function whereKeyboardIs(things: Record<string, Locator>): Promise<
 export async function rememberKeyboard(page: Page): Promise<() => Promise<boolean>> {
   const thing = await page.evaluateHandle(() => document.activeElement);
   return () => thing.evaluate((element) => element !== null && element !== document.body && element === document.activeElement);
+}
+
+// Chooses in a list by keyboard, as a person does on a list that is not open: the list reached
+// with Tab, the choice's words typed, and the browser moves to the choice that starts with them.
+// One letter typed again and again goes round the choices that start with it ("00", "05"), so
+// such words are typed a letter at a time until the choice has come. The list may still be
+// filling: the choice is awaited first.
+export async function choose(page: Page, list: Locator, words: string): Promise<void> {
+  const read = (): Promise<{ all: string[]; chosen: string }> =>
+    list.evaluate((element) => {
+      const select = element as HTMLSelectElement;
+      const all = [...select.options].map((option) => (option.textContent ?? '').trim());
+      return { all, chosen: all[select.selectedIndex] ?? '' };
+    });
+  await eventually(async () => expect((await read()).all, `the choices of ${String(list)}`).toContain(words));
+  const { all } = await read();
+  await tabTo(page, list);
+  const oneLetter = [...words].every((letter) => letter === words[0]);
+  for (let tries = 0; tries < 4; tries += 1) {
+    if ((await read()).chosen === words) return;
+    if (oneLetter) {
+      for (let presses = 0; presses <= all.length && (await read()).chosen !== words; presses += 1) await page.keyboard.press(words[0]!);
+    } else {
+      await page.keyboard.type(words);
+    }
+    if ((await read()).chosen === words) return;
+    // The browser adds what is typed to what was typed in the list within the last second:
+    // the words are typed again once it has forgotten, which no state of the page tells.
+    await new Promise((forgotten) => setTimeout(forgotten, 1100));
+  }
+  throw new Error(`The list holds "${(await read()).chosen}" where "${words}" was typed.`);
 }

@@ -9,7 +9,7 @@ import { problems } from './walk-rules.mjs';
 // The sections of the document still walked by the scripts of the release
 // (frontend/tests/walk/s*.mjs): their checks need no file yet. The list empties as each section
 // is rewritten.
-const NOT_REWRITTEN = ['4', '5', '6'];
+const NOT_REWRITTEN = ['5', '6'];
 
 const FOLDER = 'frontend/tests/walk';
 const files = Object.fromEntries(

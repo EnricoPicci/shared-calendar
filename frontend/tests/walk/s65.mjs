@@ -7,6 +7,15 @@ const p = await w.person('shared');
 
 // 249
 await w.signIn(p, 'admin'); await w.signedIn(p); await w.weekReady(p);
+// What check 250 looks at: another person's appointment on next week's Wednesday, 12:00–13:00.
+// The script starts from the stack as seeded, so it books one here; it is cancelled before check 256.
+await w.today(p); await w.nextWeek(p);
+await w.slot(p, 2, '12:00–13:00').click();
+await p.locator('#week dialog.book').waitFor({ state: 'visible' });
+await p.locator('#week dialog.book select[name=userId] option', { hasText: 'Carla Fracci' }).waitFor({ state: 'attached' });
+await p.locator('#week dialog.book select[name=userId]').selectOption({ label: 'Carla Fracci' });
+await p.locator('#week dialog.book button.submit').click();
+await p.locator('#week dialog.book').waitFor({ state: 'hidden', timeout: 15000 }); await w.weekReady(p);
 await w.nav(p, 'Availability'); await settle(p);
 const od = p.locator('#availability section.one-date');
 await od.locator('form.choose input[name=date]').fill(w.WALK_DATE);
@@ -117,6 +126,11 @@ if (await listed.count()) {
   await p.locator('#detail').waitFor({ state: 'hidden', timeout: 15000 }); await settle(p);
 }
 const mine = (await p.locator('#appointments button.row').allInnerTexts()).map(one);
+// The appointment booked for check 250 is cancelled, as the removal of its person did.
+await w.nav(ad, 'Week'); await w.weekReady(ad); await w.today(ad); await w.nextWeek(ad);
+await w.appt(ad, 2, '12:00').click();
+await ad.locator('#detail button.cancel').click();
+await ad.locator('#detail').waitFor({ state: 'hidden', timeout: 15000 }); await w.weekReady(ad);
 await w.nav(ad, 'Users'); await settle(ad);
 const runRows = await ad.locator('#users li', { hasText: `walk-${TAG}` }).allInnerTexts();
 for (const r of runRows) { const mail = r.match(/walk-\S+@example\.com/)?.[0]; if (mail) await w.removeUser(ad, mail); }

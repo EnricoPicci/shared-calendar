@@ -13,6 +13,8 @@ export type Sent = {
   body: string | null;
   // The answer's status; `null` until it comes, 0 when the request failed.
   status: number | null;
+  // The answer's body, once it has been read.
+  answer?: string;
 };
 export type Window = { page: Page; sent: Sent[]; errors: string[] };
 
@@ -58,7 +60,10 @@ export async function openWindow(): Promise<Window> {
   });
   page.on('response', (response) => {
     const entry = byRequest.get(response.request());
-    if (entry) entry.status = response.status();
+    if (!entry) return;
+    entry.status = response.status();
+    // The answer's body is read when it has come; a page that left meanwhile gives none.
+    void response.text().then((text) => { entry.answer = text; }, () => undefined);
   });
   page.on('requestfailed', (request) => {
     const entry = byRequest.get(request);
@@ -103,3 +108,6 @@ export async function hold(window: Window, address: string, only?: string): Prom
     await window.page.unroute(address);
   };
 }
+
+// Takes the window off the network, or puts it back: what "go offline" asks of a browser.
+export const offline = (window: Window, off: boolean): Promise<void> => window.page.context().setOffline(off);
