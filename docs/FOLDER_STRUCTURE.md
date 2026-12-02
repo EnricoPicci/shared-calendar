@@ -47,7 +47,9 @@ stays at the root.
 ├── scripts/                     # repository-wide: the comment rule of CLAUDE.md ("Comments"),
 │                                # eslint-calendar-gate.mjs, the lint rule of the gate,
 │                                # eslint-function-entry.mjs, the lint rule of the entry files, and
-│                                # deploy-gate.sh, the deploy gate's check both deploy scripts source
+│                                # deploy-gate.sh, the deploy gate's check both deploy scripts source,
+│                                # change-kinds.mjs, the kinds of change and their checks, check.mjs
+│                                # (npm run check) and lane.mjs, the page's lane and the stamps
 ├── .nvmrc  .editorconfig  .gitignore
 ├── CLAUDE.md                    # guidance for Claude Code (repository-wide, kept short; each
 │                                # package has its own: backend/, frontend/, shared/CLAUDE.md)
@@ -401,8 +403,11 @@ committed state of the repository", and a monorepo has one commit history.
 The check of the stamp is one file, `scripts/deploy-gate.sh` at the root, which both deploy
 scripts source (`backend/scripts/deploy.sh` and `frontend/scripts/deploy.sh`): the front end's
 deploy stands behind the same stamp, `backend/.verify-ok`, and refuses for the same reasons in
-the same words. The stamp proves the back end and `shared/`; the front end's deploy runs the
-front end's own `verify` itself, after the gate (`docs/FRONTEND_ARCHITECTURE.md` section 13.6).
+the same words. The stamp proves the back end, `shared/` and the page's services against the
+API; the front end's deploy runs the front end's own `verify` itself, after the gate
+(`docs/FRONTEND_ARCHITECTURE.md` section 13.6). A change of the screens alone since the latest
+`vX.Y.0` takes the page's fast lane instead, whose stamp is `frontend/.walk-ok`, written by the
+walk of the change (`docs/ARCHITECTURE.md` section 8.1).
 
 ---
 
@@ -746,14 +751,17 @@ repository, they cross-reference each other, and `CLAUDE.md` points at them.
 - `prompts/` holds one numbered folder per theme of the work, in the order the themes were
   taken up (`01-first-api/`, `12-email/`, `15-multi-calendar/`), whichever component a brief
   concerns. A brief goes in its theme's folder and is numbered in sequence inside it; a new
-  theme gets the next number. A brief moves only with every reference to it.
+  theme gets the next number. A brief moves only with every reference to it. A brief, and a
+  plan's step, names no checks: a step's acceptance check is its level, which `npm run check`
+  chooses from the files it changes (`docs/ARCHITECTURE.md` section 8.1); a brief says only
+  what a person must look at that no check sees.
 
 ---
 
 ## 9. Generated and ignored files
 
 The root `.gitignore` patterns (`node_modules/`, `.aws-sam/`, `dist/`, `coverage/`,
-`.cognito/`, `*.local.json`, `.verify-ok`, `.env*`) have no leading slash, so they match at any
+`.cognito/`, `*.local.json`, `.verify-ok`, `.walk-ok`, `.env*`) have no leading slash, so they match at any
 depth and need no change. After the move the generated files appear here:
 
 | File or folder | Where | Written by |
@@ -763,6 +771,7 @@ depth and need no change. After the move the generated files appear here:
 | `backend/.cognito/` | backend | cognito-local (volume `./.cognito` of `backend/docker-compose.yml`) |
 | `backend/.aws-sam/` | backend | `sam build` |
 | `backend/.verify-ok` | backend | `verify.sh` |
+| `frontend/.walk-ok` | frontend | a green walk of a change or of a release (`frontend/tests/walk/run.mjs`) |
 | `backend/coverage/`, `shared/coverage/`, `frontend/coverage/` | each package | vitest |
 | `frontend/dist/` | frontend | esbuild (`npm run build -w frontend`, `frontend/scripts/build.mjs`) |
 

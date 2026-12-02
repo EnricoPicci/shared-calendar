@@ -394,6 +394,17 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
 
 ## 4. The integration tests and the deploy gate
 
+- `npm run check [-- <commit>|<a>..<b>] [-- --plan]` (`scripts/check.mjs`): the checks a change
+  needs, chosen from its files by the table of `docs/ARCHITECTURE.md` section 8.1 (held in
+  `scripts/change-kinds.mjs`). With no argument, the uncommitted change (tracked, staged and
+  new files); with a commit, the change since it; with a range, that range. It prints each
+  file's kind and each check with the kind that asks for it, then, before running anything,
+  refuses (exit 2, "Nothing was run.") when a check needs what does not answer: DynamoDB on
+  `DYNAMODB_PORT`, cognito-local, `local:api`, `local:lambda` or the page. Then it runs them in
+  order and stops at the first failure: the lint, the typecheck, the unit tests, the audit,
+  both templates' `sam validate --lint`, the journeys asked (by file; a helper changed, every
+  file of its package), and the walk with `--changed`. `--plan` prints and runs nothing.
+
 - `RUN_INTEGRATION=1 npm run test:integration -w backend`: the journeys of
   `docs/IMPLEMENTATION_PLAN.md` step 9 (`journeys.test.ts`), the calendar's
   (`calendar.test.ts`) and the assistant's (`assistant.test.ts`: against the fake Claude, with
@@ -515,9 +526,11 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   it.
 - `DYNAMODB_PORT=8002 npm run verify -w backend`: typecheck, lint, audit, `sam validate --lint`,
   unit and integration tests (sets `RUN_INTEGRATION=1` itself), with typecheck, lint and unit
-  tests also for `shared`; stops at the first failure. Needs `local:up` + `local:api` running;
-  never starts them. On success writes `.verify-ok` (`<commit> <epoch> <clean|dirty>`,
-  git-ignored); removes it at the start.
+  tests also for `shared`, then the front end's integration tests; stops at the first failure.
+  Needs `local:up`, `local:api` and `local:lambda` running; never starts them. On success writes
+  `.verify-ok` (`<commit> <epoch> <clean|dirty>`, git-ignored); removes it at the start. The
+  stamp stays valid past later commits that change only documents and tests
+  (`node scripts/lane.mjs stamp <commit>` says whether it holds).
 - The root `npm run verify` runs the back end's `verify`, then the front end's.
 
 ## 5. The front end
@@ -525,6 +538,13 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
 - `npm run dev -w frontend` (`frontend/scripts/dev.mjs`; `-- <port>` for another port than
   5173): the page on http://localhost:5173 against the local stack, foreground, for local work
   only.
+  - `-- --lan` offers it to a phone on the same Wi-Fi too: it also listens on each private
+    address of the machine (10.x, 172.16–31.x, 192.168.x; never on all addresses) and prints
+    the one to open. Only the page answers there; it passes `/api/…` and `/cognito/…` on as
+    usual, so the network reaches the local stack and its made-up accounts until Ctrl-C. It
+    refuses when there is no private address, and when `backend/env.local.json` does not wire
+    the fake Claude (anybody on the network could spend the real one's key). The page there is
+    on plain HTTP: what needs a secure context is judged at the deployed page.
   - Needs `local:up` (it reads the client id from `backend/env.local.json` and says so when the
     file is missing) and, to sign in, `local:api`.
   - Serves `/`, `/style.css` and `/app.js` (bundled by esbuild at every request: an edit shows
@@ -580,6 +600,10 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     stripping), like the smoke test's.
 - `npm run walk -w frontend` (`frontend/tests/walk/run.mjs`): walks `docs/FRONTEND_WALK.md` in
   a browser without a window, by the files of `frontend/tests/walk/`, and reports each check.
+  - A green `-- release`, or `-- --changed <one commit>`, on a tree clean at its start and its
+    end, with HEAD unmoved, writes `frontend/.walk-ok` (`<commit> <epoch> clean <base
+    commit|release>`, git-ignored), the proof the page's deploy asks for; any other run says
+    "No stamp" and why. Every run but `--plan` removes the older stamp at its start.
   - **Once per machine**, after `npm ci`: `npx playwright install chromium` fetches the browser
     of the pinned Playwright (about 570 MB, kept outside the repository, in the user's cache).
     After a change of Playwright's version, the same command again.
@@ -679,8 +703,9 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   outputs `UserPoolId` and `UserPoolClientId`. `backend/scripts/target.sh`, which
   `bootstrap-superuser`, `test-user` and `smoke` share, reads nothing else of the stack but
   its table names, the API's address and `MailStage`.
-- `npm run deploy -w backend`: refuses (exit 1, names the reason) unless `.verify-ok` is younger
-  than 30 minutes, names HEAD and says `clean`, and the whole repository's tree is still clean
+- `npm run deploy -w backend`: refuses (exit 1, names the reason and the command that gives the
+  stamp) unless `.verify-ok` is younger than 30 minutes, says `clean`, names HEAD or a commit
+  after which only documents and tests changed, and the whole repository's tree is still clean
   (front-end work in progress blocks a back-end deploy too; the check is `scripts/deploy-gate.sh`,
   which both deploy scripts source); then `npm run build` and
   `sam deploy` with the default config env, whose `parameter_overrides` in `samconfig.toml` set
@@ -697,7 +722,11 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   section 6.3: sam would create a second, empty stack under the old name).
 - `npm run deploy -w frontend` (`frontend/scripts/deploy.sh`, `docs/FRONTEND_ARCHITECTURE.md`
   section 13.6): releases the page; the procedure is `docs/RUNBOOK.md` section 2, step 6. In
-  order: the deploy gate (the same stamp `backend/.verify-ok` as the back end's deploy),
+  order: the lane (`node scripts/lane.mjs page`: fast when only documents, tests and the
+  screens' files changed since the latest `vX.Y.0`, else full, naming the first other file;
+  `docs/ARCHITECTURE.md` section 8.1) and its gate (fast: `frontend/.walk-ok` of a walk with
+  `--changed <that tag>` or of a release's walk; full: `backend/.verify-ok` and a release's
+  walk's `frontend/.walk-ok`), the repository's `npm run lint`, the audit,
   `npm run verify -w frontend`, a read of the back end's stack (`ApiUrl`, `UserPoolClientId`, `DefaultLanguage`, English
   when the stack has no such output;
   stack name and region from the two `samconfig.toml`, which must name one region; `AWS_REGION`
@@ -708,10 +737,11 @@ Every command of this section that names a stack acts on a real AWS account. `CL
   `sync` or `--delete`: the bucket's policy names four objects), an invalidation of `/*` that it
   waits for, and four checks with curl and no credentials, PASS or FAIL each (`/` 200 with the
   Content-Security-Policy, `/app.js` 200, `/api/me` 401 and `/api/no-such-route` 404 with
-  the API's JSON).
-  - Its only argument is `--dry-run`: the gate, `verify`, the read, the build, then what it would
-    deploy, upload, invalidate and check; it changes nothing and does not need the hosting's
-    stack. **No switch skips the gate**, for the dry run neither.
+  the API's JSON). In the fast lane, with the four passed, it tags HEAD with the next
+  `vX.Y.Z` (unless a `v*` tag points at it already) and prints the `git push` of the tag.
+  - Its only argument is `--dry-run`: the lane and its gate, the lint, the audit, `verify`, the
+    read, the build, then what it would deploy, upload, invalidate, check and tag; it changes
+    nothing, tags nothing, and does not need the hosting's stack. **No switch skips the gate**, for the dry run neither.
   - The page's own name: `PAGE_DOMAIN` and `PAGE_CERTIFICATE_ARN` (`docs/CUSTOM_DOMAIN.md`).
   - It refuses any argument naming `hello-world-api`, and takes and prints no token and no
     password. A fifth file of the page is a change to the bucket's policy in the template and

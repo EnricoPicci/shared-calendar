@@ -1,6 +1,6 @@
 # Shared Calendar: the right level of testing for each change (plan)
 
-**Version:** v7 (2026-12-02): step t5 done but the look on the phone, its note under the step. v6 (2026-12-02): step t4 done, its note under the step. v5 (2026-12-02): step t3 done, its note under the step; the two checks t1 left, run. v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
+**Version:** v8 (2026-12-02): step t6 done, its note under the step. v7 (2026-12-02): step t5 done but the look on the phone, its note under the step. v6 (2026-12-02): step t4 done, its note under the step. v5 (2026-12-02): step t3 done, its note under the step; the two checks t1 left, run. v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/20-fast-feedback/fast-f01-review-test-levels.md`.
 **Governed by:** `docs/ARCHITECTURE.md` section 8.1 (the deploy gate). On any conflict it wins and
 this plan is fixed; step t6 writes the plan's decisions into it.
@@ -373,6 +373,23 @@ Each stops for review; commit only when asked. Each step's level is the table's,
   **Left for the Product Owner:** the look on the phone of this step.
 - **t6. The documents and the files every session reads.** **Check:** the root lint (with the
   line count); nothing said twice; the `grep` of "Changing these files".
+
+  *As done (2026-12-02):* `docs/ARCHITECTURE.md` v23, section 8.1: the kinds of change and their
+  checks (the table of section 3), what no light row may hold, and the page's two lanes;
+  `docs/FRONTEND_ARCHITECTURE.md` v42, section 13.6 point 1; `docs/RUNBOOK.md` section 2: the
+  fast lane's row and step 3F, the stamp of the release's walk, step 6's lane and tag, the
+  baseline's rule; `docs/COMMANDS.md` sections 4 to 6: `npm run check`, `verify` with the front
+  end's journeys, `--lan`, the walk's stamp, both deploys; `docs/FRONTEND_WALK.md` v34, section
+  1: the walk a deploy asks for, the phone; `docs/FOLDER_STRUCTURE.md`: the three scripts, the
+  gate's two stamps (section 4.5), a brief names no checks (section 8), `.walk-ok` (section 9);
+  `README.md`: `check`, `--lan`, both deploys. Root `CLAUDE.md` (195 lines): "Working rhythm"
+  points at the level and `npm run check`; "Cloud safety": a deploy asks for its proof; the
+  commands `check` and `--lan`; the full regression's list gone; "Folder map" gone, its pointer
+  moved into the line of `docs/FOLDER_STRUCTURE.md` under "Where the truth lives".
+  `frontend/CLAUDE.md`: the fast lane, `lan.mjs`, `stamp.mjs`, the new script tests, `.walk-ok`.
+  New `.claude/rules/screen-changes.md`, loaded with the screens' files: is it the fast lane, the
+  phone, its checks, its release. Its level, by `npm run check`: the repository's lint, green;
+  the `grep` finds the two removed sections named only in finished plans' records.
 - **t7. The baseline `v4.3.0`, through the full gate** (on the Product Owner's word). This
   plan changes the scripts that choose the lane, so every diff against `v4.2.0` is in the full
   lane until a new baseline. The full regression, the API only if `backend/src`,

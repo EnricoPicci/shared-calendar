@@ -26,7 +26,7 @@ part you touch.
 - `docs/IMPLEMENTATION_PLAN.md`: the order of work, with an acceptance check per step.
 - `docs/FRONTEND_SERVICES.md`: the truth for the front end's services layer.
 - `docs/FRONTEND_ARCHITECTURE.md`: the truth for the front end's view layer.
-- `docs/FOLDER_STRUCTURE.md`: the layout and where a new file goes.
+- `docs/FOLDER_STRUCTURE.md`: the layout and where a new file goes (the annotated tree: sections 2 and 3).
 - `docs/CONVERSATIONAL_ARCHITECTURE.md`: the assistant's design, its instructions, tools and
   evaluation. Where it is merged into the architecture, the architecture wins as usual.
 - `docs/EMAIL_ARCHITECTURE.md`: e-mail and the four facts of a person, built step by step in
@@ -49,10 +49,10 @@ one that is fixed:
 
 ## Working rhythm
 
-- One plan step at a time. Its acceptance check: `typecheck`, `lint`, `test:unit`, the journeys
-  the step adds or changes, the walk of the screens it changes; the full regression (`verify`,
-  every journey, `docs/FRONTEND_WALK.md`, `smoke`) only before a deploy and after the last step.
-  Report honestly (failures too), stop for review before the next step. Commit only when asked.
+- One plan step at a time. Its acceptance check is its level (`docs/ARCHITECTURE.md` section
+  8.1): `npm run check` runs it from the files changed (`-- --plan` says what and why), plus what
+  only a person sees. A brief or a plan names no checks. Report honestly (failures too), stop
+  for review before the next step. Commit only when asked.
 - End every task with one or two simple sentences on what was done, then say plainly what the
   user must decide or do. No tables or long reports in that message unless the user asks.
 - When the implementation proves the architecture wrong, say so and propose the document change.
@@ -90,8 +90,8 @@ one that is fixed:
 - Never run `sam deploy`, `sam delete`, `npm run deploy` (`-w backend` or `-w frontend`),
   `npm run budget`, `npm run assistant-key` or an `aws` command that creates, changes or deletes
   resources unless explicitly instructed in the current request.
-- `npm run verify -w backend` (all local tests) must be green before any deployment, of the API
-  or of the page. Both deploy scripts enforce this (`scripts/deploy-gate.sh`); do not bypass it.
+- **A deploy asks for the proof its change needs** (`verify`, the walk of the change or the
+  release's) and refuses without it, naming the command (`scripts/deploy-gate.sh`): never bypass it.
 - Cloud: stacks `shared-calendar-api` (the API) and `shared-calendar-web` (the page) in
   `eu-north-1`, profile `shared-calendar-admin` (`aws sso login --profile shared-calendar-admin
   --use-device-code` when the session expires).
@@ -138,6 +138,7 @@ npm run typecheck                                   # every package
 npm run lint                                        # every package, and the comment rule
 npm run test:unit                                   # every package, no Docker
 npm run verify -w frontend                          # the three above, then lints its template
+npm run check                                       # the checks the uncommitted change needs
 
 DYNAMODB_PORT=8002 npm run local:up -w backend      # the emulators, seeded; idempotent
 npm run local:api -w backend                        # the API on http://127.0.0.1:3000, foreground
@@ -148,7 +149,7 @@ DYNAMODB_PORT=8002 npm run verify                   # back end's gate with its j
 DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w backend
 DYNAMODB_PORT=8002 RUN_INTEGRATION=1 npm run test:integration -w frontend
 
-npm run dev -w frontend                             # the page on http://localhost:5173, foreground
+npm run dev -w frontend                             # the page on http://localhost:5173; -- --lan for a phone
 npm run seed:local -w frontend                      # a week to look at, in the local calendar
 npm run walk -w frontend -- --changed               # the walk the uncommitted change asks for
 ```
@@ -170,10 +171,6 @@ What goes wrong most often:
   they share one local stack and nothing prevents it.
 - After `npm run build -w backend`, restart `local:api`. Build through npm, never a raw `sam build`.
 - In a Codespace, and for the shell's own quirks: `docs/COMMANDS.md` sections 1 and 3.3.
-
-## Folder map
-
-The annotated tree and where a new file goes: `docs/FOLDER_STRUCTURE.md` sections 2 and 3; each package's `CLAUDE.md` has its map.
 
 ## Changing these files
 

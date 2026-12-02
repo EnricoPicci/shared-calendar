@@ -57,8 +57,9 @@ What changed decides the steps:
 
 | What changed | Steps |
 |---|---|
+| Since the latest tag `vX.Y.0`, only documents, tests and the screens' files: the fast lane (`docs/ARCHITECTURE.md` section 8.1; `npm run deploy -w frontend` prints the lane it takes) | 1, 2, 3F, then 6 |
 | `backend/` only | 1 to 5 |
-| `frontend/` only (the page, or its hosting in `frontend/template.yaml`) | 1 to 3, then 6 |
+| `frontend/` only, outside the fast lane (the page, or its hosting in `frontend/template.yaml`) | 1 to 3, then 6 |
 | `shared/`, or both | 1 to 6: `shared/` is built into the API's functions and into the page |
 
 **The API first, always**: the page is built with values read from the API's stack, and its
@@ -87,8 +88,16 @@ both fit into its 30 minutes; otherwise run it again before the second.
    (`docs/COMMANDS.md` section 5). Then section 7 of the walk, by a person. A change that is
    not a release walks what its files ask for (`-- --changed`), before its commit.
 
-   Then `DYNAMODB_PORT=8002 npm run verify -w backend`: must end with `verify PASSED … (clean tree)`.
-   From now on there are **30 minutes** to deploy, and no tracked file may change.
+   The release's walk, green on a clean, committed tree, writes `frontend/.walk-ok`, which the
+   page's deploy asks for.
+   Then `DYNAMODB_PORT=8002 npm run verify -w backend` (the front end's integration tests
+   included): must end with `verify PASSED … (clean tree)`. From now on there are **30
+   minutes** to deploy, and no file may change but documents and tests.
+
+   3F. **The fast lane's walk**, instead of step 3: on the same stack, with the page running,
+   `DYNAMODB_PORT=8002 npm run walk -w frontend -- --changed <the latest vX.Y.0>`. It must end
+   with `Green` and `Stamp written`; then there are **30 minutes** to deploy. No `verify`, no
+   release's walk.
 4. `npm run deploy -w backend` (no `--guided`, no `AlertEmail`: the other answers are in
    `backend/samconfig.toml`,
    and SAM reuses the alert address the stack already has; plan step 55 confirmed it). Run it in
@@ -122,7 +131,10 @@ both fit into its 30 minutes; otherwise run it again before the second.
    takes no argument but `--dry-run`, which goes as far as the build and then says what it
    would do, changing nothing; it passes the same gate. In order
    (`docs/FRONTEND_ARCHITECTURE.md` section 13.6):
-   - the gate, then `npm run verify -w frontend` (about a minute);
+   - the lane (fast or full, and why) and its gate: in the fast lane the walk's stamp of step
+     3F, in the full lane `verify`'s stamp and the release's walk's of step 3; then the
+     repository's `npm run lint`, the audit and `npm run verify -w frontend` (about two
+     minutes);
    - it reads `ApiUrl` and `UserPoolClientId` from the stack `shared-calendar-api`: the back
      end is deployed first, always;
    - `sam deploy` of `frontend/template.yaml` to the stack `shared-calendar-web`. **The only
@@ -139,7 +151,8 @@ both fit into its 30 minutes; otherwise run it again before the second.
      `GET /api/no-such-route` 404, both with the API's own JSON (`/me` is a route every
      version of the API of several calendars has, and it names no calendar). Then `The page is released:`
      and the address. One `FAIL` ends the command with an error: the files are uploaded all
-     the same, and what the page then serves is not as designed.
+     the same, and what the page then serves is not as designed. In the fast lane, once the four
+     pass, it tags the commit with the next `vX.Y.Z` and prints `git push origin vX.Y.Z`.
    Record it like the back end's: `script -q -c "npm run deploy -w frontend" /tmp/deploy-web.txt`.
    The checks cannot prove a signed-in call: sign in at the page once after a release, as any
    user (`README.md`, "The deployed stacks": who can sign in, and with which password); the week
@@ -153,6 +166,9 @@ both fit into its 30 minutes; otherwise run it again before the second.
 Rules:
 
 - No deploy makes a super-user, and no route does: `bootstrap-superuser` (section 7.1).
+- A release through the full lane ends with its tag `vX.Y.0` on the commit of its record, which
+  changes only documents after the deployed one: it is the baseline of the fast lane. A deploy
+  of the API without a new tag sends every later release of the page through the full lane.
 - If a deploy rewrites `backend/samconfig.toml`, commit it before the next deploy (and verify again).
   Never commit an e-mail address into it: the repository is public.
 - To change the alert address: `npm run deploy -w backend -- --parameter-overrides AlertEmail=<new>`,
