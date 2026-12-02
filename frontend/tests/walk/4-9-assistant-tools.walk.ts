@@ -72,7 +72,7 @@ describe("4.9 The assistant's Administrator tools", () => {
     await holds(settings.field('bookingHorizonDays'), '57');
     await panel.newConversation.click();
     await becomes(() => panel.messages.count(), 0);
-    await panel.close.click();
+    await panel.heading.click();
     await gone(panel.talk);
     await saveSettings(admin, { bookingHorizonDays: found.bookingHorizonDays });
     await says(settings.saved, words.html.settings.saved);

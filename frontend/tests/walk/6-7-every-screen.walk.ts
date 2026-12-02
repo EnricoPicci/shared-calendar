@@ -183,7 +183,7 @@ describe('6.7 Every screen, in the language and at the width of the run', () => 
     await says(panel.processed, words.html.assistant.processed);
     await says(panel.remaining, words.assistant.remaining(10));
     await seen.at('the panel open');
-    await panel.close.click();
+    await panel.heading.click();
     await gone(panel.talk);
     expect(seen.found).toEqual([]);
   });
@@ -267,7 +267,7 @@ describe('6.7 Every screen, in the language and at the width of the run', () => 
     await panel.heading.click();
     await shown(panel.talk);
     await seen.at('the panel open');
-    await panel.close.click();
+    await panel.heading.click();
     await gone(panel.talk);
     expect(seen.found).toEqual([]);
   });

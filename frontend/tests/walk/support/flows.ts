@@ -199,6 +199,6 @@ export async function invite(admin: Window, email: string): Promise<void> {
 export async function collapsePanel(window: Window): Promise<void> {
   const panel = assistantPanel(window.page);
   if (!(await panel.talk.isVisible())) return;
-  await panel.close.click();
+  await panel.heading.click();
   await gone(panel.talk);
 }

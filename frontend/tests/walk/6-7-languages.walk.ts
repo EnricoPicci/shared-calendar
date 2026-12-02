@@ -449,7 +449,7 @@ describe('6.7 The languages', () => {
     await shown(panel.talk);
     await says(panel.heading, words.html.assistant.toggle);
     await says(panel.newConversation, words.html.assistant.end);
-    await says(panel.close, words.html.common.close);
+    await becomes(() => panel.headButtons.count(), 2);
     await says(panel.processed, words.html.assistant.processed);
     await says(panel.fieldLabel, words.html.assistant.message);
     await says(panel.send, words.html.assistant.send);
@@ -474,7 +474,7 @@ describe('6.7 The languages', () => {
     for (const term of Object.values(notes.words)) expect(answer).toContain(term);
     await panel.newConversation.click();
     await becomes(() => panel.messages.count(), 0);
-    await panel.close.click();
+    await panel.heading.click();
     await gone(panel.talk);
   });
 

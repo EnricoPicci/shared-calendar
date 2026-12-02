@@ -1,6 +1,6 @@
 # Shared Calendar: four changes to the page, found on an iPhone (plan)
 
-**Version:** v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
+**Version:** v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
 p4 run without stops, each its own commit. v3 (2026-12-02): step p0 done, its note under the step; two findings for p4.
 v2 (2026-12-02): step p0 added, pictures of the page after the changes before
 anything is built. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
@@ -225,6 +225,16 @@ the release stay on the Product Owner's word. The iPhone:
 | p2 | `2-sign-in`, `6-1-choose-password`, `3-8-password`, `4-10-details-password` | Every screen with a password field, at both widths where the file has them, in Italian for the sign-in | Every file that signs in types a password: the field's name and place do not change, so they still find it. `6-7-every-screen` looks at "Password" at 390: in p5 | Each of the four screens: the eye, shown and hidden, the field stays; no capital letter, no suggestion; sent, the password is hidden again |
 | p3 | `3-2-week` | The only file with the week at 390 and its swipes | None outside the week: one scroll set by script | Arrival on today; swipe, ›: Monday; "Today": today; book on a later day: stays there |
 | p4 | `3-2-week`, `4-2-week`, `3-5-mail`, `4-6-capacity` | Both roles' weeks, the move's banner, "E-mail…" in the toolbar, the crowded blocks, at both widths where the file has them | Every walk file that presses a block of the week: a block can be scrolled under the sticky head. `3-3-busy-elsewhere`, `4-7-five-minutes`, `6-5-one-after-another`, `6-7-every-screen`: in p5 | Scroll the hours: toolbar and names stay, header gone; swipe a day, the names follow; turn the phone sideways: enough hours left; the assistant open over it |
+
+*p1 as done (2026-12-02):* "Close" gone from `frontend/index.html` and
+`frontend/src/views/assistant.view.ts`; at a phone's width the open panel's heading button takes
+the head's free width, 44 px tall (`frontend/style.css`). Unit tests in `assistant.view.test.ts`
+and `page.test.ts`. `docs/FRONTEND_ARCHITECTURE.md` v45 (section 6.1), `docs/FRONTEND_WALK.md`
+v36 (checks 60, 61, 65, 66, 69, 81, 199, 278). Found in the code: the walk's shared helper
+`collapsePanel` (`frontend/tests/walk/support/flows.ts`) pressed "Close" too; it presses the
+heading, and `4-4-users`, which uses it at both widths, was walked as well. Lint, typecheck,
+unit tests green; `3-7-assistant` 23 yes, `6-7-languages` 19 yes, `4-9-assistant-tools` 3 yes,
+`4-4-users` 30 yes.
 
 **p5. The whole set.** On the committed p4, the local stack up with `local:lambda`:
 `npm run walk -w frontend -- release` (every file in every mode; it restarts `local:api` itself

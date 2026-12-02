@@ -96,7 +96,6 @@ describe("3.7 The assistant's panel", () => {
       await says(panel.fieldLabel, words.html.assistant.message);
       await says(panel.send, words.html.assistant.send);
       await gone(panel.newConversation);
-      await gone(panel.close);
       await gone(panel.talk);
     };
     await isTheBar();
@@ -118,7 +117,8 @@ describe("3.7 The assistant's panel", () => {
     await says(panel.heading, words.html.assistant.toggle);
     await shown(panel.newConversation);
     await outOfUse(panel.newConversation);
-    await shown(panel.close);
+    // No "Close": the heading is the one button that collapses the panel.
+    await becomes(() => panel.headButtons.count(), 2);
     await says(panel.processed, words.html.assistant.processed);
     await becomes(() => panel.messages.count(), 0);
     await says(panel.remaining, left(10));
@@ -192,7 +192,7 @@ describe("3.7 The assistant's panel", () => {
     await app.link(words.frame.nav.week).click();
     await weekScreen(page).loaded();
     await isOpenWithItsText();
-    await panel.close.click();
+    await panel.heading.click();
     await gone(panel.talk);
     await holds(panel.field, 'half a text');
     await app.link(words.frame.nav.appointments).click();
@@ -209,15 +209,15 @@ describe("3.7 The assistant's panel", () => {
   check(66, async () => {
     const { page } = window;
     const panel = assistantPanel(page);
-    const stops = { heading: panel.heading, newConversation: panel.newConversation, close: panel.close, conversation: panel.conversation, field: panel.field, send: panel.send };
+    const stops = { heading: panel.heading, newConversation: panel.newConversation, conversation: panel.conversation, field: panel.field, send: panel.send };
     const tabAndSay = async (): Promise<string> => {
       await page.keyboard.press('Tab');
       return whereKeyboardIs(stops);
     };
-    // With the panel open: the heading, "New conversation", "Close", the conversation when it is
+    // With the panel open: the heading, "New conversation", the conversation when it is
     // long enough to scroll, the field, "Send".
     await tabTo(page, panel.heading);
-    const expected = ['newConversation', 'close', ...((await scrollsUpAndDown(panel.conversation)) ? ['conversation'] : []), 'field', 'send'];
+    const expected = ['newConversation', ...((await scrollsUpAndDown(panel.conversation)) ? ['conversation'] : []), 'field', 'send'];
     const order: string[] = [];
     for (let presses = 0; presses < expected.length; presses += 1) order.push(await tabAndSay());
     expect(order).toEqual(expected);
@@ -235,9 +235,7 @@ describe("3.7 The assistant's panel", () => {
     await keyboardOn(panel.heading);
     await page.keyboard.press('Enter');
     await shown(panel.talk);
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
-    await keyboardOn(panel.close);
+    await keyboardOn(panel.heading);
     await page.keyboard.press('Enter');
     await gone(panel.talk);
     await becomes(isBackInTheScreen, true);
@@ -287,7 +285,7 @@ describe("3.7 The assistant's panel", () => {
     const { page } = window;
     const panel = assistantPanel(page);
     const week = weekScreen(page);
-    await panel.close.click();
+    await panel.heading.click();
     await gone(panel.talk);
     await week.slot(secondEarly, '06:00').click();
     await shown(week.book.dialog);
@@ -570,7 +568,7 @@ describe("3.7 The assistant's panel", () => {
     expect(bodyOfMessage(from)).toEqual({ text: HELLO, language: MODE.language, calendarId: BRUNO });
     await panel.newConversation.click();
     await becomes(() => panel.messages.count(), 0);
-    await panel.close.click();
+    await panel.heading.click();
     await gone(panel.talk);
     await cancelAt(window, thirteenth, '05:00');
   });

@@ -820,12 +820,14 @@ describe('index.html', () => {
       expect(document.querySelectorAll('a[href*="assistant"]')).toHaveLength(0);
     });
 
-    it('starts collapsed: the heading is a button that says so, and the conversation\'s part with "New conversation" and "Close" is hidden', () => {
+    it('starts collapsed: the heading is a button that says so, and the conversation\'s part with "New conversation" is hidden', () => {
       const toggle = one('.toggle');
       expect([toggle.textContent, toggle.getAttribute('aria-expanded'), toggle.parentElement!.tagName]).toEqual(['Assistant', 'false', 'H2']);
       expect(document.getElementById(toggle.getAttribute('aria-controls')!)).toBe(one('.talk'));
-      expect([one('.talk').hidden, one('.end').hidden, one('.collapse').hidden]).toEqual([true, true, true]);
-      expect([one('.end').textContent, one('.collapse').textContent]).toEqual(['New conversation', 'Close']);
+      expect([one('.talk').hidden, one('.end').hidden]).toEqual([true, true]);
+      expect(one('.end').textContent).toBe('New conversation');
+      // Open, the heading's button is the one that collapses it: there is no "Close".
+      expect(document.querySelector('#assistant .collapse')).toBeNull();
       // What is hidden holds everything of a conversation: collapsed, none of it is reached.
       for (const part of ['.processed', '.messages', '.progress', '.news', '.proposal', '.error', '.remaining']) expect(one('.talk').contains(one(part)), part).toBe(true);
     });

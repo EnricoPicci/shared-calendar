@@ -396,8 +396,8 @@ dialog .person { display: flex; flex-wrap: wrap; gap: 0 0.75rem; width: 100%; te
 /* The assistant: a panel fixed to the bottom of the window, over whichever screen is on show.
    Collapsed it is one bar, the heading and the field side by side. */
 .assistant { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 0.5rem 0.75rem; box-sizing: border-box; padding: 0.5rem 1rem; background: #fff; border-top: 1px solid #b6c0cc; box-shadow: 0 -2px 10px #0002; }
-/* The heading's buttons wrap to a second line, at the right, when the window is too narrow for
-   the three side by side */
+/* "New conversation" wraps to a second line, at the right, when the window is too narrow for it
+   beside the heading */
 .assistant-head { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.5rem; }
 .assistant-head h2 { font-size: 1rem; margin-right: auto; }
 .assistant .toggle { font-weight: 600; }
@@ -410,7 +410,7 @@ dialog .person { display: flex; flex-wrap: wrap; gap: 0 0.75rem; width: 100%; te
 .compose label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 0.5rem; }
 .compose input { min-width: 0; }
 .compose button { flex: none; }
-/* Open: the heading with its two buttons on top, the conversation in the middle, taking what
+/* Open: the heading with its button on top, the conversation in the middle, taking what
    is left and scrolling inside, the field at the bottom. About half of the window's height. */
 .assistant.open { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; align-items: stretch; height: 50dvh; }
 .talk { display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; }
@@ -479,6 +479,10 @@ dialog .person { display: flex; flex-wrap: wrap; gap: 0 0.75rem; width: 100%; te
   /* The assistant: the bar's parts closer; open, it takes most of the window */
   .assistant { gap: 0.5rem; padding: 0.5rem 0.75rem; }
   .assistant.open { height: 85dvh; }
+  /* Open, the heading's button takes the head's free width and a finger's height: the one button
+     that collapses the panel is easy to reach at either side (docs/FRONTEND_ARCHITECTURE.md section 6.1). */
+  .assistant.open .assistant-head h2 { flex: 1; min-width: 0; }
+  .assistant.open .toggle { width: 100%; min-height: 2.75rem; text-align: left; }
   /* With the keyboard up, the panel fills the part of the window above it, which the view
      measures (src/views/assistant.view.ts): its heading, the conversation's end and the field
      all in view. */

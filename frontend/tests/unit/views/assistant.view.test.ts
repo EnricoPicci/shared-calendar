@@ -60,11 +60,11 @@ describe('mountAssistant', () => {
   useRealPage();
 
   describe('collapsed and open', () => {
-    it('collapsed: one bar, the heading and the field with "Send"; the conversation\'s part, "New conversation" and "Close" hidden', () => {
+    it('collapsed: one bar, the heading and the field with "Send"; the conversation\'s part and "New conversation" hidden', () => {
       const { root } = mounted();
       expect(root.classList.contains('open')).toBe(false);
       expect(one('.toggle').getAttribute('aria-expanded')).toBe('false');
-      expect([one('.talk').hidden, one('.end').hidden, one('.collapse').hidden]).toEqual([true, true, true]);
+      expect([one('.talk').hidden, one('.end').hidden]).toEqual([true, true]);
       expect([field().closest('#assistant [hidden]'), one('.send').closest('#assistant [hidden]'), one('.toggle').closest('#assistant [hidden]')]).toEqual([null, null, null]);
       // Nothing that can take the keyboard is left reachable in what is hidden.
       const reachable = [...root.querySelectorAll<HTMLElement>('button, input')].filter((element) => element.closest('#assistant [hidden]') === null);
@@ -76,10 +76,10 @@ describe('mountAssistant', () => {
       assistant$.next(opened());
       expect(root.classList.contains('open')).toBe(true);
       expect(one('.toggle').getAttribute('aria-expanded')).toBe('true');
-      expect([one('.talk').hidden, one('.end').hidden, one('.collapse').hidden]).toEqual([false, false, false]);
+      expect([one('.talk').hidden, one('.end').hidden]).toEqual([false, false]);
       assistant$.next(state());
       expect(root.classList.contains('open')).toBe(false);
-      expect([one('.talk').hidden, one('.end').hidden, one('.collapse').hidden]).toEqual([true, true, true]);
+      expect([one('.talk').hidden, one('.end').hidden]).toEqual([true, true]);
     });
 
     it('the field has the length of a message as its limit', () => {
@@ -89,19 +89,24 @@ describe('mountAssistant', () => {
   });
 
   describe('the person\'s actions', () => {
-    it('the field taking the keyboard opens the panel; the heading toggles it; "Close" and the Escape key collapse it', () => {
+    it('the field taking the keyboard opens the panel; the heading toggles it; the Escape key collapses it', () => {
       const { screen } = mounted();
       field().focus();
       expect(calls(screen)).toEqual({ ...NO_CALLS, open: 1 });
       one('.toggle').click();
       expect(calls(screen)).toEqual({ ...NO_CALLS, open: 1, toggle: 1 });
-      one('.collapse').click();
-      expect(calls(screen)).toEqual({ ...NO_CALLS, open: 1, toggle: 1, close: 1 });
       key('Escape');
-      expect(calls(screen)).toEqual({ ...NO_CALLS, open: 1, toggle: 1, close: 2 });
+      expect(calls(screen)).toEqual({ ...NO_CALLS, open: 1, toggle: 1, close: 1 });
       key('Enter');
       key('a');
-      expect(screen.close).toHaveBeenCalledTimes(2);
+      expect(screen.close).toHaveBeenCalledTimes(1);
+    });
+
+    it('open, the heading is the one button that collapses the panel: no "Close" beside it', () => {
+      const { root } = mounted(opened());
+      const head = [...root.querySelectorAll<HTMLElement>('.assistant-head button')].filter((button) => !button.hidden);
+      expect(head.map((button) => button.className)).toEqual(['toggle', 'end']);
+      expect(root.querySelector('.collapse')).toBeNull();
     });
 
     it('"Send" and the Enter key send the form: the text as the field holds it, the browser\'s own sending stopped, the field kept until the server took the message', () => {
@@ -139,14 +144,13 @@ describe('mountAssistant', () => {
       const { screen } = mounted(opened({ canEnd: true, messages: TALK, proposal: proposal() }));
       const before = html();
       one('.toggle').click();
-      one('.collapse').click();
       key('Escape');
       one('.confirm').click();
       one('.decline').click();
       one('.end').click();
       submit(form());
       expect(html()).toBe(before);
-      expect(calls(screen)).toMatchObject({ toggle: 1, close: 2, confirm: 1, decline: 1, end: 1, send: 1 });
+      expect(calls(screen)).toMatchObject({ toggle: 1, close: 1, confirm: 1, decline: 1, end: 1, send: 1 });
     });
   });
 
@@ -159,8 +163,8 @@ describe('mountAssistant', () => {
       field().focus();
       assistant$.next(opened());
       // Moving inside the panel does not change where it came from.
-      one('.collapse').focus();
-      one('.send').dispatchEvent(new FocusEvent('focus', { relatedTarget: one('.collapse') }));
+      one('.toggle').focus();
+      one('.send').dispatchEvent(new FocusEvent('focus', { relatedTarget: one('.toggle') }));
       one('.send').focus();
       assistant$.next(state());
       expect(document.activeElement).toBe(signOut);

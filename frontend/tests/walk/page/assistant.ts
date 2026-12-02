@@ -9,10 +9,11 @@ export function assistantPanel(page: Page) {
   const proposal = talk.locator('.proposal');
   return {
     root,
-    // The heading, a button that opens and collapses the panel.
+    // The heading, a button that opens and collapses the panel: open, the one button that
+    // collapses it. The heading's buttons on show: the heading, and "New conversation" when open.
     heading: root.locator('button.toggle'),
     newConversation: root.locator('button.end'),
-    close: root.locator('button.collapse'),
+    headButtons: root.locator('.assistant-head button:visible'),
     // What the open panel shows above the field.
     talk,
     processed: talk.locator('p.processed'),

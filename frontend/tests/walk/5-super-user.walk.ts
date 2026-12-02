@@ -478,7 +478,7 @@ describe('5 A super-user', () => {
     await weekScreen(page).loaded();
     await tabTo(page, panel.field);
     await becomes(() => panel.texts.allInnerTexts(), [HELLO, HELLO_BACK]);
-    await press(page, panel.close);
+    await press(page, panel.heading);
     await gone(panel.talk);
   });
 

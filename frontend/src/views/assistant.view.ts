@@ -15,7 +15,6 @@ export function mountAssistant(root: HTMLElement, screen: AssistantDeps): Subscr
   const copy = (id: string) => find<HTMLTemplateElement>(`#${id}`).content.firstElementChild!.cloneNode(true) as HTMLElement;
   const toggle = find<HTMLButtonElement>('.toggle');
   const end = find<HTMLButtonElement>('.end');
-  const collapse = find<HTMLButtonElement>('.collapse');
   const talk = find('.talk');
   const messages = find('.messages');
   const progress = find('.progress');
@@ -98,8 +97,9 @@ export function mountAssistant(root: HTMLElement, screen: AssistantDeps): Subscr
     entered(event);
     screen.open();
   };
+  // The heading's button opens the panel and collapses it: open, it is the one button that
+  // collapses it, beside the Escape key (docs/FRONTEND_ARCHITECTURE.md section 6.1).
   toggle.onclick = () => screen.toggle();
-  collapse.onclick = () => screen.close();
   // The Escape key collapses the panel. While a dialog of the page is open the keyboard cannot
   // be in the panel, so the key is the dialog's.
   root.onkeydown = (event) => {
@@ -153,7 +153,7 @@ export function mountAssistant(root: HTMLElement, screen: AssistantDeps): Subscr
     const closing = open && !state.open;
     root.classList.toggle('open', state.open);
     toggle.setAttribute('aria-expanded', String(state.open));
-    for (const part of [talk, end, collapse]) part.hidden = !state.open;
+    for (const part of [talk, end]) part.hidden = !state.open;
     // Collapsing gives the keyboard back to where it was before the panel, when it was in the
     // panel; with nowhere to give it back to, it leaves the panel.
     if (closing && active !== null && root.contains(active)) {
@@ -201,7 +201,7 @@ export function mountAssistant(root: HTMLElement, screen: AssistantDeps): Subscr
     follow(false);
     root.classList.remove('open');
     toggle.setAttribute('aria-expanded', 'false');
-    for (const part of [talk, end, collapse, proposal]) part.hidden = true;
+    for (const part of [talk, end, proposal]) part.hidden = true;
     buttons.hidden = false;
     messages.replaceChildren();
     changes.replaceChildren();
