@@ -1,6 +1,6 @@
 # Shared Calendar: the right level of testing for each change (plan)
 
-**Version:** v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
+**Version:** v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/20-fast-feedback/fast-f01-review-test-levels.md`.
 **Governed by:** `docs/ARCHITECTURE.md` section 8.1 (the deploy gate). On any conflict it wins and
 this plan is fixed; step t6 writes the plan's decisions into it.
@@ -284,6 +284,17 @@ Each stops for review; commit only when asked. Each step's level is the table's,
   a test, a view, a service, `backend/src`, `package-lock.json`) prints the rows of section 3;
   with the stack down it refuses naming the command. On the Product Owner's go-ahead for the
   stack, the front end's integration tests are timed once.
+
+  *As done (2026-12-02):* `scripts/change-kinds.mjs` (the table, `kindsOf`, `checksOf`,
+  `parseRaw`) and `scripts/check.mjs`, tested in `frontend/tests/unit/scripts/change-kinds.test.ts`
+  (69 tests; the reading of git's diff is tested there too, so there is no `check.test.ts`). One
+  row more than section 3: a `package.json` whose dependency fields did not change is `tooling`,
+  not `dependencies`, so a new script does not ask for the journeys. The six trial diffs and a
+  move (`services/api.ts` to `views/`, read as both paths) printed the rows of section 3; with the
+  stack down it refused before running anything, naming each thing that did not answer. The walk
+  runner reads its diff with `--no-renames`. Lint, typecheck and the unit tests green (7,826
+  tests). **Not run:** the whole English walk that `run.mjs` asks for, and the timing of the
+  front end's integration tests: both need the stack, not given for this run.
 - **t2. The guards.** **Check:** its level (tests and tooling: static, unit); each new guard
   seen failing on a deliberate break (a `*` in a role, a changed header, an uncovered handler
   line, a service's value imported in a view, a 200th line), then reverted.

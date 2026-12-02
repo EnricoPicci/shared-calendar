@@ -63,8 +63,10 @@ function asked() {
   if (since !== null) {
     const base = since[0] ?? 'HEAD';
     // Between two commits git's own list is the answer; against one commit the files not yet
-    // known to git are part of the work too.
-    const paths = base.includes('..') ? git('diff', '--name-only', base) : [...new Set([...git('diff', '--name-only', base), ...git('ls-files', '--others', '--exclude-standard')])].sort();
+    // known to git are part of the work too. Renames off: a moved file is its old path and its
+    // new one, so a move cannot hide the folder it left.
+    const diff = () => git('diff', '--name-only', '--no-renames', base);
+    const paths = base.includes('..') ? diff() : [...new Set([...diff(), ...git('ls-files', '--others', '--exclude-standard')])].sort();
     const change = askOfChange(paths);
     console.log(`The files changed (${base.includes('..') ? base : `since ${base}`}), and what each asks for:`);
     for (const line of change.lines) console.log(`  ${line.path}: ${line.why}`);
