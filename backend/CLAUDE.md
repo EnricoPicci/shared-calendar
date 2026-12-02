@@ -416,7 +416,7 @@ parameters → body →
   (`tests/integration/**/*.test.ts`). The integration project only selects files when
   `RUN_INTEGRATION=1`; otherwise it runs nothing and exits 0.
 - Unit tests mock AWS with `aws-sdk-client-mock`, never real endpoints. `test:unit` fails below
-  100 % line coverage on `src/lib`, `src/assistant` and `src/functions`.
+  100 % line coverage on `src/lib`, `src/assistant`, `src/functions` and `src/handlers`.
 - A handler's test puts what the gate reads in the mocked table with
   `tests/unit/handlers/accessFixtures.ts` (`stubAccess`, the calendar and the links of `LINKS`;
   call it again after a stub for every `GetCommand` or `QueryCommand`), and the accounts in the

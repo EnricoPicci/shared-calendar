@@ -1,6 +1,6 @@
 # Shared Calendar: the right level of testing for each change (plan)
 
-**Version:** v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
+**Version:** v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/20-fast-feedback/fast-f01-review-test-levels.md`.
 **Governed by:** `docs/ARCHITECTURE.md` section 8.1 (the deploy gate). On any conflict it wins and
 this plan is fixed; step t6 writes the plan's decisions into it.
@@ -298,6 +298,23 @@ Each stops for review; commit only when asked. Each step's level is the table's,
 - **t2. The guards.** **Check:** its level (tests and tooling: static, unit); each new guard
   seen failing on a deliberate break (a `*` in a role, a changed header, an uncovered handler
   line, a service's value imported in a view, a 200th line), then reverted.
+
+  *As done (2026-12-02):* `backend/tests/unit/lint/iam.test.ts` reads both templates' `Action`
+  and `Resource` keys and their functions' roles: no wildcard but a function's own log streams
+  and the mailer's `identity/*`, no `NotAction` or `NotResource`, each function a role of its
+  own named by `Role:`, none made by SAM's `Policies:`. `frontend/tests/unit/scripts/headers.test.ts`
+  holds the template's Content-Security-Policy to the one `deploy.sh` checks, and the other three
+  headers. `page.test.ts` refuses in `index.html` a `<base>`, a frame or plug-in, a `<meta>` but
+  the two, `action`, `formaction`, `http-equiv`, `srcdoc`, `ping`, `target`, and an address with a
+  scheme or another host. `eslint.config.js`: the views but `shell.ts` and the logic import from
+  `../services/` only types, values only from a `.types` file (`@typescript-eslint/no-restricted-imports`,
+  since the core rule of that name already holds the folder's other list). `src/handlers` at
+  100 % coverage (they were already). `scripts/check-claude-files.mjs` in the root lint. Each
+  guard seen failing on a planted break (a `"*"` resource, `frame-ancestors *`, a `<base>` and a
+  link to another site, a `SessionStore` imported as a value in a view, an untested function in
+  a handler, a 200th line), then reverted. The coverage lists of the root and the back end's
+  `CLAUDE.md` name the handlers (the root file is 198 lines). Its level, by `npm run check`:
+  lint, typecheck, the unit tests (7,850), green; no walk asked.
 - **t3. `verify` with the front end's integration tests; the stamp past documents.** **Check:**
   the root `verify` green on the stack (go-ahead asked); the gate's refusals and the tolerance
   seen on stamps written by hand (a document after the stamp passes, a service after it does not).

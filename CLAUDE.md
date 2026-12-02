@@ -123,9 +123,8 @@ test names, is `.claude/rules/comments.md`, which loads when a file of code is r
 - Prefer the simplest design that meets the architecture. Do not add libraries, abstractions or
   AWS services the architecture does not call for.
 - Tests: vitest with globals enabled (`describe`, `it`, `expect` need no import). 100 % line
-  coverage is enforced on `backend/src/lib`, `backend/src/assistant`, `backend/src/functions`,
-  `shared/src` and `frontend/src`: new code there comes with its tests. Unit tests reach no
-  network and no AWS.
+  coverage is enforced on `backend/src`, `shared/src` and `frontend/src`: new code there comes
+  with its tests. Unit tests reach no network and no AWS.
 
 ## Everyday commands
 

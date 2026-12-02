@@ -307,6 +307,24 @@ export default tseslint.config(
     },
   },
   {
+    // The views and the logic layer get every service from the shell, which alone creates them,
+    // the session store with the tokens among them (docs/FRONTEND_ARCHITECTURE.md section 2): from
+    // a service's file they import its types only, values only from a `.types` file. So a change
+    // of a screen cannot reach the tokens, which is why it may be released by the walk of the
+    // screens instead of the whole gate (docs/TEST_LEVELS_PLAN.md section 3).
+    files: ['frontend/src/views/**/*.ts', 'frontend/src/logic/**/*.ts'],
+    ignores: ['frontend/src/views/shell.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        patterns: [{
+          regex: '^\\.\\./services/(?!.*\\.types$)',
+          allowTypeImports: true,
+          message: 'A view or the logic imports a service only as a type (import type): the shell creates the services.',
+        }],
+      }],
+    },
+  },
+  {
     // The services, the logic layer and the page texts never touch the DOM
     // (docs/FRONTEND_ARCHITECTURE.md section 2): no global document or window there. A parameter or
     // a variable with one of these names is not the global and is allowed. This block's list

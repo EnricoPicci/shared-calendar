@@ -13,6 +13,25 @@ describe('index.html', () => {
     expect([...page.querySelectorAll('link')].map((l) => [l.getAttribute('rel'), l.getAttribute('href')])).toEqual([['stylesheet', 'style.css']]);
   });
 
+  // What a change of the markup alone could do to weaken the page, refused here, since such a
+  // change is released by the walk of the screens and not by the whole gate
+  // (docs/TEST_LEVELS_PLAN.md section 3): change where its addresses lead, load or send to
+  // another site, or set a header of its own.
+  it('loads nothing more and sends nowhere: no <base>, no frame or plug-in, no meta but the two, no address of another site, no form sent to an address', () => {
+    const page = pageAside();
+    expect(page.querySelectorAll('base, iframe, frame, object, embed, applet, portal')).toHaveLength(0);
+    expect([...page.querySelectorAll('meta')].map((meta) => meta.getAttributeNames().sort().join(' ')))
+      .toEqual(['charset', 'content name']);
+    expect(page.querySelector('meta[name]')?.getAttribute('name')).toBe('viewport');
+    const attributes = [...page.querySelectorAll('*')].flatMap((element) =>
+      element.getAttributeNames().map((name) => [name, element.getAttribute(name) ?? ''] as const));
+    expect(attributes.filter(([name]) => ['action', 'formaction', 'http-equiv', 'srcdoc', 'ping', 'target'].includes(name))).toEqual([]);
+    // An address of the page itself: a name of its own folder or a place in it, never a scheme
+    // (`https:`, `javascript:`, `data:`) or another host (`//`).
+    const addresses = attributes.filter(([name]) => ['href', 'src', 'srcset', 'poster', 'xlink:href'].includes(name));
+    expect(addresses.filter(([, value]) => /^\s*([a-z][a-z0-9+.-]*:|\/\/)/i.test(value))).toEqual([]);
+  });
+
   it('has nothing inline: no <style>, no style attribute, no handler attribute', () => {
     const page = pageAside();
     expect(page.querySelectorAll('style')).toHaveLength(0);
