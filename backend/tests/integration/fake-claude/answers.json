@@ -14,7 +14,7 @@
     "The request for a mail (tool-send-mail-week) is written by hand for the journeys, in the shape of the recorded requests: no model was asked. It asks for the seven dates from {{date+7}} to {{date+13}}, for the person who asks, whoever it is.",
     "The requests to book for a User name the User by \"userId\", which the server makes and no file can hold: each such exchange starts with the request for the list of the Users (tool-list-users, written by hand in the shape of the recorded request for the types), and the booking takes the identifier from that list with {{id:users:NAME}}, NAME being the first and last name of the journey's throw-away User, as the real Claude takes it from the list it was just given. That list holds every accepted User of the calendar, the seeded ones too: a throw-away User's name is its own, so the mark finds one User.",
     "Every request for a tool but list_my_calendars names its calendar, \"calendarId\": the identifier of the first calendar of the local stack (\"Studio Ada\", 00000000000000000000000000) or of the second (\"Studio Bruno\", 00000000000000000000000001), which backend/scripts/local-seed.sh fixes, so an answer can hold them. In the blocks recorded from the real model the field is written by hand: it is the one part of their input no model sent.",
-    "The requests of the journeys about several calendars are written by hand, in the shape of the recorded requests: no model was asked. tool-list-my-calendars asks for the person's calendars. The answers whose name holds \"second\" name the second calendar, and tool-get-settings-no-calendar an identifier no calendar has: a journey sends them as a person who does not hold that calendar. tool-made-up and tool-made-up-second ask for a tool that does not exist, \"erase_everything\": a journey compares what the server answers to it with what it answers to a tool of the Administrator asked by a User. tool-book-both-calendars-day14 and its -later ask for two bookings in one answer, one in each calendar, at two different hours, since a person holds one place at a time over all their calendars. The requests of day 15 (tool-get-calendar-day15, tool-book-day15-…, tool-book-busy-user-day15-0500) are those of a person who is busy in the second calendar at 05:00; three of their sentences are in Italian and start with \"finto:\", and the language question is scripted to answer Italian for them."
+    "The requests of the journeys about several calendars are written by hand, in the shape of the recorded requests: no model was asked. tool-list-my-calendars asks for the person's calendars. The answers whose name holds \"second\" name the second calendar, and tool-get-settings-no-calendar an identifier no calendar has: a journey sends them as a person who does not hold that calendar. tool-made-up and tool-made-up-second ask for a tool that does not exist, \"erase_everything\": a journey compares what the server answers to it with what it answers to a tool of the Administrator asked by a User. tool-book-both-calendars-day14 and its -later ask for two bookings in one answer, one in each calendar, at two different hours, since a person holds one place at a time over all their calendars; their day is {{saturday+14}}, on which the calendar's journeys leave no weekly pattern. The requests of day 15 (tool-get-calendar-day15, tool-book-day15-…, tool-book-busy-user-day15-0500) are those of a person who is busy in the second calendar at 05:00; three of their sentences are in Italian and start with \"finto:\", and the language question is scripted to answer Italian for them."
   ],
   "answers": {
     "not-scripted": {
@@ -1846,7 +1846,7 @@
             "name": "book_appointment",
             "input": {
               "calendarId": "00000000000000000000000000",
-              "date": "{{date+14}}",
+              "date": "{{saturday+14}}",
               "time": "04:00"
             },
             "caller": {
@@ -1859,7 +1859,7 @@
             "name": "book_appointment",
             "input": {
               "calendarId": "00000000000000000000000001",
-              "date": "{{date+14}}",
+              "date": "{{saturday+14}}",
               "time": "05:00"
             },
             "caller": {
@@ -1892,7 +1892,7 @@
             "name": "book_appointment",
             "input": {
               "calendarId": "00000000000000000000000000",
-              "date": "{{date+14}}",
+              "date": "{{saturday+14}}",
               "time": "06:00"
             },
             "caller": {
@@ -1905,7 +1905,7 @@
             "name": "book_appointment",
             "input": {
               "calendarId": "00000000000000000000000001",
-              "date": "{{date+14}}",
+              "date": "{{saturday+14}}",
               "time": "07:00"
             },
             "caller": {

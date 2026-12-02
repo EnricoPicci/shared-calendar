@@ -60,10 +60,14 @@ the first calendar under each name of `JOURNEY_TYPES`, in the second under each 
 `SECOND_CALENDAR_TYPES` (`removeFromCalendar()`). The block's type name,
 `assistant two calendars journey`, is in both lists. The block's `beforeAll`:
 
-1. works out **the day** (`dayOfJourney(14)`): 14 days after today's date in the calendar's time
-   zone. It is the day the fake asks to book on, `{{date+14}}` in its script, counted from the
-   date the server tells Claude. The two agree unless local midnight falls between the
-   `beforeAll` and a message;
+1. works out **the day** (`saturdayOfJourney(14)`): the first Saturday on or after the date 14
+   days after today's date in the calendar's time zone. It is the day the fake asks to book on,
+   `{{saturday+14}}` in its script, counted from the date the server tells Claude. The two agree
+   unless local midnight falls between the `beforeAll` and a message. A Saturday, because the
+   block's hours run to 08:00 and the calendar's own journeys
+   (`backend/tests/integration/calendar.test.ts`) leave weekly patterns of the first calendar
+   on the working days, among them Monday 07:00–08:00 and Wednesday 07:00–12:00: on such a day
+   the window would overlap one and be refused;
 2. makes `chat-two` again, an accepted User of the first calendar, and signs them in
    (`newUser()`); then writes their link to the second calendar straight in the table, accepted,
    of the role `user` (`putLink()`);
@@ -259,7 +263,12 @@ exchanges, and one item of daily use with `messages` 2.
 ## If the block fails halfway
 
 - The `beforeAll` fails, and every test with it, when a window cannot be created: something
-  else already opens hours between 04:00 and 08:00 on the day, in either calendar.
+  else already opens hours between 04:00 and 08:00 on the day, in either calendar. The failure
+  names the error code the route answered, `availability_overlap` for such hours. The blocks
+  that change the hours of `{{saturday+12}}` and `{{saturday+19}}` often fall on the same
+  Saturday and open 04:00–07:00 on it; each removes its own hours at its end, but a run stopped
+  before that leaves them, and this block then fails until the local tables are fresh
+  (`local:down`, `local:up`).
 - The tests build on one another: test 2 needs the proposal of test 1, test 3 the confirmation
   of test 2; tests 5 and 6 need test 4. A failed test does not stop the block: the later ones
   still run. Test 4 also needs test 2: without the two appointments of test 2 its proposal is
@@ -288,5 +297,5 @@ exchanges, and one item of daily use with `messages` 2.
 | The fake's answers | the two sentences, `tool-book-both-calendars-day14`, `tool-book-both-calendars-day14-later` and `text-last-tool-result` in `backend/tests/integration/fake-claude/answers.json` |
 | Making the person | no route: `createPerson()`, `putLink()` and `removeLink()` of `backend/tests/integration/setup.ts`, straight in cognito-local and in the `calendar` table |
 | Preparing the calendars | `POST /calendars/{calendarId}/types`, `POST /calendars/{calendarId}/windows`, and the routes `removeFromCalendar()` calls, on each calendar as its Administrator |
-| Test helpers | in the file: `newUser()`, `say()`, `confirm()`, `appointmentsOf()`, `proposalAs()`, `inAda()`, `inBrunos()`, `storedToolResults()`, `dayOfJourney()`, `dayOfCalendar()`, `openWindow()`, `removeFromCalendar()`, and the block's `booking()` and `bookedInSecond()`; in `backend/tests/integration/setup.ts`: `api()`, `calendarPath()`, `signIn()`, `subOf()`, `storedEntries()`, `removePersonIfPresent()` |
+| Test helpers | in the file: `newUser()`, `say()`, `confirm()`, `appointmentsOf()`, `proposalAs()`, `inAda()`, `inBrunos()`, `storedToolResults()`, `saturdayOfJourney()`, `dayOfCalendar()`, `openWindow()`, `removeFromCalendar()`, and the block's `booking()` and `bookedInSecond()`; in `backend/tests/integration/setup.ts`: `api()`, `calendarPath()`, `signIn()`, `subOf()`, `storedEntries()`, `removePersonIfPresent()` |
 | Constants | the block's `TYPE` and `USER`; `ADA`, `BRUNOS`, `NO_CALENDAR`, `JOURNEY_TYPES`, `SECOND_CALENDAR_TYPES`; `FIRST_CALENDAR` and `SECOND_CALENDAR` of `backend/tests/integration/setup.ts` |

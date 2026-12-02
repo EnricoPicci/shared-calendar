@@ -207,7 +207,8 @@ async function openWindow(day: string, typeName: string, start: string, end: str
   expect(type.status).toBe(201);
   const typeId = type.body?.typeId as string;
   const window = await api('POST', calendarPath('/windows'), adminToken, { date: day, start, end, typeId });
-  expect(window.status).toBe(201);
+  // A refusal names its error code in the failure, such as overlap with an hour already open.
+  expect(window.status, `the window ${day} ${start}–${end} was refused with ${String(window.body?.error)}`).toBe(201);
   return { typeId, windowId: window.body?.windowId as string };
 }
 
@@ -2436,10 +2437,12 @@ describe("an Administrator's tool on a calendar where the person is a User (3, 7
 describe('a proposal over two calendars (5.4, 5.5)', () => {
   const TYPE = 'assistant two calendars journey';
   const USER = 'chat-two';
-  // The day the fake asks to book on in both calendars: {{date+14}} of its answer file. Both
+  // The day the fake asks to book on in both calendars: {{saturday+14}} of its answer file. Both
   // calendars open 04:00 to 08:00 that day; the fake asks for 04:00 in the first and 05:00 in the
   // second, then for 06:00 in the first and 07:00 in the second: four different hours, since a
-  // person holds one place at a time over all their calendars.
+  // person holds one place at a time over all their calendars. A Saturday, because the four hours
+  // run past 07:00, where the weekly patterns the calendar's journeys leave on the working days
+  // start: on such a day the window would overlap one and be refused.
   let day: string;
   let token: string;
   let sub: string;
@@ -2455,7 +2458,7 @@ describe('a proposal over two calendars (5.4, 5.5)', () => {
   };
 
   beforeAll(async () => {
-    day = await dayOfJourney(14);
+    day = await saturdayOfJourney(14);
     // A User of both calendars.
     token = await newUser(USER);
     sub = subOf(token);

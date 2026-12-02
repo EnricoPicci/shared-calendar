@@ -1409,14 +1409,22 @@ release is section 2.5, run on 2026-11-30, its record section 5.13):
       account that never signed in (`docs/FRONTEND_WALK.md` section 2, checks 4a to 4d,
       walked on the local stack only, which shows neither the mail nor Cognito's own answers,
       `docs/ARCHITECTURE.md` section 8).
-- [ ] **A journey that fails on a second run in the same local tables**:
+- [x] **A journey that fails on a second run in the same local tables**:
       `backend/tests/integration/calendar.test.ts` empties the calendar table at its start and
       leaves its weekly patterns behind (Monday 07:00 to 08:00, Wednesday 07:00 to 12:00);
-      "a proposal over two calendars" of `backend/tests/integration/assistant.test.ts` then
-      opens a window 04:00 to 08:00 fourteen days ahead and gets `409` when that day is a
-      Monday or a Wednesday. Seen at the release's second `verify` on one stack; fresh tables
-      (`local:down`, `local:up`) pass. To fix: the journey's window at hours no pattern of
-      the calendar journeys uses, or removed before it opens.
+      "a proposal over two calendars" of `backend/tests/integration/assistant.test.ts` opened
+      a window 04:00 to 08:00 fourteen days ahead and got `409` when that day was a Monday or
+      a Wednesday. Seen at the release's second `verify` on one stack. Closed on 2026-12-02,
+      in the commit of brief `prompts/15-multi-calendar/cal-c06-fix-journey-isolation.md`: the
+      block runs on the first Saturday 14 days ahead (`saturdayOfJourney(14)`,
+      `{{saturday+14}}`), where the calendar's journeys leave no pattern, and a refused window
+      of `openWindow` names its error code. Every other window of the back end's journeys was
+      checked against what `calendar.test.ts` leaves: none can meet it. Two weak points stay,
+      both only after a run stopped halfway, when the local tables must be fresh
+      (`local:down`, `local:up`) as before: the blocks on `{{saturday+12}}` and
+      `{{saturday+19}}` of `assistant.test.ts` often share that Saturday and its hours
+      04:00–07:00, and the Thursday pattern 20:00–24:00 of `calendar.test.ts`, deleted in its
+      own test, would meet the mail journeys' window 20:00–23:00 on a Thursday.
 - [ ] **The local API stalled once more** at the release (18:48, during a `verify`'s
       journeys): the authorizer invoked again and again, no request answered, no new
       container. Fresh tables and a restart of `local:api` passed. A watch that reports 180 s
