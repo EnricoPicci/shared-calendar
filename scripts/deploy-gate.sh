@@ -9,13 +9,15 @@
 #
 #   deploy_gate <path of the stamp>
 #
-# returns only if the deploy may go on: the stamp exists, is younger than 30 minutes, names the
-# current commit, was written on a clean tree, and the tree is still clean (a deploy packages
-# the files on disk, not the commit, so uncommitted changes would ship untested). git status
-# looks at the whole repository, whichever folder the caller stands in. Otherwise it prints the
-# reason and how to get a stamp, and exits 1.
+# returns only if the deploy may go on: the stamp exists, is younger than 30 minutes, was
+# written on a clean tree, and the tree is still clean (a deploy packages the files on disk, not
+# the commit, so uncommitted changes would ship untested); and it names the current commit, or
+# one before it whose change up to the current commit holds only documents and tests, which are
+# never deployed (scripts/lane.mjs, docs/TEST_LEVELS_PLAN.md section 4.3). git status looks at
+# the whole repository, whichever folder the caller stands in. Otherwise it prints the reason and
+# how to get a stamp, and exits 1.
 #
-# On return, gate_age_minutes and gate_head (the commit, 12 characters) say what was found, for
+# On return, gate_age_minutes and gate_head (the commit the stamp names, 12 characters) say what was found, for
 # the caller's own line.
 #
 # Portable: bash 3.2 and BSD tools (macOS) as well as Linux.
@@ -26,7 +28,7 @@ deploy_gate() {
 
   refuse() {
     echo "Deploy refused: $*" >&2
-    echo "Run npm run verify (local stack up) on a clean, committed tree, then deploy within 30 minutes." >&2
+    echo "Run DYNAMODB_PORT=<port> npm run verify -w backend (local stack up) on a clean, committed tree, then deploy within 30 minutes." >&2
     exit 1
   }
 
@@ -45,11 +47,13 @@ deploy_gate() {
 
   head=$(git rev-parse HEAD)
   if [[ "$stamp_head" != "$head" ]]; then
-    refuse "verify passed on commit ${stamp_head:0:12}, but HEAD is ${head:0:12}."
+    local why
+    why=$(node "$(git rev-parse --show-toplevel)/scripts/lane.mjs" stamp "$stamp_head") ||
+      refuse "verify passed on commit ${stamp_head:0:12}, but $why"
   fi
 
   if [[ "$stamp_tree" == dirty ]]; then
-    refuse "verify ran on uncommitted changes, which commit ${head:0:12} does not contain."
+    refuse "verify ran on uncommitted changes, which commit ${stamp_head:0:12} does not contain."
   fi
 
   if [[ -n "$(git status --porcelain)" ]]; then
@@ -57,5 +61,5 @@ deploy_gate() {
   fi
 
   gate_age_minutes=$(( age / 60 ))
-  gate_head=${head:0:12}
+  gate_head=${stamp_head:0:12}
 }

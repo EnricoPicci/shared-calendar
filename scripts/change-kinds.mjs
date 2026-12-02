@@ -150,3 +150,12 @@ export function dependenciesChanged(before, after) {
     return true;
   }
 }
+
+// The kinds that are never deployed: a stamp of a commit stays valid for a later commit whose
+// change since it holds only these (docs/TEST_LEVELS_PLAN.md section 4.3).
+export const NEVER_DEPLOYED = ['documents', 'tests'];
+
+// The first file of a change that may be deployed, or null when none may.
+export function firstDeployed(changes) {
+  return changes.find((change) => !NEVER_DEPLOYED.includes(kindOf(change)))?.path ?? null;
+}

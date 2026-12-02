@@ -1,6 +1,6 @@
 # Shared Calendar: the right level of testing for each change (plan)
 
-**Version:** v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
+**Version:** v5 (2026-12-02): step t3 done, its note under the step; the two checks t1 left, run. v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/20-fast-feedback/fast-f01-review-test-levels.md`.
 **Governed by:** `docs/ARCHITECTURE.md` section 8.1 (the deploy gate). On any conflict it wins and
 this plan is fixed; step t6 writes the plan's decisions into it.
@@ -294,7 +294,10 @@ Each stops for review; commit only when asked. Each step's level is the table's,
   stack down it refused before running anything, naming each thing that did not answer. The walk
   runner reads its diff with `--no-renames`. Lint, typecheck and the unit tests green (7,826
   tests). **Not run:** the whole English walk that `run.mjs` asks for, and the timing of the
-  front end's integration tests: both need the stack, not given for this run.
+  front end's integration tests: both need the stack, not given for this run. Both run after
+  step t2, on the Product Owner's go-ahead for the stack: the whole English walk green (512 yes,
+  6 min 21 s); the front end's integration tests 34 s (15 files, 144 tests), measured inside
+  the `verify` of step t3.
 - **t2. The guards.** **Check:** its level (tests and tooling: static, unit); each new guard
   seen failing on a deliberate break (a `*` in a role, a changed header, an uncovered handler
   line, a service's value imported in a view, a 200th line), then reverted.
@@ -318,6 +321,15 @@ Each stops for review; commit only when asked. Each step's level is the table's,
 - **t3. `verify` with the front end's integration tests; the stamp past documents.** **Check:**
   the root `verify` green on the stack (go-ahead asked); the gate's refusals and the tolerance
   seen on stamps written by hand (a document after the stamp passes, a service after it does not).
+
+  *As done (2026-12-02):* `backend/scripts/verify.sh` runs the front end's integration tests
+  last; the root `verify` green in 4 min 35 s (the back end's own in 3 min 43 s, of which its
+  journeys 2 min 42 s and the front end's 34 s). `scripts/lane.mjs stamp <commit>` says whether a
+  stamp holds for `HEAD` (`firstDeployed` of `scripts/change-kinds.mjs`, tested); the gate asks
+  it when the stamp names another commit, and its refusals name
+  `DYNAMODB_PORT=<port> npm run verify -w backend`. On stamps written by hand in a throw-away
+  worktree: the stamp on `HEAD` passes; one a commit of a document before passes; one before a
+  change of `scripts/` is refused, naming the file; one 31 minutes old and one dirty are refused.
 - **t4. The page's lanes and the walk's stamp.** **Check:** its level (the walk's runner: the
   whole English walk, 6.5 min); `--changed` on a dirty tree writes no stamp; the lanes' lines
   and refusals read from `npm run deploy -w frontend -- --dry-run` (reads the API's stack: an

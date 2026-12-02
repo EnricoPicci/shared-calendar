@@ -10,10 +10,11 @@ type Module = {
   checksOf: (changes: Change[], existing?: (path: string) => boolean) => Check[];
   parseRaw: (text: string) => { path: string; symlink: boolean }[];
   dependenciesChanged: (before: string | null, after: string | null) => boolean;
+  firstDeployed: (changes: Change[]) => string | null;
 };
 // A path held in a variable: the compiler does not look for types of a Node script.
 const file = `${import.meta.dirname}/../../../../scripts/change-kinds.mjs`;
-const { KINDS, kindOf, kindsOf, checksOf, parseRaw, dependenciesChanged } = (await import(file)) as Module;
+const { KINDS, kindOf, kindsOf, checksOf, parseRaw, dependenciesChanged, firstDeployed } = (await import(file)) as Module;
 
 const names = (changes: Change[]) => checksOf(changes).map(({ check }) => check);
 
@@ -176,6 +177,19 @@ describe('whether a package.json changes its dependencies', () => {
     expect(dependenciesChanged(null, text(base))).toBe(true);
     expect(dependenciesChanged(text(base), null)).toBe(true);
     expect(dependenciesChanged(text(base), '{ not json')).toBe(true);
+  });
+});
+
+describe('whether a stamp outlives a change', () => {
+  it('documents and tests deploy nothing', () => {
+    expect(firstDeployed([])).toBeNull();
+    expect(firstDeployed([{ path: 'docs/RUNBOOK.md' }, { path: 'backend/tests/integration/mail.test.ts' }, { path: 'prompts/x.PNG' }])).toBeNull();
+  });
+
+  it('anything else is deployed, or builds or checks what is: the first such file is named', () => {
+    expect(firstDeployed([{ path: 'docs/a.md' }, { path: 'frontend/style.css' }, { path: 'backend/src/lib/access.ts' }])).toBe('frontend/style.css');
+    expect(firstDeployed([{ path: 'frontend/tests/walk/run.mjs' }])).toBe('frontend/tests/walk/run.mjs');
+    expect(firstDeployed([{ path: 'docs/a.md', symlink: true }])).toBe('docs/a.md');
   });
 });
 
