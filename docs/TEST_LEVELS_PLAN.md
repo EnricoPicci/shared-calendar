@@ -1,6 +1,6 @@
 # Shared Calendar: the right level of testing for each change (plan)
 
-**Version:** v6 (2026-12-02): step t4 done, its note under the step. v5 (2026-12-02): step t3 done, its note under the step; the two checks t1 left, run. v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
+**Version:** v7 (2026-12-02): step t5 done but the look on the phone, its note under the step. v6 (2026-12-02): step t4 done, its note under the step. v5 (2026-12-02): step t3 done, its note under the step; the two checks t1 left, run. v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/20-fast-feedback/fast-f01-review-test-levels.md`.
 **Governed by:** `docs/ARCHITECTURE.md` section 8.1 (the deploy gate). On any conflict it wins and
 this plan is fixed; step t6 writes the plan's decisions into it.
@@ -359,6 +359,18 @@ Each stops for review; commit only when asked. Each step's level is the table's,
   only; the refusal with the real Claude wired. **By the Product Owner, on the phone:** sign in
   as `alice`, book a slot; as `admin`, invite an address and sign in with the temporary password
   from cognito-local's log.
+
+  *As done (2026-12-02):* `frontend/scripts/lan.mjs` (`devArguments`, `lanAddresses`,
+  `fakeClaudeWired`, tested in `frontend/tests/unit/scripts/lan.test.ts`, which also holds its two
+  constants equal to the journeys' in `frontend/tests/integration/claude.ts`); `dev.mjs` listens
+  on `127.0.0.1` and, with `--lan`, on each private address too, one server per address, and
+  prints the address for the phone. Seen on this Mac (on a phone's hotspot, `172.20.10.10`):
+  without `--lan` the page answers on `localhost` and not on that address; with it on both, the
+  API through it (`/api/me` 401), and ports 3000, 3001, 8001, 8002, 8025, 9229 and 9230 still
+  answer nothing there. The two refusals are proven by the unit tests, not by wiring the real
+  Claude. `--lan` was stopped after the check. Its level, run by `npm run check` itself (106 s):
+  lint, typecheck, unit (7,871 tests), the front end's integration tests, green; no walk asked.
+  **Left for the Product Owner:** the look on the phone of this step.
 - **t6. The documents and the files every session reads.** **Check:** the root lint (with the
   line count); nothing said twice; the `grep` of "Changing these files".
 - **t7. The baseline `v4.3.0`, through the full gate** (on the Product Owner's word). This

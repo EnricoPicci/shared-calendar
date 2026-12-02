@@ -1,5 +1,12 @@
-// npm run dev -w frontend [-- <port>]: the page on http://localhost:5173, against the back
-// end's local stack. For local work only.
+// npm run dev -w frontend [-- <port>] [-- --lan]: the page on http://localhost:5173, against the
+// back end's local stack. For local work only.
+//
+// With --lan it is also offered to a phone on the same Wi-Fi: it listens on each private address
+// of this machine too (lan.mjs) and prints the one to type, so that a change of a screen is tried
+// on a real phone with an edit and a reload, before any deploy (docs/TEST_LEVELS_PLAN.md section
+// 5). The network then reaches the local stack and its made-up accounts, until Ctrl-C. It
+// refuses when the machine has no private address, and when backend/env.local.json does not wire
+// the fake Claude: anybody on the network could spend the real one's key.
 //
 // It serves three addresses: / (index.html, also as /?padded, the padded test language), /style.css
 // and /app.js. The last is not a file: it is
@@ -12,13 +19,16 @@
 import { build } from 'esbuild';
 import { readFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
+import { networkInterfaces } from 'node:os';
 import { bundleOptions, path } from './bundle.mjs';
+import { devArguments, fakeClaudeWired, lanAddresses } from './lan.mjs';
 
-const port = Number(process.argv[2] ?? 5173);
-if (!Number.isInteger(port) || port < 1 || port > 65535) {
-  console.error('usage: npm run dev -w frontend [-- <port>]');
+const args = devArguments(process.argv.slice(2));
+if (args === null) {
+  console.error('usage: npm run dev -w frontend [-- <port>] [-- --lan]');
   process.exit(1);
 }
+const { port, lan } = args;
 
 const API = 'http://127.0.0.1:3000'; // npm run local:api -w backend
 const COGNITO = 'http://localhost:9229'; // cognito-local of npm run local:up -w backend
@@ -34,6 +44,18 @@ try {
 } catch {
   console.error('dev: cannot read the client id from backend/env.local.json.');
   console.error('     Start the local stack first: npm run local:up -w backend');
+  process.exit(1);
+}
+
+// The phone's addresses, and the two refusals of --lan.
+const LAN = lan ? lanAddresses(networkInterfaces()) : [];
+if (lan && LAN.length === 0) {
+  console.error('dev: --lan: this machine has no private network address (10.x, 172.16-31.x, 192.168.x): is the Wi-Fi on?');
+  process.exit(1);
+}
+if (lan && !fakeClaudeWired(JSON.parse(await readFile(ENV_FILE, 'utf8')).Parameters)) {
+  console.error('dev: --lan: backend/env.local.json does not wire the fake Claude, so anybody on the network could spend');
+  console.error('     the real one\'s key. Run npm run local:up -w backend in a shell without ANTHROPIC_API_KEY, restart local:api.');
   process.exit(1);
 }
 
@@ -74,7 +96,7 @@ function pass(req, res, target) {
   req.pipe(upstream);
 }
 
-const server = createServer(async (req, res) => {
+async function serve(req, res) {
   const url = req.url ?? '/';
   if (url.startsWith('/api/')) return pass(req, res, API + url.slice('/api'.length));
   if (url.startsWith('/cognito/')) return pass(req, res, COGNITO + url.slice('/cognito'.length));
@@ -101,14 +123,25 @@ const server = createServer(async (req, res) => {
     console.error(`dev: ${url}: ${error.message}`);
     refuse(res, 500, error.message);
   }
-});
+}
 
-server.on('error', (error) => {
-  console.error(`dev: cannot listen on port ${port} (${error.code ?? error.message})`);
-  process.exit(1);
-});
-// This machine only: the server passes requests on to the local stack.
-server.listen(port, '127.0.0.1', () => {
-  console.log(`Shared calendar on http://localhost:${port}  (API → ${API}, Cognito → ${COGNITO})`);
-  console.log('Stop with Ctrl-C.');
-});
+// One server per address, all answering alike: this machine, and with --lan each private
+// address of it, never every address (0.0.0.0).
+function listen(host) {
+  return new Promise((done) => {
+    const server = createServer(serve);
+    server.on('error', (error) => {
+      console.error(`dev: cannot listen on ${host}:${port} (${error.code ?? error.message})`);
+      process.exit(1);
+    });
+    server.listen(port, host, done);
+  });
+}
+await listen('127.0.0.1');
+for (const host of LAN) await listen(host);
+console.log(`Shared calendar on http://localhost:${port}  (API → ${API}, Cognito → ${COGNITO})`);
+if (lan) {
+  for (const host of LAN) console.log(`On a phone on this network: http://${host}:${port}`);
+  console.log('This network can now reach the local stack and its made-up accounts, until Ctrl-C.');
+}
+console.log('Stop with Ctrl-C.');
