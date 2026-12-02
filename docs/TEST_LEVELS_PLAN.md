@@ -1,6 +1,6 @@
 # Shared Calendar: the right level of testing for each change (plan)
 
-**Version:** v5 (2026-12-02): step t3 done, its note under the step; the two checks t1 left, run. v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
+**Version:** v6 (2026-12-02): step t4 done, its note under the step. v5 (2026-12-02): step t3 done, its note under the step; the two checks t1 left, run. v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/20-fast-feedback/fast-f01-review-test-levels.md`.
 **Governed by:** `docs/ARCHITECTURE.md` section 8.1 (the deploy gate). On any conflict it wins and
 this plan is fixed; step t6 writes the plan's decisions into it.
@@ -334,6 +334,27 @@ Each stops for review; commit only when asked. Each step's level is the table's,
   whole English walk, 6.5 min); `--changed` on a dirty tree writes no stamp; the lanes' lines
   and refusals read from `npm run deploy -w frontend -- --dry-run` (reads the API's stack: an
   AWS login, on the Product Owner's word).
+
+  *As done (2026-12-02):* `scripts/change-kinds.mjs` gains `pageLaneOf`, `baselineOf` and
+  `nextPatchTag`, and `scripts/lane.mjs` the commands `page` and `patch-tag`;
+  `frontend/tests/walk/stamp.mjs` (tested in `walk.test.ts`) and `run.mjs` write
+  `frontend/.walk-ok` after a green `release` or `--changed <one commit>` on a tree clean at both
+  ends, and remove an older one at the start; `.gitignore` holds it. `scripts/deploy-gate.sh`: one
+  `stamp_gate` under `deploy_gate` and `walk_gate`. `frontend/scripts/deploy.sh` prints the lane,
+  asks the fast lane's or the full lane's proofs, then runs the repository's lint, the audit and
+  the front end's `verify`, and tags a fast release `vX.Y.Z`. Today `lane.mjs page` answers `full`,
+  naming `backend/scripts/verify.sh`: as section 9 says, the first fast release follows `v4.3.0`.
+  Seen: in a throw-away worktree with a made-up release tag, the lane `fast` for a change of
+  `style.css` and `full` for one of `backend/src`, naming it; `walk_gate` passing a walk against the
+  release, a release's walk and a stamp followed by a document, and refusing a walk against
+  another commit, a change's walk where the release's is asked, a stamp with no base, a missing
+  one and a dirty tree, each with its command; a green `--changed HEAD` on a clean tree writing
+  the stamp. Its level, by `npm run check`: lint, typecheck, unit (7,865 tests), the front end's
+  integration tests (asked by `deploy.sh`) and the walk of `--changed v4.2.0` (the whole English
+  walk, 512 yes, 6 min 4 s) green; that walk, on a dirty tree, wrote no stamp, as it must.
+  **Not run:** `npm run deploy -w frontend -- --dry-run`, which needs an AWS login and the
+  Product Owner's word. **A slip, mended:** the first trial's made-up tag `v4.3.0` was made in
+  the repository itself (a worktree shares its tags), never pushed, and deleted at once.
 - **t5. The phone.** **Check:** its level; `curl` answers on the Mac's address with `--lan`
   only; the refusal with the real Claude wired. **By the Product Owner, on the phone:** sign in
   as `alice`, book a slot; as `admin`, invite an address and sign in with the temporary password

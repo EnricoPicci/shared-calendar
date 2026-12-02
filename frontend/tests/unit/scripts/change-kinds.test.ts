@@ -11,10 +11,13 @@ type Module = {
   parseRaw: (text: string) => { path: string; symlink: boolean }[];
   dependenciesChanged: (before: string | null, after: string | null) => boolean;
   firstDeployed: (changes: Change[]) => string | null;
+  pageLaneOf: (changes: Change[]) => { lane: 'fast' } | { lane: 'full'; path: string };
+  baselineOf: (tags: string[]) => string | null;
+  nextPatchTag: (tags: string[], baseline: string) => string;
 };
 // A path held in a variable: the compiler does not look for types of a Node script.
 const file = `${import.meta.dirname}/../../../../scripts/change-kinds.mjs`;
-const { KINDS, kindOf, kindsOf, checksOf, parseRaw, dependenciesChanged, firstDeployed } = (await import(file)) as Module;
+const { KINDS, kindOf, kindsOf, checksOf, parseRaw, dependenciesChanged, firstDeployed, pageLaneOf, baselineOf, nextPatchTag } = (await import(file)) as Module;
 
 const names = (changes: Change[]) => checksOf(changes).map(({ check }) => check);
 
@@ -190,6 +193,42 @@ describe('whether a stamp outlives a change', () => {
     expect(firstDeployed([{ path: 'docs/a.md' }, { path: 'frontend/style.css' }, { path: 'backend/src/lib/access.ts' }])).toBe('frontend/style.css');
     expect(firstDeployed([{ path: 'frontend/tests/walk/run.mjs' }])).toBe('frontend/tests/walk/run.mjs');
     expect(firstDeployed([{ path: 'docs/a.md', symlink: true }])).toBe('docs/a.md');
+  });
+});
+
+describe('the lane of a release of the page', () => {
+  it('documents, tests and the screens\' files: the fast lane, an empty change too', () => {
+    expect(pageLaneOf([])).toEqual({ lane: 'fast' });
+    expect(pageLaneOf([
+      { path: 'frontend/src/views/week.view.ts' }, { path: 'frontend/src/logic/week.model.ts' }, { path: 'frontend/src/texts/texts.it.ts' },
+      { path: 'frontend/style.css' }, { path: 'frontend/index.html' }, { path: 'frontend/tests/walk/3-2-week.walk.ts' },
+      { path: 'backend/tests/integration/calendar.test.ts' }, { path: 'docs/RUNBOOK.md' }, { path: 'prompts/x/y.md' },
+    ])).toEqual({ lane: 'fast' });
+  });
+
+  it.each([
+    'frontend/src/views/shell.ts', 'frontend/src/services/api.ts', 'frontend/src/main.ts', 'frontend/template.yaml',
+    'frontend/scripts/deploy.sh', 'frontend/tests/walk/run.mjs', 'shared/src/api.ts', 'backend/src/lib/access.ts',
+    'scripts/deploy-gate.sh', 'eslint.config.js', 'package-lock.json', 'LICENSE',
+  ])('%s sends it through the full lane, named', (path) => {
+    expect(pageLaneOf([{ path: 'frontend/style.css' }, { path }])).toEqual({ lane: 'full', path });
+  });
+
+  it('a symbolic link among the screens\' files sends it through the full lane', () => {
+    expect(pageLaneOf([{ path: 'frontend/src/views/x.ts', symlink: true }])).toEqual({ lane: 'full', path: 'frontend/src/views/x.ts' });
+  });
+});
+
+describe('the baseline and the patch tag', () => {
+  it('the baseline is the highest vX.Y.0 by version; a patch tag or another shape never is', () => {
+    expect(baselineOf(['v4.2.0', 'v4.10.0', 'v4.9.0', 'v4.10.3', 'whatsapp-study', 'v5.0.0-rc', 'v1.0.0'])).toBe('v4.10.0');
+    expect(baselineOf(['v4.3.1', 'whatsapp-study'])).toBeNull();
+    expect(baselineOf([])).toBeNull();
+  });
+
+  it('the next patch tag is above every patch of the baseline, and only of the baseline', () => {
+    expect(nextPatchTag(['v4.3.0'], 'v4.3.0')).toBe('v4.3.1');
+    expect(nextPatchTag(['v4.3.0', 'v4.3.1', 'v4.3.9', 'v4.3.10', 'v4.2.5', 'v4.30.7'], 'v4.3.0')).toBe('v4.3.11');
   });
 });
 

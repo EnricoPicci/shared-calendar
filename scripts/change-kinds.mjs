@@ -159,3 +159,35 @@ export const NEVER_DEPLOYED = ['documents', 'tests'];
 export function firstDeployed(changes) {
   return changes.find((change) => !NEVER_DEPLOYED.includes(kindOf(change)))?.path ?? null;
 }
+
+// The kinds a release of the page by the fast lane may hold since the latest release `vX.Y.0`
+// (docs/TEST_LEVELS_PLAN.md section 4.3): its proof is then the walk of the change. Anything else
+// takes the full lane.
+export const FAST_LANE = ['documents', 'tests', 'screen'];
+
+// The lane of a release of the page: `{ lane: 'fast' }`, or `{ lane: 'full', path }` with the
+// first file outside the fast lane.
+export function pageLaneOf(changes) {
+  const outside = changes.find((change) => !FAST_LANE.includes(kindOf(change)));
+  return outside === undefined ? { lane: 'fast' } : { lane: 'full', path: outside.path };
+}
+
+const RELEASE = /^v(\d+)\.(\d+)\.0$/;
+const byVersion = (a, b) => a[0] - b[0] || a[1] - b[1];
+
+// The baseline among a list of tags: the highest `vX.Y.0` by version, each number compared as a
+// number and not as text, or null. A patch tag `vX.Y.Z` with Z above 0, or a tag of another
+// shape, is never one.
+export function baselineOf(tags) {
+  const releases = tags.map((tag) => [RELEASE.exec(tag), tag]).filter(([match]) => match !== null)
+    .map(([match, tag]) => [Number(match[1]), Number(match[2]), tag]);
+  return releases.sort(byVersion).at(-1)?.[2] ?? null;
+}
+
+// The next patch tag after a baseline `vX.Y.0`, above every `vX.Y.Z` the list holds.
+export function nextPatchTag(tags, baseline) {
+  const [, major, minor] = RELEASE.exec(baseline);
+  const patch = new RegExp(`^v${major}\\.${minor}\\.(\\d+)$`);
+  const highest = Math.max(0, ...tags.map((tag) => patch.exec(tag)?.[1]).filter((z) => z !== undefined).map(Number));
+  return `v${major}.${minor}.${highest + 1}`;
+}

@@ -10,6 +10,8 @@ coverage/
 *.local.json
 # Written by npm run verify, checked by npm run deploy.
 .verify-ok
+# Written by a green walk of a change or of a release, checked by npm run deploy -w frontend.
+.walk-ok
 future-improvements.md
 # What a run of the walk scripts writes: its results and its screenshots.
 frontend/tests/walk/results-*.jsonl

@@ -21,11 +21,16 @@
 //                             what was asked. Its file (`6-6-mail-off.walk.ts`) stops whatever
 //                             serves port 3000 and starts `npm run local:api -w backend` itself,
 //                             in the background, twice. `release` implies it.
+//
+// A green run of `release`, or of `--changed <one commit>`, on a tree clean at its start and at
+// its end writes the stamp `frontend/.walk-ok` (stamp.mjs), which a release of the page asks for
+// (docs/TEST_LEVELS_PLAN.md section 4.3); every other run only removes an older one.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { askOfChange, FILES, nameOf, partsOf, SCREENS } from './levels.mjs';
 import { report } from './report.mjs';
+import { stampBaseOf, stampLine } from './stamp.mjs';
 
 const DIR = import.meta.dirname;
 const REPO = resolve(DIR, '..', '..', '..');
@@ -85,6 +90,27 @@ function asked() {
 }
 
 const ASKS = asked();
+
+// The stamp this run may leave, and what it must find unchanged at its end. An older stamp goes
+// first, so that a failed run never leaves one.
+const STAMP = resolve(REPO, 'frontend', '.walk-ok');
+const since = wordsAfter('--changed');
+const stampKind = stampBaseOf({ release: ASKS.release === true, changedSince: since === null ? null : (since[0] ?? 'HEAD'), onlyFile: ONLY_FILE });
+const STAMP_BASE = stampKind === 'changed' ? git('rev-parse', `${since[0] ?? 'HEAD'}^{commit}`)[0] : stampKind;
+const headNow = () => git('rev-parse', 'HEAD')[0];
+const cleanNow = () => git('status', '--porcelain').length === 0;
+const HEAD_BEFORE = headNow();
+const CLEAN_BEFORE = cleanNow();
+if (!PLAN_ONLY) rmSync(STAMP, { force: true });
+function leaveStamp(green) {
+  const line = stampLine({ green, base: STAMP_BASE, headBefore: HEAD_BEFORE, headAfter: headNow(), cleanBefore: CLEAN_BEFORE, cleanAfter: cleanNow(), seconds: Math.floor(Date.now() / 1000) });
+  if (line !== null) {
+    writeFileSync(STAMP, `${line}\n`);
+    console.log(`\nStamp written: frontend/.walk-ok (${STAMP_BASE === 'release' ? 'the release\'s walk' : `the change since ${STAMP_BASE.slice(0, 12)}`}, commit ${HEAD_BEFORE.slice(0, 12)}).`);
+  } else if (green && STAMP_BASE !== null) {
+    console.log('\nNo stamp: the tree was not clean (git status) at the start or at the end, or HEAD moved. A release asks for a stamp of a committed change.');
+  }
+}
 // A walk that covers the whole document says which checks no file recorded; a shorter one prints
 // its own lines alone.
 const WHOLE = ASKS.whole === true || ASKS.release === true || ASKS.english === true;
@@ -94,7 +120,7 @@ const WALKED = PARTS.filter((part) => MAIL_OFF || !part.mailOff);
 const LEFT_MAIL_OFF = PARTS.length > WALKED.length;
 
 console.log(`\nAsked: ${nameOf(ASKS)}.`);
-if (PARTS.length === 0) { console.log('Nothing to walk.'); process.exit(0); }
+if (PARTS.length === 0) { console.log('Nothing to walk.'); if (!PLAN_ONLY) leaveStamp(true); process.exit(0); }
 const modesOf = (file) => WALKED.filter((part) => part.file === file).map(({ mode }) => mode).join(', ');
 console.log(`${WALKED.length} runs:\n${[...new Set(WALKED.map(({ file }) => file))].map((file) => `  ${file}: ${modesOf(file)}`).join('\n')}`);
 if (LEFT_MAIL_OFF) console.log('Section 6.6 (checks 257 to 260) belongs to this walk and is left out: it restarts the API twice, and is walked with --mail-off.');
@@ -158,4 +184,5 @@ console.log(`\nTime: ${Object.entries(times).map(([mode, ms]) => `${mode} ${seco
 if (!resetAfter) console.log('\nThe reset after the walk did not leave the state of the seed: see its lines above.');
 const failed = out.no > 0 || out.notRun > 0 || failedFiles.length > 0 || !resetAfter;
 console.log(failed ? `\nNOT GREEN: ${out.no} no, ${out.notRun} not run, ${failedFiles.length} file(s) failed.` : `\nGreen (${nameOf(ASKS)}): ${out.yes} yes, ${out.notToday} not walked today by their text${WHOLE ? `, ${out.missing} of the document's checks not recorded` : ''}.`);
+leaveStamp(!failed);
 process.exit(failed ? 1 : 0);

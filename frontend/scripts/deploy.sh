@@ -3,8 +3,13 @@
 # section 13.6). The same command for the first deployment and for every later release. A real
 # cloud action, with your AWS credentials. In order, stopping at the first failure:
 #
-#   1. the deploy gate (the back end's stamp, backend/.verify-ok), then the front end's own
-#      checks (npm run verify -w frontend)
+#   1. the lane, chosen from the files changed since the latest release vX.Y.0
+#      (scripts/lane.mjs, docs/TEST_LEVELS_PLAN.md section 4.3): fast when they are only
+#      documents, tests and the screens' files, and then its proof is the walk of the change
+#      (frontend/.walk-ok against that release); full otherwise, and then its proof is the back
+#      end's stamp (backend/.verify-ok) and the release's walk. Then, in both, the repository's
+#      lint, the audit of the dependencies and the front end's own checks (npm run verify -w
+#      frontend)
 #   2. read the back end's stack: its outputs ApiUrl and UserPoolClientId (read-only)
 #   3. sam deploy of template.yaml, the hosting's stack (the change set is shown and confirmed)
 #   4. read the hosting's stack: its outputs BucketName, DistributionId and PageUrl
@@ -12,7 +17,9 @@
 #   6. upload the four files, index.html last
 #   7. empty CloudFront's copies (an invalidation of /*) and wait until that is done
 #   8. four checks against the page's address with curl and no credentials, PASS or FAIL each
-#   9. print the page's address
+#   9. print the page's address; a release by the fast lane is tagged with the next vX.Y.Z,
+#      annotated and local, unless its commit holds a tag v… already, and the command to push it
+#      is printed
 #
 # A name of our own for the page (the template's parameters PageDomain and PageCertificateArn)
 # is given once, in the environment, both values together:
@@ -27,7 +34,7 @@
 #
 # --dry-run does points 1, 2 and 5 and says what the others would do. It creates and changes
 # nothing in the cloud and does not need the hosting's stack to exist; it passes the gate like
-# a real run.
+# a real run, and makes no tag.
 #
 # The script takes no password and no token and prints none: it has none. What it prints of the
 # stacks (names, ids, addresses) is not secret. It never changes the back end's stack. Nothing
@@ -69,13 +76,33 @@ for tool in node aws sam curl git; do
   command -v "$tool" > /dev/null || die "$tool is not installed."
 done
 
-# ---- 1. The gate, then the front end's own checks ------------------------------------------
-# The stamp proves the back end and shared/, on this commit, on a clean tree. It is written
-# before the front end's checks run, so those are run here: no Docker, about a minute.
+# ---- 1. The lane and its gate, then the checks with no Docker -------------------------------
+# The lane's line says which proof is asked and why: the first file outside the fast lane, or
+# the release the change is measured from.
 source ../scripts/deploy-gate.sh
-deploy_gate ../backend/.verify-ok
-echo "verify passed $gate_age_minutes min ago on $gate_head, clean tree."
+read -r LANE BASE_TAG BASE_COMMIT LANE_WHY <<< "$(node ../scripts/lane.mjs page)"
+[[ "$LANE" == fast || "$LANE" == full ]] || die "scripts/lane.mjs page gave no lane."
+if [[ "$LANE" == fast ]]; then
+  echo "Lane: fast. HEAD $(git rev-parse --short=12 HEAD) descends from $BASE_TAG (${BASE_COMMIT:0:12}) and changes since it only documents, tests and the screens' files (docs/ARCHITECTURE.md section 8.1)."
+  walk_gate .walk-ok "$BASE_COMMIT" "npm run walk -w frontend -- --changed $BASE_TAG"
+  echo "The walk of the change passed $gate_age_minutes min ago on $gate_head, clean tree."
+else
+  echo "Lane: full. $LANE_WHY (docs/ARCHITECTURE.md section 8.1)"
+  deploy_gate ../backend/.verify-ok
+  echo "verify passed $gate_age_minutes min ago on $gate_head, clean tree."
+  walk_gate .walk-ok release "npm run walk -w frontend -- release"
+  echo "The release's walk passed $gate_age_minutes min ago on $gate_head, clean tree."
+fi
 
+# What neither stamp holds whole: the lint of the whole repository (the references of every
+# comment, the walk's document and its files), the audit, and the front end's own checks. No
+# Docker, about a minute.
+echo
+echo "==> npm run lint (the repository's)"
+(cd .. && npm run lint) || die "the repository's lint failed (npm run lint): nothing was read from AWS, nothing deployed."
+echo
+echo "==> npm run audit -w backend (every dependency of the repository)"
+(cd .. && npm run audit -w backend) || die "the audit failed (npm run audit -w backend): nothing was read from AWS, nothing deployed."
 echo
 echo "==> npm run verify (frontend)"
 npm run verify || die "the front end's checks failed (npm run verify -w frontend): nothing was read from AWS, nothing deployed."
@@ -225,6 +252,9 @@ if [[ "$dry_run" == true ]]; then
   echo "       $PAGE_URL/api/me             401, the API's JSON"
   echo "       $PAGE_URL/api/no-such-route  404, the API's JSON"
   echo "  9. print $PAGE_URL"
+  if [[ "$LANE" == fast ]]; then
+    echo "     and tag the commit $(node ../scripts/lane.mjs patch-tag), unless it holds a tag v… already"
+  fi
   exit 0
 fi
 
@@ -363,3 +393,15 @@ if (( failures > 0 )); then
   exit 1
 fi
 echo "The page is released: $PAGE_URL"
+
+# The record of a release by the fast lane: its tag, on its commit. A release through the full
+# lane is tagged vX.Y.0 by hand, with its record (docs/RUNBOOK.md section 2).
+if [[ "$LANE" == fast ]]; then
+  if git tag --points-at HEAD | grep -q '^v'; then
+    echo "The commit holds a release tag already ($(git tag --points-at HEAD | grep '^v' | tr '\n' ' ')): no new tag."
+  else
+    TAG=$(node ../scripts/lane.mjs patch-tag) || die "no patch tag could be chosen: the page is released, untagged."
+    git tag -a "$TAG" -m "Page only, fast lane from $BASE_TAG" || die "git tag $TAG failed: the page is released, untagged."
+    echo "Tagged $TAG: git push origin $TAG"
+  fi
+fi

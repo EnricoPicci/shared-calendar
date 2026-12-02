@@ -196,3 +196,37 @@ describe('which walk for which change', () => {
     expect(nameOf({ english: false, texts: false, screens: [], files: [] })).toBe('no walk');
   });
 });
+
+type StampArgs = { green: boolean; base: string | null; headBefore: string; headAfter: string; cleanBefore: boolean; cleanAfter: boolean; seconds: number };
+const stampFile = `${WALK}/stamp.mjs`;
+const { stampBaseOf, stampLine } = (await import(stampFile)) as {
+  stampBaseOf: (asked: { release: boolean; changedSince: string | null; onlyFile: string | null }) => 'release' | 'changed' | null;
+  stampLine: (run: StampArgs) => string | null;
+};
+
+describe('the walk\'s stamp', () => {
+  it('the release\'s walk and the walk of a change since one commit leave one; any other walk none', () => {
+    expect(stampBaseOf({ release: true, changedSince: null, onlyFile: null })).toBe('release');
+    expect(stampBaseOf({ release: false, changedSince: 'v4.3.0', onlyFile: null })).toBe('changed');
+    expect(stampBaseOf({ release: false, changedSince: 'a..b', onlyFile: null })).toBeNull();
+    expect(stampBaseOf({ release: false, changedSince: null, onlyFile: null })).toBeNull();
+    expect(stampBaseOf({ release: false, changedSince: 'v4.3.0', onlyFile: '2-sign-in' })).toBeNull();
+  });
+
+  const run: StampArgs = { green: true, base: 'abc', headBefore: 'h1', headAfter: 'h1', cleanBefore: true, cleanAfter: true, seconds: 1764700000 };
+
+  it('a green run on a clean tree writes the commit, the time, clean and the base', () => {
+    expect(stampLine(run)).toBe('h1 1764700000 clean abc');
+    expect(stampLine({ ...run, base: 'release' })).toBe('h1 1764700000 clean release');
+  });
+
+  it.each([
+    ['not green', { green: false }],
+    ['no base', { base: null }],
+    ['a tree not clean at the start', { cleanBefore: false }],
+    ['a tree not clean at the end', { cleanAfter: false }],
+    ['HEAD moved while it ran', { headAfter: 'h2' }],
+  ])('none when %s', (_, change) => {
+    expect(stampLine({ ...run, ...change })).toBeNull();
+  });
+});
