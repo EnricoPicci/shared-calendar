@@ -20,6 +20,15 @@ describe('style.css', () => {
     expect(fields?.body).toMatch(/font-size:\s*16px/);
   });
 
+  // The top of the week stays at the window's top while the hours scroll, under the assistant's
+  // panel, with the page's background so that the hours do not show through it.
+  it('keeps the top of the week at the window\'s top, under the assistant', () => {
+    const rule = (selector: string) => [...SHEET.matchAll(/([^{}]+)\{([^{}]*)\}/g)].find(([, found]) => found!.trim() === selector)?.[2] ?? '';
+    expect(rule('.week-head')).toMatch(/position:\s*sticky;\s*top:\s*0;\s*z-index:\s*2;\s*background:\s*#f3f5f8/);
+    expect(rule('.assistant')).toMatch(/z-index:\s*3/);
+    expect(rule('.moving')).not.toMatch(/sticky/);
+  });
+
   it('sets no other size on a field after it', () => {
     const rule = 'input, select, textarea { font-size: 16px; }';
     expect(SHEET).toContain(rule);

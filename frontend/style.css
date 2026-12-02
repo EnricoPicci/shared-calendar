@@ -110,8 +110,12 @@ main.privacy:not([hidden]) ~ * { display: none; }
 .toolbar h2 { font-size: 1.05rem; margin-left: 0.5rem; }
 .toolbar .loading { color: #52606d; font-size: 0.85rem; }
 .week-screen .failure, .appointments-screen .failure { margin-top: 0.5rem; }
-/* The banner of an appointment being moved: it stays in sight while the week scrolls under it */
-.moving { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid #1d5fd1; border-radius: 6px; background: #e8f0fd; }
+/* The top of the week, the toolbar, the banner of a move and the days' names, stays at the
+   window's top while the hours scroll under it; the header, the navigation, the time zone and the
+   legend scroll away. Under the assistant's panel. */
+.week-head { position: sticky; top: 0; z-index: 2; background: #f3f5f8; }
+/* The banner of an appointment being moved, in the top of the week */
+.moving { display: flex; align-items: center; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 0.5rem; padding: 0.5rem 0.75rem; border: 1px solid #1d5fd1; border-radius: 6px; background: #e8f0fd; }
 .moving p { margin: 0; min-width: 0; flex: 1 1 14rem; overflow-wrap: anywhere; }
 .zone { margin: 0.5rem 0 0.25rem; font-size: 0.8rem; color: #52606d; }
 .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; list-style: none; margin: 0.25rem 0 0.5rem; padding: 0; font-size: 0.8rem; }
@@ -130,11 +134,19 @@ main.privacy:not([hidden]) ~ * { display: none; }
    scroll sideways inside the page instead of making the page wider. */
 .week { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); transition: opacity 0.15s; }
 .week.stale { opacity: 0.5; }
-.hours { list-style: none; margin: 2rem 0 0; padding: 0; }
+.hours { list-style: none; margin: 0; padding: 0; }
+/* Room above the first hour, whose label stands half above its line */
+.week { padding-top: 0.6rem; }
 .hours li { height: var(--hour); box-sizing: border-box; padding-right: 0.4rem; text-align: right; font-size: 0.7rem; color: #7b8794; transform: translateY(-0.5em); }
 .days { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(7.5rem, 1fr); gap: 3px; overflow-x: auto; }
-.day h3 { height: 2rem; line-height: 2rem; font-size: 0.8rem; font-weight: 600; text-align: center; color: #52606d; }
-.day.today h3 { color: #1d5fd1; }
+/* The days' names: a corner as wide as the hours, then one name per column, as wide as the days'
+   columns, moved sideways with them by the script. Each column keeps its heading for a screen
+   reader only; the column is placed so that the hidden heading stays inside the days' box. */
+.day-names { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr); }
+.day-names .names { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(7.5rem, 1fr); gap: 3px; overflow: hidden; }
+.day-name { height: 2rem; line-height: 2rem; overflow: hidden; font-size: 0.8rem; font-weight: 600; text-align: center; white-space: nowrap; color: #52606d; }
+.day-name.today { color: #1d5fd1; }
+.day { position: relative; }
 /* --hours, the number of hours shown, is set on each day by the script. */
 .day-body {
   position: relative;
@@ -486,7 +498,8 @@ dialog .person { display: flex; flex-wrap: wrap; gap: 0 0.75rem; width: 100%; te
   .pattern-row .ask-change { grid-column: 1 / 3; grid-row: 3; justify-self: end; }
   .pattern-row .ask-delete { grid-column: 3; grid-row: 3; }
   /* One day at a time, the others a swipe away */
-  .days { grid-auto-columns: 82%; scroll-snap-type: x mandatory; }
+  .days, .day-names .names { grid-auto-columns: 82%; }
+  .days { scroll-snap-type: x mandatory; }
   .day { scroll-snap-align: start; }
   /* The assistant: the bar's parts closer; open, it takes most of the window */
   .assistant { gap: 0.5rem; padding: 0.5rem 0.75rem; }

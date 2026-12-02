@@ -368,6 +368,55 @@ describe('mountWeek', () => {
     });
   });
 
+  // The top of the week, which stays in sight while the hours scroll: the days' names in a row of
+  // their own, for the eye, and each column's heading for a screen reader.
+  describe('the days\' names in the top of the week', () => {
+    const names = () => find('#week .day-names .names');
+
+    it('one name per column, in the columns\' order, today marked; the row is hidden from a screen reader, the headings from the eye', () => {
+      mounted(state({ week: WEEK }));
+      expect(texts('.day-names .day-name')).toEqual(texts('.day h3'));
+      expect(texts('.day-name.today')).toEqual(['Tue 17 Nov']);
+      expect(find('#week .day-names').getAttribute('aria-hidden')).toBe('true');
+      expect(all('.day h3').every((heading) => heading.classList.contains('unseen'))).toBe(true);
+      expect(find('#week .week-head').contains(names())).toBe(true);
+    });
+
+    it('another week replaces the names; no week leaves none', () => {
+      const { week$ } = mounted(state({ week: WEEK }));
+      week$.next(state({ week: OTHER }));
+      expect(texts('.day-name')).toEqual(['Mon 23 Nov']);
+      week$.next(state({ week: null }));
+      expect(all('.day-name')).toHaveLength(0);
+    });
+
+    it('the names move sideways with the days', () => {
+      mounted(state({ week: WEEK }));
+      const days = find('#week .days');
+      days.scrollLeft = 250;
+      days.dispatchEvent(new Event('scroll'));
+      expect(names().scrollLeft).toBe(250);
+    });
+
+    it('the time zone and the legend stand before the top of the week, which scrolls away without them', () => {
+      mounted(state({ week: WEEK }));
+      const head = find('#week .week-head');
+      for (const element of [find('#week .zone'), find('#week .legend')]) {
+        expect([head.contains(element), Boolean(element.compareDocumentPosition(head) & Node.DOCUMENT_POSITION_FOLLOWING)]).toEqual([false, true]);
+      }
+      for (const selector of ['.toolbar', '.failure', '.moving']) expect(head.contains(find(`#week ${selector}`)), selector).toBe(true);
+    });
+
+    it('after leaving, no name is left and a scroll of the days moves nothing', () => {
+      const { subscription } = mounted(state({ week: WEEK }));
+      subscription.unsubscribe();
+      expect(all('.day-name')).toHaveLength(0);
+      const days = find('#week .days');
+      expect(days.onscroll).toBeNull();
+      expect(names().scrollLeft).toBe(0);
+    });
+  });
+
   // The tests' browser lays nothing out: each column of the days is given the place a browser
   // would give it, 100 pixels a day, and the days' sideways scroll is read as the view set it.
   describe('the day the days open on, where they scroll sideways', () => {
@@ -386,9 +435,10 @@ describe('mountWeek', () => {
     const scrolled = () => find('#week .days').scrollLeft;
     const NEXT_WEEK: WeekModel = { ...WEEK, days: WEEK.days.map((one, i) => ({ ...one, date: `2026-11-${23 + i}`, today: false })) };
 
-    it('the first week drawn opens on today\'s column', () => {
+    it('the first week drawn opens on today\'s column, its name above it', () => {
       mounted(state({ week: WEEK }));
       expect(scrolled()).toBe(100);
+      expect(find('#week .day-names .names').scrollLeft).toBe(100);
     });
 
     it('a first week without today opens on Monday', () => {

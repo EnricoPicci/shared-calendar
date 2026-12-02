@@ -44,8 +44,13 @@ export function weekScreen(page: Page) {
     // The first hour of the scale at the side of the days: "05:00".
     firstHour: async (): Promise<string> => (await root.locator('ol.hours li').first().innerText()).trim(),
     days,
-    // The headings of the seven days: "Mon 7 Dec".
-    dayNames: root.locator('.days section.day h3'),
+    // The days' names as the eye reads them, in the top of the week: "Mon 7 Dec".
+    dayNames: root.locator('.day-names .day-name'),
+    // The top of the week, which stays at the window's top while the hours scroll: the toolbar,
+    // the banner of a move, the days' names.
+    head: root.locator('.week-head'),
+    // The name above a column, in the top of the week, by the column's date.
+    nameOf: (date: string): Locator => root.locator('.day-names .day-name', { hasText: new RegExp(`^${escape(words.dates.shortDate(date))}$`) }),
     daysBox: root.locator('.days'),
     // The heading of the day most on show in the days' box: on a phone, the one day seen.
     dayOnShow: (): Promise<string> =>

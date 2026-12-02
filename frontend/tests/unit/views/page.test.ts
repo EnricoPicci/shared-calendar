@@ -70,6 +70,7 @@ describe('index.html', () => {
       'tpl-all-calendar-row',
       'tpl-legend-item',
       'tpl-hour',
+      'tpl-day-name',
       'tpl-day',
       'tpl-window',
       'tpl-busy',
@@ -143,9 +144,10 @@ describe('index.html', () => {
         expect(group.querySelectorAll('input, select, textarea')).toHaveLength(2);
       }
       // The class that hides words from the eye is used for those words, and for the words of the
-      // eight buttons beside a password.
+      // eight buttons beside a password, and for the heading of a day's column, whose name the eye
+      // reads in the top of the week (empty in the template).
       expect(everywhere('.unseen').map((part) => part.textContent).sort()).toEqual(
-        [...Array(10).fill('Hour'), ...Array(10).fill('Minute'), ...Array(8).fill('Show password'), ...Array(8).fill('Hide password')].sort(),
+        ['', ...Array(10).fill('Hour'), ...Array(10).fill('Minute'), ...Array(8).fill('Show password'), ...Array(8).fill('Hide password')].sort(),
       );
     });
 

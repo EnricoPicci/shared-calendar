@@ -360,25 +360,37 @@
         </section>
 
         <!-- The week (src/views/week.view.ts), whose address ends in /week. An appointment opens the
-             detail dialog, which is after the screens. -->
+             detail dialog, which is after the screens. The time zone and the legend come first and
+             scroll away with the header; the top of the week, .week-head, stays at the window's
+             top while the hours scroll: the toolbar, a failure, the banner of a move and the
+             days' names. -->
         <section id="week" class="week-screen" hidden>
-          <div class="toolbar">
-            <button type="button" class="previous" data-label="week.previous">‹</button>
-            <button type="button" class="today" data-text="week.today"></button>
-            <button type="button" class="next" data-label="week.next">›</button>
-            <button type="button" class="mail-open" data-text="week.mailOpen"></button>
-            <h2 class="week-label"></h2>
-            <span class="loading" role="status" data-text="common.loading" hidden></span>
-          </div>
-          <p class="error failure" role="alert" hidden></p>
-          <!-- Shown while an appointment is being moved to another time: the next free slot
-               clicked is the new time. Outside the region the script redraws. -->
-          <div class="moving" hidden>
-            <p role="status"><span data-text="week.movingBefore"></span> <span class="moving-what"></span><span data-text="week.movingAfter"></span></p>
-            <button type="button" class="keep" data-text="week.keep"></button>
-          </div>
           <p class="zone" hidden><span data-text="week.zoneBefore"></span> <span class="zone-name"></span><span data-text="week.zoneAfter"></span></p>
           <ul class="legend"></ul>
+          <div class="week-head">
+            <div class="toolbar">
+              <button type="button" class="previous" data-label="week.previous">‹</button>
+              <button type="button" class="today" data-text="week.today"></button>
+              <button type="button" class="next" data-label="week.next">›</button>
+              <button type="button" class="mail-open" data-text="week.mailOpen"></button>
+              <h2 class="week-label"></h2>
+              <span class="loading" role="status" data-text="common.loading" hidden></span>
+            </div>
+            <p class="error failure" role="alert" hidden></p>
+            <!-- Shown while an appointment is being moved to another time: the next free slot
+                 clicked is the new time. Outside the region the script redraws. -->
+            <div class="moving" hidden>
+              <p role="status"><span data-text="week.movingBefore"></span> <span class="moving-what"></span><span data-text="week.movingAfter"></span></p>
+              <button type="button" class="keep" data-text="week.keep"></button>
+            </div>
+            <!-- The days' names, one per column, above the hours, drawn by the script and moved
+                 sideways with the days. For the eye only: each column has its own heading for a
+                 screen reader. -->
+            <div class="day-names" aria-hidden="true">
+              <span class="corner"></span>
+              <div class="names"></div>
+            </div>
+          </div>
 
           <div class="week">
             <ol class="hours" aria-hidden="true"></ol>
@@ -472,9 +484,12 @@
           <template id="tpl-hour">
             <li></li>
           </template>
+          <template id="tpl-day-name">
+            <span class="day-name"></span>
+          </template>
           <template id="tpl-day">
             <section class="day">
-              <h3></h3>
+              <h3 class="unseen"></h3>
               <div class="day-body"></div>
             </section>
           </template>

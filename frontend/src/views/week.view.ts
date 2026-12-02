@@ -57,6 +57,14 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
   const week = find('.week');
   const hours = find('.hours');
   const days = find('.days');
+  // The days' names in the top of the week, which stays in sight while the hours scroll: one per
+  // column, moved sideways with the days, since a row inside the days' box could not stay at the
+  // window's top (docs/FRONTEND_ARCHITECTURE.md section 4).
+  const names = find('.day-names .names');
+  const alignNames = () => {
+    names.scrollLeft = days.scrollLeft;
+  };
+  days.onscroll = alignNames;
   const banner = find('.moving');
   const bannerWhat = find('.moving-what');
 
@@ -230,6 +238,13 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
     const columns = [...days.children] as HTMLElement[];
     const today = onToday ? columns.find((column) => column.classList.contains('today')) : undefined;
     days.scrollLeft = today === undefined ? 0 : today.offsetLeft - columns[0]!.offsetLeft;
+    alignNames();
+  };
+  const nameFor = (day: DayModel) => {
+    const element = copy('tpl-day-name');
+    element.textContent = day.label;
+    element.classList.toggle('today', day.today);
+    return element;
   };
   const draw = (model: WeekModel | null) => {
     drawn = model;
@@ -238,6 +253,7 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
     legend.replaceChildren(...(model?.legend ?? []).map((type) => itemFor('tpl-legend-item', type.name, type.colour)));
     hours.replaceChildren(...(model?.hours ?? []).map((hour) => itemFor('tpl-hour', hour)));
     days.replaceChildren(...(model?.days ?? []).map((day) => dayFor(day, model!)));
+    names.replaceChildren(...(model?.days ?? []).map(nameFor));
   };
 
   // 4. The book dialog. Opening it is a pure view action; at every opening it shows nothing of
@@ -453,6 +469,8 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
     group.close();
     mailDialog.close();
     draw(null);
+    days.onscroll = null;
+    names.scrollLeft = 0;
     firstDate = null;
     askedToday = false;
     label.textContent = '';

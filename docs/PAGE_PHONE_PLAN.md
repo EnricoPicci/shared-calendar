@@ -1,6 +1,6 @@
 # Shared Calendar: four changes to the page, found on an iPhone (plan)
 
-**Version:** v7 (2026-12-02): step p3 done, its note under its row; the release's lane, a decision (section 5). v6 (2026-12-02): step p2 done, its note under its row. v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
+**Version:** v8 (2026-12-02): step p4 done, its note under its row; p1 to p4 done. v7 (2026-12-02): step p3 done, its note under its row; the release's lane, a decision (section 5). v6 (2026-12-02): step p2 done, its note under its row. v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
 p4 run without stops, each its own commit. v3 (2026-12-02): step p0 done, its note under the step; two findings for p4.
 v2 (2026-12-02): step p0 added, pictures of the page after the changes before
 anything is built. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
@@ -255,6 +255,18 @@ Tuesday's slot does not bring Tuesday on show at a phone's width (it peeks in at
 the browser counts it as seen); the walk cannot put the phone on another day by the keyboard,
 so "a booking keeps the day" is proven by the unit tests and seen by a script against the page
 (booked on Wednesday, still on Wednesday). Lint, typecheck, unit tests green; `3-2-week` 48 yes.
+
+*p4 as done (2026-12-02):* the time zone and the legend first, then `.week-head`, sticky (the
+toolbar, the failure, the banner of a move, the row `.day-names` drawn from `tpl-day-name` and
+moved with the days' scroll); each column's `h3` `.unseen`. Tests: five in `week.view.test.ts`,
+one in `style.test.ts`, two counts of `page.test.ts`. Walk: `page/week.ts` reads `dayNames` from
+the row, `head` and `nameOf`; check 12 of `3-2-week` scrolls a window 560 pixels tall (at the
+walk's 844 the week of ten hours fits and the page scrolls 32 pixels only, so nothing would need
+to stay). `docs/FRONTEND_ARCHITECTURE.md` v48 (section 4), `docs/FRONTEND_WALK.md` v39 (check 12,
+section 7). Green: `3-2-week` 48 yes, `4-2-week` 8, `4-6-capacity` 48, `6-7-languages` 19 (it
+reads `dayNames`); `3-5-mail` 52 yes at both widths, but its reset after the walk finds one mail
+left in the fake mail, **also on the committed p3, without this step**: not caused by the plan,
+to look at before p5, whose release walk would stop on it.
 
 **p5. The whole set.** On the committed p4, the local stack up with `local:lambda`:
 `npm run walk -w frontend -- release` (every file in every mode; it restarts `local:api` itself

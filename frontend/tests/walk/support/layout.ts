@@ -18,6 +18,20 @@ export const withinWidth = (element: Locator): Promise<boolean> =>
     return box.width > 0 && box.left >= 0 && box.right <= document.documentElement.clientWidth + 1;
   });
 
+// The window made shorter, as a phone's is under its browser's bars, so that a week of ten hours
+// does not fit in it; and given back its height.
+export const shortWindow = (page: Page): Promise<void> => page.setViewportSize({ width: MODE.width, height: 560 });
+export const fullWindow = (page: Page): Promise<void> => page.setViewportSize({ width: MODE.width, height: MODE.height });
+// The window scrolled down by a person, as far as the page goes, and back to its top.
+export const scrollToEnd = (page: Page): Promise<void> => page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+export const scrollToTop = (page: Page): Promise<void> => page.evaluate(() => window.scrollTo(0, 0));
+// Whether the page is scrolled down, so that something at its top is out of the window.
+export const scrolledDown = (page: Page): Promise<boolean> => page.evaluate(() => window.scrollY > 0);
+// Whether an element stands at the window's top edge.
+export const atWindowTop = (element: Locator): Promise<boolean> => element.evaluate((e) => Math.abs(e.getBoundingClientRect().top) <= 1);
+// Whether an element is out of the window, above it.
+export const aboveWindow = (element: Locator): Promise<boolean> => element.evaluate((e) => e.getBoundingClientRect().bottom <= 0);
+
 // Whether an element lies whole inside the window, and whether inside another element.
 export const insideWindow = (element: Locator): Promise<boolean> =>
   element.evaluate((e) => {

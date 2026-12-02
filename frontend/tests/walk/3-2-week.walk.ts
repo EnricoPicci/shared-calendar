@@ -4,7 +4,8 @@ import { check, consoleIsClean } from './support/check';
 import { ADA, DATES, TAG, TODAY, addDays, useOneDay } from './support/days';
 import { bookFor, cancelAt, readSettings, saveSettings, showWeekOf, type Settings } from './support/flows';
 import { press, typeIn } from './support/keyboard';
-import { PHONE, daysAreLaidOut } from './support/layout';
+import { frame } from './page/frame';
+import { PHONE, aboveWindow, atWindowTop, daysAreLaidOut, fullWindow, insideWindow, scrollToEnd, scrollToTop, scrolledDown, shortWindow } from './support/layout';
 import { becomes, gone, holds, keyboardOn, says, saysInOneLine, saysLike, shaped, shown } from './support/see';
 import { windowOf } from './support/session';
 import { useReset } from './support/stack';
@@ -91,7 +92,21 @@ describe('3.2 The week', () => {
   });
 
   check(12, async () => {
-    await daysAreLaidOut(alice.page, weekScreen(alice.page).daysBox);
+    const { page } = alice;
+    const week = weekScreen(page);
+    await daysAreLaidOut(page, week.daysBox);
+    // The hours scrolled, in a window shorter than the week: the top of the week stays at the
+    // window's top, with today's name in it; the header and the time zone are gone.
+    await shortWindow(page);
+    await scrollToEnd(page);
+    await becomes(() => scrolledDown(page), true);
+    await becomes(() => atWindowTop(week.head), true);
+    expect(await insideWindow(week.today)).toBe(true);
+    expect(await insideWindow(week.nameOf(TODAY))).toBe(true);
+    expect(await aboveWindow(frame(page).signOut)).toBe(true);
+    expect(await aboveWindow(week.zone)).toBe(true);
+    await scrollToTop(page);
+    await fullWindow(page);
   });
 
   check(13, async () => {
