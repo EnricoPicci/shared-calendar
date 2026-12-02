@@ -21,6 +21,15 @@ needs another file (a service, `shell.ts`, `main.ts`, `shared/`, the back end, a
 template, a dependency) leaves the fast lane: say so before starting, and do not bend the change
 to stay in it.
 
+## Pictures first, before anything is built
+
+When a person asks for a change of the screens, the plan's first step makes pictures of the page
+as it will be, even when the person did not ask for them: a script in the session's scratch
+folder opens the local stack's page in the walk's Chromium at an iPhone's size (and at a
+desktop's when the change reaches it), adds the planned markup and style for the picture only,
+and saves the pictures beside the brief in `prompts/<theme>/`. The person looks at them before
+the first step that changes a file. Step a0 of `docs/ASSISTANT_PHONE_PLAN.md` is the example.
+
 ## Trying it on the phone, before any deploy
 
 - The local stack up (`local:up`, `local:api`, `local:lambda`), then
