@@ -212,6 +212,25 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
   // The week now in the page: it is rebuilt only when the stream brings another one. The
   // dialogs are outside it: a week that arrives while one is open leaves it as it is.
   let drawn: WeekModel | null = null;
+  // Which day the days open on, where they scroll sideways, as on a phone, which shows one day at
+  // a time (docs/FRONTEND_ARCHITECTURE.md section 4): today's column on the first week drawn and
+  // after "Today", when the week holds today; Monday on any other week; and where the person
+  // was when the same week is drawn again, after a booking for example. `firstDate` is the first
+  // date of the week drawn, `askedToday` whether "Today" was pressed since.
+  let firstDate: string | null = null;
+  let askedToday = false;
+  const openOn = (model: WeekModel) => {
+    const date = model.days[0]?.date ?? null;
+    const arriving = firstDate === null;
+    const another = date !== firstDate;
+    firstDate = date;
+    const onToday = arriving || askedToday;
+    askedToday = false;
+    if (!another && !onToday) return;
+    const columns = [...days.children] as HTMLElement[];
+    const today = onToday ? columns.find((column) => column.classList.contains('today')) : undefined;
+    days.scrollLeft = today === undefined ? 0 : today.offsetLeft - columns[0]!.offsetLeft;
+  };
   const draw = (model: WeekModel | null) => {
     drawn = model;
     zone.hidden = model === null;
@@ -306,7 +325,10 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
   // service, and the banner's button the week screen: what follows on screen comes from the
   // streams.
   find('.previous').onclick = () => screen.previous();
-  find('.today').onclick = () => screen.today();
+  find('.today').onclick = () => {
+    askedToday = true;
+    screen.today();
+  };
   find('.next').onclick = () => screen.next();
   find('dialog.book .close').onclick = () => book.close();
   find('dialog.group .close').onclick = () => group.close();
@@ -356,7 +378,10 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
     week.classList.toggle('stale', state.loading);
     failure.hidden = state.failure === null;
     failure.textContent = state.failure ?? '';
-    if (state.week !== drawn) draw(state.week);
+    if (state.week !== drawn) {
+      draw(state.week);
+      if (state.week !== null) openOn(state.week);
+    }
     // The move: the banner, and every appointment's button disabled until the move is over, so
     // that the one being moved cannot be cancelled half-way; a week just drawn gets the same.
     moving = state.moving;
@@ -428,6 +453,8 @@ export function mountWeek(root: HTMLElement, { screen, appointments, users, mail
     group.close();
     mailDialog.close();
     draw(null);
+    firstDate = null;
+    askedToday = false;
     label.textContent = '';
     loading.hidden = true;
     week.classList.remove('stale');

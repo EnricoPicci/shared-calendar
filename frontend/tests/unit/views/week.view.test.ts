@@ -368,6 +368,73 @@ describe('mountWeek', () => {
     });
   });
 
+  // The tests' browser lays nothing out: each column of the days is given the place a browser
+  // would give it, 100 pixels a day, and the days' sideways scroll is read as the view set it.
+  describe('the day the days open on, where they scroll sideways', () => {
+    const PLACE = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetLeft')!;
+    beforeEach(() => {
+      Object.defineProperty(HTMLElement.prototype, 'offsetLeft', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.classList.contains('day') ? 20 + [...this.parentElement!.children].indexOf(this) * 100 : 0;
+        },
+      });
+    });
+    afterEach(() => {
+      Object.defineProperty(HTMLElement.prototype, 'offsetLeft', PLACE);
+    });
+    const scrolled = () => find('#week .days').scrollLeft;
+    const NEXT_WEEK: WeekModel = { ...WEEK, days: WEEK.days.map((one, i) => ({ ...one, date: `2026-11-${23 + i}`, today: false })) };
+
+    it('the first week drawn opens on today\'s column', () => {
+      mounted(state({ week: WEEK }));
+      expect(scrolled()).toBe(100);
+    });
+
+    it('a first week without today opens on Monday', () => {
+      mounted(state({ week: NEXT_WEEK }));
+      expect(scrolled()).toBe(0);
+    });
+
+    it('another week opens on Monday, wherever the person was', () => {
+      const { week$ } = mounted(state({ week: WEEK }));
+      find('#week .days').scrollLeft = 400;
+      week$.next(state({ week: NEXT_WEEK }));
+      expect(scrolled()).toBe(0);
+    });
+
+    it('the same week drawn again keeps the day the person was on', () => {
+      const { week$ } = mounted(state({ week: WEEK }));
+      find('#week .days').scrollLeft = 400;
+      week$.next(state({ week: { ...WEEK } }));
+      expect(scrolled()).toBe(400);
+    });
+
+    it('"Today" opens the week drawn next on today\'s column, also when it is the same week', () => {
+      const { week$, screen } = mounted(state({ week: NEXT_WEEK }));
+      week$.next(state({ week: WEEK }));
+      find('#week .days').scrollLeft = 400;
+      find<HTMLButtonElement>('#week .today').click();
+      expect(screen.today).toHaveBeenCalledOnce();
+      week$.next(state({ week: WEEK, loading: true }));
+      expect(scrolled()).toBe(400);
+      week$.next(state({ week: { ...WEEK } }));
+      expect(scrolled()).toBe(100);
+      // Once: the week drawn after it keeps the day again.
+      find('#week .days').scrollLeft = 300;
+      week$.next(state({ week: { ...WEEK } }));
+      expect(scrolled()).toBe(300);
+    });
+
+    it('mounted again after leaving, the first week opens on today again', () => {
+      const { week$, subscription } = mounted(state({ week: WEEK }));
+      week$.next(state({ week: NEXT_WEEK }));
+      subscription.unsubscribe();
+      mounted(state({ week: WEEK }));
+      expect(scrolled()).toBe(100);
+    });
+  });
+
   // The two dialogs of the week and what is in them.
   const MINUTES = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
   const book = () => find<HTMLDialogElement>('#week dialog.book');

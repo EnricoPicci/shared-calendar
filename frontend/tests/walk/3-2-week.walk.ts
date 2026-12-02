@@ -4,7 +4,7 @@ import { check, consoleIsClean } from './support/check';
 import { ADA, DATES, TAG, TODAY, addDays, useOneDay } from './support/days';
 import { bookFor, cancelAt, readSettings, saveSettings, showWeekOf, type Settings } from './support/flows';
 import { press, typeIn } from './support/keyboard';
-import { daysAreLaidOut } from './support/layout';
+import { PHONE, daysAreLaidOut } from './support/layout';
 import { becomes, gone, holds, keyboardOn, says, saysInOneLine, saysLike, shaped, shown } from './support/see';
 import { windowOf } from './support/session';
 import { useReset } from './support/stack';
@@ -50,6 +50,8 @@ describe('3.2 The week', () => {
     await becomes(() => week.days.count(), 7);
     await becomes(() => week.todayColumns.count(), 1);
     await becomes(() => week.todayColumn(TODAY).count(), 1);
+    // At a phone's width, one day at a time: the week opens on today.
+    if (PHONE) await becomes(week.dayOnShow, words.dates.shortDate(TODAY));
   });
 
   check(10, async () => {
@@ -77,10 +79,15 @@ describe('3.2 The week', () => {
     const week = weekScreen(page);
     await press(page, week.previous);
     await week.shows(DATES.monday);
+    // At a phone's width a week reached by "‹" or "›" opens on Monday, also the week of today.
+    if (PHONE) await becomes(week.dayOnShow, words.dates.shortDate(DATES.monday));
     await press(page, week.previous);
     await week.shows(addDays(DATES.monday, -7));
+    if (PHONE) await becomes(week.dayOnShow, words.dates.shortDate(addDays(DATES.monday, -7)));
     await press(page, week.today);
     await week.shows(DATES.monday);
+    // "Today" opens it on today.
+    if (PHONE) await becomes(week.dayOnShow, words.dates.shortDate(TODAY));
   });
 
   check(12, async () => {

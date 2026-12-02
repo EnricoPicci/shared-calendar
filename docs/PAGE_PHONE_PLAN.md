@@ -1,6 +1,6 @@
 # Shared Calendar: four changes to the page, found on an iPhone (plan)
 
-**Version:** v6 (2026-12-02): step p2 done, its note under its row. v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
+**Version:** v7 (2026-12-02): step p3 done, its note under its row; the release's lane, a decision (section 5). v6 (2026-12-02): step p2 done, its note under its row. v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
 p4 run without stops, each its own commit. v3 (2026-12-02): step p0 done, its note under the step; two findings for p4.
 v2 (2026-12-02): step p0 added, pictures of the page after the changes before
 anything is built. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
@@ -247,6 +247,15 @@ test per view. `docs/FRONTEND_ARCHITECTURE.md` v46 (section 4), `docs/FRONTEND_W
 (checks 1, 4b, 82, 221; the eye walked by the keyboard, Tab and Enter). Lint, typecheck, unit tests green; `2-sign-in` 52 yes,
 `6-1-choose-password` 20 yes, `3-8-password` 11 yes, `4-10-details-password` 3 yes.
 
+*p3 as done (2026-12-02):* `frontend/src/views/week.view.ts` sets the days' sideways scroll after
+a week is drawn: today on the first week and after "Today", Monday on another week, unchanged on
+the same week drawn again. Six tests in `week.view.test.ts`. `docs/FRONTEND_ARCHITECTURE.md`
+v47 (section 4), `docs/FRONTEND_WALK.md` v38 (checks 9 and 11). Found in the walk: a Tab to
+Tuesday's slot does not bring Tuesday on show at a phone's width (it peeks in at the right, so
+the browser counts it as seen); the walk cannot put the phone on another day by the keyboard,
+so "a booking keeps the day" is proven by the unit tests and seen by a script against the page
+(booked on Wednesday, still on Wednesday). Lint, typecheck, unit tests green; `3-2-week` 48 yes.
+
 **p5. The whole set.** On the committed p4, the local stack up with `local:lambda`:
 `npm run walk -w frontend -- release` (every file in every mode; it restarts `local:api` itself
 in `6-6-mail-off`, so the Product Owner says go first). Its green run writes the stamp the fast
@@ -259,8 +268,12 @@ then the release's walk once more.
 
 One release for both plans, on the Product Owner's word, after p5:
 
-1. `node scripts/lane.mjs page` says the fast lane (every file since `v4.3.0` a screen's,
-   a test or a document).
+1. `node scripts/lane.mjs page` says the lane. **Found in p2: the full lane**, for
+   `frontend/tests/walk/levels.mjs`: the walk's lint asks every file of `frontend/src/views/` for
+   a row there, and the file is the walk's runner's, outside the fast lane. So any new view file
+   leaves the fast lane. The full lane asks, besides the release's walk of p5, for a green
+   `DYNAMODB_PORT=8002 npm run verify` (the back end's journeys, which empty the local `calendar`
+   table, and the front end's integration tests). A decision for the Product Owner before p5.
 2. Within 30 minutes of the green release's walk, on a clean tree:
    `npm run deploy -w frontend`. It prints `Lane: fast.` and tags the commit `v4.3.1`.
 3. On the iPhone, at the deployed page: a sign-in with the eye, the week on today and its top

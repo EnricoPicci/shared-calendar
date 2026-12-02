@@ -47,6 +47,17 @@ export function weekScreen(page: Page) {
     // The headings of the seven days: "Mon 7 Dec".
     dayNames: root.locator('.days section.day h3'),
     daysBox: root.locator('.days'),
+    // The heading of the day most on show in the days' box: on a phone, the one day seen.
+    dayOnShow: (): Promise<string> =>
+      root.locator('.days').evaluate((box) => {
+        const seen = box.getBoundingClientRect();
+        const width = (day: Element) => {
+          const place = day.getBoundingClientRect();
+          return Math.min(place.right, seen.right) - Math.max(place.left, seen.left);
+        };
+        const most = [...box.querySelectorAll('section.day')].sort((a, b) => width(b) - width(a))[0];
+        return most?.querySelector('h3')?.textContent ?? '';
+      }),
     todayColumns: root.locator('.days section.day.today'),
     // The column of a date, when it is the one marked as today.
     todayColumn: (date: string) => day(date).and(root.locator('section.day.today')),
