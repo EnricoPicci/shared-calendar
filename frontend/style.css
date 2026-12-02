@@ -27,6 +27,15 @@ fieldset.clock { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; 
 fieldset.clock legend { padding: 0; margin-bottom: 0.25rem; font-size: 0.85rem; color: #52606d; }
 fieldset.clock label { min-width: 0; }
 .error { color: #b3261e; margin: 0; min-height: 1.2em; overflow-wrap: anywhere; }
+/* A password field with its button beside it, at the bottom of the label: the eye that shows the
+   password, or hides it again (src/views/reveal.parts.ts). */
+.secret { display: flex; align-items: flex-end; gap: 0.35rem; }
+.secret label { flex: 1; min-width: 0; }
+/* The field and its button as tall as each other */
+.secret input, button.reveal { height: 2.4rem; }
+button.reveal { position: relative; flex: none; display: grid; place-items: center; width: 2.6rem; padding: 0; color: #52606d; }
+button.reveal > span { display: grid; place-items: center; }
+button.reveal svg { width: 1.3rem; height: 1.3rem; }
 
 /* The login */
 .login { max-width: 20rem; margin: 12vh auto 0; padding: 1.5rem; background: #fff; border-radius: 10px; box-shadow: 0 1px 4px #0002; }
@@ -449,6 +458,9 @@ dialog .person { display: flex; flex-wrap: wrap; gap: 0 0.75rem; width: 100%; te
      (docs/ASSISTANT_PHONE_PLAN.md section 2). Without this rule a field takes its label's
      0.85rem, under 13 px. */
   input, select, textarea { font-size: 16px; }
+  /* A password field and its button: a finger's size */
+  .secret input, button.reveal { height: 2.75rem; }
+  button.reveal { width: 2.75rem; }
   .bar { gap: 0.5rem; padding: 0.5rem 0.75rem; }
   .bar .who { font-size: 0.8rem; }
   .bar .role { display: block; }

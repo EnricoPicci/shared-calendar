@@ -416,6 +416,9 @@ export type HtmlTexts = {
   // The address is named by the login's `email`, the two new fields by the password screen's.
   forgot: { open: string; heading: string; about: string; send: string; code: string; another: string; back: string };
   password: { heading: string; current: string; newPassword: string; newPasswordAgain: string; about: string; submit: string };
+  // The button beside every password field, named by what a press does: it shows the password, or
+  // hides it again.
+  reveal: { show: string; hide: string };
   // The week: its toolbar, the banner of a move (a sentence around the appointment moved), the
   // line of the time zone (a sentence around the zone's name), a time that is full for a User, and
   // a time the User is busy in another calendar.

@@ -1,6 +1,7 @@
 import type { Subscription } from 'rxjs';
 import type { ChoosePasswordScreen } from '../logic/choose-password.screen';
 import type { NewPasswordFields } from '../logic/password.model';
+import { revealPasswords } from './reveal.parts';
 
 // What the view uses of the ChoosePasswordScreen: its stream, the hints at each keystroke, the
 // new password and Cancel.
@@ -25,6 +26,10 @@ export function mountChoosePassword(root: HTMLElement, screen: ChoosePasswordDep
   const submit = find<HTMLButtonElement>('form.new-password .submit');
   const needTemplate = find<HTMLTemplateElement>('#tpl-first-password-need');
 
+  // The two passwords' buttons that show them; hidden again whenever the form is sent or emptied,
+  // and when the view ends.
+  const reveal = revealPasswords(form);
+
   const fields = (): NewPasswordFields => ({ next: next.value, again: again.value });
 
   // 2. The user's actions become calls: what follows on screen comes from the stream. Without
@@ -32,6 +37,7 @@ export function mountChoosePassword(root: HTMLElement, screen: ChoosePasswordDep
   form.oninput = () => screen.typed(fields());
   form.onsubmit = (event) => {
     event.preventDefault();
+    reveal.hide();
     screen.choose(fields());
   };
   find<HTMLButtonElement>('form.new-password .cancel').onclick = () => screen.cancel();
@@ -43,7 +49,10 @@ export function mountChoosePassword(root: HTMLElement, screen: ChoosePasswordDep
   let drawn: readonly string[] | null = null;
   let emptied: object | null = null;
   const subscription = screen.choose$.subscribe((state) => {
-    if (emptied !== null && state.emptied !== emptied) form.reset();
+    if (emptied !== null && state.emptied !== emptied) {
+      form.reset();
+      reveal.hide();
+    }
     emptied = state.emptied;
     const opening = section.hidden && state.username !== null;
     section.hidden = state.username === null;
@@ -68,6 +77,7 @@ export function mountChoosePassword(root: HTMLElement, screen: ChoosePasswordDep
   // account's name and every sentence are removed (docs/FRONTEND_ARCHITECTURE.md section 3, rule 9).
   subscription.add(() => {
     form.reset();
+    reveal.end();
     section.hidden = true;
     account.textContent = '';
     needs.replaceChildren();

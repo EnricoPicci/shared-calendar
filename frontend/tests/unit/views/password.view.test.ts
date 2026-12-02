@@ -162,4 +162,26 @@ describe('mountPassword', () => {
     expect(one('form.change-password .failure').textContent).toBe('');
     for (const secret of [CURRENT, NEXT]) expect(document.documentElement.outerHTML).not.toContain(secret);
   });
+
+  describe('the buttons that show a password', () => {
+    const shown = () => ['current', 'next', 'again'].map((name) => find<HTMLInputElement>(`#password [name="${name}"]`).type);
+    const showAll = () => {
+      for (const button of document.querySelectorAll<HTMLButtonElement>('#password button.reveal')) button.click();
+    };
+
+    it('a password shown is hidden again when the form is sent, when the fields are emptied, and when the screen is left', () => {
+      const { fill, form, next, subscription } = mounted();
+      showAll();
+      expect(shown()).toEqual(['text', 'text', 'text']);
+      fill();
+      submit(form);
+      expect(shown()).toEqual(['password', 'password', 'password']);
+      showAll();
+      next({ hints: EMPTY_HINTS, emptied: {} });
+      expect(shown()).toEqual(['password', 'password', 'password']);
+      showAll();
+      subscription.unsubscribe();
+      expect(shown()).toEqual(['password', 'password', 'password']);
+    });
+  });
 });

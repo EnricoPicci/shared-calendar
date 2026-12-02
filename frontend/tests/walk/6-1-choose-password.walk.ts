@@ -6,6 +6,7 @@ import { usersScreen } from './page/users';
 import { weekScreen } from './page/week';
 import { makeTestUser } from './support/api';
 import { check, consoleIsClean } from './support/check';
+import { showsAndHides } from './support/flows';
 import { ADA, TAG } from './support/days';
 import { press, typeIn } from './support/keyboard';
 import { pageScrollsSideways, takesTheWidth, withinWidth } from './support/layout';
@@ -88,6 +89,8 @@ describe('6.1 The first sign-in: "Choose your password"', () => {
     await says(choose.submit, words.html.choose.submit);
     await outOfUse(choose.submit);
     await says(choose.cancel, words.html.common.cancel);
+    await showsAndHides(page, choose.next, 'Walk-Shown-Pass-3?');
+    await showsAndHides(page, choose.again, 'Walk-Shown-Pass-3?');
     // No frame, no header, no panel.
     await gone(frame(page).root);
     await gone(assistantPanel(page).heading);

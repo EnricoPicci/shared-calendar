@@ -149,4 +149,24 @@ describe('mountChoosePassword', () => {
     expect(submitButton.disabled).toBe(false);
     expect(document.body.outerHTML).not.toContain(NEXT);
   });
+
+  it('a password shown is hidden again when the form is sent, when the fields are emptied, and when the view ends', () => {
+    const { open, fill, form, next, subscription, one } = mounted();
+    open();
+    const shown = () => ['next', 'again'].map((name) => one<HTMLInputElement>(`.new-password [name="${name}"]`).type);
+    const showAll = () => {
+      for (const button of document.querySelectorAll<HTMLButtonElement>('#login .new-password button.reveal')) button.click();
+    };
+    showAll();
+    expect(shown()).toEqual(['text', 'text']);
+    fill();
+    submit(form);
+    expect(shown()).toEqual(['password', 'password']);
+    showAll();
+    next({ emptied: {} });
+    expect(shown()).toEqual(['password', 'password']);
+    showAll();
+    subscription.unsubscribe();
+    expect(shown()).toEqual(['password', 'password']);
+  });
 });

@@ -42,8 +42,10 @@ describe('index.html', () => {
   it('starts with everything hidden: the script decides what is shown', () => {
     loadPage();
     const top = [...document.body.children];
-    expect(top.map((element) => element.id)).toEqual(['privacy', 'login', 'app']);
-    expect(top.every((element) => (element as HTMLElement).hidden)).toBe(true);
+    // First the drawings the buttons of the page use, never shown themselves: the eye of a password.
+    expect(top.map((element) => element.id)).toEqual(['symbols', 'privacy', 'login', 'app']);
+    expect(top.every((element) => element.hasAttribute('hidden'))).toBe(true);
+    expect([...document.querySelectorAll('#symbols symbol')].map((symbol) => symbol.id)).toEqual(['eye', 'eye-off']);
   });
 
   it('every screen of the frame has an id and starts hidden; the navigation and the lists start empty', () => {
@@ -140,8 +142,11 @@ describe('index.html', () => {
         expect([colon.tagName, colon.getAttribute('aria-hidden')]).toEqual(['SPAN', 'true']);
         expect(group.querySelectorAll('input, select, textarea')).toHaveLength(2);
       }
-      // The class that hides words from the eye is used for those words only.
-      expect(everywhere('.unseen').map((part) => part.textContent).sort()).toEqual([...Array(10).fill('Hour'), ...Array(10).fill('Minute')].sort());
+      // The class that hides words from the eye is used for those words, and for the words of the
+      // eight buttons beside a password.
+      expect(everywhere('.unseen').map((part) => part.textContent).sort()).toEqual(
+        [...Array(10).fill('Hour'), ...Array(10).fill('Minute'), ...Array(8).fill('Show password'), ...Array(8).fill('Hide password')].sort(),
+      );
     });
 
     it('every button has words, or a name for a screen reader; the two arrows of the week and every "Try again" say what they act on', () => {
@@ -442,7 +447,11 @@ describe('index.html', () => {
     expect(one('.new-field .needs').tagName).toBe('UL');
     expect([one('.current-field .refusal').getAttribute('role'), one('.current-field .refusal').textContent]).toEqual(['alert', '']);
     expect([one('.failure').getAttribute('role'), one('.failure').textContent, one('.failure').closest('form')]).toEqual(['alert', '', form]);
-    expect([...form.querySelectorAll('button')].map((button) => [button.textContent, button.getAttribute('type')])).toEqual([['Change password', null]]);
+    // Beside each field its button that shows the password; it never sends the form.
+    expect([...form.querySelectorAll('button')].map((button) => [button.textContent, button.getAttribute('type')])).toEqual([
+      ...Array(3).fill(['Show passwordHide password', 'button']),
+      ['Change password', null],
+    ]);
     expect(document.querySelector<HTMLTemplateElement>('#tpl-password-need')!.content.firstElementChild!.outerHTML).toBe('<li class="need"></li>');
   });
 

@@ -4,6 +4,7 @@ import { loginScreen } from './page/login';
 import { passwordScreen } from './page/password';
 import { privacyNotice } from './page/privacy';
 import { check, consoleIsClean } from './support/check';
+import { showsAndHides } from './support/flows';
 import { press, typeIn } from './support/keyboard';
 import { pageScrollsSideways, withinWidth } from './support/layout';
 import { becomes, gone, holds, keyboardOn, outOfUse, says, shown, usable } from './support/see';
@@ -30,9 +31,14 @@ describe('2. The sign-in screen', () => {
     const { page } = window;
     const login = loginScreen(page);
     await typeIn(page, login.email, mailOf('alice'));
+    await showsAndHides(page, login.password, 'Wrong-Pass-1!');
     await typeIn(page, login.password, 'Wrong-Pass-1!');
+    // Shown when "Sign in" sends it, the password is hidden again.
+    await press(page, login.reveal);
+    await becomes(() => login.password.getAttribute('type'), 'text');
     await press(page, login.signIn);
     await says(login.error, words.failures.reasons.invalid_credentials);
+    await becomes(() => login.password.getAttribute('type'), 'password');
     await usable(login.email);
     await usable(login.password);
     await usable(login.signIn);
@@ -123,6 +129,8 @@ describe('2. The sign-in screen', () => {
     await shown(set.next);
     await shown(set.again);
     await becomes(() => set.hints.count(), 3);
+    await showsAndHides(page, set.next, NEW_PASSWORD);
+    await showsAndHides(page, set.again, NEW_PASSWORD);
     await outOfUse(set.save);
     await shown(set.another);
     await shown(set.back);

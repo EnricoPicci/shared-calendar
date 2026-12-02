@@ -1,6 +1,6 @@
 # Shared Calendar: four changes to the page, found on an iPhone (plan)
 
-**Version:** v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
+**Version:** v6 (2026-12-02): step p2 done, its note under its row. v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
 p4 run without stops, each its own commit. v3 (2026-12-02): step p0 done, its note under the step; two findings for p4.
 v2 (2026-12-02): step p0 added, pictures of the page after the changes before
 anything is built. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
@@ -235,6 +235,17 @@ v36 (checks 60, 61, 65, 66, 69, 81, 199, 278). Found in the code: the walk's sha
 heading, and `4-4-users`, which uses it at both widths, was walked as well. Lint, typecheck,
 unit tests green; `3-7-assistant` 23 yes, `6-7-languages` 19 yes, `4-9-assistant-tools` 3 yes,
 `4-4-users` 30 yes.
+
+*p2 as done (2026-12-02):* the eye beside the eight password fields (`frontend/index.html`, its
+drawing once in `<svg id="symbols">`), `frontend/src/views/reveal.parts.ts`, the four views,
+`texts.ts` with `html.reveal` in English and Italian, `frontend/style.css`. Found in the code:
+the button stands beside the label, not in it, or the field's name for a screen reader would
+hold "Show password"; the login took its form's first button as "Sign in", now `button.primary`
+(and three tests that did the same). The field with its button is a little taller than the
+e-mail field above it (44 px on a phone): to judge on the iPhone. New `reveal.parts.test.ts`; a
+test per view. `docs/FRONTEND_ARCHITECTURE.md` v46 (section 4), `docs/FRONTEND_WALK.md` v37
+(checks 1, 4b, 82, 221; the eye walked by the keyboard, Tab and Enter). Lint, typecheck, unit tests green; `2-sign-in` 52 yes,
+`6-1-choose-password` 20 yes, `3-8-password` 11 yes, `4-10-details-password` 3 yes.
 
 **p5. The whole set.** On the committed p4, the local stack up with `local:lambda`:
 `npm run walk -w frontend -- release` (every file in every mode; it restarts `local:api` itself

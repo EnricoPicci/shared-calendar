@@ -1,6 +1,7 @@
 import type { Subscription } from 'rxjs';
 import type { PasswordFields } from '../logic/password.model';
 import type { PasswordScreen } from '../logic/password.screen';
+import { revealPasswords } from './reveal.parts';
 
 // What the password view uses of the PasswordScreen: its stream, the hints at each keystroke and
 // the change.
@@ -25,6 +26,10 @@ export function mountPassword(root: HTMLElement, screen: PasswordDeps): Subscrip
   const submit = find<HTMLButtonElement>('form.change-password .submit');
   const needTemplate = find<HTMLTemplateElement>('#tpl-password-need');
 
+  // The three passwords' buttons that show them; hidden again whenever the form is sent or
+  // emptied, and when the person leaves the screen.
+  const reveal = revealPasswords(form);
+
   const fields = (): PasswordFields => ({ current: current.value, next: next.value, again: again.value });
 
   // 2. The user's actions become calls: what follows on screen comes from the stream. Without
@@ -32,6 +37,7 @@ export function mountPassword(root: HTMLElement, screen: PasswordDeps): Subscrip
   form.oninput = () => screen.typed(fields());
   form.onsubmit = (event) => {
     event.preventDefault();
+    reveal.hide();
     screen.change(fields());
   };
 
@@ -43,7 +49,10 @@ export function mountPassword(root: HTMLElement, screen: PasswordDeps): Subscrip
     // The fields are emptied when the stream brings another object for it: after a wrong current
     // password and after a change. The first object is the starting one, and a field typed in
     // before the mount is left alone.
-    if (emptied !== null && state.emptied !== emptied) form.reset();
+    if (emptied !== null && state.emptied !== emptied) {
+      form.reset();
+      reveal.hide();
+    }
     emptied = state.emptied;
     currentHint.textContent = state.hints.current ?? '';
     if (state.hints.next !== drawn) {
@@ -69,6 +78,7 @@ export function mountPassword(root: HTMLElement, screen: PasswordDeps): Subscrip
   // (docs/FRONTEND_ARCHITECTURE.md section 3, rule 9).
   subscription.add(() => {
     form.reset();
+    reveal.end();
     needs.replaceChildren();
     current.removeAttribute('aria-invalid');
     submit.disabled = false;

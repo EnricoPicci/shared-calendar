@@ -38,7 +38,7 @@ function mounted(first: LoginState = { status: 'idle' }) {
     form: find<HTMLFormElement>('#login form.sign-in'),
     username: find<HTMLInputElement>('#login [name="email"]'),
     password: find<HTMLInputElement>('#login [name="password"]'),
-    button: find<HTMLButtonElement>('#login button'),
+    button: find<HTMLButtonElement>('#login button.primary'),
     error: find('#login .error'),
   };
 }
@@ -345,7 +345,9 @@ describe('mountLogin', () => {
       expect(error.textContent).toBe('The e-mail address or the password is not correct.');
       choose(languages, 'it');
       expect(error.textContent).toBe('L’indirizzo e-mail o la password non sono corretti.');
-      expect(find('#login button').textContent).toBe('Accedi');
+      expect(find('#login button.primary').textContent).toBe('Accedi');
+      // The password's button is named in Italian too.
+      expect(find('#login button.reveal').textContent).toBe('Mostra la passwordNascondi la password');
       expect(document.documentElement.lang).toBe('it');
       expect([username.value, password.value, languages.value]).toEqual(['anna', PASSWORD, 'it']);
       expect(memory.write).toHaveBeenCalledWith('it');
@@ -385,6 +387,31 @@ describe('mountLogin', () => {
       languages.append(Object.assign(document.createElement('option'), { value: 'it', textContent: 'Italiano' }));
       choose(languages, 'it');
       expect(language.state.language).toBe('en');
+    });
+  });
+
+  describe('the button that shows the password', () => {
+    const reveal = () => find<HTMLButtonElement>('#login .sign-in button.reveal');
+
+    it('a password shown is hidden again when "Sign in" sends the form', () => {
+      const { form, username, password } = mounted();
+      username.value = 'anna';
+      password.value = PASSWORD;
+      reveal().click();
+      expect(password.type).toBe('text');
+      submit(form);
+      expect(password.type).toBe('password');
+    });
+
+    it('a password shown is hidden again when "Choose your password" stands in place of the form, and when the view ends', () => {
+      const { state$, password, subscription } = mounted();
+      reveal().click();
+      state$.next({ status: 'new_password_required', username: 'anna' });
+      expect(password.type).toBe('password');
+      state$.next({ status: 'idle' });
+      reveal().click();
+      subscription.unsubscribe();
+      expect(password.type).toBe('password');
     });
   });
 });

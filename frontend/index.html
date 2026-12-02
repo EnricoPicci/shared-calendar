@@ -8,6 +8,12 @@
     <script type="module" src="app.js"></script>
   </head>
   <body>
+    <!-- The eye of a password's button, drawn once and used by each button "Show password"
+         (src/views/reveal.parts.ts): open while the password is hidden, crossed out while shown -->
+    <svg id="symbols" aria-hidden="true" hidden>
+      <symbol id="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></symbol>
+      <symbol id="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /><path d="M4 4l16 16" /></symbol>
+    </svg>
     <!-- Everything starts hidden: the script shows the login or the frame (src/views/shell.ts). -->
 
     <!-- The privacy notice of the platform (src/views/shell.ts), at the address #/privacy: anybody
@@ -49,7 +55,10 @@
       <p class="notice" role="status"></p>
       <form class="sign-in">
         <label><span data-text="login.email"></span> <input name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required /></label>
-        <label><span data-text="login.password"></span> <input name="password" type="password" autocomplete="current-password" required /></label>
+        <div class="secret">
+          <label><span data-text="login.password"></span> <input name="password" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="current-password" required /></label>
+          <button type="button" class="reveal"><span class="shows"><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye"></use></svg><span class="unseen" data-text="reveal.show"></span></span><span class="hides" hidden><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye-off"></use></svg><span class="unseen" data-text="reveal.hide"></span></span></button>
+        </div>
         <button class="primary" data-text="login.signIn"></button>
         <p class="error" role="alert"></p>
         <!-- Opens the forgotten password, below -->
@@ -67,11 +76,17 @@
         <p class="about"><span data-text="choose.aboutBefore"></span> <strong class="account"></strong> <span data-text="choose.aboutAfter"></span></p>
         <form class="new-password" novalidate>
           <div class="field new-field">
-            <label><span data-text="password.newPassword"></span> <input name="next" type="password" autocomplete="new-password" aria-describedby="first-next-needs" /></label>
+            <div class="secret">
+              <label><span data-text="password.newPassword"></span> <input name="next" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="new-password" aria-describedby="first-next-needs" /></label>
+              <button type="button" class="reveal"><span class="shows"><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye"></use></svg><span class="unseen" data-text="reveal.show"></span></span><span class="hides" hidden><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye-off"></use></svg><span class="unseen" data-text="reveal.hide"></span></span></button>
+            </div>
             <ul class="needs hint" id="first-next-needs"></ul>
           </div>
           <div class="field again-field">
-            <label><span data-text="password.newPasswordAgain"></span> <input name="again" type="password" autocomplete="new-password" aria-describedby="first-again-hint" /></label>
+            <div class="secret">
+              <label><span data-text="password.newPasswordAgain"></span> <input name="again" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="new-password" aria-describedby="first-again-hint" /></label>
+              <button type="button" class="reveal"><span class="shows"><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye"></use></svg><span class="unseen" data-text="reveal.show"></span></span><span class="hides" hidden><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye-off"></use></svg><span class="unseen" data-text="reveal.hide"></span></span></button>
+            </div>
             <p class="hint" id="first-again-hint"></p>
           </div>
           <p class="error failure" role="alert"></p>
@@ -109,11 +124,17 @@
             <p class="hint" id="forgot-code-hint"></p>
           </div>
           <div class="field new-field">
-            <label><span data-text="password.newPassword"></span> <input name="next" type="password" autocomplete="new-password" aria-describedby="forgot-next-needs" /></label>
+            <div class="secret">
+              <label><span data-text="password.newPassword"></span> <input name="next" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="new-password" aria-describedby="forgot-next-needs" /></label>
+              <button type="button" class="reveal"><span class="shows"><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye"></use></svg><span class="unseen" data-text="reveal.show"></span></span><span class="hides" hidden><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye-off"></use></svg><span class="unseen" data-text="reveal.hide"></span></span></button>
+            </div>
             <ul class="needs hint" id="forgot-next-needs"></ul>
           </div>
           <div class="field again-field">
-            <label><span data-text="password.newPasswordAgain"></span> <input name="again" type="password" autocomplete="new-password" aria-describedby="forgot-again-hint" /></label>
+            <div class="secret">
+              <label><span data-text="password.newPasswordAgain"></span> <input name="again" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="new-password" aria-describedby="forgot-again-hint" /></label>
+              <button type="button" class="reveal"><span class="shows"><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye"></use></svg><span class="unseen" data-text="reveal.show"></span></span><span class="hides" hidden><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye-off"></use></svg><span class="unseen" data-text="reveal.hide"></span></span></button>
+            </div>
             <p class="hint" id="forgot-again-hint"></p>
           </div>
           <p class="error failure" role="alert"></p>
@@ -1068,16 +1089,25 @@
           </div>
           <form class="change-password" novalidate>
             <div class="field current-field">
-              <label><span data-text="password.current"></span> <input name="current" type="password" autocomplete="current-password" aria-describedby="current-hint" /></label>
+              <div class="secret">
+                <label><span data-text="password.current"></span> <input name="current" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="current-password" aria-describedby="current-hint" /></label>
+                <button type="button" class="reveal"><span class="shows"><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye"></use></svg><span class="unseen" data-text="reveal.show"></span></span><span class="hides" hidden><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye-off"></use></svg><span class="unseen" data-text="reveal.hide"></span></span></button>
+              </div>
               <p class="hint" id="current-hint"></p>
               <p class="error refusal" role="alert"></p>
             </div>
             <div class="field new-field">
-              <label><span data-text="password.newPassword"></span> <input name="next" type="password" autocomplete="new-password" aria-describedby="next-needs" /></label>
+              <div class="secret">
+                <label><span data-text="password.newPassword"></span> <input name="next" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="new-password" aria-describedby="next-needs" /></label>
+                <button type="button" class="reveal"><span class="shows"><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye"></use></svg><span class="unseen" data-text="reveal.show"></span></span><span class="hides" hidden><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye-off"></use></svg><span class="unseen" data-text="reveal.hide"></span></span></button>
+              </div>
               <ul class="needs hint" id="next-needs"></ul>
             </div>
             <div class="field again-field">
-              <label><span data-text="password.newPasswordAgain"></span> <input name="again" type="password" autocomplete="new-password" aria-describedby="again-hint" /></label>
+              <div class="secret">
+                <label><span data-text="password.newPasswordAgain"></span> <input name="again" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="new-password" aria-describedby="again-hint" /></label>
+                <button type="button" class="reveal"><span class="shows"><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye"></use></svg><span class="unseen" data-text="reveal.show"></span></span><span class="hides" hidden><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye-off"></use></svg><span class="unseen" data-text="reveal.hide"></span></span></button>
+              </div>
               <p class="hint" id="again-hint"></p>
             </div>
             <p class="about" data-text="password.about"></p>

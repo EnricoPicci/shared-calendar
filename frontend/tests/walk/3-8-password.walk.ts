@@ -5,6 +5,7 @@ import { loginScreen } from './page/login';
 import { passwordScreen } from './page/password';
 import { weekScreen } from './page/week';
 import { check, consoleIsClean } from './support/check';
+import { showsAndHides } from './support/flows';
 import { ADA, TAG } from './support/days';
 import { press, typeIn } from './support/keyboard';
 import { needsOf } from './support/password';
@@ -78,6 +79,10 @@ describe('3.8 "Password"', () => {
     // The five conditions, the last with the 32 symbols.
     expect(needsOf('')).toHaveLength(5);
     expect(PASSWORD_SYMBOLS).toHaveLength(32);
+    // Beside each field its button, which shows the password and hides it again.
+    const screen = passwordScreen(page);
+    for (const field of [screen.current, screen.next, screen.again]) await showsAndHides(page, field, 'Walk-Shown-Pass-3?');
+    await isEmptyWithItsHints();
     expect(toCognito(from)).toEqual([]);
   });
 

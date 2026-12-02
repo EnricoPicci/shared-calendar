@@ -16,6 +16,8 @@ export function loginScreen(page: Page) {
     email: form.locator('input[name=email]'),
     emailLabel: form.locator('label').filter({ has: page.locator('input[name=email]') }).locator('span'),
     password: form.locator('input[name=password]'),
+    // The eye beside the password, which shows it and hides it again.
+    reveal: form.locator('button.reveal'),
     signIn: form.locator('button.primary'),
     error: form.locator('p.error'),
     forgot: form.locator('button.forgot'),

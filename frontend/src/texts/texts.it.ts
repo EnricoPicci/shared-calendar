@@ -81,6 +81,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
       about: 'Dopo la modifica la sessione si chiude, qui e su ogni altro dispositivo, e si accede di nuovo con la nuova password.',
       submit: 'Cambia la password',
     },
+    reveal: { show: 'Mostra la password', hide: 'Nascondi la password' },
     week: {
       previous: 'Settimana precedente',
       today: 'Oggi',

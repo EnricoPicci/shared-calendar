@@ -1,5 +1,6 @@
 import type { Subscription } from 'rxjs';
 import type { CodeFields, ForgotPasswordScreen } from '../logic/forgot-password.screen';
+import { revealPasswords } from './reveal.parts';
 
 // What the view uses of the ForgotPasswordScreen: its stream and its calls, but the opening,
 // which is the login view's button.
@@ -32,6 +33,10 @@ export function mountForgotPassword(root: HTMLElement, screen: ForgotPasswordDep
   const needTemplate = find<HTMLTemplateElement>('#tpl-forgot-password-need');
   const backs = [find<HTMLButtonElement>('form.ask-code .back'), find<HTMLButtonElement>('form.set-password .back')];
 
+  // The two new passwords' buttons that show them; hidden again whenever the second step is sent
+  // or left, and when the view ends.
+  const reveal = revealPasswords(set);
+
   const fields = (): CodeFields => ({ code: code.value, next: next.value, again: again.value });
 
   // 2. The user's actions become calls: what follows on screen comes from the stream. Without
@@ -43,6 +48,7 @@ export function mountForgotPassword(root: HTMLElement, screen: ForgotPasswordDep
   set.oninput = () => screen.typed(fields());
   set.onsubmit = (event) => {
     event.preventDefault();
+    reveal.hide();
     screen.save({ ...fields(), email: email.value });
   };
   find<HTMLButtonElement>('form.set-password .another').onclick = () => screen.another();
@@ -59,7 +65,10 @@ export function mountForgotPassword(root: HTMLElement, screen: ForgotPasswordDep
   const subscription = screen.forgot$.subscribe((state) => {
     if (emptied !== null && state.emptied !== emptied) ask.reset();
     emptied = state.emptied;
-    if (state.step !== 'code') set.reset();
+    if (state.step !== 'code') {
+      set.reset();
+      reveal.hide();
+    }
     section.hidden = state.step === 'closed';
     ask.hidden = state.step !== 'address';
     set.hidden = state.step !== 'code';
@@ -95,6 +104,7 @@ export function mountForgotPassword(root: HTMLElement, screen: ForgotPasswordDep
   subscription.add(() => {
     ask.reset();
     set.reset();
+    reveal.end();
     section.hidden = true;
     ask.hidden = false;
     set.hidden = true;

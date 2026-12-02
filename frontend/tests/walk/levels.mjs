@@ -109,6 +109,7 @@ export const SOURCES = {
   'views/profile.parts.ts': ['me'],
   'views/settings.view.ts': ['settings'],
   'views/shell.ts': ENGLISH,
+  'views/reveal.parts.ts': ['login', 'password'],
   'views/time.parts.ts': ['week', 'availability'],
   'views/users.view.ts': ['users'],
   'views/week.view.ts': ['week'],

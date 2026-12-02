@@ -538,7 +538,7 @@ describe('runShell', () => {
     it('is the one this browser remembers, before the browser\'s own', () => {
       browser(['en-US']);
       shell = runShell({ ...CONFIG, storage: storage({ 'shared-calendar.language': 'it' }) });
-      expect([document.documentElement.lang, document.title, find('#login button').textContent]).toEqual(['it', 'Calendario condiviso', 'Accedi']);
+      expect([document.documentElement.lang, document.title, find('#login button.primary').textContent]).toEqual(['it', 'Calendario condiviso', 'Accedi']);
       expect(find<HTMLSelectElement>('#login [name="language"]').value).toBe('it');
     });
 
@@ -566,7 +566,7 @@ describe('runShell', () => {
       const languages = find<HTMLSelectElement>('#login [name="language"]');
       languages.value = 'it';
       languages.dispatchEvent(new Event('change'));
-      expect([document.documentElement.lang, find('#login button').textContent]).toEqual(['it', 'Accedi']);
+      expect([document.documentElement.lang, find('#login button.primary').textContent]).toEqual(['it', 'Accedi']);
       expect(held.setItem).toHaveBeenCalledWith('shared-calendar.language', 'it');
       fetchMock.mockResolvedValueOnce(tokensFor('ada', 'admin'));
       signIn('ada@example.com', 'Secret-Pass-1!');
@@ -705,7 +705,7 @@ describe('runShell', () => {
     signIn('admin@example.com', 'wrong');
     await vi.waitFor(() => expect(find('#login .error').textContent).toBe('The e-mail address or the password is not correct.'));
     expect(find('#login').hidden).toBe(false);
-    expect(find<HTMLButtonElement>('#login button').disabled).toBe(false);
+    expect(find<HTMLButtonElement>('#login button.primary').disabled).toBe(false);
 
     fetchMock.mockResolvedValueOnce(tokensFor('admin', 'admin'));
     signIn('admin@example.com', 'Secret-Pass-1!');
@@ -722,7 +722,7 @@ describe('runShell', () => {
     expect(find('#login').hidden).toBe(false);
     expect(find<HTMLInputElement>('#login [name="email"]').value).toBe('');
     expect(find<HTMLInputElement>('#login [name="password"]').value).toBe('');
-    expect(find<HTMLButtonElement>('#login button').disabled).toBe(false);
+    expect(find<HTMLButtonElement>('#login button.primary').disabled).toBe(false);
     expect(find('#login .error').textContent).toBe('');
     expect(html()).not.toContain('alice');
   });

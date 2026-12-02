@@ -6,6 +6,7 @@ import { failureText } from '../logic/texts';
 import type { LoginService } from '../services/login.service';
 import type { PageTexts } from '../texts/texts';
 import { fillLanguages } from './page-texts';
+import { revealPasswords } from './reveal.parts';
 
 // What the login view uses of the LoginService: one method and one stream.
 export type LoginDeps = Pick<LoginService, 'login' | 'loginState$'>;
@@ -41,7 +42,7 @@ export function mountLogin(
 ): Subscription {
   // 1. Find the elements, once.
   const form = root.querySelector<HTMLFormElement>('form.sign-in')!;
-  const button = form.querySelector('button')!;
+  const button = form.querySelector<HTMLButtonElement>('button.primary')!;
   const error = form.querySelector('.error')!;
   const email = form.querySelector<HTMLInputElement>('[name="email"]')!;
   const password = form.querySelector<HTMLInputElement>('[name="password"]')!;
@@ -52,6 +53,9 @@ export function mountLogin(
   // What the notice says, and whether it is still said: until the next "Sign in".
   let saying = notice;
   let noticed = true;
+  // The password's button that shows it; the password is hidden again when the form is sent, when
+  // another screen stands in place of the form, and when the view ends.
+  const reveal = revealPasswords(form);
   forgotten.onclick = () => forgot.open();
   fillLanguages(languages);
   languages.onchange = () => {
@@ -63,6 +67,7 @@ export function mountLogin(
   // itself and load the page again.
   form.onsubmit = (event) => {
     event.preventDefault();
+    reveal.hide();
     noticed = false;
     said.textContent = '';
     const data = new FormData(form);
@@ -90,7 +95,10 @@ export function mountLogin(
     said.textContent = noticed ? saying(texts) : '';
     const asking = state.status === 'new_password_required' || state.status === 'answering';
     const away = recovery.step !== 'closed';
-    if ((asking && !choosing) || (away && !recovering)) password.value = '';
+    if ((asking && !choosing) || (away && !recovering)) {
+      password.value = '';
+      reveal.hide();
+    }
     const back = !asking && choosing;
     const returned = !away && recovering;
     choosing = asking;
@@ -108,6 +116,7 @@ export function mountLogin(
   // last failure are wiped (docs/FRONTEND_ARCHITECTURE.md section 3, rule 9).
   subscription.add(() => {
     form.reset();
+    reveal.end();
     form.hidden = false;
     choice.hidden = false;
     languages.onchange = null;

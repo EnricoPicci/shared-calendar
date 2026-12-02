@@ -78,6 +78,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
       about: 'After the change you are signed out, here and on every other device, and sign in again with the new password.',
       submit: 'Change password',
     },
+    reveal: { show: 'Show password', hide: 'Hide password' },
     week: {
       previous: 'Previous week',
       today: 'Today',

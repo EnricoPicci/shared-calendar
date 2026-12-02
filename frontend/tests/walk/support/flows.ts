@@ -7,11 +7,11 @@ import { loginScreen } from '../page/login';
 import { usersScreen } from '../page/users';
 import { frame } from '../page/frame';
 import { settingsScreen, SETTINGS, type Setting } from '../page/settings';
-import type { Locator } from 'playwright';
+import type { Locator, Page } from 'playwright';
 import { weekScreen } from '../page/week';
 import { DATES, TODAY, addDays } from './days';
 import { press, typeDate, typeIn } from './keyboard';
-import { becomes, gone, holds, says, shown } from './see';
+import { becomes, gone, holds, keyboardOn, says, shown } from './see';
 import { setTemporaryPassword, type Person } from './api';
 import { mark, since, type Window } from './window';
 import { words } from './words';
@@ -201,4 +201,24 @@ export async function collapsePanel(window: Window): Promise<void> {
   if (!(await panel.talk.isVisible())) return;
   await panel.heading.click();
   await gone(panel.talk);
+}
+
+// The button beside a password field (`button.reveal`), by the keyboard: the next stop after the
+// field, named "Show password"; Enter shows what was typed and names it "Hide password"; Enter
+// again hides it. The field is emptied after.
+export const revealOf = (field: Locator): Locator => field.locator('xpath=ancestor::div[contains(concat(" ", @class, " "), " secret ")][1]').locator('button.reveal');
+export async function showsAndHides(page: Page, field: Locator, typed: string): Promise<void> {
+  const button = revealOf(field);
+  const name = (): Promise<string | null> => button.locator(':scope > span:not([hidden])').textContent();
+  await typeIn(page, field, typed);
+  expect([await button.getAttribute('type'), await field.getAttribute('type'), await name()]).toEqual(['button', 'password', words.html.reveal.show]);
+  await page.keyboard.press('Tab');
+  await keyboardOn(button);
+  await page.keyboard.press('Enter');
+  await becomes(() => field.getAttribute('type'), 'text');
+  expect([await name(), await field.inputValue()]).toEqual([words.html.reveal.hide, typed]);
+  await page.keyboard.press('Enter');
+  await becomes(() => field.getAttribute('type'), 'password');
+  expect(await name()).toBe(words.html.reveal.show);
+  await field.fill('');
 }

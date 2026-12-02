@@ -196,4 +196,25 @@ describe('mountForgotPassword', () => {
     expect([one<HTMLButtonElement>('.ask-code .submit').disabled, one<HTMLButtonElement>('.set-password .submit').disabled]).toEqual([false, false]);
     for (const secret of [ADDRESS, CODE, NEXT]) expect(document.body.outerHTML).not.toContain(secret);
   });
+
+  it('a new password shown is hidden again when the second step is sent, when it is left, and when the view ends', () => {
+    const { toCode, fill, set, next, subscription, field } = mounted();
+    toCode();
+    const shown = () => ['next', 'again'].map((name) => field(name).type);
+    const showAll = () => {
+      for (const button of document.querySelectorAll<HTMLButtonElement>('#login .set-password button.reveal')) button.click();
+    };
+    showAll();
+    expect(shown()).toEqual(['text', 'text']);
+    fill();
+    submit(set);
+    expect(shown()).toEqual(['password', 'password']);
+    showAll();
+    next({ step: 'address' });
+    expect(shown()).toEqual(['password', 'password']);
+    toCode();
+    showAll();
+    subscription.unsubscribe();
+    expect(shown()).toEqual(['password', 'password']);
+  });
 });
