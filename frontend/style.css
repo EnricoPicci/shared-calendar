@@ -372,7 +372,9 @@ dialog h3 { font-size: 1.05rem; }
 dialog p { margin: 0; }
 dialog p:empty { display: none; }
 dialog .what { font-weight: 600; overflow-wrap: anywhere; }
-dialog .times, dialog .dates { display: grid; grid-template-columns: 1fr 1fr; gap: 0.8rem; }
+/* Two fields side by side, each half the dialog: a column may be narrower than its field's own
+   width, which a date field's text at 16 px passes on a phone, and the field fills it. */
+dialog .times, dialog .dates { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0.8rem; }
 /* The mail's dialog: where the mail goes, once asked for */
 dialog .mail-sent { color: #1b6e3c; overflow-wrap: anywhere; }
 dialog .users-message, dialog .booked, dialog .hint { font-size: 0.85rem; color: #52606d; }
@@ -442,6 +444,11 @@ dialog .person { display: flex; flex-wrap: wrap; gap: 0 0.75rem; width: 100%; te
 /* A phone: the login takes the width, the header's parts get closer, the week shows one day */
 @media (max-width: 40rem) {
   .login { margin: 1rem; max-width: none; }
+  /* Every field's text at 16 px: Safari on an iPhone zooms the page into a field whose text is
+     smaller when it is tapped, and stays zoomed, which cuts the page at its sides
+     (docs/ASSISTANT_PHONE_PLAN.md section 2). Without this rule a field takes its label's
+     0.85rem, under 13 px. */
+  input, select, textarea { font-size: 16px; }
   .bar { gap: 0.5rem; padding: 0.5rem 0.75rem; }
   .bar .who { font-size: 0.8rem; }
   .bar .role { display: block; }

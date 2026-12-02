@@ -1,6 +1,6 @@
 # Shared Calendar: the assistant's page on a phone (plan)
 
-**Version:** v3 (2026-12-02): step a0 done, its note under the step. v2 (2026-12-02): the Product Owner chose D1 every field, D2 yes, D3 beside (section 8), and asked for pictures of the page after the changes before anything is built: step a0. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
+**Version:** v4 (2026-12-02): step a1 done, its note under the step. v3 (2026-12-02): step a0 done, its note under the step. v2 (2026-12-02): the Product Owner chose D1 every field, D2 yes, D3 beside (section 8), and asked for pictures of the page after the changes before anything is built: step a0. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/21-assistant-on-phone/phone-a01-plan-the-assistant-page-on-a-phone.md`, with its
 two pictures `IMG_6361.PNG` and `IMG_6362.PNG` (an iPhone 15, Safari, Italian, the keyboard open).
 **Governed by:** `docs/FRONTEND_ARCHITECTURE.md` section 6.1 (the assistant's panel). On any
@@ -151,6 +151,16 @@ and the field are all in view with the keyboard open.
   scrolls sideways. The browser had to be told to ignore the page's Content-Security-Policy to
   take the added style; the page itself is unchanged.
 - **a1. Fields at 16 px on a phone.** Section 5, a1.
+
+  *As done (2026-12-02):* `frontend/style.css` gives `input, select, textarea` 16 px in the
+  phone's block. Found in the code: a field sat inside its `<label>`, at 0.85rem, so it was under
+  13 px on a phone, not 15. `frontend/tests/unit/views/style.test.ts` holds the rule and refuses
+  a later size on a field. `docs/FRONTEND_ARCHITECTURE.md` v43, section 3, rule 13. **Found by
+  the walk** (check 271 at 390 in the three languages): the week's "E-mail…" dialog scrolled
+  sideways, its two date fields at 16 px wider than half the dialog; `dialog .times, dialog
+  .dates` take `minmax(0, 1fr)` columns, which the book dialog's times share. After it
+  `6-7-every-screen` green in its six modes; the step's level by `npm run check` green (the whole
+  English walk, 512 yes). Seen on the Product Owner's iPhone against the local stack: it works.
 - **a2. The panel above the keyboard.** Section 5, a2.
 - **a3. The record and the release.** Section 5, a3; on your word.
 
