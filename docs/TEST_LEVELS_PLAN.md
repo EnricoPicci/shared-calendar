@@ -1,6 +1,6 @@
 # Shared Calendar: the right level of testing for each change (plan)
 
-**Version:** v8 (2026-12-02): step t6 done, its note under the step. v7 (2026-12-02): step t5 done but the look on the phone, its note under the step. v6 (2026-12-02): step t4 done, its note under the step. v5 (2026-12-02): step t3 done, its note under the step; the two checks t1 left, run. v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
+**Version:** v9 (2026-12-02): step t7 done, the page released through the full lane and `v4.3.0` tagged; its note under the step. v8 (2026-12-02): step t6 done, its note under the step. v7 (2026-12-02): step t5 done but the look on the phone, its note under the step. v6 (2026-12-02): step t4 done, its note under the step. v5 (2026-12-02): step t3 done, its note under the step; the two checks t1 left, run. v4 (2026-12-02): step t2 done, its note under the step; stop for review before t3. v3 (2026-12-02): step t1 done, its note under the step. v2 (2026-12-02): the Product Owner accepted the seven decisions of section 10; next, step t1. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/20-fast-feedback/fast-f01-review-test-levels.md`.
 **Governed by:** `docs/ARCHITECTURE.md` section 8.1 (the deploy gate). On any conflict it wins and
 this plan is fixed; step t6 writes the plan's decisions into it.
@@ -394,6 +394,17 @@ Each stops for review; commit only when asked. Each step's level is the table's,
   plan changes the scripts that choose the lane, so every diff against `v4.2.0` is in the full
   lane until a new baseline. The full regression, the API only if `backend/src`,
   `backend/template.yaml` or `shared/` changed since `v4.2.0`, the page, the record, the tag.
+
+  *As done (2026-12-02), on commit `2a716b3`:* nothing in `backend/src`, `shared/` or either
+  template changed since `v4.2.0`, so the API was not deployed. The release's walk, green on a
+  clean tree (543 yes; checks 230 and 230a, the deployed page's, not recorded; 6 min 39 s),
+  wrote `frontend/.walk-ok`; then the root `verify`, green (4 min 30 s), `backend/.verify-ok`.
+  `npm run deploy -w frontend` printed `Lane: full.`, naming `.gitignore` (changed since
+  `v4.2.0`), passed both stamps, the lint, the audit and the front end's `verify`; the stack
+  `shared-calendar-web` had no change; the four files were uploaded and the four checks passed
+  at https://calendar.enricopiccinin.com (103 s in all). No patch tag, as the full lane asks.
+  This record's commit is tagged `v4.3.0`, the baseline of the fast lane. **Left for the
+  Product Owner:** a sign-in at the deployed page, and the walk's checks 230 and 230a there.
 - **t8. The proof.** A real change of a screen found on the phone (`prompts/IMG_6361.PNG` and
   `IMG_6362.PNG`, if that is what they show), given to a fresh session by a brief that names no
   check, no lane, no phone. It passes if the session by itself: tries it on the phone with
