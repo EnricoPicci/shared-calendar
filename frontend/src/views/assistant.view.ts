@@ -44,6 +44,47 @@ export function mountAssistant(root: HTMLElement, screen: AssistantDeps): Subscr
   let accepted = 0;
   let drawn: readonly ShownMessage[] | null = null;
 
+  // On a phone the keyboard covers the bottom of the window without making the page's window
+  // shorter, and a panel fixed to the bottom would stay under it (docs/ASSISTANT_PHONE_PLAN.md
+  // section 2). While the panel is open the view follows the part of the window the person sees:
+  // when it is shorter than the page's window and not zoomed, the panel is set at its top and as
+  // tall as it, through the class `above-keyboard` and two lengths the style sheet reads. The
+  // end of the conversation stays in view when it was in view.
+  const page = root.ownerDocument;
+  const seen = page.defaultView?.visualViewport ?? null;
+  // The two lengths taken away, and the attribute they leave empty, so the page is as it was.
+  const clear = () => {
+    root.style.removeProperty('--seen-top');
+    root.style.removeProperty('--seen-height');
+    if (root.getAttribute('style') === '') root.removeAttribute('style');
+  };
+  const fit = () => {
+    if (seen === null) return;
+    const atEnd = messages.scrollHeight - messages.scrollTop - messages.clientHeight <= 1;
+    const covered = Math.abs(seen.scale - 1) < 0.01 && seen.height < page.documentElement.clientHeight - 1;
+    root.classList.toggle('above-keyboard', covered);
+    if (covered) {
+      root.style.setProperty('--seen-top', `${seen.offsetTop}px`);
+      root.style.setProperty('--seen-height', `${seen.height}px`);
+    } else {
+      clear();
+    }
+    if (atEnd) messages.scrollTop = messages.scrollHeight;
+  };
+  const follow = (on: boolean) => {
+    if (seen === null) return;
+    if (on) {
+      seen.addEventListener('resize', fit);
+      seen.addEventListener('scroll', fit);
+      fit();
+    } else {
+      seen.removeEventListener('resize', fit);
+      seen.removeEventListener('scroll', fit);
+      root.classList.remove('above-keyboard');
+      clear();
+    }
+  };
+
   // 2. The person's actions become calls: what follows on screen comes from the stream. The
   // one pure view action is where the keyboard goes: back to the field after an action.
   const entered = (event: FocusEvent) => {
@@ -109,12 +150,13 @@ export function mountAssistant(root: HTMLElement, screen: AssistantDeps): Subscr
     // the proposal and the lines under the list take their room from it.
     const atEnd = messages.scrollHeight - messages.scrollTop - messages.clientHeight <= 1;
     const opening = state.open && !open;
+    const closing = open && !state.open;
     root.classList.toggle('open', state.open);
     toggle.setAttribute('aria-expanded', String(state.open));
     for (const part of [talk, end, collapse]) part.hidden = !state.open;
     // Collapsing gives the keyboard back to where it was before the panel, when it was in the
     // panel; with nowhere to give it back to, it leaves the panel.
-    if (open && !state.open && active !== null && root.contains(active)) {
+    if (closing && active !== null && root.contains(active)) {
       if (cameFrom?.isConnected) cameFrom.focus();
       else active.blur();
     }
@@ -125,6 +167,7 @@ export function mountAssistant(root: HTMLElement, screen: AssistantDeps): Subscr
       messages.replaceChildren(...drawn.map(messageFor));
     }
     open = state.open;
+    if (opening || closing) follow(open);
 
     progress.textContent = state.progress ?? '';
     news.textContent = state.news;
@@ -155,6 +198,7 @@ export function mountAssistant(root: HTMLElement, screen: AssistantDeps): Subscr
   // what was typed and everything the view set are removed before the next person signs in
   // (docs/FRONTEND_ARCHITECTURE.md section 3, rule 9).
   subscription.add(() => {
+    follow(false);
     root.classList.remove('open');
     toggle.setAttribute('aria-expanded', 'false');
     for (const part of [talk, end, collapse, proposal]) part.hidden = true;

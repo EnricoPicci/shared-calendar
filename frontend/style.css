@@ -479,5 +479,9 @@ dialog .person { display: flex; flex-wrap: wrap; gap: 0 0.75rem; width: 100%; te
   /* The assistant: the bar's parts closer; open, it takes most of the window */
   .assistant { gap: 0.5rem; padding: 0.5rem 0.75rem; }
   .assistant.open { height: 85dvh; }
+  /* With the keyboard up, the panel fills the part of the window above it, which the view
+     measures (src/views/assistant.view.ts): its heading, the conversation's end and the field
+     all in view. */
+  .assistant.open.above-keyboard { top: var(--seen-top); bottom: auto; height: var(--seen-height); }
   .screen:has(~ .assistant.open) { padding-bottom: 5.5rem; }
 }

@@ -1,6 +1,6 @@
 # Shared Calendar: the assistant's page on a phone (plan)
 
-**Version:** v4 (2026-12-02): step a1 done, its note under the step. v3 (2026-12-02): step a0 done, its note under the step. v2 (2026-12-02): the Product Owner chose D1 every field, D2 yes, D3 beside (section 8), and asked for pictures of the page after the changes before anything is built: step a0. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
+**Version:** v6 (2026-12-02): step a2 done and seen on the iPhone; the release (a3) waits, on the Product Owner's word, for another set of changes to the page. v5 (2026-12-02): step a2 done but the look on the iPhone, its note under the step. v4 (2026-12-02): step a1 done, its note under the step. v3 (2026-12-02): step a0 done, its note under the step. v2 (2026-12-02): the Product Owner chose D1 every field, D2 yes, D3 beside (section 8), and asked for pictures of the page after the changes before anything is built: step a0. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/21-assistant-on-phone/phone-a01-plan-the-assistant-page-on-a-phone.md`, with its
 two pictures `IMG_6361.PNG` and `IMG_6362.PNG` (an iPhone 15, Safari, Italian, the keyboard open).
 **Governed by:** `docs/FRONTEND_ARCHITECTURE.md` section 6.1 (the assistant's panel). On any
@@ -162,7 +162,19 @@ and the field are all in view with the keyboard open.
   `6-7-every-screen` green in its six modes; the step's level by `npm run check` green (the whole
   English walk, 512 yes). Seen on the Product Owner's iPhone against the local stack: it works.
 - **a2. The panel above the keyboard.** Section 5, a2.
-- **a3. The record and the release.** Section 5, a3; on your word.
+
+  *As done (2026-12-02):* `frontend/src/views/assistant.view.ts` follows `visualViewport` while
+  the panel is open; when what is seen is shorter than the page's window and not zoomed, the
+  panel gets the class `above-keyboard` and the lengths `--seen-top` and `--seen-height`, which
+  `frontend/style.css` reads at a phone's width: the panel stands at the top of what is seen,
+  as tall as it. Placed from the top rather than from the bottom: the window's bottom under an
+  iPhone's keyboard is not something the page can measure the same way in every browser. Eight
+  tests in `frontend/tests/unit/views/assistant.view.test.ts`. `docs/FRONTEND_ARCHITECTURE.md`
+  v44 (section 6.1), `docs/FRONTEND_WALK.md` v35 (section 7). The step's level by
+  `npm run check` green (the whole English walk with the walk of "assistant", 512 yes). Seen on
+  the Product Owner's iPhone against the local stack: all good.
+- **a3. The record and the release.** Section 5, a3; on your word. Held back by the Product
+  Owner until another set of changes to the page is ready, to be released with it.
 
 ---
 

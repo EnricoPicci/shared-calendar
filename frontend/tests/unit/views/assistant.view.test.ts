@@ -362,6 +362,114 @@ describe('mountAssistant', () => {
     });
   });
 
+  // The keyboard of a phone shortens the part of the window the person sees, not the page's
+  // window: a fake of that part, `visualViewport`, which the test shrinks, moves and zooms, in a
+  // page's window 800 pixels tall.
+  describe('above the keyboard', () => {
+    class Seen extends EventTarget {
+      height = 800;
+      offsetTop = 0;
+      scale = 1;
+      set(over: Partial<Pick<Seen, 'height' | 'offsetTop' | 'scale'>>, event = 'resize') {
+        Object.assign(this, over);
+        this.dispatchEvent(new Event(event));
+      }
+    }
+    let seen: Seen;
+    beforeEach(() => {
+      seen = new Seen();
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: seen });
+      Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, get: () => 800 });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(window, 'visualViewport');
+      Reflect.deleteProperty(document.documentElement, 'clientHeight');
+    });
+    const fitted = (root: HTMLElement) => [root.classList.contains('above-keyboard'), root.style.getPropertyValue('--seen-top'), root.style.getPropertyValue('--seen-height')];
+    const NOT_FITTED = [false, '', ''];
+
+    it('with the keyboard down the panel is left as the style sheet sets it', () => {
+      const { root, assistant$ } = mounted();
+      assistant$.next(opened());
+      expect(fitted(root)).toEqual(NOT_FITTED);
+      expect(root.hasAttribute('style')).toBe(false);
+    });
+
+    it('the keyboard up: the panel at the top of what is seen and as tall; down again: as before', () => {
+      const { root, assistant$ } = mounted();
+      assistant$.next(opened());
+      seen.set({ height: 420 });
+      expect(fitted(root)).toEqual([true, '0px', '420px']);
+      seen.set({ offsetTop: 60 }, 'scroll'); // the browser moved what is seen to show the field
+      expect(fitted(root)).toEqual([true, '60px', '420px']);
+      seen.set({ height: 800, offsetTop: 0 });
+      expect(fitted(root)).toEqual(NOT_FITTED);
+      expect(root.hasAttribute('style')).toBe(false);
+    });
+
+    it('already up when the panel opens: fitted at once', () => {
+      seen.height = 420;
+      const { root, assistant$ } = mounted();
+      expect(fitted(root)).toEqual(NOT_FITTED);
+      assistant$.next(opened());
+      expect(fitted(root)).toEqual([true, '0px', '420px']);
+    });
+
+    it('a page zoomed with two fingers is not a keyboard: nothing is fitted', () => {
+      const { root, assistant$ } = mounted();
+      assistant$.next(opened());
+      seen.set({ height: 400, scale: 2 });
+      expect(fitted(root)).toEqual(NOT_FITTED);
+    });
+
+    it('the end of the conversation stays in view when it was; a person who scrolled back is left there', () => {
+      const { assistant$ } = mounted();
+      assistant$.next(opened({ messages: TALK }));
+      const list = one('.messages');
+      Object.defineProperty(list, 'scrollHeight', { configurable: true, get: () => 500 });
+      Object.defineProperty(list, 'clientHeight', { configurable: true, get: () => 200 });
+      list.scrollTop = 300; // at its end
+      seen.set({ height: 420 });
+      expect(list.scrollTop).toBe(500);
+      list.scrollTop = 100; // the person scrolled back
+      seen.set({ height: 410 });
+      expect(list.scrollTop).toBe(100);
+    });
+
+    it('collapsed, the panel no longer follows: fitting is undone and a later keyboard changes nothing', () => {
+      const { root, assistant$ } = mounted();
+      assistant$.next(opened());
+      seen.set({ height: 420 });
+      assistant$.next(state());
+      expect(fitted(root)).toEqual(NOT_FITTED);
+      seen.set({ height: 400 });
+      expect(fitted(root)).toEqual(NOT_FITTED);
+      expect(root.hasAttribute('style')).toBe(false);
+    });
+
+    it('unmounted while fitted: nothing left, and nothing followed after', () => {
+      const before = html();
+      const { root, assistant$, subscription } = mounted();
+      assistant$.next(opened());
+      seen.set({ height: 420 });
+      subscription.unsubscribe();
+      root.hidden = true;
+      expect(html()).toBe(before);
+      seen.set({ height: 400 });
+      expect(html()).toBe(before);
+    });
+
+    it('a browser with no visualViewport: the panel opens and closes as the style sheet sets it', () => {
+      Object.defineProperty(window, 'visualViewport', { configurable: true, value: null });
+      const { root, assistant$, subscription } = mounted();
+      assistant$.next(opened());
+      expect(fitted(root)).toEqual(NOT_FITTED);
+      assistant$.next(state());
+      subscription.unsubscribe();
+      expect(fitted(root)).toEqual(NOT_FITTED);
+    });
+  });
+
   describe('unmounting', () => {
     it('leaves nothing behind: the page is the one before the mount, and the field is empty', () => {
       const before = html();
