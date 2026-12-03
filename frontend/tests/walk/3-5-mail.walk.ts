@@ -184,6 +184,9 @@ describe('3.5 The mail of two dates', () => {
     expect(await sideBySide(from, to)).toBe(true);
     expect(await inside(failure, dialog)).toBe(true);
     expect(await pageScrollsSideways(page)).toBe(false);
+    // Her mail at the fake mail: the file does not end with a mail still being sent, which
+    // would arrive after the reset that follows the walk and spoil the state it leaves.
+    await becomes(async () => (await mailsTo(mailOf('carla'))).length, 1);
   });
 
   // The browser's own line for the sixth mail, refused.

@@ -1,6 +1,6 @@
 # Shared Calendar: four changes to the page, found on an iPhone (plan)
 
-**Version:** v8 (2026-12-02): step p4 done, its note under its row; p1 to p4 done. v7 (2026-12-02): step p3 done, its note under its row; the release's lane, a decision (section 5). v6 (2026-12-02): step p2 done, its note under its row. v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
+**Version:** v9 (2026-12-03): the mail left by `3-5-mail`, found and fixed (p4's note). v8 (2026-12-02): step p4 done, its note under its row; p1 to p4 done. v7 (2026-12-02): step p3 done, its note under its row; the release's lane, a decision (section 5). v6 (2026-12-02): step p2 done, its note under its row. v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
 p4 run without stops, each its own commit. v3 (2026-12-02): step p0 done, its note under the step; two findings for p4.
 v2 (2026-12-02): step p0 added, pictures of the page after the changes before
 anything is built. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
@@ -265,8 +265,11 @@ walk's 844 the week of ten hours fits and the page scrolls 32 pixels only, so no
 to stay). `docs/FRONTEND_ARCHITECTURE.md` v48 (section 4), `docs/FRONTEND_WALK.md` v39 (check 12,
 section 7). Green: `3-2-week` 48 yes, `4-2-week` 8, `4-6-capacity` 48, `6-7-languages` 19 (it
 reads `dayNames`); `3-5-mail` 52 yes at both widths, but its reset after the walk finds one mail
-left in the fake mail, **also on the committed p3, without this step**: not caused by the plan,
-to look at before p5, whose release walk would stop on it.
+left in the fake mail, also on the committed p3, without this step. *Found and fixed
+(2026-12-03):* check 52 sent `carla`'s mail and did not wait for it, so the mailer delivered it
+after the reset that follows the walk; check 52 now waits for it at the fake mail
+(`docs/FRONTEND_WALK.md` v40). Green three runs out of four; the fourth's reset before the walk
+found a sixth appointment of `alice`'s, written by a page in use on the local stack meanwhile.
 
 **p5. The whole set.** On the committed p4, the local stack up with `local:lambda`:
 `npm run walk -w frontend -- release` (every file in every mode; it restarts `local:api` itself
