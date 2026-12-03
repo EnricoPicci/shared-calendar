@@ -1916,12 +1916,9 @@ Resources:
   # only; in the mail table only, read the daily mail's settings and the
   # day's mark (GetItem), write the mark (PutItem) and record how the run ended on it (UpdateItem);
   # and send mail through SES, only from the stack's own address and only through the stack's
-  # configuration set. The sending right names every identity of the account (identity/*), the one
-  # wildcard of the template, kept while SES holds the account in its sandbox: there SES checks the
-  # role against the recipient too when the recipient is a verified address, so a right on the
-  # domain alone refuses every real mailbox (docs/EMAIL_PLAN.md step m10 says why and when it goes
-  # back to the domain alone). The condition on ses:FromAddress keeps the sender to the stack's
-  # address. For the closing mail of a calendar being deleted it may also: list the members of the
+  # configuration set: the sending right names the domain's identity and the configuration set
+  # alone, and the condition on ses:FromAddress keeps the sender to the stack's address. For the
+  # closing mail of a calendar being deleted it may also: list the members of the
   # pool's groups (ListUsersInGroup, a right on the whole pool: the code asks for the group
   # superuser alone, the recipients beside the Administrator); update an item of the calendar table
   # (UpdateItem alone: the marks, on the calendar's own item, of each person the closing mail went
@@ -1994,7 +1991,7 @@ Resources:
                 Action:
                   - ses:SendEmail
                 Resource:
-                  - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*
+                  - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${MailDomain}
                   - !Sub arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:configuration-set/${AWS::StackName}-mail
                 Condition:
                   StringEquals:

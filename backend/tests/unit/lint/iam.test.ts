@@ -2,8 +2,7 @@ import { readFileSync } from 'node:fs';
 
 // The permissions of the two templates, held to the rules of the root CLAUDE.md ("Hard rules
 // from the design") and docs/ARCHITECTURE.md section 7.1, row "Least privilege IAM": no wildcard
-// in an action or a resource, but the log streams of a function's own log group and, while SES
-// keeps the account in its sandbox, the mailer's `identity/*` (docs/EMAIL_PLAN.md step m10); no
+// in an action or a resource, but the log streams of a function's own log group; no
 // `NotAction` or `NotResource`; one role of its own per function. `sam validate --lint` looks at
 // none of this. The readers are tried on made-up cases first, then on the real files. The
 // templates are read as text, in the layout they keep: two spaces a level, one key a line.
@@ -69,7 +68,6 @@ export function problems(permissions: Permission[], functions: Function[]): stri
     else if (!value.includes('*')) continue;
     else if (key === 'Action') found.push(`${resource}: the action ${value} is a wildcard`);
     else if (/:log-group:\$\{[A-Za-z0-9]+LogGroup\}:log-stream:\*$/.test(value)) continue;
-    else if (resource === 'MailerRole' && /:ses:\$\{AWS::Region\}:\$\{AWS::AccountId\}:identity\/\*$/.test(value)) continue;
     else found.push(`${resource}: the resource ${value} is a wildcard`);
   }
   const roles = new Map<string, string>();
@@ -150,9 +148,9 @@ describe('problems', () => {
     expect(problems([allowed('R', 'Resource', 'arn:aws:logs:x:1:log-group:*')], [])).toHaveLength(1);
   });
 
-  it('lets the mailer alone send from any identity of the account', () => {
+  it('refuses every identity of the account, for the mailer as for any role', () => {
     const identity = 'arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*';
-    expect(problems([allowed('MailerRole', 'Resource', identity)], [])).toEqual([]);
+    expect(problems([allowed('MailerRole', 'Resource', identity)], [])).toEqual([`MailerRole: the resource ${identity} is a wildcard`]);
     expect(problems([allowed('ReadRole', 'Resource', identity)], [])).toEqual([`ReadRole: the resource ${identity} is a wildcard`]);
   });
 

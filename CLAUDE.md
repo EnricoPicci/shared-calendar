@@ -68,8 +68,7 @@ one that is fixed:
   conversation with the assistant (a message, an answer, a tool's input or result).
 - The assistant changes the calendar, or sends a mail, only through `confirmProposal`, after the
   person's button, and reaches it through a route's handler, never through `backend/src/lib/calendarDb.ts`.
-- IAM policies never use a wildcard action or resource, but the mailer's `identity/*` while SES
-  keeps the account in its sandbox (`docs/EMAIL_PLAN.md` step m10). One role per function, on its
+- IAM policies never use a wildcard action or resource. One role per function, on its
   user pool and/or table. A function holds the routes that an error must not be able to carry
   further than its own row of `docs/ARCHITECTURE.md` section 7.1; a new route joins the narrowest
   function that holds what it needs, in `FUNCTION_ROUTES` of `eslint.config.js`. The calendar's
