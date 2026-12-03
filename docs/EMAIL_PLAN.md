@@ -1,6 +1,10 @@
 # Shared Calendar: e-mail (implementation plan)
 
-**Version:** v16 (2026-11-28): step m10's part A done, its "As done" note written; two findings of its smoke tests written in step m10 (the Excel file
+**Version:** v17 (2026-12-03): **the plan is finished.** Step m10's part B done, its "As done"
+note written, with the brief `prompts/12-email/mail-m12-stage-on-part-b-deploy.md`; part B's point 1
+corrected: the condition `ses:FromAddress` is kept (the Product Owner's decision), and its people
+are those of `docs/RUNBOOK.md` section 3.3, invited by each calendar's Administrator; section 4's
+row m10 B and section 7's rows of part B follow what was done. v16 (2026-11-28): step m10's part A done, its "As done" note written; two findings of its smoke tests written in step m10 (the Excel file
 sent as base64, the smoke test's sum of the CLI's pages). v15 (2026-11-28): found at part A's first smoke test, SES in the sandbox refuses
 the mailer's mail to a verified address, since it checks the role against the recipient's
 identity too, and the role names the domain alone; Cognito's invitations, sent with Cognito's own
@@ -243,7 +247,7 @@ breaks it**, not later.
 | m8 | **Root `CLAUDE.md`: the hard rule's password part** becomes "A User's first password is temporary: Cognito makes it, e-mails it and forces its change at the first sign-in; the API never sees it or answers it. The Administrator's password is set once as permanent by the bootstrap" (the creation without a password is what makes it true), with F15's exception for the operator's test User. `docs/ARCHITECTURE.md` sections 1.2, 5.1, 6.3, 7.3, 7.4, 10 and 13 rewritten from `docs/EMAIL_ARCHITECTURE.md` (its section 17), with the stages and parameters; `docs/RUNBOOK.md` section 6 and a draft of the stages' steps; the three front-end documents (the users screen's invitation); every changed journey's page |
 | m9 | `docs/RUNBOOK.md`: the stage `domain`, the DNS records, the production access, the suppression list; section 5.11, the deployment record, opened |
 | m10 A | **Root `CLAUDE.md`: the wildcard rule** names its one exception, the mailer's `identity/*` while SES keeps the account in its sandbox; `docs/ARCHITECTURE.md` section 7.1's row "Mail only to oneself" and `docs/EMAIL_ARCHITECTURE.md` section 12.2 say the same; `README.md` "Versions": v3.0.0; `docs/RUNBOOK.md` section 3.3's "At `on`", part A, corrected by the run, and section 5.11 continued |
-| m10 B | **Root `CLAUDE.md`: the wildcard rule's exception removed**, with `docs/ARCHITECTURE.md` section 7.1's row and `docs/EMAIL_ARCHITECTURE.md` section 12.2; `docs/EMAIL_ARCHITECTURE.md` a record (status line); `docs/ARCHITECTURE.md` v18 closed; `docs/SHARED_CALENDAR_SPEC.md` section 15's sentence on the address confirmed; `docs/CONVERSATIONAL_ARCHITECTURE.md` status line (deployed); `docs/RUNBOOK.md` section 3.3's "At `on`", part B, corrected, and section 5.11 closed; root `CLAUDE.md`: `docs/EMAIL_PLAN.md` among the records of finished work |
+| m10 B | **Root `CLAUDE.md`: the wildcard rule's exception removed**, with `docs/ARCHITECTURE.md` section 7.1's row "Mail only to oneself" and `docs/EMAIL_ARCHITECTURE.md` sections 8.5, 12.2 and 13.2; `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5.7, 12.2 and 18 (v12); `docs/EMAIL_ARCHITECTURE.md` a record (status line); `docs/ARCHITECTURE.md` v18 closed and its status line; `docs/SHARED_CALENDAR_SPEC.md` section 15 and `docs/CONVERSATIONAL_ARCHITECTURE.md`'s status line unchanged, neither saying e-mail is pending; `docs/RUNBOOK.md` section 3.3's "At `on`", part B, corrected, its open items closed and section 5.11 closed; `README.md` "Versions": `v4.3.2`; root `CLAUDE.md`: `docs/EMAIL_PLAN.md` among the finished work, `docs/EMAIL_ARCHITECTURE.md` among the documents merged into the others |
 
 ## 5. The acceptance check
 
@@ -1277,18 +1281,19 @@ addresses). The new daily quota and rate are written in `docs/RUNBOOK.md` sectio
 
 1. **The mailer's role back to the domain alone:** in `backend/template.yaml` its
    `ses:SendEmail` names the domain's identity and the configuration set again, the condition
-   removed; the root `CLAUDE.md`'s wildcard rule without its exception. Committed; the gate's
+   `ses:FromAddress` kept; the root `CLAUDE.md`'s wildcard rule without its exception. Committed; the gate's
    `verify`; `npm run deploy -w backend`, its change set the mailer's role alone, Modify; the
    smoke test again, 65 PASS, now that a mail to any address needs no identity (section 5.2).
    AWS does not say whether SES, out of the sandbox, still checks the role against a recipient
    that is a verified identity: if the mail line fails with `AccessDeniedException`, the address
    identity of that recipient is deleted, which point 2 allows, and the mail asked again.
-2. **Operator:**
-   - the Users of step m9's list created again in the page, each with their four facts and the
-     last look checked; each receives their invitation; their future appointments booked again
-     by hand, if wanted. A bounce report, should one come: correct the address, "Resend
-     invitation" (`docs/RUNBOOK.md` section 3.3);
-   - the test Users `miri` and `enri` deleted in the Users screen;
+2. **Operator** (with several calendars, `docs/RUNBOOK.md` section 3.3, part B, points 2 to 5):
+   - the real people invited by each calendar's Administrator in "Users", by address; each
+     receives their invitation and accepts; their future appointments booked again by hand, if
+     wanted. A bounce report, should one come: the Administrator removes that person and invites
+     the right address;
+   - the test people removed in "Users" by their calendar's Administrator, or kept, as the
+     operator prefers;
    - the address identities verified for part A: kept, or deleted if no longer wanted, in the
      SES console (Identities, the address, "Delete"); nothing depends on them any more. The
      domain's identity is never deleted: the stack owns it, and it stays `SUCCESS`;
@@ -1305,11 +1310,32 @@ update the privacy notice.
 
 **Check (B):** **the wildcard gone**: `grep -rn 'identity/\*' backend/template.yaml CLAUDE.md docs/ARCHITECTURE.md`
 finds nothing, the root `CLAUDE.md`'s rule reads "IAM policies never use a wildcard action or
-resource" with no exception, and the deployed mailer's role names the domain's identity alone
-(`aws iam get-role-policy` on it, read-only); the smoke test 65 PASS after that deploy; the
-operator reports the Users invited and their mails received; `miri` and
-`enri` gone; the domain's identity still `SUCCESS`; root `typecheck` and `lint` green; the documents closed.
-Then the merge of `multilanguage` may begin, with its own brief.
+resource" with no exception, `backend/tests/unit/lint/iam.test.ts` refuses `identity/*` for
+every role, and the deployed mailer's role names the domain's identity alone
+(`aws iam get-role-policy` on it, read-only); every line of the smoke test PASS after that deploy; the
+operator reports the people invited and their mails received, and the test people removed or
+kept; the domain's identity still `SUCCESS`; root `typecheck` and `lint` green; the documents closed.
+
+**As done (part B, 2026-12-03).** The record is `docs/RUNBOOK.md` section 5.11, "Out of the
+sandbox"; in short:
+
+- **Before:** production access `true` (granted 2026-12-02), 50,000 mails a day at 14 a second;
+  the domain and DKIM `SUCCESS`; eight address identities `SUCCESS`.
+- **The commit** `8d47678`: the mailer's right on the domain's identity and the configuration
+  set, the condition kept; the test and the root `CLAUDE.md` without the exception; `npm run
+  check` PASSED. The grep finds one line, in `iam.test.ts`, which names `identity/*` to show it
+  refused.
+- **The deploy**, after `verify` PASSED on it: 15 Modify, `MailerRole` the one `Static` change,
+  the other 14 `Dynamic` on ARNs that stay; no Add, Remove or Replacement; CloudFormation updated
+  `MailerRole` alone. The deployed policy names the domain's identity and the configuration set.
+- **The smoke test:** every line PASS (86); the mail on demand `sent` with the address
+  identities kept, so out of the sandbox SES does not check the role against a verified
+  recipient; the closing mails received, not in spam, each Excel file opening.
+- **The people:** one person invited to two calendars, both mails received; one test person
+  removed from a calendar; the test people's two accounts kept, the operator's choice; the
+  address identities all kept; the privacy notice updated (2026-12-01).
+- **The logs and the alarms:** no `error`, no 5xx; the six alarms `OK`.
+- **The documents:** section 4's row m10 B; released as `v4.3.2` on the operator's word.
 
 ## 7. The operator's tasks, in one list
 
@@ -1329,8 +1355,8 @@ Then the merge of `multilanguage` may begin, with its own brief.
 | m10 A | The look with real mails: a throw-away User, its resend and first sign-in; "E-mail…" as the Administrator and as a test User; the daily mail's hour and its mail | The deployed page, own mailbox |
 | m10 A | The word for the tag `v3.0.0` | The review |
 | m10 B | "y" to the deploy that narrows the mailer's role; the smoke test again | Own terminal |
-| m10 B | The Users invited again (step m9's list), their appointments booked again if wanted | The deployed page |
-| m10 B | The test Users `miri` and `enri` deleted; the verified addresses kept or deleted, as the operator prefers | The deployed page, the SES console |
+| m10 B | The real people invited by each calendar's Administrator, their appointments booked again if wanted | The deployed page |
+| m10 B | The test people removed or kept, the verified addresses kept or deleted, as the operator prefers | The deployed page, the SES console |
 | m10 B | The privacy notice updated with the new data and the Excel files (`docs/EMAIL_ARCHITECTURE.md` section 12.3) | Outside the system |
 
 ## 8. Out of this plan
