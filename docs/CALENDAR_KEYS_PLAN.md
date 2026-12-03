@@ -1,8 +1,8 @@
 # Shared Calendar: an Anthropic API key per calendar (plan)
 
-**Version:** v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Version:** v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
-**Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v4), the design this plan builds, and
+**Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v7), the design this plan builds, and
 through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
 win and this plan is fixed. Each step writes what it built into the documents the design's
 section 15 names.
@@ -32,7 +32,8 @@ section 15 names.
   (`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 2).
 - **Two facts that could change the design** (its section 13.1): whether a conversation begun
   under one Anthropic account is accepted under another (T2), and what Anthropic answers when
-  the credit is used up (T3). ck0 tries them. ck5 is not started before ck0 is done.
+  the credit is used up (T3). The first is settled by Anthropic's documentation (ck0's note). The
+  second is not: ck5 builds it on what was read, and a shape that differs fails safe.
 - **The lawyer's answer** on data of one calendar under another Administrator's Anthropic
   account (its section 12). It may come late. If it is "no", the stricter rule of the design's
   section 16 replaces D9: a change of ck5 and ck7 alone, with their tests and texts. The release
@@ -63,6 +64,27 @@ that section, as `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 14.1 did.
 - **T6** is read in AWS's documentation.
 
 No file of the code changes. The design is corrected on what is found, and this plan after it.
+
+*As done, in part (2026-12-03):* the reading and one trial, written into the design's section
+13.1 and its new section 4.5 (v5). Read: T1 (the default key serves every role of the account),
+T2 (another account drops the first one's thinking, with no error: the design holds), T3 (the
+message alone), T6 (the limits, far above the need). Tried: a key that never existed, 401 for
+the list of models and for a message. **Put off, on the Product Owner's word, who has one
+Anthropic key:** the trials with two accounts, an account without credit and a revoked key, and
+the stack in AWS for T1. **They do not block the release** (the Product Owner, 2026-12-03): they
+are made when the keys exist, before ck11 or after it, and the design's section 13.1 says what
+a release without them rests on. Q5 stays the free check until they are made.
+
+*More of it done (2026-12-03):* with two keys of the Product Owner's one account, one of them
+deleted in the Console first. A revoked key answers 401 like a key that never existed, on the
+list of models and on a message; an accepted key answers 200 on the list; four steps of the
+application's shape were accepted with the key changed at each (the design, v6, section 13.1).
+About two cents. Then T1, on the Product Owner's word: the stack `ck0-trial` in `eu-north-1`,
+one function and its role, run once and deleted, nothing left (no stack, parameter or log
+group). The three `ssm` actions on the path need no `kms` statement, and the role was refused
+the global key's name and a path that only starts alike. **Still put off:** T3 (no credit), T2
+seen with two organisations, the 403 of T5. The two trial scripts were written in the session's scratch folder and are not kept:
+the design's section 13.1 says what each must show.
 
 **The Product Owner does first:** makes the throw-away Anthropic account, with a little credit
 and a second key to revoke. **Decides at the end:** Q5 of the design (the free check, or the
@@ -239,7 +261,8 @@ brings the answer here. A "no" to D9 reopens ck5 and ck7 (section 2).
 
 On the Product Owner's word, each deploy named in the request that starts it.
 
-1. The evaluation with the real model, its cost said and agreed first.
+1. The evaluation with the real model, its cost said and agreed first. The trials ck0 put off
+   are not asked for here: if they were made meanwhile, their findings are already in.
 2. The whole set on the committed tree: the back end's and the front end's `verify`, the
    release's walk.
 3. The API's deploy, then the smoke test, with its new checks (a throw-away calendar, a refused
@@ -263,14 +286,15 @@ each, and a commit only when asked. **For this plan only, the Product Owner deci
 
 | Sitting | Steps | It ends with |
 |---|---|---|
-| 1 | ck0, the facts | the Product Owner's decisions on what was found. ck1 may go before it: the pictures do not depend on the facts |
+| 1 | ck0, the facts | done in part; its trials are made when the keys exist and block nothing (ck0's note) |
 | 2 | ck1, the pictures | the Product Owner's yes on the layout and the words |
 | 3 | **ck2 to ck8, in a row** | one stop after ck5, then one report after ck8 |
 | 4 | ck9, ck10, ck11 | each on the Product Owner's word: the look on the iPhone, the lawyer's answer, every deploy |
 
 **The run of ck2 to ck8.**
 
-- It starts only when ck0 is done and its findings are in the design: ck5 builds on them.
+- It does not wait for the trials ck0 put off: what was read is in the design, and ck5 builds
+  on it.
 - Each step runs the checks its files ask for (`npm run check`), writes its "as done" note
   under its heading here, and **is committed on its own**; the next step starts. Nothing is
   pushed.

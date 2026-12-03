@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v4 (2026-12-03): the Product Owner agreed with P7, P9 and P11 and changed two: **a refused key sends the mail too** (P8) and **the mail leaves at once** (P10), through a small function of its own, `keyAlert`, in place of the note and the hourly timer (sections 2.4, 6.4, 9, 10.2, 13, 14, 16 and 18). v3 (2026-12-03): **a mail when a spending limit is reached**, to the calendar's Administrator and the super-users, asked by the Product Owner after the review (decision D12, section 6.4, proposals P7 to P11; sections 9, 10.2, 13, 14, 15, 16, 17 and 18 follow). v2 (2026-12-03): the Product Owner agreed with the six proposals of section 18 (Q1 to Q6), which are decisions from now on; the plan is `docs/CALENDAR_KEYS_PLAN.md`. v1 (2026-12-03): the proposal, for the Product Owner's review. Nothing is built; no existing document is changed (section 15 lists what the plan's steps will change in each) |
+| Status | v7 (2026-12-03): step ck0, T1 tried in AWS and it holds: no `kms` statement is needed, and the path's wildcard reaches nothing beside the calendars' keys (sections 10.2 and 13.1). v6 (2026-12-03): step ck0, the trials two keys of one account allow: a revoked key and an accepted one on the list of models and on a message (section 13.1, T4 and T5). v5 (2026-12-03): step ck0 of the plan, in part: what was read for T1, T2 and T6 and the one trial made (section 13.1); T2 is settled by Anthropic's documentation, with one consequence (section 4.5). The trials that need two Anthropic accounts and a stack in AWS are put off, and by the Product Owner's word they do not block the release. v4 (2026-12-03): the Product Owner agreed with P7, P9 and P11 and changed two: **a refused key sends the mail too** (P8) and **the mail leaves at once** (P10), through a small function of its own, `keyAlert`, in place of the note and the hourly timer (sections 2.4, 6.4, 9, 10.2, 13, 14, 16 and 18). v3 (2026-12-03): **a mail when a spending limit is reached**, to the calendar's Administrator and the super-users, asked by the Product Owner after the review (decision D12, section 6.4, proposals P7 to P11; sections 9, 10.2, 13, 14, 15, 16, 17 and 18 follow). v2 (2026-12-03): the Product Owner agreed with the six proposals of section 18 (Q1 to Q6), which are decisions from now on; the plan is `docs/CALENDAR_KEYS_PLAN.md`. v1 (2026-12-03): the proposal, for the Product Owner's review. Nothing is built; no existing document is changed (section 15 lists what the plan's steps will change in each) |
 | Date | 2026-12-03 |
 | Brief | `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`, with its eight decisions and the three answers of the clarification round (section 2) |
 | Designed against | the branch `calendar-api-keys` at commit `d75e380` (`main` after `v4.3.1`) |
@@ -173,6 +173,22 @@ The limits of a message, of a conversation and of the day stay per person
 (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 4.4), whoever pays. The 30 messages a day protect
 whoever pays from one person's use, and an Administrator with an own key gets the same
 protection. A calendar that wants more is a later change (proposal P4).
+
+### 4.5 What a change of payer costs a conversation
+
+Found in step ck0 (section 13.1, T2). Claude's answers are stored with their thinking, and sent
+back at every step. When the next request goes under another Anthropic account, Anthropic
+leaves out the thinking the first account produced: no error, nothing billed for it, and Claude
+answers from the messages, the tools' results and its own earlier words alone. So:
+
+- a conversation carried from one calendar's screen to another's, with different payers, and a
+  step answered by the global key after the own key failed, both go on;
+- the answer just after the change may be a little less sharp, for want of the reasoning. The
+  conversation's text and every result are still there;
+- nothing is removed from the stored conversation: back under the first account, its thinking is
+  read again.
+
+Each change of payer also misses the cache once (section 14).
 
 ---
 
@@ -484,9 +500,8 @@ reads free text the right to write the calendar. Alone, an error in them reaches
 keys and the calendar's item, and nothing else. `assistantKey` also calls Anthropic (the check),
 through `backend/src/lib/anthropic.ts`, which stays the only file that imports the SDK.
 
-**Whether `ssm:PutParameter` and `ssm:DeleteParameter` need a `kms` right** with the account's
-default key is to be tried (section 13.1, T1): `ssm:GetParameter` needed none
-(`docs/CONVERSATIONAL_ARCHITECTURE.md` section 18.2, P2).
+**`ssm:PutParameter` and `ssm:DeleteParameter` need no `kms` right** with the account's default
+key, as `ssm:GetParameter` needed none: tried (section 13.1, T1).
 
 **What the code alone guarantees**: that `PUT …/assistant/global-key` is a super-user's (the
 handler, after the gate); that `assistant` reads the payer's key and no other calendar's
@@ -563,18 +578,36 @@ Everything is testable locally, with no AWS account, as the project asks.
 | The smoke test | A throw-away calendar: its key saved (a fake one, refused: the `400`), the switch on and off |
 | The evaluation with the real model | Gains the requests of the mark of section 5; its paid run at the release, its cost said first |
 
-### 13.1 To try before the first step
+### 13.1 The facts: what was read, what was tried, what is still owed
 
-Read in the documentation and not seen. T2 and T3 could change the design.
+Step ck0 of `docs/CALENDAR_KEYS_PLAN.md`, on 2026-12-03, in part: the Product Owner has one
+Anthropic key, so the trials that need a second account, an account with no credit and a revoked
+key are put off, and so is the stack in AWS. **By the Product Owner's word they do not block the
+release**: they are made when the keys exist, before it or after. What each could still change
+is said in the last column, and what the release itself shows of them under the table.
 
-| # | What | If it does not hold |
-|---|---|---|
-| T1 | `ssm:PutParameter` and `ssm:DeleteParameter` on a `SecureString` with the default key need no `kms` statement in the role | One `kms` statement on the account's `alias/aws/ssm` key, written out, in `assistantKey` |
-| T2 | **A conversation begun under one Anthropic account is accepted under another**: the stored thinking blocks and their signatures. Anthropic's "Prefix checks on thinking blocks" says the check "looks only at content, not at sessions, IDs, or users"; nothing is said of two organisations | The thinking blocks are left out when the key is not the one that made them, or a change of payer starts a new conversation. Either changes sections 4 and 6 |
-| T3 | **Used-up credit**: the status, type and message Anthropic answers (read: a message that starts "Your credit balance is too low"; its status is not stated) | P5 is dropped or rewritten on what is seen |
-| T4 | Listing the models: a revoked key answers 401, an accepted one 200, and the request is not billed | The check uses another free request, or the paid one of Q5 |
-| T5 | A key whose workspace is archived, or that may not use the model: 401 or 403 | The row of section 6.1 follows what is seen |
-| T6 | Parameter Store's limits for this use: how many standard parameters an account holds, and how many reads a second | Read at the plan; expected far above ten calendars |
+| # | What | Found on 2026-12-03 | Still owed, and what it could change |
+|---|---|---|---|
+| T1 | `ssm:PutParameter` and `ssm:DeleteParameter` on a `SecureString` with the default key need no `kms` statement in the role | **Tried and it holds**, in a stack of its own in `eu-north-1`, made and deleted in the trial: a function whose role held `ssm:PutParameter`, `ssm:GetParameter` and `ssm:DeleteParameter` on `parameter/<stack>/calendar-anthropic-keys/*` and nothing else put a `SecureString`, overwrote it, read it decrypted and deleted it. **The same role was refused** (`AccessDeniedException`) a put and a read of `/<stack>/anthropic-api-key`, the global key's name, and a put under `/<stack>/calendar-anthropic-keys-other/`, a path that only starts alike: the wildcard of section 10.1 reaches the calendars' keys and nothing beside them | Nothing |
+| T2 | A conversation begun under one Anthropic account is accepted under another | **Read, and it settles the point**: Anthropic's "Preserved thinking", "Accounts and cloud platforms": the thinking blocks of `claude-sonnet-5-5` "work only in the account that produced them or a linked one. In any other account, the API drops them, with no error"; an account is an organisation. So the request succeeds, and Claude answers without the reasoning it made under the other account (section 4.5) | To be seen once with two accounts. Nothing of the design depends on it any more |
+| T3 | Used-up credit: the status, type and message Anthropic answers | **Read only**: the message "Your credit balance is too low to access the Anthropic API…" ("API credits"); its status and type are not stated | The trial with an account without credit. Until then P5 is built on the message's first words, and a shape that differs ends as "unavailable": no move to the global key and no mail, the safe failure |
+| T4 | Listing the models: a refused key answers 401, an accepted one 200, and the request is not billed | **Tried**, with the SDK `@anthropic-ai/sdk` 1.12.0. A key that never existed and **a key that was made and then deleted in the Console**: both 401 `authentication_error`, "invalid x-api-key", for the list of models and for a message alike, so the two cannot be told apart, and need not be. **An accepted key: 200.** The answer of the list carries no token count; that it is not billed is Anthropic's word, not seen in an invoice | An account without credit: whether the list of models still answers 200 there, which is what Q5 turns on |
+| T5 | A revoked key; a key that may not use the model | **Tried**: a revoked key answers 401, as T4, so the first row of section 6.1 holds. A key that may not use the model (403) was not tried | The 403 row of section 6.1 follows what is seen |
+| T6 | Parameter Store's limits | **Read**, "AWS Systems Manager endpoints and quotas": 10 000 standard parameters an account and Region; 40 reads a second, 3 puts and 3 deletes a second, at the default throughput, which is free. Far above what ten or a hundred calendars ask | Nothing |
+
+**What a release without the trials rests on.**
+
+- **T3 stays unseen until an account runs out of credit.** If Anthropic's answer is not the one
+  read, that calendar's assistant says "not available", the global key does not step in and no
+  mail leaves, until the code is corrected on what the log shows. Nothing else is affected.
+- **T4 and T5**: the check in Settings is the free one (Q5 as agreed). It tells an accepted
+  key from a revoked one, which the trials showed.
+
+**Also seen**, with one account's two keys, in a conversation of the application's shape (the
+instructions with their cache mark, a tool, four steps, the key changed at every step): each
+step was accepted, and the second key read from the cache what the first had written. The
+cache is the organisation's, not the key's. No answer carried a thinking block at the effort
+`low`, so this says nothing of T2.
 
 ---
 
