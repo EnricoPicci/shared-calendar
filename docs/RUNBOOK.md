@@ -6,7 +6,7 @@ key and alarm, the one-time
 setup done during plan step 11 that is easy to forget, what to tell a person about their
 password (section 6), and the day-to-day of several calendars: a super-user made and removed, a
 deletion that is stuck, an account left over, a daily mail that did not start, the daily deletion of old appointments (section 7). What to do when personal data may have been exposed is section 8. The
-release of several calendars, `v4.0.0`, is section 2.5, that of the GDPR changes, `v4.2.0`, section 2.6. The tools a machine needs, with their
+release of several calendars, `v4.0.0`, is section 2.5, that of the GDPR changes, `v4.2.0`, section 2.6; the record of each release is in section 5, the latest, `v4.3.1`, in section 5.16. The tools a machine needs, with their
 versions, are in `README.md`, "Prerequisites". The why behind each rule is in `docs/ARCHITECTURE.md` and `CLAUDE.md`. Which AWS
 identity to sign in with (Identity Center user, root, Builder ID) is in `docs/AWS_ACCOUNTS.md`.
 
@@ -2344,6 +2344,32 @@ operator, released the page on the operator's word, and saw no password, token o
 
 **Open:** Y9, the retention's first run, at 03:15 UTC of 2026-12-02: its lines in the log
 group `/aws/lambda/shared-calendar-api-retention` (section 7.6), `outcome` `done`.
+
+### 5.16 The page on a phone, `v4.3.1` (`docs/PAGE_PHONE_PLAN.md` step p5, `docs/ASSISTANT_PHONE_PLAN.md` step a3, 2026-12-03)
+
+The page alone, at `28a7a41` on `main`; the API unchanged since `v4.2.0` (section 5.15). Two
+plans in one release: the assistant's panel on a phone (every field's text at 16 px, the panel
+above the keyboard) and four changes to the page (one way to close the assistant, an eye beside
+every password, the week opening on today, the top of the week staying while the hours scroll).
+Who did what: the Product Owner looked at every step on their iPhone against the local stack,
+gave the word for the release and looked at the deployed page; the session ran the checks and
+the deploy, and saw no password, token or address.
+
+- **The lane: full**, not fast: `frontend/tests/walk/levels.mjs`, the walk runner's, changed
+  (a new view file needs its row there), so `npm run deploy -w frontend` asked for both stamps.
+- **The release's walk**, `npm run walk -w frontend -- release`: 543 yes in 7 minutes; checks
+  230 and 230a are the deployed page's only. Before it, the walk of the mail of two dates was
+  mended: check 52 now waits for the mail it sends, which could arrive after the reset that
+  follows the walk (`28a7a41`).
+- **`DYNAMODB_PORT=8002 npm run verify`** at `28a7a41` on a clean tree: 3219 back-end unit
+  tests, 706 shared, 368 in the journeys, 144 of the page's journeys, 3980 of the page's unit
+  tests.
+- **The deploy**: two first attempts stopped at reading the API's stack, before any change, the
+  terminal having no `AWS_PROFILE` (section 1, item 3); the third, with it, `No changes to
+  deploy` for the hosting, the files uploaded, the four checks `PASS`.
+- **The Product Owner's look** at the deployed page on the iPhone: fine.
+- Released as `v4.3.1`: the tag on this record's commit (`README.md` "Versions"), pushed with
+  `main` and with `v4.3.0`, the fast lane's baseline, tagged before and not pushed until then.
 
 ## 6. A person's password: what to tell them
 

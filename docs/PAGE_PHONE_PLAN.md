@@ -1,6 +1,6 @@
 # Shared Calendar: four changes to the page, found on an iPhone (plan)
 
-**Version:** v9 (2026-12-03): the mail left by `3-5-mail`, found and fixed (p4's note). v8 (2026-12-02): step p4 done, its note under its row; p1 to p4 done. v7 (2026-12-02): step p3 done, its note under its row; the release's lane, a decision (section 5). v6 (2026-12-02): step p2 done, its note under its row. v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
+**Version:** v10 (2026-12-03): p5 and the release done, `v4.3.1`; the plan is finished (section 5). v9 (2026-12-03): the mail left by `3-5-mail`, found and fixed (p4's note). v8 (2026-12-02): step p4 done, its note under its row; p1 to p4 done. v7 (2026-12-02): step p3 done, its note under its row; the release's lane, a decision (section 5). v6 (2026-12-02): step p2 done, its note under its row. v5 (2026-12-02): step p1 done, its note under its row. v4 (2026-12-02): the Product Owner chose D1 yes, D2 move, D3 yes, and that p1 to
 p4 run without stops, each its own commit. v3 (2026-12-02): step p0 done, its note under the step; two findings for p4.
 v2 (2026-12-02): step p0 added, pictures of the page after the changes before
 anything is built. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
@@ -295,6 +295,12 @@ One release for both plans, on the Product Owner's word, after p5:
    staying, the assistant with the keyboard up (a2), collapsed by its head.
 4. The record: `docs/RUNBOOK.md` and the README's row name both plans;
    `docs/ASSISTANT_PHONE_PLAN.md` a3 and this plan's p5 marked done.
+
+*Done (2026-12-03):* p5, the release's walk at `28a7a41`, 543 yes. The full lane, as item 1
+found: `verify` green, then `npm run deploy -w frontend`, which in that lane tags nothing; the
+tag `v4.3.1` was put by hand on the record's commit. The deploy needed `AWS_PROFILE` in its
+terminal (`docs/RUNBOOK.md` section 1). The Product Owner's look on the iPhone at the deployed
+page: fine. The record: `docs/RUNBOOK.md` section 5.16, `README.md` "Versions".
 
 ---
 

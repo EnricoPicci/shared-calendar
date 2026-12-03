@@ -1,6 +1,6 @@
 # Shared Calendar: the assistant's page on a phone (plan)
 
-**Version:** v6 (2026-12-02): step a2 done and seen on the iPhone; the release (a3) waits, on the Product Owner's word, for another set of changes to the page. v5 (2026-12-02): step a2 done but the look on the iPhone, its note under the step. v4 (2026-12-02): step a1 done, its note under the step. v3 (2026-12-02): step a0 done, its note under the step. v2 (2026-12-02): the Product Owner chose D1 every field, D2 yes, D3 beside (section 8), and asked for pictures of the page after the changes before anything is built: step a0. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
+**Version:** v7 (2026-12-03): a3 done, released with `docs/PAGE_PHONE_PLAN.md` as `v4.3.1`; the plan is finished. v6 (2026-12-02): step a2 done and seen on the iPhone; the release (a3) waits, on the Product Owner's word, for another set of changes to the page. v5 (2026-12-02): step a2 done but the look on the iPhone, its note under the step. v4 (2026-12-02): step a1 done, its note under the step. v3 (2026-12-02): step a0 done, its note under the step. v2 (2026-12-02): the Product Owner chose D1 every field, D2 yes, D3 beside (section 8), and asked for pictures of the page after the changes before anything is built: step a0. v1 (2026-12-02): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/21-assistant-on-phone/phone-a01-plan-the-assistant-page-on-a-phone.md`, with its
 two pictures `IMG_6361.PNG` and `IMG_6362.PNG` (an iPhone 15, Safari, Italian, the keyboard open).
 **Governed by:** `docs/FRONTEND_ARCHITECTURE.md` section 6.1 (the assistant's panel). On any
@@ -175,6 +175,9 @@ and the field are all in view with the keyboard open.
   the Product Owner's iPhone against the local stack: all good.
 - **a3. The record and the release.** Section 5, a3; on your word. Held back by the Product
   Owner until another set of changes to the page is ready, to be released with it.
+  *Done (2026-12-03):* released with the four changes of `docs/PAGE_PHONE_PLAN.md`, by the full
+  lane (that plan's section 5), as `v4.3.1`; seen on the iPhone at the deployed page. The record:
+  `docs/RUNBOOK.md` section 5.16, `README.md` "Versions".
 
 ---
 
