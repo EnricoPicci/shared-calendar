@@ -1,0 +1,316 @@
+# Shared Calendar: an Anthropic API key per calendar (plan)
+
+**Version:** v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
+**Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v4), the design this plan builds, and
+through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
+win and this plan is fixed. Each step writes what it built into the documents the design's
+section 15 names.
+
+---
+
+## 1. In short
+
+- Twelve steps, **ck0** to **ck11**, on the branch `calendar-api-keys`. Nothing is deployed
+  before ck11.
+- First the facts nobody has seen (**ck0**), then pictures of the page (**ck1**). Both can
+  change the design, so they come before any code.
+- Then the back end, from the inside out: the contract (**ck2**), the switch (**ck3**), the key
+  (**ck4**), who pays (**ck5**), the mail of a failing key (**ck6**), which calendars the
+  assistant works on (**ck7**).
+- Then the page: its services (**ck8**), its screens (**ck9**).
+- Then privacy (**ck10**) and one release, `v4.4.0` (**ck11**).
+- **Four sittings, not twelve** (section 4): ck0 and ck1 each end with a decision; ck2 to ck8
+  run in a row, with one stop after ck5; ck9, ck10 and ck11 each wait for the Product Owner's
+  word.
+
+---
+
+## 2. What the steps rest on
+
+- **The design's decisions**, D1 to D12 and P1 to P11, all decided
+  (`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 2).
+- **Two facts that could change the design** (its section 13.1): whether a conversation begun
+  under one Anthropic account is accepted under another (T2), and what Anthropic answers when
+  the credit is used up (T3). ck0 tries them. ck5 is not started before ck0 is done.
+- **The lawyer's answer** on data of one calendar under another Administrator's Anthropic
+  account (its section 12). It may come late. If it is "no", the stricter rule of the design's
+  section 16 replaces D9: a change of ck5 and ck7 alone, with their tests and texts. The release
+  waits for the answer; the steps before it do not.
+- **The lanes.** The change reaches `shared/`, the back end, a template and `shell.ts`: the
+  release is by the full lane, for the API and then for the page.
+
+---
+
+## 3. The steps
+
+Each step names what it builds, the files it reaches, and what the Product Owner looks at or
+decides at its end. The files are the plan's best reading of the code today; a step that finds
+more says so in its report.
+
+### ck0. The facts
+
+Try T1 to T6 of `docs/CALENDAR_KEYS_ARCHITECTURE.md` section 13.1, and write what was seen into
+that section, as `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 14.1 did.
+
+- **T2, T3, T4, T5** need a real Anthropic key and cost a few cents: a script in the session's
+  scratch folder, run on the Product Owner's word. T3 needs a throw-away Anthropic account whose
+  credit is used up, or nearly; T5 a key that was revoked.
+- **T1** needs AWS: a small stack of its own (one function whose role holds the three `ssm`
+  actions on a test path and no `kms` statement), deployed and deleted in the step. **It creates
+  and deletes resources in the AWS account: it runs only when the Product Owner says so in that
+  request.**
+- **T6** is read in AWS's documentation.
+
+No file of the code changes. The design is corrected on what is found, and this plan after it.
+
+**The Product Owner does first:** makes the throw-away Anthropic account, with a little credit
+and a second key to revoke. **Decides at the end:** Q5 of the design (the free check, or the
+check that asks Claude for one word), on what T3 and T4 showed; and, if T2 does not hold, which
+of the two ways out the design names.
+
+### ck1. The pictures
+
+Pictures of the page as it will be, before any view is built (`.claude/rules/screen-changes.md`):
+a script in the session's scratch folder, against the local stack, adds the planned markup and
+style for the picture only. Into `prompts/23-calendar-api-keys/`, at a phone's width and a
+desktop's, in English, and in Italian where the words are new:
+
+1. Settings, the part "Assistant", for the Administrator: no key, the field, the box, the
+   switch read-only;
+2. the same with a key set: "ending in …abcd", the check's result, Replace, Remove;
+3. the same for a super-user: the switch as something to change;
+4. the part in the state "not available": no key, the switch off;
+5. All calendars, with the column "Assistant" and its four values;
+6. a calendar's screen without the panel, and the open panel with its line "…under the Anthropic
+   account of this calendar's Administrator".
+
+No file of the repository changes but the pictures. It needs the local stack up, started by the
+Product Owner.
+
+**Decides at the end:** the layout, and Q6 of the design: the words, in both languages.
+
+### ck2. The contract
+
+In `shared/`, with its tests: the two error codes (`assistant_off`, `assistant_key_refused`) in
+`src/api.ts`; the rule of a key as typed; the bodies of the key's route and of the switch's;
+`CalendarAssistant` and the check's answer; `assistant` on `MyCalendar` and on `CalendarSummary`.
+A new file under `src/assistant/` or `src/calendar/`, re-exported from `src/index.ts`.
+
+The back end and the page are made to compile with the new fields, answering fixed values
+until ck3: no behaviour changes.
+
+### ck3. The switch
+
+The back end knows, per calendar, whether it has the assistant. Nothing uses it yet.
+
+- `backend/src/lib/calendarDb.ts`: the two attributes on the calendar's item, absent read as the
+  design's section 9 says; `setGlobalKeyAllowed`; `createCalendar` writes the switch off.
+- New handlers, through the gate: `getCalendarAssistant.ts` (`GET …/assistant`, in the function
+  `read`) and `setGlobalKeyAllowed.ts` (`PUT …/assistant/global-key`, in `calendarWrite`, a
+  super-user alone).
+- `backend/src/lib/me.ts` and `listCalendars.ts`, `createCalendar.ts`: the new field of their
+  answers.
+- `backend/template.yaml` (two events), `eslint.config.js` (`FUNCTION_ROUTES`,
+  `GATED_HANDLERS`), the two entry files, `backend/scripts/local-seed.sh` (the seeded calendars
+  with the switch on).
+- Unit tests by link; journeys: the switch by a super-user and refused to the Administrator, a
+  new calendar off, the two answers. The journeys' pages under `docs/journeys/`.
+- `docs/ARCHITECTURE.md` sections 4, 5.3 and 7.1; `backend/CLAUDE.md`.
+
+### ck4. The key
+
+A key can be saved, replaced, removed and checked. The assistant does not use it yet.
+
+- `backend/docker/fake-parameters.mjs` and its service in `docker-compose.yml`;
+  `backend/src/lib/parameters.ts`: `SSM_ENDPOINT`, a put and a delete beside the read.
+- `backend/src/lib/anthropic.ts`: the check of a key (the list of models, or what ck0 chose);
+  the fake Claude answers it by the key it is called with.
+- `calendarDb.ts`: `setAssistantKey`, `removeAssistantKey`.
+- The new function `assistantKey`: its entry, its three handlers (`setAssistantKey.ts`,
+  `removeAssistantKey.ts`, `checkAssistantKey.ts`), its role in `backend/template.yaml` with
+  the three `ssm` actions on the path; the eraser's `ssm:DeleteParameter` and its delete of the
+  parameter.
+- **The exception to "no wildcard"**: `backend/tests/unit/lint/iam.test.ts` allows the one ARN
+  for the named `ssm` actions and shows a wider one refused; the root `CLAUDE.md`'s IAM rule
+  gains its sentence.
+- Unit tests; journeys: saved, refused by Anthropic, replaced, removed, checked in its four
+  answers, a User and a stranger refused, a deleted calendar's parameter gone. Their pages.
+- `docs/ARCHITECTURE.md` sections 4, 7.1, 7.2 and 8; `docs/COMMANDS.md` (the stand-in, the
+  restart it asks for); `docs/FOLDER_STRUCTURE.md`; `backend/CLAUDE.md`.
+
+The local stack gains a container and `local:api` a variable: the Product Owner restarts both
+when the step asks.
+
+### ck5. Who pays
+
+The assistant uses the payer's keys. This is the step that changes what a person meets.
+
+- `backend/src/lib/anthropic.ts`: a request is given the keys to try; a client and a memory per
+  key; the two new readings of a failure (403, the credit balance, as ck0 saw them); the second
+  try with the global key, when the time left allows it.
+- `backend/src/assistant/`: the payer chosen for a message (the design's section 4.1), kept on
+  `META` (`backend/src/lib/assistantDb.ts`, `payerCalendarId`), read by `continue` and by the
+  confirmation; `assistant_off`; a `continue` whose payer is gone ends the conversation. The
+  three handlers that ask Claude pass on what they read.
+- `backend/template.yaml`: `ssm:GetParameter` on the path for `assistant` and `confirmProposal`.
+- The log line's three fields (the design's section 14).
+- The fake Claude: a key that is refused, over its spending limit, out of credit, over its rate
+  limit.
+- Unit tests of every row of the design's sections 4.1 and 6.1; journeys: an own key that
+  answers; each failure with the switch on and off; Anthropic down with the switch on; a
+  calendar without the assistant refused; a person with none; a super-user on the global key;
+  `continue` and `confirm` on their message's key. Their pages.
+- `docs/ARCHITECTURE.md` sections 4, 5.4, 7.1 and 7.3; `docs/CONVERSATIONAL_ARCHITECTURE.md`
+  sections 6, 6.1, 7.2, 9, 10.1 and 11; `backend/CLAUDE.md`.
+
+### ck6. The mail of a failing key
+
+As the design's section 6.4: a spending limit, used-up credit or a refused key mails the
+calendar's Administrator and the super-users, at once.
+
+- The new function `keyAlert`, no route: `backend/src/handlers/keyAlert.ts`, its event in
+  `backend/src/lib/mailerEvent.ts`, its start in `backend/src/lib/lambdaInvoke.ts`; in
+  `backend/template.yaml`, at the mail stage `on` only, the function with its role (the mailer
+  alone) and the right of `assistant` and `confirmProposal` to start it, and it alone.
+- The core starts it when a key fails for one of the two reasons, once per key and reason in
+  ten minutes for each container; a failed start never fails the request.
+- `backend/src/handlers/mailer.ts`: the kind `key_alert`; `backend/src/lib/mailDb.ts`: its mark,
+  and the eraser's delete of a deleted calendar's.
+- `shared/src/mail/texts.*.ts`: the mails of the design's table, in both languages.
+- Unit tests; journeys in `mail.test.ts` (the design's section 13). Their pages.
+- `docs/ARCHITECTURE.md` sections 4, 5.5 and 7.1; `docs/EMAIL_ARCHITECTURE.md`;
+  `docs/COMMANDS.md`; `backend/CLAUDE.md`.
+
+**Looks at the end:** the mails at the fake mail, in English and in Italian.
+
+### ck7. Which calendars the assistant works on
+
+- `backend/src/assistant/tools/run.ts` (`checkRequest`): a calendar without the assistant is
+  answered with its own result, before any handler; a super-user is not checked.
+  `listMyCalendars.ts`: the mark. `confirm.ts`: a change in such a calendar is `refused` with
+  `assistant_off`.
+- `backend/src/assistant/prompt.ts`: the two sentences. **The mark of the instructions changes,
+  which ends the conversations in progress at the deployment.**
+- `shared/src/assistant/texts.*.ts`: the outcome's words, in both languages.
+- The fake Claude's answers and the journeys: a read and a change asked on a calendar without
+  the assistant; a proposal confirmed after its calendar lost the assistant; a super-user on
+  such a calendar. Their pages.
+- The evaluation's new requests are written, not run: the paid run is ck11's.
+- `docs/CONVERSATIONAL_ARCHITECTURE.md` sections 3, 5.5, 7.3, 8 and 12.3;
+  `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1.
+
+### ck8. The page's services
+
+`frontend/src/services/`: a new `assistant-settings.service.ts` with its types, for the five
+routes; `me.types.ts` and `calendars.types.ts` with the new fields; `assistant.service.ts`
+answers `assistant_off` as an outcome of its own. Unit tests, and the front end's integration
+tests against the local API. `docs/FRONTEND_SERVICES.md`.
+
+### ck9. The page's screens
+
+As the pictures of ck1 were agreed.
+
+- Settings: the part "Assistant" (`settings.view.ts` or a view of its own, its logic object and
+  model, `index.html`, `style.css`), with the check asked each time the part is opened.
+- All calendars: the column.
+- The panel: hidden where the design's section 11 says, and its line by the payer of the
+  screen; `shell.ts` mounts it or not from `GET /me`.
+- `frontend/src/texts/`: every new word, in both languages.
+- Unit tests; the walk: new checks for both roles, the super-user, both widths, Italian.
+- `docs/FRONTEND_ARCHITECTURE.md`, `docs/FRONTEND_WALK.md`.
+
+**Looks at the end:** the three places on the local page, on a desktop and on the iPhone
+(`npm run dev -w frontend -- --lan`).
+
+### ck10. Privacy
+
+- The privacy notice's paragraph on the assistant and the box's sentence, as the lawyer leaves
+  them, in both languages (`frontend/src/texts/`).
+- `docs/GDPR_REGISTER.md` sections 4 and 5, `docs/GDPR_ANALYSIS.md`: the case of an own
+  account, and of one calendar's data under another's account.
+- `docs/RUNBOOK.md`: what the operator tells an Administrator who asks for a key or for the
+  switch.
+
+**The Product Owner does:** gives the lawyer the design's section 12, as early as ck0, and
+brings the answer here. A "no" to D9 reopens ck5 and ck7 (section 2).
+
+### ck11. The release, `v4.4.0`
+
+On the Product Owner's word, each deploy named in the request that starts it.
+
+1. The evaluation with the real model, its cost said and agreed first.
+2. The whole set on the committed tree: the back end's and the front end's `verify`, the
+   release's walk.
+3. The API's deploy, then the smoke test, with its new checks (a throw-away calendar, a refused
+   key, the switch). The global key stays as it is: `npm run assistant-key` is not run.
+4. The page's deploy, by the full lane.
+5. **The switch, calendar by calendar**: it is on for every calendar that exists. The Product
+   Owner turns off those that should pay for themselves.
+6. A look at the deployed page: a key saved with a real Anthropic key in a test calendar, a
+   message paid by it, the key removed. With the used-up key of ck0 in its place: the mail of a
+   failing key, at once.
+7. The record: `docs/RUNBOOK.md`, the README's row, the tag `v4.4.0` on the record's commit,
+   the branch merged into `main`.
+
+---
+
+## 4. The rhythm
+
+The root `CLAUDE.md` ("Working rhythm") asks for one step at a time, a stop for review after
+each, and a commit only when asked. **For this plan only, the Product Owner decided otherwise on
+2026-12-03**, as for p1 to p4 of `docs/PAGE_PHONE_PLAN.md`:
+
+| Sitting | Steps | It ends with |
+|---|---|---|
+| 1 | ck0, the facts | the Product Owner's decisions on what was found. ck1 may go before it: the pictures do not depend on the facts |
+| 2 | ck1, the pictures | the Product Owner's yes on the layout and the words |
+| 3 | **ck2 to ck8, in a row** | one stop after ck5, then one report after ck8 |
+| 4 | ck9, ck10, ck11 | each on the Product Owner's word: the look on the iPhone, the lawyer's answer, every deploy |
+
+**The run of ck2 to ck8.**
+
+- It starts only when ck0 is done and its findings are in the design: ck5 builds on them.
+- Each step runs the checks its files ask for (`npm run check`), writes its "as done" note
+  under its heading here, and **is committed on its own**; the next step starts. Nothing is
+  pushed.
+- **One stop, after ck5**: the step where what a person meets changes, and the one the lawyer's
+  answer could reopen. The Product Owner reads its report and says go on.
+- The run also stops, at any step, on a check that stays red after a reasonable fix, on the code
+  proving the design or this plan wrong, and on anything that asks for a decision.
+- **The local stack.** ck4 and ck6 each add a function and need the local stack restarted. The
+  run asks before each restart, unless the Product Owner gives the go-ahead for the whole run
+  when it starts.
+- It ends after ck8 with one report: what each step built, its checks and their results, what
+  was found in the code, and what to look at.
+
+**What this costs**: a mistake in an early step is seen after later steps were built on it. Each
+step's own journeys catch what is wrong in the code; a wrong idea is caught at the stop after
+ck5 or at the end.
+
+---
+
+## 5. What can go wrong
+
+| Risk | What the plan does |
+|---|---|
+| T2 does not hold: Anthropic refuses a conversation begun under another account | Found in ck0, before any code. The design names two ways out; ck5 builds the one chosen |
+| The lawyer says no to D9 | The stricter rule, in ck5 and ck7 alone; the release waits for the answer |
+| `sam local` stalls with one more function (it did at 37 functions, and at a new function's first container) | ck4 adds a function with routes, `assistantKey`; ck6 one without, `keyAlert`, which `local:lambda` serves. Each step's report says how `local:api` and `local:lambda` started; a stall is looked at there, not worked around in a later step |
+| A step's journeys empty or disturb the local tables | Each new journey makes its own calendars and removes them, as `calendar-life.test.ts` does |
+| The instructions change (ck7) and the evaluation is not run until ck11 | As in the multi-calendar plan: the requests are written with the step, the paid run is the release's, and a failure there reopens ck7 |
+
+---
+
+## 6. The decisions
+
+Taken by the Product Owner on 2026-12-03: D1 to D8 in the brief, D9 to D11 in the clarification
+round, P1 to P6 at the review of the design, D12 and P7 to P11 after it (`docs/CALENDAR_KEYS_ARCHITECTURE.md` sections 2
+and 18); the rhythm of section 4.
+
+Still to take, each at its step:
+
+- **ck0:** Q5, the free check or the paid one; the way out if T2 does not hold.
+- **ck1:** Q6, the words; the layout of the three places.
+- **ck10:** what the lawyer asks for.
+- **ck11:** which calendars keep the switch on.
