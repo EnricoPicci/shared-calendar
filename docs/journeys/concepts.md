@@ -851,6 +851,28 @@ The eraser does the same for each person whose last link goes with a deleted cal
 leave that one call out. The journeys prove the deletion: no account for the address, a sign-in refused. The
 sign-out is exercised by no journey.
 
+## A calendar's own key in the journeys
+
+A calendar may have an Anthropic API key of its own (`docs/CALENDAR_KEYS_ARCHITECTURE.md`
+section 7). In the cloud the key is kept in AWS Systems Manager Parameter Store and Anthropic is
+asked whether it accepts it. The local stack calls neither; two pieces stand in
+(`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 13):
+
+- **The fake Parameter Store** (`backend/docker/fake-parameters.mjs`, port 9231) answers the
+  three calls the functions make, `PutParameter`, `GetParameter` and `DeleteParameter`, and
+  keeps the values in memory until the container stops. A journey never reads a key from it:
+  `keyIsStored()` asks only whether it holds a key under a calendar's identifier, and
+  `forgetStoredKey()` makes it forget that one key.
+- **The fake Claude** ([its own section](#the-fake-claude)) answers the check of a key, the
+  list of models, by the key it is called with: a key that ends in `refused` is answered as
+  Anthropic answers a key it does not know (`401`), one that ends in `unreachable` as Anthropic
+  overloaded (`529`), any other is accepted.
+
+The keys of the journeys are made up, such as `sk-ant-fake-key-of-studio-bruno-Ab12`: they have
+the shape of a key and are none. What the API answers and the table keeps of a key is its last
+four characters (`endsWith`), the moment it was saved, and in the table who saved it; never the
+key.
+
 ## Mail in the journeys
 
 The local stack sends no real mail. Two pieces stand in for the cloud

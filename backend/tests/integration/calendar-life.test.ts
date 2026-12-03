@@ -35,6 +35,7 @@ import {
   setPasswordOf,
   signIn,
   subOf,
+  keyIsStored,
   waitForMails,
   type ApiResponse,
   type FakeMail,
@@ -130,6 +131,8 @@ const calendars = async (): Promise<Summary[]> => {
 };
 const listed = async (calendarId: string) => (await calendars()).find((calendar) => calendar.calendarId === calendarId);
 const invitationPath = (calendarId: string) => `/calendars/${calendarId}/administrator/invitation`;
+// A key the fake Claude accepts: it is no key of Anthropic's.
+const OWN_KEY = 'sk-ant-fake-key-of-a-calendar-to-delete';
 const deletion = (calendarId: string, token: string, name: string) => api('DELETE', `/calendars/${calendarId}`, token, { name });
 const linksOf = (personId: string) => queryCalendarPartition(`PERSON#${personId}#LINK`);
 const busyOf = (personId: string) => queryCalendarPartition(`PERSON#${personId}#BUSY`);
@@ -402,7 +405,7 @@ describe('the life of a calendar: created, renamed, deleted, and nothing of it l
     expect(await api('GET', calendarPath('/settings', two.id), carlaToken)).toEqual(CALENDAR_NOT_FOUND);
   });
 
-  it('5. the first calendar is filled a little: a type, a window, a pattern, its settings, two Users invited who accept, two appointments booked and one cancelled', async () => {
+  it('5. the first calendar is filled a little: a type, a window, a pattern, its settings, a key of its own for the assistant, two Users invited who accept, two appointments booked and one cancelled', async () => {
     const call = async (method: string, rest: string, token: string, body: unknown, expected: number): Promise<Record<string, unknown>> => {
       const res = await api(method, calendarPath(rest, one.id), token, body);
       expect(res.status, `${method} ${rest}`).toBe(expected);
@@ -414,6 +417,9 @@ describe('the life of a calendar: created, renamed, deleted, and nothing of it l
     one.patternId = (await call('POST', '/patterns', one.adminToken, pattern, 201)).patternId as string;
     await call('PUT', '/settings', one.adminToken, { cancellationNoticeHours: 1, minBookingNoticeHours: 1, bookingHorizonDays: 90, maxFutureAppointmentsPerUser: 5 }, 200);
     await call('PUT', '/mail/settings', one.adminToken, { dailyEnabled: false, dailyHour: 6 }, 200);
+    // A key of its own, which the fake Claude accepts: kept in the fake Parameter Store.
+    await call('PUT', '/assistant/key', one.adminToken, { key: OWN_KEY, responsible: true }, 200);
+    expect(await keyIsStored(one.id)).toBe(true);
 
     // Two Users: a person with no account, so with no other calendar, and alice, who has two.
     expect(await idOf(onlyEmail)).toBeUndefined();
@@ -546,7 +552,7 @@ describe('the life of a calendar: created, renamed, deleted, and nothing of it l
     }
   });
 
-  it('9. the eraser is done: GET /calendars no longer lists the calendar, neither table holds an item of it, and its name is free', async () => {
+  it('9. the eraser is done: GET /calendars no longer lists the calendar, neither table holds an item of it, its key is gone, and its name is free', async () => {
     expect(await listed(one.id)).toBeUndefined();
     // One scan of each table for the identifier in a key or as an item's calendar.
     expect(await itemsNaming(one.id)).toEqual({ calendar: [], mail: [] });
@@ -557,6 +563,8 @@ describe('the life of a calendar: created, renamed, deleted, and nothing of it l
     for (const appointmentId of one.appointmentIds) expect(await queryCalendarPartition(`CAL#${one.id}#APPTID#${appointmentId}`)).toEqual([]);
     expect(await getCalendarItem('CALENDARS', one.id)).toBeUndefined();
     expect((await itemsNaming(`CALNAME#${PREFIX.toLowerCase()}`)).calendar.map((item) => item.PK)).toEqual([`CALNAME#${NAME_TWO.toLowerCase()}`]);
+    // The calendar's own Anthropic API key went with it.
+    expect(await keyIsStored(one.id)).toBe(false);
     // Under the persons: no mirror of a link, no booked time.
     for (const personId of [one.adminId, one.onlyId, aliceId]) {
       expect((await linksOf(personId)).filter((link) => link.SK === one.id)).toEqual([]);

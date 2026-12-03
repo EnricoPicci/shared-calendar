@@ -47,7 +47,8 @@ the scripts themselves win, and this document is fixed.
 ## 3. The local stack
 
 - `npm run local:up -w backend`: starts DynamoDB Local, dynamodb-admin (http://localhost:8001),
-  cognito-local, the fake Claude and the fake mail (http://localhost:8025, section 3.5), then
+  cognito-local, the fake Claude, the fake mail (http://localhost:8025, section 3.5) and the
+  fake Parameter Store (section 3.6), then
   seeds them (tables `hello-messages`, `calendar`, `assistant` and `mail`, the first and the last
   two empty; the pool of people, its app client, the group `superuser`; the six people and the
   two calendars of "The local accounts" below, with their links in `calendar`) and writes
@@ -184,7 +185,10 @@ settings), which call Cognito. `MeFunction` has a section of its own too, with t
 emulator's address and the messages table of `POST /hello`. `DeleteCalendarFunction` calls no Cognito and needs none. `Parameters` also holds
 `ERASER_FUNCTION`, the eraser as `local:lambda` names it (`EraserFunction`), which the mailer
 starts after the closing mail of a deleted calendar: the deletion of a calendar needs
-`local:lambda` running, and its closing mail is read in the fake mail.
+`local:lambda` running, and its closing mail is read in the fake mail. For a calendar's own
+Anthropic key, `Parameters` holds `SSM_ENDPOINT` (the fake Parameter Store) and
+`CALENDAR_KEYS_PATH` (`/shared-calendar-local/calendar-anthropic-keys`), and
+`AssistantKeyFunction` has a section of its own with the dummy credentials (section 3.6).
 
 ### 3.3 When the local stack misbehaves
 
@@ -391,6 +395,25 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   declares it: the mailer and the mail's routes). To see the page's "E-mail is not available
   yet.", change it to `off` there by hand, restart `local:api`, and set it back after, with
   another restart; `local:up` also writes it `on` again.
+
+### 3.6 A calendar's own key: the fake Parameter Store
+
+- **The fake Parameter Store**, the service `fake-parameters` of the Docker stack
+  (`docs/ARCHITECTURE.md` section 8), keeps the calendars' own Anthropic keys in the place of
+  AWS Systems Manager Parameter Store, in memory until the container stops: `local:down`, or a
+  restart of the container, loses them, and a calendar whose item still names a key is then
+  checked as "refused" until a key is saved again. http://localhost:9231/names lists the names
+  it holds, never a value. Its log, one line per request with no name and no value:
+  `docker compose logs fake-parameters` (in `backend/`). After a change to
+  `backend/docker/fake-parameters.mjs`: `docker compose restart fake-parameters`.
+- **A stack started before the stand-in existed** needs `npm run local:up -w backend` once
+  more (it starts the new container and writes the two variables into `env.local.json`) and a
+  restart of `local:api` and `local:lambda`, which read that file when they start.
+- **A key to type locally.** With the fake Claude any text shaped like a key is accepted
+  (`sk-ant-` and at least 13 more letters, digits, `-` or `_`), but one that ends in `refused`,
+  which is refused as Anthropic refuses a key it does not know, and one that ends in
+  `unreachable`, which is answered as Anthropic overloaded. Never type a real key into a stack
+  that talks to the fake Claude: nothing needs it.
 
 ## 4. The integration tests and the deploy gate
 

@@ -92,6 +92,30 @@ describe('createCalendar', () => {
     expect(await db.readCalendar(B)).toBeNull();
   });
 
+  it('setAssistantKey writes what is kept of a key over what was kept, removeAssistantKey takes it away, and neither touches a calendar being deleted or one that does not exist', async () => {
+    await makeA();
+    const first = { endsWith: 'wxyz', setAt: NOW, setBy: { id: ADA, role: 'admin' as const }, responsibleAt: NOW };
+    const second = { endsWith: 'abcd', setAt: LATER, setBy: ROOT, responsibleAt: LATER };
+    // What does not belong to the record is not stored, should a caller hand more.
+    expect(await db.setAssistantKey(A, { ...first, key: 'sk-ant-never-stored' } as typeof first)).toBe(true);
+    expect((await db.readCalendar(A))?.assistantKey).toEqual(first);
+    expect(table.get('CALENDARS', A)?.assistantKey).toEqual(first);
+    expect(await db.setAssistantKey(A, second)).toBe(true);
+    expect(await db.readCalendar(A)).toMatchObject({ name: 'Studio Rossi', state: 'active', globalKeyAllowed: false, assistantKey: second });
+    expect(await db.removeAssistantKey(A)).toBe(true);
+    expect('assistantKey' in (await db.readCalendar(A))!).toBe(false);
+    expect(await db.removeAssistantKey(A)).toBe(true);
+
+    await db.setAssistantKey(A, first);
+    await db.markCalendarDeleting(A);
+    expect(await db.setAssistantKey(A, second)).toBe(false);
+    expect(await db.removeAssistantKey(A)).toBe(false);
+    expect((await db.readCalendar(A))?.assistantKey).toEqual(first);
+    expect(await db.setAssistantKey(B, first)).toBe(false);
+    expect(await db.removeAssistantKey(B)).toBe(false);
+    expect(await db.readCalendar(B)).toBeNull();
+  });
+
   it.each(['Studio Rossi', 'STUDIO ROSSI', 'studio rossi'])('a second calendar named %j is refused, calendar_name_taken, and nothing of it is written', async (name) => {
     await makeA();
     const before = table.all().length;

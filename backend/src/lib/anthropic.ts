@@ -241,6 +241,31 @@ const textOf = (content: AnswerContent): string =>
     .map((block) => block.text)
     .join('');
 
+// ── The check of a key ─────────────────────────────────────────────────────────────────────────
+
+// What Anthropic says of a key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.3). `unknown`: it
+// could not be asked, or answered something that is neither a yes nor a refusal of the key.
+export type KeyCheck = 'accepted' | 'refused' | 'unknown';
+
+// The check has a person waiting on a settings page: it gives up long before the route's time ends.
+export const KEY_CHECK_TIMEOUT_MS = 8_000;
+
+/**
+ * Asks Anthropic whether it accepts `key`: one request for the list of models, the first one
+ * alone, which costs nothing. `refused` is Anthropic's 401, the same for a key that was revoked
+ * and for one that never existed. The check says nothing of the account's credit or limits. It
+ * reads ANTHROPIC_BASE_URL alone of the configuration, keeps nothing in memory and never throws.
+ */
+export async function checkKey(key: string): Promise<KeyCheck> {
+  const anthropic = new Anthropic({ apiKey: key, baseURL: process.env.ANTHROPIC_BASE_URL || null, timeout: KEY_CHECK_TIMEOUT_MS, maxRetries: 0 });
+  try {
+    await anthropic.models.list({ limit: 1 });
+    return 'accepted';
+  } catch (err) {
+    return err instanceof Anthropic.AuthenticationError ? 'refused' : 'unknown';
+  }
+}
+
 // ── A step ─────────────────────────────────────────────────────────────────────────────────────
 
 /**

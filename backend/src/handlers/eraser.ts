@@ -1,6 +1,7 @@
 import type { Context } from 'aws-lambda';
 import type { ZodError } from 'zod';
 import { endAccountIfUnlinked } from '../lib/accountEnd';
+import { assistantKeyStoreConfig, removeStoredAssistantKey } from '../lib/assistantKeyStore';
 import { calendarConfig, ERASE_KINDS, eraseCalendarItself, eraseCalendarPage, eraseLink, eraseLinkUnderPerson, linksOfCalendar, readCalendar, type EraseKind } from '../lib/calendarDb';
 import { log } from '../lib/logger';
 import { eraseCalendarMailPage, mailConfig } from '../lib/mailDb';
@@ -79,7 +80,9 @@ class NotDeletingError extends Error {}
 // deletion was asked may have written after its kind was gone through. Then:
 // 3. the calendar's items in the table `mail`: the daily mail's settings, the daily marks, the
 //    counts of invitations;
-// 4. last, the calendar's own item with its name and its lock: until then the calendar is
+// 4. the calendar's own Anthropic API key in Parameter Store, if it has one
+//    (docs/CALENDAR_KEYS_ARCHITECTURE.md section 7);
+// 5. last, the calendar's own item with its name and its lock: until then the calendar is
 //    `deleting`, so a run stopped anywhere can be started again and goes on where it stopped.
 //
 // Everything here can be done twice. A failure is thrown, also when the run has less than
@@ -113,9 +116,10 @@ export const handler = async (event: unknown, context?: Partial<Pick<Context, 'a
   };
 
   try {
-    // Both configurations are read before anything is deleted: a broken deployment deletes nothing.
+    // The three configurations are read before anything is deleted: a broken deployment deletes nothing.
     calendarConfig();
     mailConfig();
+    assistantKeyStoreConfig();
     const calendar = await readCalendar(calendarId);
     if (calendar?.state !== 'deleting') {
       const outcome = calendar ? 'not_deleting' : 'no_calendar';
@@ -157,6 +161,9 @@ export const handler = async (event: unknown, context?: Partial<Pick<Context, 'a
       deleted.mail += page.deleted;
       more = page.more;
     }
+    // The calendar's own Anthropic API key, if it has one: no failure when it has none.
+    inTime();
+    await removeStoredAssistantKey(calendarId);
     went(await eraseCalendarItself(calendarId));
     line('info', { ...fields, outcome: 'erased', deleted, ...accounts, passes });
     return { outcome: 'erased', deleted, ...accounts };

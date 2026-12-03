@@ -1898,14 +1898,20 @@ export async function setPrivacyNotice(calendarId: string, notice: string | null
  * deleted.
  */
 export async function setGlobalKeyAllowed(calendarId: string, allowed: boolean): Promise<boolean> {
+  return updateActiveCalendar(calendarId, 'SET #allowed = :allowed', { '#allowed': 'globalKeyAllowed' }, { ':allowed': allowed });
+}
+
+// One conditional write of the calendar's item, only while it is `active`: false when no calendar
+// has the identifier or it is being deleted.
+async function updateActiveCalendar(calendarId: string, expression: string, names: Record<string, string>, values: Record<string, unknown> = {}): Promise<boolean> {
   const update: TransactItem = {
     Update: {
       TableName: calendarConfig().table,
       Key: calendarKey(calendarId),
-      UpdateExpression: 'SET #allowed = :allowed',
+      UpdateExpression: expression,
       ConditionExpression: '#state = :active',
-      ExpressionAttributeNames: { '#allowed': 'globalKeyAllowed', '#state': 'state' },
-      ExpressionAttributeValues: { ':active': 'active' satisfies CalendarLifeState, ':allowed': allowed },
+      ExpressionAttributeNames: { ...names, '#state': 'state' },
+      ExpressionAttributeValues: { ...values, ':active': 'active' satisfies CalendarLifeState },
     },
   };
   try {
@@ -1915,6 +1921,24 @@ export async function setGlobalKeyAllowed(calendarId: string, allowed: boolean):
     throw err;
   }
   return true;
+}
+
+/**
+ * Writes what a calendar's item keeps of its own Anthropic API key, in the place of what it kept
+ * (docs/CALENDAR_KEYS_ARCHITECTURE.md section 7): never the key, which is in Parameter Store.
+ * Answers false when no calendar has the identifier or it is being deleted.
+ */
+export async function setAssistantKey(calendarId: string, key: AssistantKeyRecord): Promise<boolean> {
+  return updateActiveCalendar(calendarId, 'SET #key = :key', { '#key': 'assistantKey' }, { ':key': toAssistantKey(key) });
+}
+
+/**
+ * Removes what a calendar's item keeps of its own Anthropic API key; a calendar that keeps none
+ * is written all the same, so the call can be repeated. Answers false when no calendar has the
+ * identifier or it is being deleted.
+ */
+export async function removeAssistantKey(calendarId: string): Promise<boolean> {
+  return updateActiveCalendar(calendarId, 'REMOVE #key', { '#key': 'assistantKey' });
 }
 
 /**

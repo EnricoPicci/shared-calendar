@@ -1552,6 +1552,119 @@ Resources:
                 Resource: !GetAtt PeoplePool.Arn
 
   # ---------------------------------------------------------------------------
+  # A calendar's own Anthropic API key (docs/CALENDAR_KEYS_ARCHITECTURE.md sections 7 and 10)
+  # ---------------------------------------------------------------------------
+
+  # The function "assistantKey" (docs/ARCHITECTURE.md section 7.1): the three routes that hold a
+  # calendar's own Anthropic API key, each answered by its own handler, picked by the route key
+  # in src/functions/assistantKey.ts. They are the calendar's Administrator's and a super-user's.
+  #   PUT /calendars/{calendarId}/assistant/key: a key saved, or put in the place of another,
+  #     once Anthropic accepted it.
+  #   DELETE /calendars/{calendarId}/assistant/key: the key removed.
+  #   POST /calendars/{calendarId}/assistant/key/check: whether Anthropic accepts the saved key.
+  # What the role allows: read the calendar table (CalendarReadPolicy: the gate) and write the
+  # calendar's item (CalendarWritePolicy: what the item keeps of the key, never the key); and
+  # three actions of Parameter Store, put, read and delete, on the parameters of the calendars'
+  # keys alone, /<stack>/calendar-anthropic-keys/<calendarId>. That resource ends in a wildcard,
+  # the one written exception to the rule of the root CLAUDE.md: a calendar is data, and its
+  # parameter's name is not known when this file is written. The function cannot read the
+  # platform's key (/<stack>/anthropic-api-key is not under that path), touches nothing of the
+  # tables assistant and mail, reads, creates or ends no account and starts no function. It asks
+  # Anthropic about a key over the network, which needs no permission. Its time is 20 s: the
+  # check gives up after 8.
+  # CALENDAR_KEYS_PATH is the path of the calendars' keys. The endpoints and the local address of
+  # Claude are empty in the cloud: only the local stack fills them.
+  AssistantKeyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: assistantKey.handler
+      Role: !GetAtt AssistantKeyRole.Arn
+      Timeout: 20
+      LoggingConfig:
+        LogGroup: !Ref AssistantKeyLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          CALENDAR_KEYS_PATH: !Sub /${AWS::StackName}/calendar-anthropic-keys
+          SSM_ENDPOINT: ''
+          ANTHROPIC_BASE_URL: ''
+      Events:
+        SetAssistantKey:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /calendars/{calendarId}/assistant/key
+        RemoveAssistantKey:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: DELETE
+            Path: /calendars/{calendarId}/assistant/key
+        CheckAssistantKey:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /calendars/{calendarId}/assistant/key/check
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/functions/assistantKey.ts
+
+  AssistantKeyLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-assistantKey
+      RetentionInDays: 14
+
+  AssistantKeyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+        - !Ref CalendarWritePolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${AssistantKeyLogGroup}:log-stream:*
+        - PolicyName: keep-calendar-keys
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssm:PutParameter
+                  - ssm:GetParameter
+                  - ssm:DeleteParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/calendar-anthropic-keys/*
+
+  # ---------------------------------------------------------------------------
   # The assistant (docs/ARCHITECTURE.md section 4, "The assistant's routes")
   # ---------------------------------------------------------------------------
   # Two functions for a person's conversation with the assistant: AssistantFunction, which talks
@@ -2229,11 +2342,14 @@ Resources:
   # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4): read the account's groups, since a
   # super-user's account is never ended (AdminListGroupsForUser), sign the person out everywhere
   # (AdminUserGlobalSignOut) and delete the account (AdminDeleteUser). It cannot read an account's
-  # address or names, send a mail or start a function.
+  # address or names, send a mail or start a function. In Parameter Store: delete the calendar's
+  # own Anthropic API key (ssm:DeleteParameter on the parameters of the calendars' keys alone,
+  # the written exception to "no wildcard" that AssistantKeyRole explains); it cannot read a key.
   # Its time: 900 s, the most Lambda allows, since a calendar of several years is many pages; a run
   # that has little time left stops itself and throws, and the retry goes on where it stopped.
-  # SKIP_GLOBAL_SIGN_OUT is for local development only, as for the removal of a User. The
-  # endpoints are empty in the cloud: only the local stack fills them.
+  # SKIP_GLOBAL_SIGN_OUT is for local development only, as for the removal of a User.
+  # CALENDAR_KEYS_PATH is the path of the calendars' keys. The endpoints are empty in the cloud:
+  # only the local stack fills them.
   EraserFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2253,6 +2369,8 @@ Resources:
           COGNITO_ENDPOINT: ''
           # Local development only, as for the removal of a User.
           SKIP_GLOBAL_SIGN_OUT: ''
+          CALENDAR_KEYS_PATH: !Sub /${AWS::StackName}/calendar-anthropic-keys
+          SSM_ENDPOINT: ''
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2316,6 +2434,13 @@ Resources:
                   - cognito-idp:AdminUserGlobalSignOut
                   - cognito-idp:AdminDeleteUser
                 Resource: !GetAtt PeoplePool.Arn
+        - PolicyName: delete-calendar-key
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:DeleteParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/calendar-anthropic-keys/*
 
   # The invitation function (docs/MULTILANGUAGE_ARCHITECTURE.md section 7), at MailStage 'on' only,
   # where Cognito sends mail. Cognito calls it before it e-mails an invitation or the code of a

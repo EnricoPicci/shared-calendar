@@ -27,7 +27,8 @@ Paths in this file are relative to `backend/`.
   `calendar.test.ts` (the calendar's journeys), `two-administrators.test.ts` (two calendars
   whose Administrators must learn nothing of each other; it empties no table),
   `calendar-assistant.test.ts` (a calendar's assistant: who reads it, who sets the
-  platform's key; it empties no table and leaves the second seeded calendar as it was),
+  platform's key, a key of its own saved, replaced, checked and removed, with the fake
+  Parameter Store; it empties no table and leaves the second seeded calendar as it was),
   `calendar-life.test.ts` (calendars created, renamed and deleted, with the closing mail and
   the eraser; it empties no table, and its calendars are gone at its end),
   `retention.test.ts` (old appointments and events written by hand and the retention run; it
@@ -41,7 +42,8 @@ Paths in this file are relative to `backend/`.
   `tests/unit/scripts/`).
 - `docker/`: files for the local stack (`cognito-local-config.json`; `fake-claude.mjs`, the
   fake Claude, whose answers are `tests/integration/fake-claude/answers.json`:
-  `docs/ARCHITECTURE.md` section 8; `fake-mail.mjs`, the fake mail, a stand-in for SES).
+  `docs/ARCHITECTURE.md` section 8; `fake-mail.mjs`, the fake mail, a stand-in for SES;
+  `fake-parameters.mjs`, the fake Parameter Store, which keeps the calendars' own keys).
 - Generated, git-ignored: `env.local.json`, `.cognito/`, `.aws-sam/`, `.verify-ok`, `coverage/`.
 
 ## `src/lib/`
@@ -146,8 +148,16 @@ Paths in this file are relative to `backend/`.
   what Anthropic did: only `AnthropicConfigError` (`ASSISTANT_MODEL` missing, a bad `ASSISTANT_EFFORT`). It logs nothing
   and gives back nothing of Anthropic's own words. The key: `ANTHROPIC_API_KEY`, else the
   parameter named in `ANTHROPIC_KEY_PARAMETER`, kept ten minutes. "now" is passed in.
+  `checkKey(key)` asks Anthropic whether it accepts a key (the list of models, no paid
+  request): `accepted`, `refused` (a 401) or `unknown`; it keeps nothing and never throws.
 - `parameters.ts`: `readParameter(name)`, one decrypted read of Parameter Store, `null` when
-  the parameter does not exist. The value is a secret: never log it.
+  the parameter does not exist; `writeSecretParameter` and `deleteParameter` (a missing one is
+  no failure). The value is a secret: never log it. `SSM_ENDPOINT` is the local stand-in.
+- `assistantKeyStore.ts`: a calendar's own Anthropic key, one parameter a calendar under
+  `CALENDAR_KEYS_PATH` (`storeAssistantKey`, `readStoredAssistantKey`,
+  `removeStoredAssistantKey`). **It takes a calendar's identifier, never a parameter's name,
+  and the identifier comes from the gate, never from a body.** Only the function
+  `assistantKey` and the eraser import it.
 - `calendarEvents.ts`: builds the `EVENT` item (`appointmentEvent`, the `AppointmentSnapshot`
   of the stored appointment; types `booked`, `cancelled`, `note_updated`, and `changed` with
   `previous`, the old appointment as stored after the change, a key the other types never
@@ -389,6 +399,14 @@ parameters → body →
   which `me.ts`, `listCalendars.ts` and `createCalendar.ts` use too. **A calendar's item with no
   `globalKeyAllowed` reads as allowed**; `createCalendar` writes `false`. No log line holds
   anything of a key, `endsWith` included.
+- A calendar's own key (`docs/ARCHITECTURE.md` section 4, "A calendar's own key"), the function
+  `assistantKey`, admin through the gate: `setAssistantKey.ts` (`PUT …/assistant/key`),
+  `removeAssistantKey.ts` (`DELETE`), `checkAssistantKey.ts` (`POST …/assistant/key/check`).
+  **The order of the two writes keeps the item honest**: saving asks `checkKey`, then writes
+  the parameter, then the item (`calendarDb.setAssistantKey`); removing writes the item
+  (`calendarDb.removeAssistantKey`), then deletes the parameter. A body that is refused is
+  answered and logged without the key. The eraser deletes the parameter before the calendar's
+  own item.
 - `GATED_HANDLERS` of `eslint.config.js` lists every handler whose path names its calendar and
   that asks the gate: the calendar's, the three of e-mail, the four of the Users, the two of
   the calendar's assistant, and `renameCalendar`, `deleteCalendar` and `inviteAdministrator`. A new one is added there.

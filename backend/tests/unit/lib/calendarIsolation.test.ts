@@ -69,6 +69,8 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
   renameCalendar: (c) => calendarDb.renameCalendar(c, 'Nuovo'),
   setPrivacyNotice: (c) => calendarDb.setPrivacyNotice(c, 'A notice'),
   setGlobalKeyAllowed: (c) => calendarDb.setGlobalKeyAllowed(c, false),
+  setAssistantKey: (c) => calendarDb.setAssistantKey(c, { endsWith: 'wxyz', setAt: NOW, setBy: { id: PERSON, role: 'admin' }, responsibleAt: NOW }),
+  removeAssistantKey: (c) => calendarDb.removeAssistantKey(c),
   markCalendarDeleting: (c) => calendarDb.markCalendarDeleting(c),
   markClosingMailSent: (c) => calendarDb.markClosingMailSent(c, NOW),
   markClosingMailRecipient: (c) => calendarDb.markClosingMailRecipient(c, PERSON),

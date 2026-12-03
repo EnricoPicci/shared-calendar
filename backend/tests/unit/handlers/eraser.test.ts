@@ -1,4 +1,6 @@
 import { AdminDeleteUserCommand, AdminListGroupsForUserCommand } from '@aws-sdk/client-cognito-identity-provider';
+import { DeleteParameterCommand, ParameterNotFound, SSMClient } from '@aws-sdk/client-ssm';
+import { mockClient } from 'aws-sdk-client-mock';
 import { handler, MAX_PASSES, TIME_KEPT_MS } from '../../../src/handlers/eraser';
 import * as db from '../../../src/lib/calendarDb';
 import { busyOf, expectBookedTimesInStep } from '../lib/calendarFake';
@@ -11,6 +13,10 @@ import { A, ADA, ALICE, arrange, B, BEA, BOB, CARL, cleanUp, linkOf, log, NO_SUC
 // both. Here A also has dora, invited and not yet answered, and a super-user invited as a User;
 // A's settings are saved, and the table `mail` holds the daily mail's settings, the daily marks
 // and the counts of invitations of both calendars, and the count of alice's mails of a day.
+// Parameter Store is mocked: A has no key of its own unless a test says so.
+const ssm = mockClient(SSMClient);
+const KEYS_PATH = '/shared-calendar-test/calendar-anthropic-keys';
+const deletedKeys = () => ssm.commandCalls(DeleteParameterCommand).map((call) => call.args[0].input.Name);
 const DORA = '77777777-7777-4777-8777-777777777777';
 const ERASE = { calendarId: A, requestId: 'req-delete' };
 const DELETED = { appointments: 4, events: 4, types: 1, patterns: 1, overrides: 0, windows: 0, settings: 1, links: 6, mail: 34 };
@@ -39,6 +45,9 @@ let untouched: string;
 async function prepare(): Promise<void> {
   await arrange(db);
   vi.stubEnv('MAIL_TABLE', MAIL_TABLE_FAKE);
+  vi.stubEnv('CALENDAR_KEYS_PATH', KEYS_PATH);
+  ssm.reset();
+  ssm.on(DeleteParameterCommand).rejects(new ParameterNotFound({ message: 'Parameter not found', $metadata: {} }));
   await db.inviteUser(A, DORA, { id: ADA, role: 'admin' }, NOW);
   await db.inviteUser(A, ROOT, { id: ADA, role: 'admin' }, NOW);
   await db.putSettings(A, { cancellationNoticeHours: 1, minBookingNoticeHours: 0, bookingHorizonDays: 7, maxFutureAppointmentsPerUser: null }, { id: ADA, role: 'admin' }, NOW);
@@ -206,5 +215,34 @@ describe('eraser handler', () => {
     vi.stubEnv('MAIL_TABLE', '');
     await expect(handler(ERASE)).rejects.toThrow('The calendar was not erased: MailConfigError');
     expect(table.ddb.calls()).toEqual([]);
+    vi.stubEnv('MAIL_TABLE', MAIL_TABLE_FAKE);
+    vi.stubEnv('CALENDAR_KEYS_PATH', '');
+    await expect(handler(ERASE)).rejects.toThrow('The calendar was not erased: AssistantKeyStoreConfigError');
+    expect(table.ddb.calls()).toEqual([]);
+    expect(ssm.calls()).toEqual([]);
+  });
+
+  it('the calendar\'s own key goes with it: its one parameter is deleted, once, before the calendar\'s item, and no other calendar\'s', async () => {
+    let itemThere: boolean | undefined;
+    ssm.on(DeleteParameterCommand).callsFake(() => {
+      itemThere = table.get('CALENDARS', A) !== undefined;
+      return {};
+    });
+    await expect(handler(ERASE)).resolves.toMatchObject({ outcome: 'erased' });
+    expect(deletedKeys()).toEqual([`${KEYS_PATH}/${A}`]);
+    expect(itemThere).toBe(true);
+    expectErased();
+  });
+
+  it('a key that cannot be deleted: thrown with the failure\'s name, the calendar still being deleted, and the next run deletes it', async () => {
+    ssm.on(DeleteParameterCommand).rejects(Object.assign(new Error(`not authorized on ${KEYS_PATH}/${A}`), { name: 'AccessDeniedException' }));
+    await expect(handler(ERASE)).rejects.toThrow('The calendar was not erased: AccessDeniedException');
+    expect(table.get('CALENDARS', A)).toMatchObject({ state: 'deleting' });
+    expect(log.text()).not.toContain(KEYS_PATH);
+
+    ssm.on(DeleteParameterCommand).resolves({});
+    await expect(handler(ERASE)).resolves.toMatchObject({ outcome: 'erased' });
+    expect(deletedKeys()).toEqual([`${KEYS_PATH}/${A}`, `${KEYS_PATH}/${A}`]);
+    expectErased();
   });
 });

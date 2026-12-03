@@ -39,6 +39,11 @@ const MAIL_TABLE = 'mail';
 // (docs/EMAIL_ARCHITECTURE.md section 14.2).
 const LAMBDA_PORT = 3001;
 const FAKE_MAIL_URL = 'http://localhost:8025';
+// Where the fake Parameter Store listens, and the path `npm run local:up` gives the calendars'
+// own Anthropic API keys (scripts/local-seed.sh; docs/CALENDAR_KEYS_ARCHITECTURE.md section 13).
+const FAKE_PARAMETERS_PORT = 9231;
+const FAKE_PARAMETERS_URL = `http://localhost:${FAKE_PARAMETERS_PORT}`;
+const CALENDAR_KEYS_PATH = '/shared-calendar-local/calendar-anthropic-keys';
 const ENV_FILE = 'env.local.json';
 // What `npm run local:up` writes into env.local.json when it wires the fake Claude of the Docker
 // stack (scripts/local-seed.sh), and the port the fake listens on.
@@ -135,6 +140,7 @@ export async function setup(): Promise<void> {
   if (!(await portOpen(9229))) missing.push('cognito-local is not listening on port 9229 (npm run local:up)');
   if (!(await portOpen(FAKE_CLAUDE_PORT))) missing.push(`the fake Claude is not listening on port ${FAKE_CLAUDE_PORT} (npm run local:up)`);
   if (!(await portOpen(8025))) missing.push('the fake mail is not listening on port 8025 (npm run local:up)');
+  if (!(await portOpen(FAKE_PARAMETERS_PORT))) missing.push(`the fake Parameter Store is not listening on port ${FAKE_PARAMETERS_PORT} (npm run local:up)`);
   if (!(await portOpen(3000))) missing.push('the API is not listening on port 3000 (npm run local:api)');
   if (!(await portOpen(LAMBDA_PORT))) missing.push(`the functions' invoke is not listening on port ${LAMBDA_PORT} (npm run local:lambda)`);
   if (missing.length > 0) {
@@ -679,6 +685,20 @@ export async function mailsTo(address: string): Promise<FakeMail[]> {
 export async function forgetMailsTo(address: string): Promise<void> {
   const res = await fetch(`${FAKE_MAIL_URL}/mails?to=${encodeURIComponent(address)}`, { method: 'DELETE' });
   if (!res.ok) throw new Error(`The fake mail answered ${res.status}`);
+}
+
+// Whether the fake Parameter Store holds a key of a calendar's own: its name is asked, never its
+// value, which the fake gives to the functions alone.
+export async function keyIsStored(calendarId: string): Promise<boolean> {
+  const res = await fetch(`${FAKE_PARAMETERS_URL}/names`);
+  if (!res.ok) throw new Error(`The fake Parameter Store answered ${res.status}`);
+  return ((await res.json()) as { names: string[] }).names.includes(`${CALENDAR_KEYS_PATH}/${calendarId}`);
+}
+
+// Makes the fake Parameter Store forget the key of one calendar, and only that one.
+export async function forgetStoredKey(calendarId: string): Promise<void> {
+  const res = await fetch(`${FAKE_PARAMETERS_URL}/names?under=${encodeURIComponent(`${CALENDAR_KEYS_PATH}/${calendarId}`)}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error(`The fake Parameter Store answered ${res.status}`);
 }
 
 // Waits until the fake mail holds `count` mails for an address, and gives them: a mail route starts

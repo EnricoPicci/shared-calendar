@@ -65,10 +65,11 @@ stays at the root.
 │   ├── template.yaml            # all back-end infrastructure (SAM)
 │   ├── samconfig.toml           # SAM settings per environment (default = cloud, local = laptop)
 │   ├── docker-compose.yml       # DynamoDB Local, dynamodb-admin, cognito-local, the fake Claude,
-│   │                            # the fake mail
+│   │                            # the fake mail, the fake Parameter Store
 │   ├── docker/                  # files the local stack needs (cognito-local-config.json;
 │   │                            # fake-claude.mjs: the script of the fake Claude, plain Node;
-│   │                            # fake-mail.mjs: the fake mail, a stand-in for SES, plain Node)
+│   │                            # fake-mail.mjs: the fake mail, a stand-in for SES, plain Node;
+│   │                            # fake-parameters.mjs: the fake Parameter Store, plain Node)
 │   ├── tsconfig.json            # extends ../tsconfig.base.json; lib ES2022, node types
 │   ├── vitest.config.ts         # projects unit + integration; 100 % line coverage on src/lib,
 │   │                            # src/assistant and src/functions
@@ -85,7 +86,8 @@ stays at the root.
 │   │   ├── functions/           # the entry file of each function that serves several routes:
 │   │   │                        # a table from the route to its handler (docs/ARCHITECTURE.md
 │   │   │                        # section 12): read.ts, calendarWrite.ts,
-│   │   │                        # mailStart.ts, accounts.ts, me.ts, assistant.ts
+│   │   │                        # mailStart.ts, accounts.ts, me.ts, assistant.ts,
+│   │   │                        # assistantKey.ts
 │   │   ├── assistant/           # the assistant's core (docs/ARCHITECTURE.md section 12): takes an
 │   │   │   │                    # identity and a text, never an HTTP request; reaches the table and
 │   │   │   │                    # Claude through lib/ only, and the calendar through a handler only;
@@ -118,7 +120,9 @@ stays at the root.
 │   │                            # the calendar's checks, pure, no AWS; assistantDb.ts: the
 │   │                            # assistant table's item layout, its reads and conditional writes;
 │   │                            # anthropic.ts: the one door to Claude, the only file that imports
-│   │                            # the Anthropic SDK; parameters.ts: one read of Parameter Store;
+│   │                            # the Anthropic SDK; parameters.ts: a read, a write and a delete
+│   │                            # of Parameter Store; assistantKeyStore.ts: where a calendar's
+│   │                            # own Anthropic key is kept;
 │   │                            # mailDb.ts: the mail table's item layout; excel.ts: the only
 │   │                            # file that imports write-excel-file; ses.ts: one mail through
 │   │                            # SES; lambdaInvoke.ts: a function started in the background;

@@ -158,7 +158,7 @@ in `backend/` (from inside `backend/`, drop `-w backend` and the `--` before arg
 
 | Command | Does |
 |---|---|
-| `DYNAMODB_PORT=8002 npm run local:up -w backend` | Starts DynamoDB Local, dynamodb-admin, cognito-local, a fake Claude and a fake mail in Docker and seeds them: the tables, the pool, the group `superuser`, six people and two calendars ("The page, locally" below). Idempotent. Drop `DYNAMODB_PORT` if port 8000 is free on your machine; whatever you choose, use the same value for every command below |
+| `DYNAMODB_PORT=8002 npm run local:up -w backend` | Starts DynamoDB Local, dynamodb-admin, cognito-local, a fake Claude, a fake mail and a fake Parameter Store in Docker and seeds them: the tables, the pool, the group `superuser`, six people and two calendars ("The page, locally" below). Idempotent. Drop `DYNAMODB_PORT` if port 8000 is free on your machine; whatever you choose, use the same value for every command below |
 | `npm run local:api -w backend` | Builds the functions and serves the API on `http://127.0.0.1:3000` (foreground; wait for `Running on http://127.0.0.1:3000`) |
 | `npm run local:lambda -w backend` | Serves the functions with no route, the mailer among them, on `http://127.0.0.1:3001` (foreground): needed for the mails, the invitation of a person who has an account already and the deletion of a calendar |
 | `npm run check` | The checks the uncommitted change needs, chosen from the files it touches (`docs/ARCHITECTURE.md` section 8.1); `-- --plan` says which and why and runs nothing |

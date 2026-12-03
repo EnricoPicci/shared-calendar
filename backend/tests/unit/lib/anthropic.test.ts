@@ -604,3 +604,72 @@ describe('the configuration', () => {
     expect(sentBody(1).model).toBe(MODEL);
   });
 });
+
+// Test names: section numbers are those of docs/CALENDAR_KEYS_ARCHITECTURE.md.
+describe('the check of a key (6.3)', () => {
+  const list = vi.spyOn(Anthropic.Models.prototype, 'list');
+  const TYPED = 'sk-ant-test-key-a-person-typed-wxyz';
+  const listedWith = () => (list.mock.contexts[0] as unknown as { _client: Anthropic })._client;
+
+  beforeEach(() => {
+    list.mockReset();
+  });
+
+  it('asks Anthropic for the first model of its list with the key given, once, in a short time and with no retry', async () => {
+    const lib = await load();
+    list.mockResolvedValue({ data: [] } as never);
+
+    await expect(lib.checkKey(TYPED)).resolves.toBe('accepted');
+
+    expect(list).toHaveBeenCalledTimes(1);
+    expect(list.mock.calls[0]?.[0]).toEqual({ limit: 1 });
+    expect(listedWith().apiKey).toBe(TYPED);
+    expect(listedWith().baseURL).toBe('https://api.anthropic.com');
+    expect(listedWith().timeout).toBe(lib.KEY_CHECK_TIMEOUT_MS);
+    expect(listedWith().maxRetries).toBe(0);
+    // No message is sent and Parameter Store is not asked: the check is not a paid request.
+    expect(create).not.toHaveBeenCalled();
+    expect(ssm.calls()).toHaveLength(0);
+  });
+
+  it('talks to the address of ANTHROPIC_BASE_URL when the local stack gives one, and needs no model', async () => {
+    const lib = await load({ baseUrl: 'http://fake-claude:9230' });
+    vi.stubEnv('ASSISTANT_MODEL', '');
+    list.mockResolvedValue({ data: [] } as never);
+
+    await expect(lib.checkKey(TYPED)).resolves.toBe('accepted');
+    expect(listedWith().baseURL).toBe('http://fake-claude:9230');
+  });
+
+  it('a 401 is a refused key', async () => {
+    const lib = await load();
+    list.mockRejectedValue(apiError(401, { type: 'authentication_error', message: 'invalid x-api-key' }) as never);
+
+    await expect(lib.checkKey(TYPED)).resolves.toBe('refused');
+  });
+
+  it.each([
+    ['a time-out', () => new Anthropic.APIConnectionTimeoutError()],
+    ['no connection', () => new Anthropic.APIConnectionError({ message: 'Connection error.' })],
+    ['a 403', () => apiError(403, { type: 'permission_error', message: 'Your API key does not have permission to use the specified resource.' })],
+    ['a 429', () => apiError(429, { type: 'rate_limit_error', message: 'This request would exceed your rate limit.' })],
+    ['a 529', () => apiError(529, { type: 'overloaded_error', message: 'Overloaded' })],
+    ['something that is not an error of the SDK', () => new TypeError('fetch failed')],
+  ])('%s says nothing of the key: unknown, never thrown', async (_name, error) => {
+    const lib = await load();
+    list.mockRejectedValue(error() as never);
+
+    await expect(lib.checkKey(TYPED)).resolves.toBe('unknown');
+  });
+
+  it('keeps nothing: each check asks Anthropic again, with its own key', async () => {
+    const lib = await load();
+    list.mockResolvedValue({ data: [] } as never);
+
+    await lib.checkKey(TYPED);
+    await lib.checkKey(`${TYPED}2`);
+
+    expect(list).toHaveBeenCalledTimes(2);
+    expect((list.mock.contexts[1] as unknown as { _client: Anthropic })._client.apiKey).toBe(`${TYPED}2`);
+  });
+});

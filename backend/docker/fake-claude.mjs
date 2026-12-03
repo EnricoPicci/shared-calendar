@@ -1,7 +1,9 @@
 // The fake Claude of the local stack (docs/ARCHITECTURE.md section 8): a stand-in for Anthropic's
 // Messages API, so that the journeys run without an Anthropic account and always get the same
-// answers. Plain Node, no dependency. It answers POST /v1/messages and nothing else, checks no key
-// and never calls anything.
+// answers. Plain Node, no dependency. It answers POST /v1/messages, whatever the key, and GET
+// /v1/models, the check of a key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 13), by the key it
+// is called with: a key that ends in "refused" is answered 401 as Anthropic answers a key it does
+// not know, one that ends in "unreachable" 529, any other the list. It never calls anything.
 //
 // What it answers is data, not code: the file of scripted answers that the journeys own
 // (backend/tests/integration/fake-claude/answers.json), read again at every request, so a change
@@ -194,8 +196,21 @@ function withMarks(body, request) {
 
 const failure = (status, type, message) => ({ status, body: { type: 'error', error: { type, message }, request_id: 'req_fake' } });
 
-function answerTo(method, url, raw) {
-  if (method !== 'POST' || url !== '/v1/messages') return { kind: 'unknown address', ...failure(404, 'not_found_error', 'The fake Claude answers POST /v1/messages only.') };
+// The key a request is called with: the SDK sends it as a bearer token in the header
+// `authorization`, a plain call may send it in `x-api-key`. Empty when it carries neither.
+const keyOf = (headers) => String(headers['x-api-key'] ?? '') || String(headers.authorization ?? '').replace(/^Bearer\s+/i, '');
+
+// The check of a key: the list of models, by the last word of the key.
+function modelsFor(key) {
+  if (key.endsWith('refused')) return { kind: 'models', name: 'refused', ...failure(401, 'authentication_error', 'invalid x-api-key') };
+  if (key.endsWith('unreachable')) return { kind: 'models', name: 'unreachable', ...failure(529, 'overloaded_error', 'Overloaded') };
+  const model = { type: 'model', id: 'claude-fake', display_name: 'The fake Claude', created_at: '2026-01-01T00:00:00Z' };
+  return { kind: 'models', name: 'accepted', status: 200, body: { data: [model], has_more: false, first_id: model.id, last_id: model.id } };
+}
+
+function answerTo(method, url, raw, key) {
+  if (method === 'GET' && url.split('?')[0] === '/v1/models') return modelsFor(key);
+  if (method !== 'POST' || url !== '/v1/messages') return { kind: 'unknown address', ...failure(404, 'not_found_error', 'The fake Claude answers POST /v1/messages and GET /v1/models only.') };
   let request;
   try {
     request = JSON.parse(raw);
@@ -220,10 +235,10 @@ const server = createServer((req, res) => {
   const chunks = [];
   req.on('data', (chunk) => chunks.push(chunk));
   req.on('end', () => {
-    const { kind, name, status, body } = answerTo(req.method, req.url, Buffer.concat(chunks).toString('utf8'));
+    const { kind, name, status, body } = answerTo(req.method, req.url, Buffer.concat(chunks).toString('utf8'), keyOf(req.headers));
     res.writeHead(status, { 'content-type': 'application/json', 'request-id': 'req_fake' });
     res.end(JSON.stringify(body));
-    // One line per request, never the body: the method, the address, the status, and which answer.
+    // One line per request, never the body or the key: the method, the address, the status, and which answer.
     console.log(`${new Date().toISOString()} ${req.method} ${req.url} ${status} ${kind}${name ? ` -> ${name}` : ''}`);
   });
 });

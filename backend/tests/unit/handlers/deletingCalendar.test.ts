@@ -1,5 +1,6 @@
 import { CognitoIdentityProviderClient } from '@aws-sdk/client-cognito-identity-provider';
 import { LambdaClient } from '@aws-sdk/client-lambda';
+import { SSMClient } from '@aws-sdk/client-ssm';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
 import type { HttpResponse } from '../../../src/lib/http';
@@ -9,8 +10,8 @@ import { ADA, BOB, calendarItem, eventOf, linkItems, ROOT } from './personFixtur
 // The gate's rule for a calendar being deleted (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2,
 // step 1), played on every handler the lint rule of the gate is switched on for (eslint.config.js,
 // GATED_HANDLERS): each answers `404 calendar_not_found` to a super-user, to the calendar's
-// Administrator and to its User, and sends nothing to the table but the gate's reads, to Cognito
-// or to Lambda. The one exception is the deletion itself, which a super-user may ask again.
+// Administrator and to its User, and sends nothing to the table but the gate's reads, to Cognito,
+// to Lambda or to Parameter Store. The one exception is the deletion itself, which a super-user may ask again.
 const root = new URL('../../../../', import.meta.url);
 const { GATED_HANDLERS } = (await import(/* @vite-ignore */ new URL('eslint.config.js', root).href)) as { GATED_HANDLERS: string[] };
 const names = GATED_HANDLERS.map((file) => file.slice(file.lastIndexOf('/') + 1, -'.ts'.length)).sort();
@@ -18,6 +19,7 @@ const names = GATED_HANDLERS.map((file) => file.slice(file.lastIndexOf('/') + 1,
 const table = tableFake();
 const cognito = mockClient(CognitoIdentityProviderClient);
 const lambda = mockClient(LambdaClient);
+const ssm = mockClient(SSMClient);
 
 const X = '01M6DMBE008N3QKX5R2D7W9VT4';
 const NO_CALENDAR = { error: 'calendar_not_found', message: 'No calendar with this identifier' };
@@ -41,6 +43,8 @@ beforeEach(() => {
   [calendarItem(X, 'Studio Ada', ADA, 'deleting'), ...linkItems(X, ADA, 'admin', 'accepted'), ...linkItems(X, BOB, 'user', 'accepted')].forEach((item) => table.put(item));
   cognito.reset();
   lambda.reset();
+  ssm.reset();
+  vi.stubEnv('CALENDAR_KEYS_PATH', '/shared-calendar-test/calendar-anthropic-keys');
   vi.stubEnv('CALENDAR_TABLE', 'calendar-test');
   vi.stubEnv('CALENDAR_TIME_ZONE', 'Europe/Rome');
   vi.stubEnv('MAIL_TABLE', 'mail');
@@ -69,6 +73,7 @@ describe('a calendar being deleted, on every gated handler', () => {
     expect(table.transactions()).toEqual([]);
     expect(cognito.calls()).toHaveLength(0);
     expect(lambda.calls()).toHaveLength(0);
+    expect(ssm.calls()).toHaveLength(0);
   });
 
   it.each(names)('%s answers 404 calendar_not_found to the calendar’s Administrator and to its User', async (name) => {
@@ -80,6 +85,7 @@ describe('a calendar being deleted, on every gated handler', () => {
     expect(table.transactions()).toEqual([]);
     expect(cognito.calls()).toHaveLength(0);
     expect(lambda.calls()).toHaveLength(0);
+    expect(ssm.calls()).toHaveLength(0);
   });
 
   it('deleteCalendar alone lets a super-user in: the deletion asked again', async () => {
