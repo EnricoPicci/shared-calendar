@@ -412,8 +412,11 @@ Anthropic key, `Parameters` holds `SSM_ENDPOINT` (the fake Parameter Store) and
 - **A key to type locally.** With the fake Claude any text shaped like a key is accepted
   (`sk-ant-` and at least 13 more letters, digits, `-` or `_`), but one that ends in `refused`,
   which is refused as Anthropic refuses a key it does not know, and one that ends in
-  `unreachable`, which is answered as Anthropic overloaded. Never type a real key into a stack
-  that talks to the fake Claude: nothing needs it.
+  `unreachable`, which is answered as Anthropic overloaded. A key that ends in `spendlimit`,
+  `nocredit`, `ratelimit` or `down` is accepted when saved and fails in that way when the
+  assistant is asked with it: a way to see, by hand, the platform's key step in, or the
+  assistant stop. Never type a real key into a stack that talks to the fake Claude: nothing
+  needs it.
 
 ## 4. The integration tests and the deploy gate
 

@@ -63,7 +63,9 @@ const NOTE = 'Bring the forms';
 const CLAUDE_SAID = 'I will book Wednesday at noon for you.';
 const DONE = 'Done: Tuesday 24 November at 10:00.';
 const USAGE = { inputTokens: 100, outputTokens: 40, cacheReadTokens: 6000, cacheWriteTokens: 300 };
-const REQUEST = { requestId: 'req-9', remainingMs: null };
+// The one calendar the person joined, which may use the platform's key: it pays.
+const JOINED = [{ calendarId: 'cal-paying', acceptedAt: '2026-01-01T00:00:00.000Z', ownKey: null, globalKeyAllowed: true }];
+const REQUEST = { requestId: 'req-9', remainingMs: null, joined: JOINED };
 const IT = assistantTexts('it');
 const ULID = /^[0-9A-HJKMNP-TV-Z]{26}$/;
 
@@ -637,7 +639,7 @@ describe('the tools and the roles (3, 7.4)', () => {
     const given = () => (claude.askStep.mock.calls.at(-1)?.[0] as { tools: { name: string; description: string; input_schema: { properties: object } }[] }).tools;
 
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: real(ALICE) }), messages: EARLIER });
-    await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
     const forUser = given();
     expect(forUser.map((tool) => tool.name)).toEqual(['list_my_calendars', 'get_settings', 'list_types', 'get_calendar', 'list_appointments', 'book_appointment', 'cancel_appointment', 'change_appointment', 'set_appointment_note', 'send_calendar_mail']);
     expect(JSON.stringify(forUser)).not.toContain('list_users');
@@ -645,7 +647,7 @@ describe('the tools and the roles (3, 7.4)', () => {
     expect(JSON.stringify(forUser)).not.toContain('username');
 
     db.readConversation.mockResolvedValue({ version: 3, conversation: conversation({ promptVersion: real(ADMIN) }), messages: EARLIER });
-    await exchange.sendMessage(ADMIN, { text: 'Book alice on Tuesday at 10' }, NOW);
+    await exchange.sendMessage(ADMIN, { text: 'Book alice on Tuesday at 10' }, NOW, REQUEST);
     const forAdmin = given();
     expect(forAdmin.map((tool) => tool.name)).toEqual([...forUser.map((tool) => tool.name), ...ADMIN_ONLY]);
     expect(Object.keys(forAdmin[5]!.input_schema.properties)).toContain('userId');
@@ -852,7 +854,7 @@ describe('confirmProposal (POST /assistant/proposals/{proposalId}/confirm, 5.4, 
   it('with too little time left for a step, Claude is not asked: the outcome is saved and the answer says `working`', async () => {
     waiting();
 
-    const result = await confirm.confirmProposal(ALICE, PROPOSAL, NOW, { requestId: 'req-9', remainingMs: () => 23_999 }, TOOLS, HANDLERS);
+    const result = await confirm.confirmProposal(ALICE, PROPOSAL, NOW, { requestId: 'req-9', remainingMs: () => 23_999, joined: JOINED }, TOOLS, HANDLERS);
 
     expect(claude.askStep).not.toHaveBeenCalled();
     expect(db.saveStep).toHaveBeenCalledTimes(1);
@@ -863,9 +865,35 @@ describe('confirmProposal (POST /assistant/proposals/{proposalId}/confirm, 5.4, 
     });
   });
 
+  it.each([
+    ['is no longer the person’s', { payerCalendarId: 'cal-gone' }, JOINED],
+    ['no longer has the assistant', { payerCalendarId: 'cal-paying' }, JOINED.map((calendar) => ({ ...calendar, globalKeyAllowed: false }))],
+  ])('the calendar that pays %s: the changes are made all the same, Claude is not asked, and the closing words are left to continue (docs/CALENDAR_KEYS_ARCHITECTURE.md section 4.3)', async (_what, over, joined) => {
+    waiting(over);
+
+    const result = await confirm.confirmProposal(ALICE, PROPOSAL, NOW, { requestId: 'req-9', remainingMs: null, joined }, TOOLS, HANDLERS);
+
+    expect(claude.askStep).not.toHaveBeenCalled();
+    expect(db.saveStep).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject({
+      ok: true,
+      reply: { status: 'working', proposal: { actions: [{ summary: SUMMARY, outcome: 'done', error: null }] } },
+      log: { changes: [{ name: 'book', status: 201 }], outcome: 'closing_words_left_to_continue', payerGone: true },
+    });
+  });
+
+  it('the closing words are paid by the calendar the conversation names', async () => {
+    waiting({ payerCalendarId: 'cal-paying' });
+
+    const result = await confirm.confirmProposal(ALICE, PROPOSAL, NOW, REQUEST, TOOLS, HANDLERS);
+
+    expect(claude.askStep.mock.calls[0]?.[2]).toEqual({ own: null, global: true, secondTry: expect.any(Function) });
+    expect(result.log).toMatchObject({ payer: 'cal-paying', key: 'global' });
+  });
+
   it('with exactly the time a step may take, Claude is asked', async () => {
     waiting();
-    await confirm.confirmProposal(ALICE, PROPOSAL, NOW, { requestId: 'req-9', remainingMs: () => 24_000 }, TOOLS, HANDLERS);
+    await confirm.confirmProposal(ALICE, PROPOSAL, NOW, { requestId: 'req-9', remainingMs: () => 24_000, joined: JOINED }, TOOLS, HANDLERS);
     expect(claude.askStep).toHaveBeenCalledTimes(1);
   });
 
@@ -1017,7 +1045,7 @@ describe('confirming a proposal of several changes (5.5 rule 4, 5.4)', () => {
       return routeAnswer({ appointmentId: 'appt' }, 201);
     });
 
-    const result = await confirm.confirmProposal(ALICE, PROPOSAL, NOW, { requestId: 'req-9', remainingMs: () => left }, TOOLS, HANDLERS);
+    const result = await confirm.confirmProposal(ALICE, PROPOSAL, NOW, { requestId: 'req-9', remainingMs: () => left, joined: JOINED }, TOOLS, HANDLERS);
 
     expect(bookHandler).toHaveBeenCalledTimes(3);
     expect(claude.askStep).not.toHaveBeenCalled();

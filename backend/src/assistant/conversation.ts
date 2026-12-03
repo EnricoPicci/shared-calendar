@@ -34,7 +34,7 @@ export type Identity = { sub: string; role: Role; superuser: boolean };
 // its route answers (docs/CONVERSATIONAL_ARCHITECTURE.md section 6).
 export type Refusal = Extract<
   ApiErrorCode,
-  'assistant_busy' | 'conversation_full' | 'nothing_to_continue' | 'proposal_not_found' | 'assistant_limit_reached' | 'assistant_unavailable' | 'assistant_budget_reached'
+  'assistant_busy' | 'conversation_full' | 'nothing_to_continue' | 'proposal_not_found' | 'assistant_limit_reached' | 'assistant_unavailable' | 'assistant_budget_reached' | 'assistant_off'
 >;
 
 // The status and the message of each refusal. The message is for a developer reading the answer:
@@ -47,6 +47,7 @@ export const REFUSALS: Record<Refusal, { status: number; message: string }> = {
   assistant_limit_reached: { status: 429, message: "Today's limit of messages to the assistant is reached" },
   assistant_unavailable: { status: 503, message: 'The assistant is not available at the moment' },
   assistant_budget_reached: { status: 503, message: 'The assistant has reached its spending limit' },
+  assistant_off: { status: 403, message: 'The assistant is not available for this calendar' },
 };
 
 // What goes into the log line of the request besides who asked: the conversation, what came of

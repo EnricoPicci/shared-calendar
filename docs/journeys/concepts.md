@@ -867,6 +867,11 @@ asked whether it accepts it. The local stack calls neither; two pieces stand in
   list of models, by the key it is called with: a key that ends in `refused` is answered as
   Anthropic answers a key it does not know (`401`), one that ends in `unreachable` as Anthropic
   overloaded (`529`), any other is accepted.
+  A message is answered by the key too: one asked with a key that ends in `refused`,
+  `unreachable`, `spendlimit`, `nocredit`, `ratelimit` or `down` gets that failure, whatever
+  the sentence. And the sentence "fake: which key were you asked with?" is answered with the
+  last four characters of the key the request came with, which is how a journey sees whether a
+  calendar's own key or the platform's was used (`none`, for the local platform's key).
 
 The keys of the journeys are made up, such as `sk-ant-fake-key-of-studio-bruno-Ab12`: they have
 the shape of a key and are none. What the API answers and the table keeps of a key is its last

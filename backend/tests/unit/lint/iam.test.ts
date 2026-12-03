@@ -216,13 +216,17 @@ describe('the real templates', () => {
     expect(problems(readPermissions(BACKEND), readFunctions(BACKEND))).toEqual([]);
   });
 
-  it('the back end\'s: the calendars\' keys are held by the role of their three routes and, to delete alone, by the eraser\'s', () => {
+  it('the back end\'s: the calendars\' keys are held by the role of their three routes, to read alone by the two that ask Claude and, to delete alone, by the eraser\'s', () => {
     const permissions = readPermissions(BACKEND);
     const holders = permissions.filter(({ key, value }) => key === 'Resource' && value === CALENDAR_KEYS).map(({ resource }) => resource);
-    expect(holders.sort()).toEqual(['AssistantKeyRole', 'EraserRole']);
+    expect(holders.sort()).toEqual(['AssistantKeyRole', 'AssistantRole', 'ConfirmProposalRole', 'EraserRole']);
     const ssmOf = (role: string) => permissions.filter(({ resource, key, value }) => resource === role && key === 'Action' && value.startsWith('ssm:')).map(({ value }) => value);
     expect(ssmOf('AssistantKeyRole').sort()).toEqual([...CALENDAR_KEY_ACTIONS].sort());
     expect(ssmOf('EraserRole')).toEqual(['ssm:DeleteParameter']);
+    // The two functions that ask Claude read a key and can do nothing else to one: the same
+    // action serves the platform's key, named whole.
+    expect(new Set(ssmOf('AssistantRole'))).toEqual(new Set(['ssm:GetParameter']));
+    expect(new Set(ssmOf('ConfirmProposalRole'))).toEqual(new Set(['ssm:GetParameter']));
   });
 
   it('the page\'s: the bucket\'s policy names its four files', () => {

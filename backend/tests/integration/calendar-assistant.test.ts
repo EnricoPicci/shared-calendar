@@ -1,3 +1,4 @@
+import { addDays, localDateOf } from '@shared-calendar/shared';
 import {
   ADMIN,
   ADMIN_PASSWORD,
@@ -13,10 +14,16 @@ import {
   SUPERUSER_PASSWORD,
   api,
   calendarPath,
+  createPerson,
+  forgetDailyUse,
   forgetStoredKey,
   getCalendarItem,
   keyIsStored,
+  queryAssistantPartition,
+  removePersonIfPresent,
+  removeTypesAndTheirs,
   signIn,
+  subOf,
 } from './setup';
 
 // The assistant of one calendar (docs/CALENDAR_KEYS_ARCHITECTURE.md section 8), end to end through
@@ -30,8 +37,16 @@ import {
 // as the seed writes it.
 //
 // The keys are made up: the fake Claude of the local stack accepts any key but one that ends in
-// "refused" or in "unreachable" (backend/docker/fake-claude.mjs), and the fake Parameter Store
-// keeps them. No key is printed.
+// "refused" or in "unreachable", answers a message asked with a key that ends in "spendlimit",
+// "nocredit", "ratelimit" or "down" with that failure, and says on request the last four characters of
+// the key a message came with (backend/docker/fake-claude.mjs); the fake Parameter Store keeps
+// the keys. No key is printed.
+//
+// The last block sends messages to the assistant as seeded people, whose conversation it ends
+// and whose count of the day it forgets, before and after, and as a throw-away person with no
+// calendar, whom it makes and removes. For one confirmation it opens three hours in the second
+// calendar under a type of its own name, thirteen days ahead, and takes them away with what was
+// booked in them.
 //
 // Secrets: tokens and passwords stay in variables and are never printed.
 
@@ -242,5 +257,195 @@ describe.skipIf(process.env.RUN_INTEGRATION !== '1')('a key of the calendar’s 
   it('9. the platform’s key turned on again, the calendar is as the seed left it', async () => {
     expect(await allow(true)).toEqual(withPlatformKey);
     expect(await listedAssistant()).toEqual({ ownKey: false, globalKeyAllowed: true });
+  });
+});
+
+// ── Who pays a conversation ─────────────────────────────────────────────────────────────────────
+
+const A = FIRST_CALENDAR.id;
+const WHICH_KEY = 'fake: which key were you asked with?';
+// The last four characters of the platform's key of the local stack, as the fake Claude says them.
+const PLATFORM = 'none';
+const OWN_KEY = 'sk-ant-fake-key-that-pays-for-studio-bruno-Ef56';
+const RATE_LIMITED_KEY = 'sk-ant-fake-key-of-studio-bruno-over-its-ratelimit';
+const SPENT_KEY = 'sk-ant-fake-key-of-studio-bruno-at-its-spendlimit';
+const NO_CREDIT_KEY = 'sk-ant-fake-key-of-studio-bruno-with-nocredit';
+const DOWN_KEY = 'sk-ant-fake-key-of-studio-bruno-when-anthropic-is-down';
+const LATER_KEY = 'sk-ant-fake-key-that-pays-for-studio-bruno-Gh78';
+const OUTAGE_THEN_KEY = 'fake: an outage, then which key were you asked with?';
+const BOOK_THEN_KEY = 'fake: book me a slot of the second calendar, then which key were you asked with?';
+const NOBODY = 'keys-nobody';
+const TYPE = 'Journey of the keys';
+const OFF = { status: 403, error: 'assistant_off' };
+const UNAVAILABLE = { status: 503, error: 'assistant_unavailable' };
+const BUDGET = { status: 503, error: 'assistant_budget_reached' };
+
+// Explained in simple words in docs/journeys/backend/calendar-assistant.md.
+describe.skipIf(process.env.RUN_INTEGRATION !== '1')('who pays a conversation: the calendar on the screen, its own key first, the platform’s when that key fails', () => {
+  const startAgain = (token: string) => api('DELETE', '/assistant/conversation', token);
+  const lastAnswer = (body: Record<string, unknown> | undefined) => (body?.messages as { from: string; text: string }[]).filter((message) => message.from === 'assistant').at(-1)?.text;
+  const say = (token: string, text: string, calendarId?: string) => api('POST', '/assistant/messages', token, { text, ...(calendarId !== undefined && { calendarId }) });
+  // A first message of a new conversation that asks the fake Claude which key it came with: the
+  // last four characters of that key, or the status and the code of the refusal.
+  const keyFor = async (token: string, calendarId?: string) => {
+    await startAgain(token);
+    await forgetDailyUse(subOf(token));
+    const res = await say(token, WHICH_KEY, calendarId);
+    if (res.status !== 200) return { status: res.status, error: res.body?.error };
+    return lastAnswer(res.body);
+  };
+  // The calendar the person's conversation says pays: undefined when the person has no conversation.
+  const storedPayer = async (token: string) => {
+    const meta = (await queryAssistantPartition(`CONV#${subOf(token)}`)).find((item) => item.SK === 'META');
+    return meta?.conversationId ? meta.payerCalendarId : undefined;
+  };
+  const people = () => [superToken, brunoToken, aliceToken, darioToken];
+  const asSeeded = async () => {
+    await allow(true);
+    await api('DELETE', KEY, superToken);
+    await forgetStoredKey(B);
+    for (const token of people()) {
+      await startAgain(token);
+      await forgetDailyUse(subOf(token));
+    }
+    await removePersonIfPresent(NOBODY);
+    await removeTypesAndTheirs(SECOND_CALENDAR, brunoToken, [TYPE], today, addDays(today, 28));
+  };
+  let today: string;
+
+  beforeAll(async () => {
+    [superToken, brunoToken, aliceToken, darioToken] = await Promise.all([
+      signIn(SUPERUSER, SUPERUSER_PASSWORD),
+      signIn(BRUNO, BRUNO_PASSWORD),
+      signIn(ALICE, ALICE_PASSWORD),
+      signIn(DARIO, DARIO_PASSWORD),
+    ]);
+    const settings = await api('GET', calendarPath('/settings', SECOND_CALENDAR), brunoToken);
+    today = localDateOf(new Date().toISOString(), settings.body?.timeZone as string);
+    await asSeeded();
+  });
+
+  afterAll(asSeeded);
+
+  it('1. a calendar with no key of its own, allowed the platform’s: its people are answered with the platform’s key, and the conversation names the calendar as the one that pays', async () => {
+    expect(await keyFor(darioToken, B)).toBe(PLATFORM);
+    expect(await storedPayer(darioToken)).toBe(B);
+  });
+
+  it('2. the Administrator saves a key: the calendar’s people are answered with it, with the calendar on the screen and, for a person of that calendar alone, without', async () => {
+    expect((await save(brunoToken, OWN_KEY)).status).toBe(200);
+    expect(await keyFor(darioToken, B)).toBe('Ef56');
+    expect(await keyFor(darioToken)).toBe('Ef56');
+    expect(await keyFor(brunoToken, B)).toBe('Ef56');
+  });
+
+  it('3. a super-user is answered with the platform’s key, whatever calendar is on the screen, and their conversation names no calendar', async () => {
+    expect(await keyFor(superToken, B)).toBe(PLATFORM);
+    expect(await storedPayer(superToken)).toBeNull();
+  });
+
+  it('4. a person of both calendars: the calendar on the screen pays; with none, or with one that is not theirs, the calendar they joined first', async () => {
+    expect(await keyFor(aliceToken, B)).toBe('Ef56');
+    expect(await storedPayer(aliceToken)).toBe(B);
+    expect(await keyFor(aliceToken, A)).toBe(PLATFORM);
+    expect(await storedPayer(aliceToken)).toBe(A);
+    expect(await keyFor(aliceToken)).toBe(PLATFORM);
+    expect(await storedPayer(aliceToken)).toBe(A);
+    expect(await keyFor(aliceToken, '0000000000000000000000ZZZZ')).toBe(PLATFORM);
+    expect(await storedPayer(aliceToken)).toBe(A);
+  });
+
+  it.each([
+    ['over its rate limit', RATE_LIMITED_KEY, UNAVAILABLE],
+    ['at its spending limit', SPENT_KEY, BUDGET],
+    ['out of credit', NO_CREDIT_KEY, BUDGET],
+  ])('5. an own key %s: the platform’s key answers in its place while the calendar may use it, and nobody answers when it may not', async (_what, key, refusal) => {
+    expect((await save(brunoToken, key)).status).toBe(200);
+    expect(await keyFor(darioToken, B)).toBe(PLATFORM);
+    // The calendar still pays: the platform's key stepped in for it.
+    expect(await storedPayer(darioToken)).toBe(B);
+
+    await allow(false);
+    expect(await keyFor(darioToken, B)).toEqual(refusal);
+    // The key of one calendar is no matter of another: the person of both is answered in the first.
+    expect(await keyFor(aliceToken, A)).toBe(PLATFORM);
+    await allow(true);
+  });
+
+  it('6. an own key that Parameter Store no longer holds counts as refused: the platform’s key answers while allowed, nobody when not', async () => {
+    expect((await save(brunoToken, OWN_KEY)).status).toBe(200);
+    await forgetStoredKey(B);
+    expect(await keyFor(darioToken, B)).toBe(PLATFORM);
+    await allow(false);
+    expect(await keyFor(darioToken, B)).toEqual(UNAVAILABLE);
+    await allow(true);
+  });
+
+  it('7. Anthropic down while the own key is asked is no failure of the key: the platform’s key is not tried, though the calendar may use it, and the message waits', async () => {
+    expect((await save(brunoToken, DOWN_KEY)).status).toBe(200);
+    expect(await keyFor(darioToken, B)).toEqual(UNAVAILABLE);
+  });
+
+  it('8. `continue` is asked with the keys its calendar has by then: after an outage, the key saved meanwhile answers', async () => {
+    expect((await save(brunoToken, OWN_KEY)).status).toBe(200);
+    await startAgain(darioToken);
+    expect(await say(darioToken, OUTAGE_THEN_KEY, B)).toMatchObject({ status: 503, body: { error: 'assistant_unavailable' } });
+
+    expect((await save(brunoToken, LATER_KEY)).status).toBe(200);
+    const went = await api('POST', '/assistant/continue', darioToken);
+    expect(went.status).toBe(200);
+    expect(lastAnswer(went.body)).toBe('Gh78');
+  });
+
+  it('9. the closing words of a confirmation are asked with the key of the calendar the message chose', async () => {
+    // The hour the fake Claude asks to book: 05:00, thirteen days ahead, in the second calendar.
+    const type = await api('POST', calendarPath('/types', SECOND_CALENDAR), brunoToken, { name: TYPE });
+    expect(type.status).toBe(201);
+    const window = await api('POST', calendarPath('/windows', SECOND_CALENDAR), brunoToken, { date: addDays(today, 13), start: '04:00', end: '07:00', typeId: type.body?.typeId });
+    expect(window.status, `the window was refused with ${String(window.body?.error)}`).toBe(201);
+    await startAgain(darioToken);
+    await forgetDailyUse(subOf(darioToken));
+    const proposed = await say(darioToken, BOOK_THEN_KEY, B);
+    expect(proposed).toMatchObject({ status: 200, body: { status: 'awaiting_confirmation' } });
+    const { proposalId } = proposed.body?.proposal as { proposalId: string };
+
+    const confirmed = await api('POST', `/assistant/proposals/${proposalId}/confirm`, darioToken);
+
+    expect(confirmed).toMatchObject({ status: 200, body: { status: 'idle', proposal: { actions: [{ outcome: 'done' }] } } });
+    expect(lastAnswer(confirmed.body)).toBe('Gh78');
+  });
+
+  it('10. a person with no calendar has no assistant: 403 assistant_off, with nothing on the screen and with a calendar that is not theirs', async () => {
+    const nobody = await createPerson(NOBODY, { calendarId: null });
+    const token = await signIn(nobody.email, nobody.password);
+    expect(await keyFor(token)).toEqual(OFF);
+    expect(await keyFor(token, B)).toEqual(OFF);
+  });
+
+  it('11. a calendar with neither key has no assistant: 403 assistant_off for its people and nothing kept, also for a person who has another calendar; that person is answered in the other, and a super-user everywhere', async () => {
+    expect((await api('DELETE', KEY, brunoToken)).status).toBe(200);
+    await allow(false);
+
+    expect(await keyFor(darioToken, B)).toEqual(OFF);
+    expect(await keyFor(darioToken)).toEqual(OFF);
+    expect(await storedPayer(darioToken)).toBeUndefined();
+    expect(await keyFor(aliceToken, B)).toEqual(OFF);
+    expect(await keyFor(aliceToken, A)).toBe(PLATFORM);
+    expect(await keyFor(aliceToken)).toBe(PLATFORM);
+    expect(await keyFor(superToken, B)).toBe(PLATFORM);
+    await allow(true);
+  });
+
+  it('12. a step that waits when its calendar loses the assistant: `continue` answers 403 assistant_off and the conversation is ended', async () => {
+    await startAgain(darioToken);
+    expect(await say(darioToken, 'fake: overloaded', B)).toMatchObject({ status: 503, body: { error: 'assistant_unavailable' } });
+    expect((await api('GET', '/assistant/conversation', darioToken)).body).toMatchObject({ status: 'working' });
+
+    await allow(false);
+    expect(await api('POST', '/assistant/continue', darioToken)).toEqual({ status: 403, body: { error: 'assistant_off', message: 'The assistant is not available for this calendar' } });
+    expect((await api('GET', '/assistant/conversation', darioToken)).body).toMatchObject({ conversationId: null, messages: [] });
+
+    await allow(true);
+    expect(await keyFor(darioToken, B)).toBe(PLATFORM);
   });
 });

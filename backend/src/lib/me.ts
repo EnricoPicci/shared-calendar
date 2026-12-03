@@ -1,6 +1,6 @@
 import type { MyCalendar, MyInvitation, PersonResponse, Role } from '@shared-calendar/shared';
 import { isSuperuser, type Caller } from './access';
-import { calendarHasAssistant } from './calendarAssistant';
+import { calendarHasAssistant, payerCalendar, type PayerCalendar } from './calendarAssistant';
 import { linksOfPerson, readCalendar, type CalendarRecord, type LinkRecord } from './calendarDb';
 import { getPerson } from './cognito';
 
@@ -51,4 +51,22 @@ export async function widestRole(caller: Caller): Promise<Role> {
   if (isSuperuser(caller)) return 'admin';
   const mine = await openLinks(caller.sub);
   return mine.some(({ link }) => link.state === 'accepted' && link.role === 'admin') ? 'admin' : 'user';
+}
+
+/**
+ * What the routes that ask Claude read of the person, in one read of their links: the widest
+ * role, as `widestRole` says it, and the calendars they joined that are not being deleted, each
+ * as the choice of who pays reads it (docs/CALENDAR_KEYS_ARCHITECTURE.md section 4.1), the one
+ * joined first coming first, two joined at the same instant by their identifiers. A link that is
+ * pending or declined is no calendar of the person's. A super-user is linked to no calendar and
+ * pays with the platform's key: no link is read and the list is empty.
+ */
+export async function assistantPerson(caller: Caller): Promise<{ role: Role; payers: PayerCalendar[] }> {
+  if (isSuperuser(caller)) return { role: 'admin', payers: [] };
+  const joined = (await openLinks(caller.sub)).filter(({ link }) => link.state === 'accepted');
+  const payers = joined
+    // An accepted link always holds the instant it was accepted; one without sorts first.
+    .map(({ link, calendar }) => payerCalendar(calendar, link.acceptedAt ?? ''))
+    .sort((a, b) => (a.acceptedAt < b.acceptedAt ? -1 : a.acceptedAt > b.acceptedAt ? 1 : a.calendarId < b.calendarId ? -1 : 1));
+  return { role: joined.some(({ link }) => link.role === 'admin') ? 'admin' : 'user', payers };
 }

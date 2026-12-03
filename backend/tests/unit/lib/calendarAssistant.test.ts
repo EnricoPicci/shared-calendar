@@ -1,4 +1,4 @@
-import { assistantOf, calendarAssistant, calendarHasAssistant } from '../../../src/lib/calendarAssistant';
+import { assistantOf, calendarAssistant, calendarHasAssistant, payerCalendar } from '../../../src/lib/calendarAssistant';
 
 // What the routes answer of a calendar's assistant, from the calendar's item
 // (docs/CALENDAR_KEYS_ARCHITECTURE.md sections 3.2 and 8).
@@ -17,5 +17,10 @@ describe('a calendar\'s assistant', () => {
     expect(calendarHasAssistant(calendar)).toBe(available);
     expect(assistantOf(calendar)).toEqual({ ownKey: assistantKey !== undefined, globalKeyAllowed });
     expect(calendarAssistant(calendar)).toEqual({ calendarId: CALENDAR, globalKeyAllowed, ownKey: assistantKey ? { endsWith: 'wxyz', setAt: SET_AT } : null, available });
+  });
+
+  it('as the choice of who pays reads it: when the person joined, the switch, and of a key only when it was saved', () => {
+    expect(payerCalendar({ calendarId: CALENDAR, globalKeyAllowed: true, assistantKey: KEY }, '2026-11-01T10:00:00.000Z')).toEqual({ calendarId: CALENDAR, acceptedAt: '2026-11-01T10:00:00.000Z', ownKey: { setAt: SET_AT }, globalKeyAllowed: true });
+    expect(payerCalendar({ calendarId: CALENDAR, globalKeyAllowed: false }, '2026-11-01T10:00:00.000Z')).toEqual({ calendarId: CALENDAR, acceptedAt: '2026-11-01T10:00:00.000Z', ownKey: null, globalKeyAllowed: false });
   });
 });

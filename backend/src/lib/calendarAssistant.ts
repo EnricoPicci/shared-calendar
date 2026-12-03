@@ -25,3 +25,15 @@ export function calendarAssistant(calendar: Pick<CalendarRecord, 'calendarId' | 
     available: calendarHasAssistant(calendar),
   };
 }
+
+/**
+ * What choosing who pays a conversation needs of a calendar the person joined
+ * (docs/CALENDAR_KEYS_ARCHITECTURE.md section 4.1): when they joined it, whether it has a key of
+ * its own, saved when, and whether it may use the platform's. Nothing of the key itself.
+ */
+export type PayerCalendar = { calendarId: string; acceptedAt: string; ownKey: { setAt: string } | null; globalKeyAllowed: boolean };
+
+/** A calendar the person joined at `acceptedAt`, as the choice of who pays reads it. */
+export function payerCalendar(calendar: Pick<CalendarRecord, 'calendarId' | 'globalKeyAllowed' | 'assistantKey'>, acceptedAt: string): PayerCalendar {
+  return { calendarId: calendar.calendarId, acceptedAt, ownKey: calendar.assistantKey ? { setAt: calendar.assistantKey.setAt } : null, globalKeyAllowed: calendar.globalKeyAllowed };
+}

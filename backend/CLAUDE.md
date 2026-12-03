@@ -140,14 +140,22 @@ Paths in this file are relative to `backend/`.
   never deletes, never retries and never logs: a writer that lost the race gets
   `AssistantBusyError`. `readConversation` (two reads; gives the `version` every write must
   name), `startConversation`, `saveStep`, `takeProposal` (`null` when not taken),
-  `endConversation`, `readDailyUse`; "now" and the time zone are passed in.
+  `endConversation`, `readDailyUse`; "now" and the time zone are passed in. A step that names
+  `payerCalendarId` writes it on `META`; one that names none leaves what is there.
 - `anthropic.ts` is the one door to Claude and **the only file that imports
   `@anthropic-ai/sdk`** (`npm run lint` refuses it elsewhere, its unit test excepted).
   `askStep` and `askLanguage` answer one of a closed list (`text`, `tool_requests`,
   `cut_short`, `refusal`, `unavailable` with a reason, `budget_reached`) and never throw for
   what Anthropic did: only `AnthropicConfigError` (`ASSISTANT_MODEL` missing, a bad `ASSISTANT_EFFORT`). It logs nothing
-  and gives back nothing of Anthropic's own words. The key: `ANTHROPIC_API_KEY`, else the
-  parameter named in `ANTHROPIC_KEY_PARAMETER`, kept ten minutes. "now" is passed in.
+  and gives back nothing of Anthropic's own words. The platform's key: `ANTHROPIC_API_KEY`,
+  else the parameter named in `ANTHROPIC_KEY_PARAMETER`, kept ten minutes. "now" is passed in.
+  **Both take the keys to try** (`KeyChoice`: the paying calendar's own key by its identifier
+  and `setAt`, and whether the platform's may be used; `PLATFORM_KEY` when not given): the
+  own key first, and the platform's in the same call only when the own key itself failed
+  (`ownKeyFailure` on the answer: `refused`, `spend_limit`, `rate_limit`), never for an
+  outage or a wrong request (`docs/CALENDAR_KEYS_ARCHITECTURE.md` sections 6.1 and 6.2).
+  `askStep` answers `second_key_left` when `secondTry()` says no time is left for it. A
+  client and a memory per key, in the container. No key is ever returned or logged.
   `checkKey(key)` asks Anthropic whether it accepts a key (the list of models, no paid
   request): `accepted`, `refused` (a 401) or `unknown`; it keeps nothing and never throws.
 - `parameters.ts`: `readParameter(name)`, one decrypted read of Parameter Store, `null` when
@@ -156,8 +164,8 @@ Paths in this file are relative to `backend/`.
 - `assistantKeyStore.ts`: a calendar's own Anthropic key, one parameter a calendar under
   `CALENDAR_KEYS_PATH` (`storeAssistantKey`, `readStoredAssistantKey`,
   `removeStoredAssistantKey`). **It takes a calendar's identifier, never a parameter's name,
-  and the identifier comes from the gate, never from a body.** Only the function
-  `assistantKey` and the eraser import it.
+  and the identifier comes from the gate, never from a body.** The function `assistantKey`
+  and the eraser import it, and `anthropic.ts`, which reads the key of the calendar that pays.
 - `calendarEvents.ts`: builds the `EVENT` item (`appointmentEvent`, the `AppointmentSnapshot`
   of the stored appointment; types `booked`, `cancelled`, `note_updated`, and `changed` with
   `previous`, the old appointment as stored after the change, a key the other types never
@@ -207,7 +215,10 @@ Paths in this file are relative to `backend/`.
   own account and links, each with its calendar's name. `widestRole(claims)`: `admin` for a
   super-user and for the Administrator of at least one calendar that is not being deleted,
   `user` for anyone else, a person with no calendar included; the assistant's handlers ask it
-  for the tools to offer, and it says nothing of any one calendar. Neither asks a gate.
+  for the tools to offer, and it says nothing of any one calendar. `assistantPerson(claims)`
+  gives that role and, from the same read, the calendars the person joined as the choice of
+  who pays reads them (`PayerCalendar`, the one joined first coming first): the three handlers
+  that ask Claude call it. None asks a gate.
 - `calendarPeople.ts`: `usersOfCalendar(calendarId)`, the accepted Users of a calendar by
   identifier, each with first name, last name and address: the calendar's links, then one read
   of each User's account, once per answer, never one per appointment.
@@ -262,7 +273,7 @@ Paths in this file are relative to `backend/`.
 
 The assistant's core (`docs/ARCHITECTURE.md` section 4, "The assistant's routes"). It takes an
 identity (`Identity`: `sub`, `role`, the widest role the person holds over all their calendars
-as the route's handler read it with `widestRole`, and `superuser`), never an event or a token,
+as the route's handler read it with `widestRole` or `assistantPerson`, and `superuser`), never an event or a token,
 and returns a reply or a refusal with the fields of the log line; the six assistant handlers
 turn that into a response and write the line (`userId`, `superuser`, `offered`; no `calendarId`
 and no `role`). The handlers ask no gate and answer no `404 calendar_not_found`.
@@ -283,6 +294,14 @@ and no `role`). The handlers ask no gate and answer no `404 calendar_not_found`.
   offered. **Changing `INSTRUCTIONS`, or a tool's name, description or schema, ends every
   conversation in progress.** So does a change of `OFFERED`, the two sentences of `contextBlock`.
 - `conversation.ts`: no Claude and no handler here.
+  `payer.ts`: who pays a request to Claude (`docs/ARCHITECTURE.md` section 4, "Who pays"):
+  `payerOfMessage` (a super-user the platform's key; the calendar on the screen when it is the
+  person's; else the first joined that has the assistant) and `payerOfConversation` (the
+  calendar `META` names, with its keys as they are now); `null` is `403 assistant_off`. It
+  reads nothing: the three handlers that ask Claude give the core `joined` in the request.
+  **`continue` with no payer ends the conversation; a confirmation makes its changes all the
+  same and leaves the closing words.** The log fields `payer`, `key`, `ownKeyFailure` are set
+  in `runStep`.
   `exchange.ts`: a message, `continue`, and the one step: Claude once, its reads or a proposal,
   one write. `proposal.ts`, `confirm.ts`, `decline.ts`: a proposal stored and settled.
 - `tools/`: `tool.ts` (what a tool is), one file per tool, `list.ts` (`DEFINITIONS` without
@@ -461,7 +480,10 @@ parameters → body →
   link; and `tokenOf`. A new handler's test
   plays the refusals by link: none, pending, `user`, `admin`, a super-user.
 - The assistant's journeys (`assistant.test.ts`) run against the fake Claude: a sentence gets
-  the answers `fake-claude/answers.json` scripts for its exact text, one per step. Every
+  the answers `fake-claude/answers.json` scripts for its exact text, one per step. A key whose
+  last word is `refused`, `unreachable`, `spendlimit`, `nocredit`, `ratelimit` or `down`
+  fails that way whatever the sentence, and "fake: which key were you asked with?" answers
+  the key's last four characters: the journeys of who pays (`calendar-assistant.test.ts`). Every
   scripted request for a tool but `list_my_calendars` names its calendar by the identifier of
   one of the two seeded calendars, written in the answer. Each block
   plays its own throw-away person, or a seeded one. **They never empty the `calendar` table**, nor do

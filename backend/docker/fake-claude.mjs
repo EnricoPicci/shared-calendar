@@ -1,9 +1,17 @@
 // The fake Claude of the local stack (docs/ARCHITECTURE.md section 8): a stand-in for Anthropic's
 // Messages API, so that the journeys run without an Anthropic account and always get the same
-// answers. Plain Node, no dependency. It answers POST /v1/messages, whatever the key, and GET
-// /v1/models, the check of a key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 13), by the key it
-// is called with: a key that ends in "refused" is answered 401 as Anthropic answers a key it does
-// not know, one that ends in "unreachable" 529, any other the list. It never calls anything.
+// answers. Plain Node, no dependency. It answers POST /v1/messages and GET /v1/models, the check
+// of a key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 13). It never calls anything.
+//
+// The key it is called with decides first, by its last word, so that a journey can give a
+// calendar a key that fails in one known way (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.1):
+//   …refused      401 on both addresses, as Anthropic answers a key it does not know
+//   …unreachable  529 on both addresses
+//   …spendlimit   the list of models, and 429 with the code of a spending limit on a message
+//   …nocredit     the list of models, and the 400 of an account with no credit left on a message
+//   …ratelimit    the list of models, and an ordinary 429 on a message
+//   …down         the list of models, and 529 on a message: Anthropic's trouble, not the key's
+// Any other key gets the list of models, and on a message the scripted answer.
 //
 // What it answers is data, not code: the file of scripted answers that the journeys own
 // (backend/tests/integration/fake-claude/answers.json), read again at every request, so a change
@@ -18,7 +26,10 @@
 // that passes: the application asks again with nothing changed. It is the one thing the fake
 // remembers between two requests, and it forgets it as soon as "then" is given.
 //
-// Six marks an answer can hold, each replaced from the request it answers:
+// Seven marks an answer can hold, each replaced from the request it answers:
+//   {{key-end}}           in a text: the last four characters of the key the request came with,
+//                         which is what the application itself shows of a calendar's key, so that
+//                         a journey can read which key a request was asked with.
 //   {{application-line}}  in a text: the last line of the application in the request (the entry
 //                         of role "system" that follows a message of the person), so that a
 //                         journey can read what Claude was told about the time and the language.
@@ -100,6 +111,7 @@ function onceThen(step, request) {
 
 const LINE_MARK = '{{application-line}}';
 const RESULT_MARK = '{{last-tool-result}}';
+const KEY_END_MARK = '{{key-end}}';
 const DATE_MARK = /\{\{date\+(\d+)\}\}/g;
 const SATURDAY_MARK = /\{\{saturday\+(\d+)\}\}/g;
 const APPOINTMENT_MARK = /\{\{appointment-id-(\d+)\}\}/g;
@@ -174,7 +186,7 @@ function mapStrings(value, change) {
 }
 
 // The answer's body with its marks replaced; a body without content (an error) is given as it is.
-function withMarks(body, request) {
+function withMarks(body, request, key) {
   if (!Array.isArray(body?.content)) return body;
   const line = applicationLine(request);
   const today = line?.match(/\((\d{4}-\d{2}-\d{2})\)/)?.[1];
@@ -190,7 +202,9 @@ function withMarks(body, request) {
       .split(LINE_MARK)
       .join(line ?? '(no line of the application in the request)')
       .split(RESULT_MARK)
-      .join(lastToolResult(request) ?? '(no result of a tool in the request)');
+      .join(lastToolResult(request) ?? '(no result of a tool in the request)')
+      .split(KEY_END_MARK)
+      .join(key.slice(-4));
   return { ...body, content: dated.map((block) => (block?.type === 'text' ? { ...block, text: inText(block.text) } : block)) };
 }
 
@@ -208,8 +222,23 @@ function modelsFor(key) {
   return { kind: 'models', name: 'accepted', status: 200, body: { data: [model], has_more: false, first_id: model.id, last_id: model.id } };
 }
 
+// A message asked with a key that fails by its last word, or null for a key that does not.
+// The bodies are those Anthropic sends: the code of a spending limit in `details`, and for an
+// account with no credit a message that starts as the real one does.
+function failingKey(key) {
+  const failed = (name, status, type, message, details) => ({ kind: 'key', name, status, body: { type: 'error', error: { type, message, ...(details && { details }) }, request_id: 'req_fake' } });
+  if (key.endsWith('refused')) return failed('refused', 401, 'authentication_error', 'invalid x-api-key');
+  if (key.endsWith('unreachable')) return failed('unreachable', 529, 'overloaded_error', 'Overloaded');
+  if (key.endsWith('spendlimit')) return failed('spend limit', 429, 'rate_limit_error', 'You have reached your API usage limits.', { error_code: 'enforced_spend_limit_reached' });
+  if (key.endsWith('nocredit')) return failed('no credit', 400, 'invalid_request_error', 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.');
+  if (key.endsWith('down')) return failed('down', 529, 'overloaded_error', 'Overloaded');
+  if (key.endsWith('ratelimit')) return failed('rate limit', 429, 'rate_limit_error', "This request would exceed your organization's rate limit of requests per minute.");
+  return null;
+}
+
 function answerTo(method, url, raw, key) {
   if (method === 'GET' && url.split('?')[0] === '/v1/models') return modelsFor(key);
+  if (method === 'POST' && url === '/v1/messages' && failingKey(key)) return failingKey(key);
   if (method !== 'POST' || url !== '/v1/messages') return { kind: 'unknown address', ...failure(404, 'not_found_error', 'The fake Claude answers POST /v1/messages and GET /v1/models only.') };
   let request;
   try {
@@ -228,7 +257,7 @@ function answerTo(method, url, raw, key) {
   if (typeof answer?.status !== 'number' || answer.body === undefined) {
     return { kind, name, ...failure(500, 'api_error', `The fake Claude has no answer named "${name}" in ${ANSWERS_FILE}.`) };
   }
-  return { kind, name, status: answer.status, body: withMarks(answer.body, request ?? {}) };
+  return { kind, name, status: answer.status, body: withMarks(answer.body, request ?? {}, key) };
 }
 
 const server = createServer((req, res) => {

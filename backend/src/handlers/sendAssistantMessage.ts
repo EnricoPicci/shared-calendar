@@ -2,11 +2,12 @@ import { AssistantMessageBody, calendarRole } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import { REFUSALS, type Identity } from '../assistant/conversation';
 import { sendMessage } from '../assistant/exchange';
+import type { PayerCalendar } from '../lib/calendarAssistant';
 import { isSuperuser, resolveAccess } from '../lib/access';
 import { getClaims } from '../lib/auth';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
-import { widestRole } from '../lib/me';
+import { assistantPerson } from '../lib/me';
 import { validate } from '../lib/validation';
 
 // POST /assistant/messages (docs/ARCHITECTURE.md section 4): every person with a valid token. A message of the person to the assistant: it is checked, added to the person's conversation, and
@@ -41,9 +42,14 @@ export const handler = async (event: APIGatewayProxyEventV2, context?: Context):
   // tools they are offered: the Administrator's too for the Administrator of at least one calendar
   // and for a super-user, the User's alone for anyone else. What a tool may do in a calendar is
   // decided by that calendar's own route, at every call.
+  // The same read gives the calendars the person joined, among which who pays is chosen
+  // (docs/CALENDAR_KEYS_ARCHITECTURE.md section 4).
   let identity: Identity;
+  let joined: PayerCalendar[];
   try {
-    identity = { sub: claims.value.sub, role: await widestRole(claims.value), superuser };
+    const person = await assistantPerson(claims.value);
+    identity = { sub: claims.value.sub, role: person.role, superuser };
+    joined = person.payers;
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not read the calendars'), { userId: claims.value.sub, superuser, reason: err });
   }
@@ -60,7 +66,7 @@ export const handler = async (event: APIGatewayProxyEventV2, context?: Context):
     const { calendarId, ...said } = body.value;
     const access = calendarId === undefined ? null : await resolveAccess(calendarId, claims.value);
     const screen = calendarId !== undefined && access ? { calendarId, name: access.calendar.name, role: calendarRole(access.role) } : null;
-    const request = { requestId, remainingMs: context ? () => context.getRemainingTimeInMillis() : null, screen };
+    const request = { requestId, remainingMs: context ? () => context.getRemainingTimeInMillis() : null, screen, joined };
     const result = await sendMessage(identity, said, now, request);
     if (result.ok) return done(result.log.outcome, ok(200, result.reply), { ...caller, ...result.log });
     const { status, message } = REFUSALS[result.refusal];

@@ -7,6 +7,7 @@ import { contextBlock, INSTRUCTIONS, promptVersion, timeLine } from '../../../sr
 import { DEFINITIONS } from '../../../src/assistant/tools/list';
 import { toolsForClaude } from '../../../src/assistant/tools/tool';
 import { handler as sendAssistantMessage } from '../../../src/handlers/sendAssistantMessage';
+import type { KeyChoice } from '../../../src/lib/anthropic';
 import type { Conversation } from '../../../src/lib/assistantDb';
 import { gateFake, tokenOf } from './gate';
 
@@ -37,7 +38,9 @@ const PROPOSAL = '01JD00000000000000000PR0P1';
 const TEXT = 'What are the settings of my calendars?';
 const SAID = 'I will look.';
 const USAGE = { inputTokens: 100, outputTokens: 40, cacheReadTokens: 6000, cacheWriteTokens: 300 };
-const REQUEST = { requestId: 'req-9', remainingMs: null };
+// The one calendar the person joined, which may use the platform's key: it pays.
+const JOINED = [{ calendarId: 'cal-paying', acceptedAt: '2026-01-01T00:00:00.000Z', ownKey: null, globalKeyAllowed: true }];
+const REQUEST = { requestId: 'req-9', remainingMs: null, joined: JOINED };
 
 // Four calendars. Pat is the Administrator of the first and a User of the second, Uma a User of
 // the first, Nora has none, and the root is a super-user. Nobody but the root has the third, and
@@ -444,10 +447,12 @@ describe("the calendar on the person's screen (9.4, 11.1, K17, K21)", () => {
     ]);
     expect(entries()[1]?.content).toContain(`The calendar on the person's screen is "${name}" ("calendarId": "${calendarId}"), where the person is ${role}.`);
     expect(sent.context).toBe(contextBlock(PAT, ZONE));
-    // The line is stored as it was sent, and the log holds neither the calendar nor its name.
+    // The line is stored as it was sent. The log never holds the calendar's name, and holds its
+    // identifier once, as the calendar that pays (docs/CALENDAR_KEYS_ARCHITECTURE.md section 14).
     expect((db.startConversation.mock.calls[0]?.[3] as Step).messages[1]?.content).toEqual(entries()[1]);
     expect(output.join('')).not.toContain(name);
-    expect(output.join('')).not.toContain(calendarId);
+    expect(output.join('').split(calendarId)).toHaveLength(2);
+    expect(JSON.parse(output.join(''))).toMatchObject({ payer: calendarId, key: 'global' });
   });
 
   it.each([
@@ -460,7 +465,9 @@ describe("the calendar on the person's screen (9.4, 11.1, K17, K21)", () => {
     gate.link('sub-uma', 'user', 'accepted', ADA);
     given();
     const plain = await sendAssistantMessage(event(sub, { text: TEXT }));
-    const [plainAsked, plainStored, plainLine] = [claude.askStep.mock.calls, db.startConversation.mock.calls, output.join('')];
+    // What Claude was asked, without the question "is there time for a second key", a function.
+    const asked = () => claude.askStep.mock.calls.map(([request, at, keys]) => [request, at, { own: (keys as KeyChoice).own, global: (keys as KeyChoice).global }]);
+    const [plainAsked, plainStored, plainLine] = [asked(), db.startConversation.mock.calls, output.join('')];
     claude.askStep.mockClear();
     db.startConversation.mockClear();
     output.length = 0;
@@ -468,8 +475,8 @@ describe("the calendar on the person's screen (9.4, 11.1, K17, K21)", () => {
     const response = await sendAssistantMessage(event(sub, { text: TEXT, calendarId }));
 
     expect(response).toEqual(plain);
-    expect(claude.askStep.mock.calls).toEqual(plainAsked);
-    expect(claude.askLanguage).toHaveBeenLastCalledWith(TEXT, NOW);
+    expect(asked()).toEqual(plainAsked);
+    expect(claude.askLanguage).toHaveBeenLastCalledWith(TEXT, NOW, { own: null, global: true });
     expect(db.startConversation.mock.calls).toEqual(plainStored);
     expect(output.join('')).toBe(plainLine);
     for (const sent of [claude.askStep.mock.calls, db.startConversation.mock.calls, response, output]) {

@@ -92,7 +92,8 @@ stays at the root.
 │   │   │   │                    # identity and a text, never an HTTP request; reaches the table and
 │   │   │   │                    # Claude through lib/ only, and the calendar through a handler only;
 │   │   │   │                    # proposal.ts (a proposal as stored), confirm.ts and decline.ts
-│   │   │   │                    # (the two answers to one)
+│   │   │   │                    # (the two answers to one), payer.ts (which calendar's keys a
+│   │   │   │                    # request to Claude is asked with)
 │   │   │   └── tools/           # tool.ts (what a tool is), one file per tool, list.ts (the tools
 │   │   │                        # in the order Claude gets them), event.ts (the event a handler is
 │   │   │                        # called with), calendarPath.ts (the calendar a tool's input

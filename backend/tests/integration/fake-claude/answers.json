@@ -9,6 +9,7 @@
     "The request to change a setting (tool-update-settings-horizon-57) and the request to book for a User (tool-book-for-user-…) are the content blocks the real model sent, as the Administrator, in the trial of the step that built the Administrator's tools: \"set the booking horizon to 40 days\" and \"book alice on Thursday at 14:00\" (the block with its id, name and caller; an input of the one setting, and of a User, a date and a time). The number of days is replaced by the one the settings journey uses, the User by the identifier of the journey's own User, the date by a mark and the time by the hour the journey opens. The same request for the setting is scripted for a User, who is not offered that tool: the real model never sent it for a User, and the journey shows what the server answers if it did.",
     "The requests about the opening hours are the content blocks the real model sent, as the Administrator, in the trial of the step that built those tools. For \"block Saturday from 10:00 to 11:00\" it read the day (tool-get-calendar-saturday12, -day19), said \"I need the type id.\" and read the types (tool-list-types), then asked for the day's own hours with what was left of it (tool-override-saturday…-block-0500): here the date is the mark {{saturday+N}}, the first Saturday on or after the date N days ahead, a day on which the local calendar holds nothing but the journey's own hours; the hours are those the journey's pattern leaves around 05:00 to 06:00, and the id of the type is the mark {{id:types:NAME}}, which the fake replaces with the id of the type of that name in the list of types the request holds. For \"every Sunday from 10 to 12\" it asked for the pattern (tool-create-pattern-sunday: here a Sunday between two dates a week apart, so that the pattern opens one day) and for \"delete it\" for its deletion (tool-delete-pattern-of-journey), by the id it had from the creation; the journey's fake reads the list of patterns first (tool-list-patterns, written for the journey: the real model did not need it) and takes the id from it with {{id:patterns:NAME}}.",
     "The answer tool-get-calendar-month-six-times is written by hand, not recorded: six requests for the same 31 days in one answer, given again at every step of its sentence, which no model would send. It is how a journey fills a conversation to its bound with the largest results a User's tools give, and meets the limit of reads run for one answer. The sentence \"fake: what was the last result you were given?\" gets the last result of a tool that the request holds, or the words that there is none: a journey reads from it whether an earlier conversation was sent to Claude.",
+    "The sentence \"fake: which key were you asked with?\" gets the last four characters of the key the request came with ({{key-end}}), which is what the application itself shows of a calendar's key: the journeys of who pays read from it whether a calendar's own key or the platform's was used. Two more sentences end with it: one after an outage that passes, for the step `continue` asks, and one after a request for a booking in the second calendar, for the closing words of a confirmation. A key whose last word is refused, unreachable, spendlimit, nocredit, ratelimit or down is not answered from this file at all: the fake answers it with that failure before it reads a message.",
     "One message is not a journey's: \"What are the calendar's settings right now?\" is the exchange of the smoke test (backend/scripts/smoke.sh), which needs it to be a read followed by a text, in English. In the cloud the real model answers the same sentence.",
     "The requests about the capacity of a type (tool-get-calendar-day20, tool-book-capacity-…, tool-create-type-with-capacity, tool-edit-type-capacity) are written by hand for the journeys, in the shape of the recorded requests: no model was asked. Two bookings into one slot in one answer, the same User twice, a third User into a full slot without and with \"overbook\", and a type created with a capacity, then edited by its id, which {{id:types:NAME}} takes from the list of types read before.",
     "The request for a mail (tool-send-mail-week) is written by hand for the journeys, in the shape of the recorded requests: no model was asked. It asks for the seven dates from {{date+7}} to {{date+13}}, for the person who asks, whoever it is.",
@@ -359,6 +360,30 @@
           }
         ],
         "stop_reason": "tool_use",
+        "stop_sequence": null,
+        "usage": {
+          "input_tokens": 0,
+          "cache_creation_input_tokens": 0,
+          "cache_read_input_tokens": 0,
+          "output_tokens": 0
+        }
+      }
+    },
+    "text-key-end": {
+      "source": "fake",
+      "status": 200,
+      "body": {
+        "id": "msg_fake_text_key_end",
+        "type": "message",
+        "role": "assistant",
+        "model": "claude-sonnet-5-5",
+        "content": [
+          {
+            "type": "text",
+            "text": "{{key-end}}"
+          }
+        ],
+        "stop_reason": "end_turn",
         "stop_sequence": null,
         "usage": {
           "input_tokens": 0,
@@ -2199,6 +2224,19 @@
     "fake: read the settings of the mark journey": [
       "tool-get-settings",
       "text-last-tool-result"
+    ],
+    "fake: which key were you asked with?": [
+      "text-key-end"
+    ],
+    "fake: an outage, then which key were you asked with?": [
+      {
+        "once": "error-overloaded",
+        "then": "text-key-end"
+      }
+    ],
+    "fake: book me a slot of the second calendar, then which key were you asked with?": [
+      "tool-book-second-day13-0500",
+      "text-key-end"
     ],
     "fake: what was the last result you were given?": [
       "text-last-tool-result"

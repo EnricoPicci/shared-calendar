@@ -1683,7 +1683,8 @@ Resources:
   # deletes an item of it but its time to live); read the calendar table (CalendarReadPolicy:
   # the person's links and calendars, the reads Claude asks for); read one account of the pool
   # of people at a time (AdminGetUser: the caller's, the Users' names, the Administrators'
-  # addresses); and read the one parameter of the Anthropic API key (ssm:GetParameter). It can
+  # addresses); and read the parameter of the platform's Anthropic API key and those of the
+  # calendars' own keys, under their one path (ssm:GetParameter, nothing else of them). It can
   # write nothing of the calendar and start no function, not the mailer: a change and a mail
   # happen only in ConfirmProposalFunction, after the person's button. It touches nothing of the
   # table mail and creates, changes or ends no account. Its time is 29 s, the API's own limit,
@@ -1707,6 +1708,8 @@ Resources:
           DYNAMODB_ENDPOINT: ''
           ASSISTANT_MODEL: !Ref AssistantModel
           ANTHROPIC_KEY_PARAMETER: !Sub /${AWS::StackName}/anthropic-api-key
+          CALENDAR_KEYS_PATH: !Sub /${AWS::StackName}/calendar-anthropic-keys
+          SSM_ENDPOINT: ''
           ANTHROPIC_API_KEY: ''
           ANTHROPIC_BASE_URL: ''
           ASSISTANT_BUDGET_MEMORY_SECONDS: ''
@@ -1797,6 +1800,17 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/anthropic-api-key
+        # The calendars' own Anthropic API keys, one parameter a calendar under one path: the
+        # request to Claude goes with the key of the calendar that pays. The role may read them
+        # and nothing else: it cannot save, replace or remove one. The "*" stands for the
+        # calendar's identifier, which no template can name (docs/ARCHITECTURE.md section 7.1).
+        - PolicyName: read-calendar-keys
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/calendar-anthropic-keys/*
         - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
@@ -1811,7 +1825,7 @@ Resources:
   # that can change the calendar: it runs the code of the route of each proposed change with the
   # caller's identity, saves what came of it, and asks Claude once for the closing words. So it has
   # what AssistantFunction above has (29 seconds, the assistant's table to read and write, the
-  # calendar's table to read, the one parameter that holds the Anthropic key, the user pool's id
+  # calendar's table to read, the parameters of the Anthropic keys to read, the user pool's id
   # with AdminGetUser, the variables that only the local stack fills) and, on top, what the
   # routes it runs need:
   # - writing to the calendar's table (CalendarWritePolicy): a booking, a cancellation, a move, a
@@ -1847,6 +1861,8 @@ Resources:
           DYNAMODB_ENDPOINT: ''
           ASSISTANT_MODEL: !Ref AssistantModel
           ANTHROPIC_KEY_PARAMETER: !Sub /${AWS::StackName}/anthropic-api-key
+          CALENDAR_KEYS_PATH: !Sub /${AWS::StackName}/calendar-anthropic-keys
+          SSM_ENDPOINT: ''
           ANTHROPIC_API_KEY: ''
           ANTHROPIC_BASE_URL: ''
           ASSISTANT_BUDGET_MEMORY_SECONDS: ''
@@ -1919,6 +1935,17 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/anthropic-api-key
+        # The calendars' own Anthropic API keys, one parameter a calendar under one path: the
+        # request to Claude goes with the key of the calendar that pays. The role may read them
+        # and nothing else: it cannot save, replace or remove one. The "*" stands for the
+        # calendar's identifier, which no template can name (docs/ARCHITECTURE.md section 7.1).
+        - PolicyName: read-calendar-keys
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/calendar-anthropic-keys/*
         - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'

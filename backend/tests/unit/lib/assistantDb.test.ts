@@ -429,6 +429,46 @@ describe('saveStep', () => {
   });
 });
 
+// Test names: the section number is that of docs/CALENDAR_KEYS_ARCHITECTURE.md.
+describe('the calendar that pays, on the conversation (4.2)', () => {
+  const metaOf = () => sent()[0];
+
+  it.each([['cal-paying'], [null]])('a new conversation is written with the payer the step names (%s), and read back with it', async (payerCalendarId) => {
+    const started = await db.startConversation(SUB, 0, { language: 'it', promptVersion: 'p1' }, step({ messages: [person('ciao')], payerCalendarId }), NOW);
+
+    expect(started.payerCalendarId).toBe(payerCalendarId);
+    expect(metaOf()?.Put?.Item).toMatchObject({ payerCalendarId });
+    ddb.on(GetCommand).resolves({ Item: metaOf()?.Put?.Item });
+    expect((await db.readConversation(SUB, NOW)).conversation?.payerCalendarId).toBe(payerCalendarId);
+  });
+
+  it('a step that names none starts a conversation with no payer, and one stored without is read without', async () => {
+    const started = await db.startConversation(SUB, 0, { language: 'it', promptVersion: 'p1' }, step({ messages: [person('ciao')] }), NOW);
+
+    expect(started).not.toHaveProperty('payerCalendarId');
+    expect(metaOf()?.Put?.Item).not.toHaveProperty('payerCalendarId');
+    ddb.on(GetCommand).resolves({ Item: metaItem() });
+    expect((await db.readConversation(SUB, NOW)).conversation).not.toHaveProperty('payerCalendarId');
+  });
+
+  it.each([['cal-other'], [null]])('a step that names a payer (%s) writes it with the step, in the same update', async (payerCalendarId) => {
+    const saved = await db.saveStep(SUB, conversation({ payerCalendarId: 'cal-paying' }), step({ messages: [person('hi')], payerCalendarId }), NOW);
+
+    expect(saved.payerCalendarId).toBe(payerCalendarId);
+    const update = metaOf()?.Update;
+    expect(update?.UpdateExpression).toMatch(/, #payerCalendarId = :payerCalendarId$/);
+    expect(update?.ExpressionAttributeNames).toMatchObject({ '#payerCalendarId': 'payerCalendarId' });
+    expect(update?.ExpressionAttributeValues).toMatchObject({ ':payerCalendarId': payerCalendarId });
+  });
+
+  it('a step that names none leaves the payer the conversation holds, and writes nothing of it', async () => {
+    const saved = await db.saveStep(SUB, conversation({ payerCalendarId: 'cal-paying' }), step({ messages: [person('hi')] }), NOW);
+
+    expect(saved.payerCalendarId).toBe('cal-paying');
+    expect(JSON.stringify(metaOf()?.Update)).not.toContain('payerCalendarId');
+  });
+});
+
 describe('takeProposal', () => {
   const PROPOSAL = '01KAJ5V5Z0000000000000PROP';
   const waiting = () => conversation({ status: 'awaiting_confirmation', proposal: { proposalId: PROPOSAL, actions: [] } });

@@ -1,6 +1,6 @@
 # Shared Calendar: an Anthropic API key per calendar (plan)
 
-**Version:** v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Version:** v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
 **Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v7), the design this plan builds, and
 through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
@@ -226,6 +226,52 @@ The assistant uses the payer's keys. This is the step that changes what a person
   `continue` and `confirm` on their message's key. Their pages.
 - `docs/ARCHITECTURE.md` sections 4, 5.4, 7.1 and 7.3; `docs/CONVERSATIONAL_ARCHITECTURE.md`
   sections 6, 6.1, 7.2, 9, 10.1 and 11; `backend/CLAUDE.md`.
+
+**As done (2026-12-03).** Built as planned. The choice of who pays is a file of its own,
+`backend/src/assistant/payer.ts`, which reads nothing: the three handlers that ask Claude read
+the person's calendars once (`assistantPerson` of `backend/src/lib/me.ts`, the read
+`widestRole` made already) and pass them to the core. `backend/src/lib/anthropic.ts` is given a
+calendar's identifier and the instant its key was saved, never a key: it reads the key itself,
+keeps a client and a memory per key, and its answers carry how the own key failed
+(`ownKeyFailure`), which the log line and ck6's mail need. Points the design left open, decided
+here:
+
+- **A conversation with no payer on it** (one started before this step is deployed) is given
+  the payer a message with no calendar on the screen would get.
+- **The memory of own keys is bounded**: two hundred calendars a container, then emptied, which
+  costs one read of Parameter Store each.
+- **A deployment with no `CALENDAR_KEYS_PATH`** throws (`500`) at the first request of a
+  calendar that has a key: a broken deployment, not a key that fails.
+- **The language question** always tries the platform's key after an own key that failed: it
+  is the first thing a request does, so the time is there.
+- **`key` in the log line** is there only when a key answered; a request nobody answered
+  carries `payer` and `ownKeyFailure` alone.
+- **A person with no calendar can no longer talk to the assistant**: `403 assistant_off`, as
+  the design's section 4.1 says. Before this step such a person, and one whose invitation still
+  waits, was answered, with an empty list of calendars. The block "who may talk to the
+  assistant" of `backend/tests/integration/assistant.test.ts` proved the old behaviour in four
+  tests; they are now two, which prove the refusal, and its page
+  (`docs/journeys/backend/assistant-who-may.md`) follows. What the removed tests also showed (a
+  calendar that is not the person's answered as one that does not exist, the User's tools
+  alone) is still proved by other blocks of that file.
+- **The log line now holds a calendar's identifier**, as `payer`: the older unit test that
+  said the line never held the calendar on the screen was changed to say it holds it once, as
+  the payer, and never its name.
+
+The fake Claude fails by key on a message (`refused`, `unreachable`, `spendlimit`, `nocredit`,
+`ratelimit`, and `down` for Anthropic's own trouble) and says, for one scripted sentence, the
+last four characters of the key it was asked with: that is how the journeys see which key paid.
+The journeys are a third block of `backend/tests/integration/calendar-assistant.test.ts`,
+twelve tests, every case the step lists: `continue` and the closing words of a confirmation on
+their message's key among them, the second on a real booking in the second calendar. The
+permission: `ssm:GetParameter` on the calendars' path in `AssistantRole` and
+`ConfirmProposalRole`, which `iam.test.ts` now names with the two roles of ck4, each with
+`ssm:GetParameter` alone. `docs/ARCHITECTURE.md` v24 gains the step (sections 4, 5.4, 7.1, 7.3
+and 8); `docs/CONVERSATIONAL_ARCHITECTURE.md` v31 (sections 6, 6.1, 7.2, 9, 10.1 and 11.3);
+`backend/CLAUDE.md`; `docs/COMMANDS.md` section 3.6; `docs/FOLDER_STRUCTURE.md`; the journeys'
+page of the calendar's assistant, now three blocks. **Not done here, by the plan**: the page
+still answers fixed values and does not read `assistant_off` (ck8), nobody is told that a key
+fails (ck6), and the instructions and the evaluation are untouched (ck7).
 
 ### ck6. The mail of a failing key
 

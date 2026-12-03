@@ -293,6 +293,7 @@ describe('the refusals (6)', () => {
       assistant_limit_reached: 429,
       assistant_unavailable: 503,
       assistant_budget_reached: 503,
+      assistant_off: 403,
     });
   });
 });

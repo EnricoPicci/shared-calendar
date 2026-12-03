@@ -1254,7 +1254,8 @@ describe('when Claude cannot answer (6.1, 7.4)', () => {
 // Test names: section numbers are those of docs/CONVERSATIONAL_ARCHITECTURE.md.
 describe('who may talk to the assistant (6)', () => {
   // A person with an account and no link to any calendar, and one whose invitation to the first
-  // calendar still waits for their answer: both converse, and neither has a calendar.
+  // calendar still waits for their answer: neither has a calendar, so no calendar can pay for
+  // their messages (docs/CALENDAR_KEYS_ARCHITECTURE.md section 4.1) and the assistant is off for both.
   let nobodyToken: string;
   let invitedToken: string;
 
@@ -1292,40 +1293,18 @@ describe('who may talk to the assistant (6)', () => {
     expect(await startAgain(nobodyToken)).toEqual({ status: 204, body: undefined });
   });
 
-  it("that person's message is answered, and counted", async () => {
+  it("that person's message is refused, 403 assistant_off: no calendar can pay for it, and nothing is kept or counted", async () => {
     const res = await say(nobodyToken, HELLO);
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ language: 'en', status: 'idle', messages: [{ seq: 1, from: 'person' }, { seq: 3, from: 'assistant', text: HELLO_ANSWER }], remainingToday: LIMIT - 1 });
+    expect(res).toEqual({ status: 403, body: { error: 'assistant_off', message: 'The assistant is not available for this calendar' } });
+    // With a calendar that is not theirs on the screen the answer is the same: it says nothing of that calendar.
+    expect(await say(nobodyToken, HELLO, undefined, ADA)).toEqual(res);
+    expect(await conversation(nobodyToken)).toEqual({ status: 200, body: none(LIMIT) });
   });
 
-  it('that person has no calendar: list_my_calendars is empty, and a tool on any calendar is answered as for a calendar that does not exist', async () => {
-    const listed = await sayAndRead(nobodyToken, 'fake: which calendars do I have?');
-    expect(listed.reads).toBe(1);
-    // The fake answers with the result it was given, word for word.
-    expect(JSON.parse(lastSaid(listed.body))).toEqual({ calendars: [] });
-
-    const asked = await sayAndRead(nobodyToken, 'fake: what are the settings of the first calendar?');
-    expect(asked.reads).toBe(1);
-    expect(JSON.parse(lastSaid(asked.body))).toEqual(NO_CALENDAR);
-    expect(await storedToolRequests(nobodyToken)).toEqual([
-      { name: 'list_my_calendars', input: {} },
-      { name: 'get_settings', input: { calendarId: ADA } },
-    ]);
-    // Nothing of the first calendar is in what Claude was given.
-    expect(JSON.stringify(await storedEntries(nobodyToken))).not.toContain(FIRST_CALENDAR.name);
-  });
-
-  it("that person is offered the User's tools alone: a tool of the Administrator is answered as one that does not exist", async () => {
-    const asked = await sayAndRead(nobodyToken, 'fake: change a setting, which a User cannot');
-    expect(JSON.parse(lastSaid(asked.body))).toEqual(noSuchTool(FOR_A_USER));
-  });
-
-  it('a person whose invitation still waits has no calendar either: the calendar they are invited to is answered as one that does not exist', async () => {
-    const listed = await sayAndRead(invitedToken, 'fake: which calendars do I have?');
-    expect(JSON.parse(lastSaid(listed.body))).toEqual({ calendars: [] });
-    const asked = await sayAndRead(invitedToken, 'fake: what are the settings of the first calendar?');
-    expect(JSON.parse(lastSaid(asked.body))).toEqual(NO_CALENDAR);
-    expect(JSON.stringify(await storedEntries(invitedToken))).not.toContain(FIRST_CALENDAR.name);
+  it('a person whose invitation still waits has no calendar either: the same 403, also with the calendar they are invited to on the screen', async () => {
+    expect(await say(invitedToken, HELLO)).toMatchObject({ status: 403, body: { error: 'assistant_off' } });
+    expect(await say(invitedToken, HELLO, undefined, ADA)).toMatchObject({ status: 403, body: { error: 'assistant_off' } });
+    expect(await conversation(invitedToken)).toEqual({ status: 200, body: none(LIMIT) });
   });
 
   it('the Administrator and a User of the second calendar alone converse too, and the first calendar is answered to them as one that does not exist', async () => {

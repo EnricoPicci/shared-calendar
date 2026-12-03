@@ -1,9 +1,11 @@
 import { ASSISTANT_LIMITS, assistantTexts, type AssistantMessageBody, type AssistantStatus, type Language } from '@shared-calendar/shared';
 import { askLanguage, askStep, assistantEffort, assistantModel, STEP_TIMEOUT_MS, type ConversationEntry, type StepAnswer, type TokenCounts } from '../lib/anthropic';
+import type { PayerCalendar } from '../lib/calendarAssistant';
 import { ulid } from 'ulid';
 import { AssistantBusyError, endConversation as endStored, saveStep, startConversation, type Conversation, type NewMessage } from '../lib/assistantDb';
 import { coreConfig, type CoreConfig } from './config';
 import { activityLine, currentConversation, remaining, replyOf, type CoreResult, type Current, type Identity, type Refusal, type StepLog } from './conversation';
+import { payerOfConversation, payerOfMessage, type Payer } from './payer';
 import { INSTRUCTIONS, timeLine, type ScreenCalendar } from './prompt';
 import { TOOLS } from './tools/list';
 import { asUnknown, isWaiting, proposalOf, settledWithout, takenState, type Proposal, type ProposedChange } from './proposal';
@@ -22,8 +24,14 @@ import type { Place, Tool, ToolResultBlock } from './tools/tool';
 // handler writes in its own log line, and how long the function may still run. `remainingMs` is
 // null where that is not known; nothing is then decided on it. `screen` is the calendar on the
 // person's screen, when a message named one and the route's handler found it to be the person's.
-export type RequestInfo = { requestId: string; remainingMs: (() => number) | null; screen?: ScreenCalendar | null };
-const UNKNOWN_REQUEST: RequestInfo = { requestId: 'unknown', remainingMs: null };
+// `joined` is the calendars the person joined, as the route's handler read them, the one joined
+// first coming first: who pays is chosen among them (docs/CALENDAR_KEYS_ARCHITECTURE.md section 4).
+export type RequestInfo = { requestId: string; remainingMs: (() => number) | null; screen?: ScreenCalendar | null; joined: readonly PayerCalendar[] };
+const UNKNOWN_REQUEST: RequestInfo = { requestId: 'unknown', remainingMs: null, joined: [] };
+
+// The log line's word for who pays: the calendar's identifier, or `global` for a super-user.
+const payerName = (payer: Payer) => payer.calendarId ?? 'global';
+const ASSISTANT_OFF = (conversationId: string | null, outcome: string): CoreResult => ({ ok: false, refusal: 'assistant_off', log: { conversationId, outcome } });
 
 // What a step may take after Claude answered: the reads Claude asked for and the write.
 export const AFTER_CLAUDE_MS = 2_000;
@@ -57,8 +65,11 @@ function answersSinceThePerson(entries: ConversationEntry[]): number {
 }
 
 /**
- * A new message of the person. In order: the conversation must be waiting for the person, the
- * person must have messages left today, and the conversation must have room.
+ * A new message of the person. In order: a calendar must pay for it
+ * (docs/CALENDAR_KEYS_ARCHITECTURE.md section 4.1: the calendar on the screen when it is the
+ * person's, else the first they joined that has the assistant; with none, `assistant_off` and
+ * nothing is saved), the conversation must be waiting for the person, the person must have
+ * messages left today, and the conversation must have room.
  *
  * A message sent while a proposal waits drops the proposal
  * (docs/CONVERSATIONAL_ARCHITECTURE.md section 5.5, rule 5): Claude's request is answered with
@@ -87,6 +98,10 @@ export async function sendMessage(identity: Identity, message: AssistantMessageB
   const { conversation } = current;
   const conversationId = conversation?.conversationId ?? null;
 
+  // The calendar named here is the one the handler found to be the person's, never the body's.
+  const payer = payerOfMessage(identity, request.screen?.calendarId ?? null, request.joined);
+  if (!payer) return ASSISTANT_OFF(conversationId, 'assistant_off');
+
   const busy: CoreResult = { ok: false, refusal: 'assistant_busy', log: { conversationId, outcome: 'busy' } };
   if (conversation?.status === 'working') return busy;
   const waiting = conversation?.status === 'awaiting_confirmation' ? proposalOf(conversation) : null;
@@ -103,14 +118,23 @@ export async function sendMessage(identity: Identity, message: AssistantMessageB
   let asking: { usage: TokenCounts; ms: number } | null = null;
   if (!language) {
     const started = Date.now();
-    const asked = await askLanguage(text, now);
+    const asked = await askLanguage(text, now, payer.keys);
     // Without a language there is no conversation to save the message in: nothing is written, and
     // the person sends the message again.
     if (asked.kind !== 'language') {
       return {
         ok: false,
         refusal: asked.kind === 'budget_reached' ? 'assistant_budget_reached' : 'assistant_unavailable',
-        log: { conversationId, outcome: `language_${asked.kind}`, ...(asked.kind === 'unavailable' && { reason: asked.reason }), model, effort, languageMs: Date.now() - started },
+        log: {
+          conversationId,
+          outcome: `language_${asked.kind}`,
+          ...(asked.kind === 'unavailable' && { reason: asked.reason }),
+          model,
+          effort,
+          languageMs: Date.now() - started,
+          payer: payerName(payer),
+          ...(asked.ownKeyFailure && { ownKeyFailure: asked.ownKeyFailure }),
+        },
       };
     }
     // A first message in none of the supported languages takes the page's language, English
@@ -129,7 +153,7 @@ export async function sendMessage(identity: Identity, message: AssistantMessageB
   // Only a request that asked the language question has spent time on Claude already.
   const room = asking !== null && request.remainingMs !== null ? request.remainingMs() : Infinity;
   const ask = room >= STEP_TIMEOUT_MS + AFTER_CLAUDE_MS;
-  return runStep({ identity, current, language, added, asking, ask, model, effort, now, config, request, tools, proposal: null, dropped: waiting !== null });
+  return runStep({ identity, current, language, added, asking, ask, model, effort, now, config, request, tools, proposal: null, dropped: waiting !== null, payer });
 }
 
 /**
@@ -144,6 +168,10 @@ export async function sendMessage(identity: Identity, message: AssistantMessageB
  * with the outcome unknown, and Claude is told to read the calendar. While that confirmation may
  * still be running, the conversation is busy. A proposal that simply waits for the person has
  * nothing to continue.
+ *
+ * The step is paid by the calendar the person's last message chose, with its keys as they are now
+ * (docs/CALENDAR_KEYS_ARCHITECTURE.md section 4.3). When that calendar can no longer pay, the
+ * conversation is ended and the answer is `assistant_off`: the step it waited for cannot be done.
  */
 export async function continueExchange(identity: Identity, now: string, request: RequestInfo = UNKNOWN_REQUEST, tools: readonly Tool[] = TOOLS): Promise<CoreResult> {
   const config = coreConfig();
@@ -152,18 +180,28 @@ export async function continueExchange(identity: Identity, now: string, request:
   const current = await currentConversation(identity, now, config, tools.map((tool) => tool.definition));
   const { conversation } = current;
   const conversationId = conversation?.conversationId ?? null;
-  const step = { identity, current, asking: null, ask: true, model, effort, now, config, request, tools, dropped: false };
   const taken = conversation ? takenState(conversation, now) : 'free';
   const waiting = conversation?.status === 'awaiting_confirmation' ? proposalOf(conversation) : null;
-  if (conversation && waiting && taken !== 'free') {
-    if (taken === 'under_way') return { ok: false, refusal: 'assistant_busy', log: { conversationId, outcome: 'busy' } };
-    return runStep({ ...step, language: conversation.language, added: [settledWithout(waiting, 'unknown')], proposal: asUnknown(waiting), settledUnknown: true });
-  }
-  if (!conversation || conversation.status !== 'working') {
+  const abandoned = waiting !== null && taken !== 'free';
+  if (abandoned && taken === 'under_way') return { ok: false, refusal: 'assistant_busy', log: { conversationId, outcome: 'busy' } };
+  if (!conversation || (!abandoned && conversation.status !== 'working')) {
     return { ok: false, refusal: 'nothing_to_continue', log: { conversationId, outcome: 'nothing_to_continue' } };
   }
+  const payer = payerOfConversation(identity, conversation.payerCalendarId, request.joined);
+  if (!payer) {
+    try {
+      await endStored(identity.sub, current.version);
+    } catch (err) {
+      // Another request of the same person wrote first: that one decides what becomes of the conversation.
+      if (!(err instanceof AssistantBusyError)) throw err;
+      return { ok: false, refusal: 'assistant_busy', log: { conversationId, outcome: 'lost_the_race' } };
+    }
+    return ASSISTANT_OFF(conversationId, 'payer_gone');
+  }
+  const step = { identity, current, asking: null, ask: true, model, effort, now, config, request, tools, dropped: false, payer, language: conversation.language };
+  if (waiting && abandoned) return runStep({ ...step, added: [settledWithout(waiting, 'unknown')], proposal: asUnknown(waiting), settledUnknown: true });
   // A settled proposal stays with the conversation until the person's next message.
-  return runStep({ ...step, language: conversation.language, added: [], proposal: proposalOf(conversation) });
+  return runStep({ ...step, added: [], proposal: proposalOf(conversation) });
 }
 
 /**
@@ -224,6 +262,8 @@ export type StepInput = {
   // outcome: for the log line.
   dropped: boolean;
   settledUnknown?: boolean;
+  // Who pays the request to Claude, written on the conversation with the step.
+  payer: Payer;
 };
 
 /**
@@ -234,15 +274,22 @@ export type StepInput = {
  * the reads of the same answer are run and their results kept back in the proposal. When Claude cannot be asked, the
  * additions are saved alone and the conversation is left waiting for its step, so that nothing
  * the person wrote is lost.
+ *
+ * Claude is asked with the payer's keys (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.2): its own
+ * key first, the platform's when the own key itself failed and the calendar may use it. When the
+ * own key failed and the time the function has left no longer holds a second request, the step is
+ * left to `continue`, as a step that was never asked.
  */
 export async function runStep(input: StepInput): Promise<CoreResult> {
-  const { identity, current, language, added, asking, ask, model, effort, now, config, request, tools } = input;
+  const { identity, current, language, added, asking, ask, model, effort, now, config, request, tools, payer } = input;
   const texts = assistantTexts(language);
   const languageUsage = asking?.usage ?? null;
   const conversation = [...entriesOf(current.messages), ...entriesOf(added)];
   const asked = Date.now();
+  // Whether a request with the platform's key still fits, asked only after the own key failed.
+  const secondTry = () => request.remainingMs === null || request.remainingMs() >= STEP_TIMEOUT_MS + AFTER_CLAUDE_MS;
   const answer: StepAnswer | null = ask
-    ? await askStep({ tools: current.tools, instructions: INSTRUCTIONS, context: current.context, conversation }, now)
+    ? await askStep({ tools: current.tools, instructions: INSTRUCTIONS, context: current.context, conversation }, now, { ...payer.keys, secondTry })
     : null;
   const modelMs = Date.now() - asked;
   // The requests to Claude the person's message has taken, this one included when it was answered.
@@ -265,6 +312,10 @@ export async function runStep(input: StepInput): Promise<CoreResult> {
   switch (answer?.kind) {
     case undefined:
       status = 'working';
+      break;
+    case 'second_key_left':
+      status = 'working';
+      outcome = 'step_left_to_continue';
       break;
     case 'text':
       keep(answer.content);
@@ -403,6 +454,7 @@ export async function runStep(input: StepInput): Promise<CoreResult> {
     timeZone: config.timeZone,
     inputTokens: inputOf(usage) + inputOf(languageUsage),
     outputTokens: (usage?.outputTokens ?? 0) + (languageUsage?.outputTokens ?? 0),
+    payerCalendarId: payer.calendarId,
   };
   let saved: Conversation;
   try {
@@ -416,6 +468,11 @@ export async function runStep(input: StepInput): Promise<CoreResult> {
     return { ok: false, refusal: 'assistant_busy', log: { conversationId: current.conversation?.conversationId ?? null, outcome: 'lost_the_race', model, effort, modelMs } };
   }
 
+  // How the payer's own key failed, when it was tried or skipped; and the key that answered, when
+  // one did: the own key unless it failed (docs/CALENDAR_KEYS_ARCHITECTURE.md section 14).
+  const ownKeyFailure = answer?.ownKeyFailure;
+  const answeredWith = usage ? (payer.keys.own && !ownKeyFailure ? 'own' : 'global') : null;
+
   const log: StepLog = {
     conversationId: saved.conversationId,
     outcome,
@@ -423,6 +480,9 @@ export async function runStep(input: StepInput): Promise<CoreResult> {
     model,
     effort,
     modelMs,
+    payer: payerName(payer),
+    ...(answeredWith && { key: answeredWith }),
+    ...(ownKeyFailure && { ownKeyFailure }),
     ...(usage && { usage: counts(usage) }),
     ...(asking && { languageUsage: counts(asking.usage), languageMs: asking.ms }),
     newConversation: current.conversation === null,

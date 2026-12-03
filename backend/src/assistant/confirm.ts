@@ -4,6 +4,7 @@ import { AssistantBusyError, saveStep, takeProposal, type Conversation, type New
 import { coreConfig } from './config';
 import { activityLine, currentConversation, remaining, replyOf, type CoreResult, type Identity } from './conversation';
 import { AFTER_CLAUDE_MS, runStep, type RequestInfo } from './exchange';
+import { payerOfConversation } from './payer';
 import { DONE, notRunResult, proposalOf, settlement, type Proposal, type ProposedChange } from './proposal';
 import { CHANGE_HANDLERS } from './tools/changeHandlers';
 import { TOOLS } from './tools/list';
@@ -37,9 +38,12 @@ type ChangeLog = { name: string; status: number; ms: number };
  *    (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1, "A proposal").
  * 3. The outcomes are saved before Claude is asked anything: the entry that answers Claude's
  *    request, with the results that were kept back, and the proposal with each outcome.
- * 4. Claude is asked for the closing words, as one more step. When it cannot be asked, the
- *    changes stay made and saved and the conversation waits for `continue`; so it does when the
- *    time the function has left no longer holds a step.
+ * 4. Claude is asked for the closing words, as one more step, paid by the calendar the person's
+ *    last message chose (docs/CALENDAR_KEYS_ARCHITECTURE.md section 4.3). When it cannot be
+ *    asked, the changes stay made and saved and the conversation waits for `continue`; so it does
+ *    when the time the function has left no longer holds a step, and when that calendar can no
+ *    longer pay: the person pressed the button, so the changes are made all the same, and the
+ *    `continue` that follows ends the conversation.
  *
  * It is not a message of the day: nothing is counted.
  */
@@ -109,15 +113,18 @@ export async function confirmProposal(
   const stored = messages.map((message, i) => ({ ...message, seq: firstSeq + i, at: now }));
   const after = { ...current, conversation: saved, messages: [...current.messages, ...stored] };
   // With too little time left for a step, Claude is not asked: the function could be stopped in
-  // the middle of it. The outcomes are saved, and `continue` gets the closing words.
-  if (request.remainingMs !== null && request.remainingMs() < STEP_TIMEOUT_MS + AFTER_CLAUDE_MS) {
+  // the middle of it. Nor is it when no calendar can pay any more. The outcomes are saved, and
+  // `continue` gets the closing words, or ends the conversation.
+  const payer = payerOfConversation(identity, saved.payerCalendarId, request.joined);
+  const noTime = request.remainingMs !== null && request.remainingMs() < STEP_TIMEOUT_MS + AFTER_CLAUDE_MS;
+  if (!payer || noTime) {
     const activity = activityLine(after.messages, definitions, identity.role, saved.language);
     return {
       ok: true,
       reply: replyOf({ ...saved, proposal: settled }, [], remaining(config, current.usedToday), activity),
-      log: { ...log, outcome: 'closing_words_left_to_continue' },
+      log: { ...log, outcome: 'closing_words_left_to_continue', ...(!payer && { payerGone: true }) },
     };
   }
-  const closing = await runStep({ identity, current: after, language: saved.language, added: [], asking: null, ask: true, model, effort, now, config, request, tools, proposal: settled, dropped: false });
+  const closing = await runStep({ identity, current: after, language: saved.language, added: [], asking: null, ask: true, model, effort, now, config, request, tools, proposal: settled, dropped: false, payer });
   return { ...closing, log: { ...closing.log, ...log } };
 }

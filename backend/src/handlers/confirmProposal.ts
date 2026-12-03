@@ -2,11 +2,12 @@ import { Ulid } from '@shared-calendar/shared';
 import type { APIGatewayProxyEventV2, Context } from 'aws-lambda';
 import { confirmProposal } from '../assistant/confirm';
 import { REFUSALS, type Identity } from '../assistant/conversation';
+import type { PayerCalendar } from '../lib/calendarAssistant';
 import { isSuperuser } from '../lib/access';
 import { getClaims } from '../lib/auth';
 import { error, ok, type HttpResponse } from '../lib/http';
 import { log } from '../lib/logger';
-import { widestRole } from '../lib/me';
+import { assistantPerson } from '../lib/me';
 import { validate } from '../lib/validation';
 import { z } from 'zod';
 
@@ -43,9 +44,14 @@ export const handler = async (event: APIGatewayProxyEventV2, context?: Context):
   // tools they are offered: the Administrator's too for the Administrator of at least one calendar
   // and for a super-user, the User's alone for anyone else. What a tool may do in a calendar is
   // decided by that calendar's own route, at every call.
+  // The same read gives the calendars the person joined, among which who pays is chosen
+  // (docs/CALENDAR_KEYS_ARCHITECTURE.md section 4).
   let identity: Identity;
+  let joined: PayerCalendar[];
   try {
-    identity = { sub: claims.value.sub, role: await widestRole(claims.value), superuser };
+    const person = await assistantPerson(claims.value);
+    identity = { sub: claims.value.sub, role: person.role, superuser };
+    joined = person.payers;
   } catch (err) {
     return done('error', error(500, 'internal_error', 'Could not read the calendars'), { userId: claims.value.sub, superuser, reason: err });
   }
@@ -58,7 +64,7 @@ export const handler = async (event: APIGatewayProxyEventV2, context?: Context):
     // How long the function may still run: with too little left, the closing words are left to
     // POST /assistant/continue.
     const remainingMs = context ? () => context.getRemainingTimeInMillis() : null;
-    const result = await confirmProposal(identity, param.value.proposalId, now, { requestId, remainingMs });
+    const result = await confirmProposal(identity, param.value.proposalId, now, { requestId, remainingMs, joined });
     if (result.ok) return done(result.log.outcome, ok(200, result.reply), { ...caller, ...result.log });
     const { status, message } = REFUSALS[result.refusal];
     return done(result.log.outcome, error(status, result.refusal, message), { ...caller, ...result.log });
