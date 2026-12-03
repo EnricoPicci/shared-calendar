@@ -49,7 +49,7 @@ export function personOf(name: string, over: Partial<PersonResponse> = {}): Pers
     familyName: null,
     address: null,
     superuser: false,
-    calendars: [{ calendarId: 'calendar-1', name: 'Studio', role: 'user' }],
+    calendars: [{ calendarId: 'calendar-1', name: 'Studio', role: 'user', assistant: true }],
     invitations: [],
     ...over,
   };

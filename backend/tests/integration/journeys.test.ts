@@ -81,7 +81,10 @@ const acceptPath = (calendarId: string) => `/me/invitations/${calendarId}/accept
 const declinePath = (calendarId: string) => `/me/invitations/${calendarId}/decline`;
 
 // A calendar as GET /me answers it, under `calendars` or, with an `invitedAt`, under `invitations`.
-const calendarAs = (calendar: { id: string; name: string }, role: 'admin' | 'user') => ({ calendarId: calendar.id, name: calendar.name, role });
+// A link as GET /me answers it; an accepted one, a calendar of the person, also says that the
+// calendar has the assistant, which both seeded calendars do.
+const linkTo = (calendar: { id: string; name: string }, role: 'admin' | 'user') => ({ calendarId: calendar.id, name: calendar.name, role });
+const calendarAs = (calendar: { id: string; name: string }, role: 'admin' | 'user') => ({ ...linkTo(calendar, role), assistant: true });
 
 // The invitations a calendar has counted today, read straight in the local table `mail`; 0 when it
 // has counted none.
@@ -278,8 +281,8 @@ it('6. /hello as a person with no first name and no calendar says a new person',
 // Explained in simple words in docs/journeys/backend/profiles.md.
 describe('profiles', () => {
   const INVITED = 'profile-invited';
-  const first = (role: 'admin' | 'user') => ({ calendarId: FIRST_CALENDAR.id, name: FIRST_CALENDAR.name, role });
-  const second = (role: 'admin' | 'user') => ({ calendarId: SECOND_CALENDAR.id, name: SECOND_CALENDAR.name, role });
+  const first = (role: 'admin' | 'user') => ({ calendarId: FIRST_CALENDAR.id, name: FIRST_CALENDAR.name, role, assistant: true });
+  const second = (role: 'admin' | 'user') => ({ calendarId: SECOND_CALENDAR.id, name: SECOND_CALENDAR.name, role, assistant: true });
 
   beforeAll(() => removePersonIfPresent(INVITED));
   afterAll(() => removePersonIfPresent(INVITED));
@@ -344,7 +347,7 @@ describe('profiles', () => {
       address: null,
       superuser: false,
       calendars: [],
-      invitations: [{ ...first('user'), invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) }],
+      invitations: [{ ...linkTo(FIRST_CALENDAR, 'user'), invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) }],
     });
   });
 
@@ -572,7 +575,7 @@ describe('an invitation accepted, and one declined', () => {
       ...NO_DETAILS,
       superuser: false,
       calendars: [],
-      invitations: [{ ...calendarAs(FIRST_CALENDAR, 'user'), invitedAt }],
+      invitations: [{ ...linkTo(FIRST_CALENDAR, 'user'), invitedAt }],
     });
 
     // A pending link opens nothing.
@@ -601,7 +604,7 @@ describe('an invitation accepted, and one declined', () => {
       ...DETAILS,
       superuser: false,
       calendars: [],
-      invitations: [{ ...calendarAs(FIRST_CALENDAR, 'user'), invitedAt }],
+      invitations: [{ ...linkTo(FIRST_CALENDAR, 'user'), invitedAt }],
     };
     expect(stored.body).toEqual(me);
     expect((await api('GET', '/me', acceptsToken)).body).toEqual(me);
@@ -710,7 +713,7 @@ describe('an invitation accepted, and one declined', () => {
 
     // The Administrator sees a pending row again, with no detail; the person sees the invitation.
     expect(await listedRow(FIRST_CALENDAR.id, adminToken, declinesEmail)).toEqual({ userId: id, email: declinesEmail, invitedAt: invitedAgainAt, status: 'pending' });
-    const waiting = { id, email: declinesEmail, ...DETAILS, superuser: false, calendars: [], invitations: [{ ...calendarAs(FIRST_CALENDAR, 'user'), invitedAt: invitedAgainAt }] };
+    const waiting = { id, email: declinesEmail, ...DETAILS, superuser: false, calendars: [], invitations: [{ ...linkTo(FIRST_CALENDAR, 'user'), invitedAt: invitedAgainAt }] };
     expect(await api('GET', '/me', token)).toEqual({ status: 200, body: waiting });
     expect(await api('GET', calendarPath('/settings'), token)).toEqual(CALENDAR_NOT_FOUND);
 
@@ -822,7 +825,7 @@ describe('a person invited by two calendars has one account, and the two answers
   it('GET /me shows the two invitations sorted by the calendars\' names; accepting one leaves the other waiting', async () => {
     await setPasswordOf(id, THROWAWAY_PASSWORD);
     token = await signIn(email, THROWAWAY_PASSWORD);
-    const invitation = (calendar: { id: string; name: string }) => ({ ...calendarAs(calendar, 'user'), invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown });
+    const invitation = (calendar: { id: string; name: string }) => ({ ...linkTo(calendar, 'user'), invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown });
 
     const me = await api('GET', '/me', token);
     expect(me.status).toBe(200);

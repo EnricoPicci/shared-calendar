@@ -212,9 +212,10 @@ function isCalendarSummary(value: unknown): value is CalendarSummary {
   return hasString(administrator, 'email') && LINK_STATES.some((state) => state === administrator['status']);
 }
 
-// One calendar with the fields of the contract and no other.
+// One calendar with the fields of the contract and no other. What the answer says of the
+// calendar's assistant is not read: every calendar is taken to use the platform's key.
 function toSummary({ calendarId, name, state, createdAt, administrator, userCount }: CalendarSummary): CalendarSummary {
-  return { calendarId, name, state, createdAt, administrator: { email: administrator.email, status: administrator.status }, userCount };
+  return { calendarId, name, state, createdAt, administrator: { email: administrator.email, status: administrator.status }, userCount, assistant: { ownKey: false, globalKeyAllowed: true } };
 }
 
 // A success is checked for its status, the array under `calendars` and each of its elements.

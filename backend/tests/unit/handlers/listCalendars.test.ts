@@ -27,9 +27,9 @@ beforeEach(() => {
   table.reset();
   [
     calendarItem(X, 'beta', ADA),
-    calendarItem(Y, 'Alfa', BOB),
+    { ...calendarItem(Y, 'Alfa', BOB), globalKeyAllowed: false, assistantKey: { endsWith: 'wxyz', setAt: CREATED_AT, setBy: { id: BOB, role: 'admin' }, responsibleAt: CREATED_AT } },
     calendarItem(Z, 'gamma', CARL, 'deleting'),
-    calendarItem(W, 'delta', GONE),
+    { ...calendarItem(W, 'delta', GONE), globalKeyAllowed: false },
     ...linkItems(X, ADA, 'admin', 'accepted'),
     ...linkItems(X, BOB, 'user', 'accepted'),
     ...linkItems(X, CARL, 'user', 'pending'),
@@ -56,15 +56,16 @@ afterEach(() => {
 });
 
 describe('listCalendars handler', () => {
-  it('a super-user gets every calendar, the one being deleted too, sorted by name without case, each with its Administrator and the number of its Users', async () => {
+  it('a super-user gets every calendar, the one being deleted too, sorted by name without case, each with its Administrator, the number of its Users and what its assistant runs on, never anything of a key', async () => {
     const response = await list();
     expect(response.statusCode).toBe(200);
+    expect(response.body).not.toContain('wxyz');
     expect(bodyOf(response)).toEqual({
       calendars: [
-        { calendarId: Y, name: 'Alfa', state: 'active', createdAt: CREATED_AT, administrator: { email: 'bob@example.com', status: 'pending' }, userCount: 0 },
-        { calendarId: X, name: 'beta', state: 'active', createdAt: CREATED_AT, administrator: { email: 'ada@example.com', status: 'accepted' }, userCount: 3 },
-        { calendarId: W, name: 'delta', state: 'active', createdAt: CREATED_AT, administrator: { email: '', status: 'accepted' }, userCount: 0 },
-        { calendarId: Z, name: 'gamma', state: 'deleting', createdAt: CREATED_AT, administrator: { email: '', status: 'declined' }, userCount: 1 },
+        { calendarId: Y, name: 'Alfa', state: 'active', createdAt: CREATED_AT, administrator: { email: 'bob@example.com', status: 'pending' }, userCount: 0, assistant: { ownKey: true, globalKeyAllowed: false } },
+        { calendarId: X, name: 'beta', state: 'active', createdAt: CREATED_AT, administrator: { email: 'ada@example.com', status: 'accepted' }, userCount: 3, assistant: { ownKey: false, globalKeyAllowed: true } },
+        { calendarId: W, name: 'delta', state: 'active', createdAt: CREATED_AT, administrator: { email: '', status: 'accepted' }, userCount: 0, assistant: { ownKey: false, globalKeyAllowed: false } },
+        { calendarId: Z, name: 'gamma', state: 'deleting', createdAt: CREATED_AT, administrator: { email: '', status: 'declined' }, userCount: 1, assistant: { ownKey: false, globalKeyAllowed: true } },
       ],
     });
   });

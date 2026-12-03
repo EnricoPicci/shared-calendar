@@ -12,6 +12,7 @@ export * from './privacy';
 export * from './retention';
 export * from './roles';
 export * from './user';
+export * from './assistant/key';
 export * from './assistant/limits';
 export * from './assistant/schemas';
 export * from './assistant/texts';

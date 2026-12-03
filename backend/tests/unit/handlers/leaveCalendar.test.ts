@@ -52,7 +52,7 @@ describe('leaveCalendar handler', () => {
       email: 'alice@example.com',
       ...ALICE_DETAILS,
       superuser: false,
-      calendars: [{ calendarId: B, name: 'Piscina', role: 'user' }],
+      calendars: [{ calendarId: B, name: 'Piscina', role: 'user', assistant: false }],
       invitations: [],
     });
     expect(linkOf(A, ALICE)).toEqual([undefined, undefined]);

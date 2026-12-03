@@ -11,9 +11,9 @@ const CALENDAR = '01M6DMBE00CA1ENDAR00000001';
 
 // The calendars as the route answers them: one whose Administrator accepted, one whose invitation
 // waits, and one being deleted, whose Administrator's link is gone.
-const ADA = { calendarId: CALENDAR, name: 'Studio Ada', state: 'active', createdAt: '2026-11-01T09:00:00.000Z', administrator: { email: 'admin@example.com', status: 'accepted' }, userCount: 2 };
-const NEW = { calendarId: '01M6DMBE00CA1ENDAR00000002', name: 'Studio Nuovo', state: 'active', createdAt: '2026-11-20T09:00:00.000Z', administrator: { email: 'nuova@example.com', status: 'pending' }, userCount: 0 };
-const GOING = { calendarId: '01M6DMBE00CA1ENDAR00000003', name: 'Studio Vecchio', state: 'deleting', createdAt: '2026-10-01T09:00:00.000Z', administrator: { email: '', status: 'declined' }, userCount: 0 };
+const ADA = { calendarId: CALENDAR, name: 'Studio Ada', state: 'active', createdAt: '2026-11-01T09:00:00.000Z', administrator: { email: 'admin@example.com', status: 'accepted' }, userCount: 2, assistant: { ownKey: false, globalKeyAllowed: true } };
+const NEW = { calendarId: '01M6DMBE00CA1ENDAR00000002', name: 'Studio Nuovo', state: 'active', createdAt: '2026-11-20T09:00:00.000Z', administrator: { email: 'nuova@example.com', status: 'pending' }, userCount: 0, assistant: { ownKey: false, globalKeyAllowed: true } };
+const GOING = { calendarId: '01M6DMBE00CA1ENDAR00000003', name: 'Studio Vecchio', state: 'deleting', createdAt: '2026-10-01T09:00:00.000Z', administrator: { email: '', status: 'declined' }, userCount: 0, assistant: { ownKey: false, globalKeyAllowed: true } };
 const INVITED = { userId: '00000000-0000-4000-8000-00000000000f', email: NEW.administrator.email, status: 'pending' };
 
 const listCalendars: MethodSpec<CalendarsService> = {

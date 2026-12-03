@@ -49,16 +49,47 @@ function expectTwins(): void {
 describe('createCalendar', () => {
   it('writes the calendar, its name and the pending link of its Administrator, in one transaction under that person\'s lock', async () => {
     const made = await makeA();
-    const calendar = { calendarId: A, name: 'Studio Rossi', nameKey: 'studio rossi', state: 'active', administratorId: ADA, createdAt: NOW, createdBy: ROOT };
+    const calendar = { calendarId: A, name: 'Studio Rossi', nameKey: 'studio rossi', state: 'active', administratorId: ADA, createdAt: NOW, createdBy: ROOT, globalKeyAllowed: false };
     expect(made).toEqual({ result: { ok: true, value: calendar }, attempts: 1 });
     expect(table.transactions()).toHaveLength(1);
-    expect(table.get('CALENDARS', A)).toEqual({ PK: 'CALENDARS', SK: A, name: 'Studio Rossi', nameKey: 'studio rossi', state: 'active', administratorId: ADA, createdAt: NOW, createdBy: ROOT });
+    expect(table.get('CALENDARS', A)).toEqual({ PK: 'CALENDARS', SK: A, name: 'Studio Rossi', nameKey: 'studio rossi', state: 'active', administratorId: ADA, createdAt: NOW, createdBy: ROOT, globalKeyAllowed: false });
     expect(table.get('CALNAME#studio rossi', 'CALNAME')).toEqual({ PK: 'CALNAME#studio rossi', SK: 'CALNAME', calendarId: A });
     expect(table.get(`PERSON#${ADA}#LOCK`, 'LOCK')).toMatchObject({ version: 1 });
     const link = { calendarId: A, personId: ADA, role: 'admin', state: 'pending', invitedAt: NOW, invitedBy: ROOT, acceptedAt: null, declinedAt: null };
     expect(stored(A, ADA).map(withoutKeys)).toEqual([link, link]);
     expect(await db.readCalendar(A)).toEqual(calendar);
     expect(await db.readLink(A, ADA)).toEqual(link);
+  });
+
+  it('a new calendar may not use the platform\'s key; an item that says nothing of it may, and a key\'s record is read whole', async () => {
+    await makeA();
+    expect((await db.readCalendar(A))?.globalKeyAllowed).toBe(false);
+    const stored = table.get('CALENDARS', A)!;
+    const older: Record<string, unknown> = { ...stored };
+    delete older.globalKeyAllowed;
+    table.put(older);
+    expect(await db.readCalendar(A)).toMatchObject({ globalKeyAllowed: true });
+    expect('assistantKey' in (await db.readCalendar(A))!).toBe(false);
+    const key = { endsWith: 'wxyz', setAt: NOW, setBy: { id: ADA, role: 'admin' }, responsibleAt: NOW };
+    table.put({ ...stored, assistantKey: { ...key, more: 'not read' } });
+    expect(await db.readCalendar(A)).toMatchObject({ globalKeyAllowed: false, assistantKey: key });
+    expect((await db.readCalendar(A))!.assistantKey).toEqual(key);
+    // What is not a key's record is read as no key.
+    table.put({ ...stored, assistantKey: { endsWith: 'wxyz' } });
+    expect('assistantKey' in (await db.readCalendar(A))!).toBe(false);
+  });
+
+  it('setGlobalKeyAllowed writes the one attribute of an active calendar, and nothing of one that is being deleted or does not exist', async () => {
+    await makeA();
+    expect(await db.setGlobalKeyAllowed(A, true)).toBe(true);
+    expect(await db.readCalendar(A)).toMatchObject({ name: 'Studio Rossi', state: 'active', globalKeyAllowed: true });
+    expect(await db.setGlobalKeyAllowed(A, false)).toBe(true);
+    expect((await db.readCalendar(A))?.globalKeyAllowed).toBe(false);
+    await db.markCalendarDeleting(A);
+    expect(await db.setGlobalKeyAllowed(A, true)).toBe(false);
+    expect((await db.readCalendar(A))?.globalKeyAllowed).toBe(false);
+    expect(await db.setGlobalKeyAllowed(B, true)).toBe(false);
+    expect(await db.readCalendar(B)).toBeNull();
   });
 
   it.each(['Studio Rossi', 'STUDIO ROSSI', 'studio rossi'])('a second calendar named %j is refused, calendar_name_taken, and nothing of it is written', async (name) => {

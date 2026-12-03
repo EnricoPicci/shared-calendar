@@ -4,6 +4,7 @@ import { ulid } from 'ulid';
 import { endAccountIfUnlinked } from '../lib/accountEnd';
 import { isSuperuser } from '../lib/access';
 import { getClaims } from '../lib/auth';
+import { assistantOf } from '../lib/calendarAssistant';
 import { calendarConfig, ConcurrentUpdateError, createCalendar, listCalendars } from '../lib/calendarDb';
 import { createInvitedPerson, findPersonByEmail, isSuperuserAccount } from '../lib/cognito';
 import { error, ok, parseJsonBody, type HttpResponse } from '../lib/http';
@@ -137,6 +138,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
       createdAt: calendar.createdAt,
       administrator: { email, status: 'pending' },
       userCount: 0,
+      assistant: assistantOf(calendar),
     } satisfies CalendarSummary);
     if (known) {
       try {

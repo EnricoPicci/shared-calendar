@@ -60,7 +60,8 @@ The two seeded calendars are `Studio Ada` (`FIRST_CALENDAR`) and `Studio Bruno`
 `GET /me` with the token of `alice@example.com`. The test checks that the answer is `200` and
 exactly: `id`, the `sub` of the token (`subOf()`); `email` `alice@example.com`; the three details
 the seed gives (`backend/scripts/local-seed.sh`): Alice, Liddell, a postal address on two lines;
-`superuser: false`; `calendars` the first calendar then the second, each with the role `user`;
+`superuser: false`; `calendars` the first calendar then the second, each with the role `user`
+and `assistant: true`, since both seeded calendars have the assistant;
 `invitations` empty. `Studio Ada` comes before `Studio Bruno`: the handler sorts by the
 calendar's name without case, then by its identifier.
 
@@ -68,7 +69,8 @@ calendar's name without case, then by its identifier.
 
 `GET /me` with the token of `admin@example.com`. The test checks that the answer is `200` and
 exactly the identifier, the address, Ada, Lovelace and the seed's postal address,
-`superuser: false`, `calendars` the first calendar alone with the role `admin`, and no
+`superuser: false`, `calendars` the first calendar alone with the role `admin` and
+`assistant: true`, and no
 invitation. Then `bruno@example.com` signs in and asks; the test checks that the answer holds
 their address, `superuser: false`, `calendars` the second calendar alone with the role `admin`,
 and no invitation. Each Administrator is answered their own calendar and nothing of the other.

@@ -105,7 +105,7 @@ const NAME_MISMATCH = { status: 409, body: { error: 'name_mismatch', message: 'T
 const DELETING = { status: 202, body: { state: 'deleting' } };
 
 /** One calendar as GET /calendars and the 201 of POST /calendars answer it. */
-type Summary = { calendarId: string; name: string; state: string; createdAt: string; administrator: { email: string; status: string }; userCount: number };
+type Summary = { calendarId: string; name: string; state: string; createdAt: string; administrator: { email: string; status: string }; userCount: number; assistant: { ownKey: boolean; globalKeyAllowed: boolean } };
 
 let superToken: string;
 let adminToken: string;
@@ -256,6 +256,8 @@ describe('the life of a calendar: created, renamed, deleted, and nothing of it l
         createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown,
         administrator: { email: administrator, status: 'accepted' },
         userCount: users.length,
+        // The seeded calendars may use the platform's key and have none of their own.
+        assistant: { ownKey: false, globalKeyAllowed: true },
       });
     }
     // No calendar of this file is there yet.
@@ -282,6 +284,8 @@ describe('the life of a calendar: created, renamed, deleted, and nothing of it l
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown,
       administrator: { email: adminEmail, status: 'pending' },
       userCount: 0,
+      // A new calendar has no key and may not use the platform's: it has no assistant yet.
+      assistant: { ownKey: false, globalKeyAllowed: false },
     });
     expect(await listed(one.id)).toEqual(res.body);
 
@@ -371,6 +375,7 @@ describe('the life of a calendar: created, renamed, deleted, and nothing of it l
       createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown,
       administrator: { email: CARLA, status: 'pending' },
       userCount: 0,
+      assistant: { ownKey: false, globalKeyAllowed: false },
     });
     // The answer has the fields of the first calendar's, in the same order: it does not say
     // whether the address had an account.

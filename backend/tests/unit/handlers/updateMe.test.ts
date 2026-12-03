@@ -65,7 +65,7 @@ describe('updateMe handler', () => {
       email: 'ada@example.com',
       ...DETAILS,
       superuser: false,
-      calendars: [{ calendarId: STUDIO, name: 'Studio', role: 'user' }],
+      calendars: [{ calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true }],
       invitations: [{ calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt }],
     });
   });

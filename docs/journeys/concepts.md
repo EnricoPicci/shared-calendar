@@ -214,7 +214,7 @@ forbidden`. The other three go through [the gate](#the-gate-of-a-calendar).
 
 | Route | Who | What it does |
 |---|---|---|
-| `GET /calendars` | a super-user | every calendar, sorted by name: `{ calendarId, name, state, createdAt, administrator: { email, status }, userCount }` |
+| `GET /calendars` | a super-user | every calendar, sorted by name: `{ calendarId, name, state, createdAt, administrator: { email, status }, userCount, assistant: { ownKey, globalKeyAllowed } }` |
 | `POST /calendars` | a super-user | makes a calendar from `{ name, administratorEmail }` and invites that address as its Administrator: `201`, the calendar as the list shows it |
 | `PUT /calendars/{calendarId}` | its Administrator, or a super-user | a new name: `200 { calendarId, name }` |
 | `DELETE /calendars/{calendarId}` | a super-user | with `{ name }`, the calendar's name typed as a confirmation: `202 { state: 'deleting' }` |

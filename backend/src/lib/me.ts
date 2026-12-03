@@ -1,5 +1,6 @@
 import type { MyCalendar, MyInvitation, PersonResponse, Role } from '@shared-calendar/shared';
 import { isSuperuser, type Caller } from './access';
+import { calendarHasAssistant } from './calendarAssistant';
 import { linksOfPerson, readCalendar, type CalendarRecord, type LinkRecord } from './calendarDb';
 import { getPerson } from './cognito';
 
@@ -31,7 +32,7 @@ export async function readMe(caller: Caller): Promise<PersonResponse> {
   const [person, mine] = await Promise.all([getPerson(caller.sub), superuser ? [] : openLinks(caller.sub)]);
   const calendars: MyCalendar[] = mine
     .filter(({ link }) => link.state === 'accepted')
-    .map(({ link, calendar }) => ({ calendarId: link.calendarId, name: calendar.name, role: link.role }));
+    .map(({ link, calendar }) => ({ calendarId: link.calendarId, name: calendar.name, role: link.role, assistant: calendarHasAssistant(calendar) }));
   const invitations: MyInvitation[] = mine
     .filter(({ link }) => link.state === 'pending')
     .map(({ link, calendar }) => ({ calendarId: link.calendarId, name: calendar.name, role: link.role, invitedAt: link.invitedAt }));

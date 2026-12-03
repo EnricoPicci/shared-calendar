@@ -72,7 +72,7 @@ const CALENDAR = '01M6DMBE00CA1ENDAR00000001';
 const personOf = (name: string, over: Partial<PersonResponse> = {}): PersonResponse => bare(name, { givenName: 'Given', familyName: 'Family', address: 'Street 1', ...over });
 const inCalendar = (email: string): MeResult => ({
   status: 'success',
-  me: personOf(email.split('@')[0]!, { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: email.startsWith('admin') ? 'admin' : 'user' }] }),
+  me: personOf(email.split('@')[0]!, { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: email.startsWith('admin') ? 'admin' : 'user', assistant: true }] }),
 });
 
 const ALICE = session();
@@ -201,6 +201,7 @@ const summary = (calendarId: string, name: string, over: Partial<CalendarSummary
   createdAt: '2026-11-01T09:00:00.000Z',
   administrator: { email: 'keeper@example.com', status: 'accepted' },
   userCount: 2,
+  assistant: { ownKey: false, globalKeyAllowed: true },
   ...over,
 });
 type Board = {
@@ -503,7 +504,7 @@ describe('runShell', () => {
   // Administrator or a User of one calendar.
   const tokensFor = (name: string, role: 'admin' | 'user', exp = EXP) => {
     const accessToken = jwt({ sub: `id-${name}`, username: `id-${name}`, exp });
-    arrivals.set(`Bearer ${accessToken}`, personOf(name, { calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role }] }));
+    arrivals.set(`Bearer ${accessToken}`, personOf(name, { calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role, assistant: true }] }));
     return cognitoTokens({ AccessToken: accessToken, IdToken: 'id-token', RefreshToken: 'refresh-token' });
   };
 
@@ -3948,8 +3949,8 @@ describe('the calendar on screen', () => {
     me: personOf('alice', {
       email,
       calendars: [
-        { calendarId: BRUNO, name: 'Studio Bruno', role: 'admin' },
-        { calendarId: CALENDAR, name: 'Studio Ada', role: 'user' },
+        { calendarId: BRUNO, name: 'Studio Bruno', role: 'admin', assistant: true },
+        { calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true },
       ],
     }),
   });
@@ -3993,7 +3994,7 @@ describe('the calendar on screen', () => {
   it('a name with markup is shown as text', () => {
     const { calendarName } = mounted(ALICE, undefined, undefined, (email) => ({
       status: 'success',
-      me: personOf('alice', { email, calendars: [{ calendarId: CALENDAR, name: '<script>window.hacked = true</script>', role: 'user' }] }),
+      me: personOf('alice', { email, calendars: [{ calendarId: CALENDAR, name: '<script>window.hacked = true</script>', role: 'user', assistant: true }] }),
     }));
     expect([calendarName.textContent, calendarName.children.length]).toEqual(['<script>window.hacked = true</script>', 0]);
   });
@@ -4233,7 +4234,7 @@ describe('the calendar on screen', () => {
   });
 
   it('one calendar and an invitation waiting: "Calendars", not the calendar', () => {
-    mounted(ALICE, undefined, undefined, (email) => ({ status: 'success', me: personOf('alice', { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user' }], invitations: [INVITATION] }) }));
+    mounted(ALICE, undefined, undefined, (email) => ({ status: 'success', me: personOf('alice', { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true }], invitations: [INVITATION] }) }));
     expect(window.location.hash).toBe('#/calendars');
     expect(standIn()).toEqual([false, '', '', ['Studio Ada'], ['Studio Bruno']]);
   });
@@ -4295,7 +4296,7 @@ describe('the calendar on screen', () => {
     mounted(ALICE, undefined, undefined, inNone);
     find('#calendars .invitations .accept').click();
     expect(desk.answerInvitation.mock.calls).toEqual([[BRUNO, 'accept']]);
-    const joined = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user' }] });
+    const joined = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: true }] });
     desk.answer = joined;
     desk.answered$.next({ status: 'success', calendarId: BRUNO, answer: 'accept', me: joined });
     // The person stays on "Calendars", which shows what is theirs from then on.
@@ -4326,7 +4327,7 @@ describe('the calendar on screen', () => {
     ask().click();
     find('#calendars dialog.leave .submit').click();
     expect(desk.leaveCalendar.mock.calls).toEqual([[CALENDAR]]);
-    const left = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'admin' }] });
+    const left = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'admin', assistant: true }] });
     desk.answer = left;
     desk.left$.next({ status: 'success', calendarId: CALENDAR, me: left });
     expect(dialog.open).toBe(false);
@@ -4378,7 +4379,7 @@ describe('the calendar on screen', () => {
     expect(html()).not.toContain('for a developer');
     // The arrival's read, then the screen's own.
     expect(reads()).toBe(2);
-    desk.answer = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user' }] });
+    desk.answer = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true }] });
     find('#calendars .retry').click();
     expect(standIn()).toEqual([false, '', '', ['Studio Ada'], []]);
     // What the read said is known from then on: the calendar can be entered.
@@ -4464,7 +4465,7 @@ describe('the calendar on screen', () => {
   });
 
   describe('"Your details", before anything else', () => {
-    const lacking = (over: Partial<PersonResponse> = {}) => (email: string): MeResult => ({ status: 'success', me: bare('alice', { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user' }], ...over }) });
+    const lacking = (over: Partial<PersonResponse> = {}) => (email: string): MeResult => ({ status: 'success', me: bare('alice', { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true }], ...over }) });
     const TYPED = { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' };
     const typeIn = () => {
       for (const [name, value] of Object.entries(TYPED)) find<HTMLInputElement>(`#details [name="${name}"]`).value = value;
@@ -4517,7 +4518,7 @@ describe('the calendar on screen', () => {
       expect([find('#details .failure').textContent, find('#details').hidden]).toEqual([PAGE_TEXTS_EN.failures.reasons.network, false]);
 
       submit(find<HTMLFormElement>('#details form'));
-      desk.saved$.next({ status: 'success', me: personOf('alice', { email: 'alice@example.com', ...TYPED, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user' }] }) });
+      desk.saved$.next({ status: 'success', me: personOf('alice', { email: 'alice@example.com', ...TYPED, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true }] }) });
       expect([find('#details').hidden, find('#week').hidden, find('#app .calendar-name').textContent, window.location.hash]).toEqual([true, false, 'Studio Ada', `#/calendars/${CALENDAR}/week`]);
       expect(['givenName', 'familyName', 'address'].map((name) => find<HTMLInputElement>(`#details [name="${name}"]`).value)).toEqual(['', '', '']);
       expect(html()).not.toContain('Piazza 7');
@@ -4545,7 +4546,7 @@ describe('the calendar on screen', () => {
   it('the real MeService unless a test brings its own: one GET /me with the person\'s token, then the calendar it names', async () => {
     const store = new SessionStore();
     store.set(ALICE);
-    arrivals.set('Bearer access-token-alice', personOf('alice', { calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user' }] }));
+    arrivals.set('Bearer access-token-alice', personOf('alice', { calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: true }] }));
     const login: LoginDeps = { loginState$: new BehaviorSubject<LoginState>({ status: 'idle' }), login: vi.fn<LoginDeps['login']>() };
     shell = mountShell(document.body, { config: CONFIG, language: english(), store, login, logout: { logout: vi.fn<() => void>() }, accountLanguage: () => fakeAccount() });
     expect(find('#app').hidden).toBe(true);

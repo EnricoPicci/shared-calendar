@@ -162,7 +162,7 @@ export class MeService {
 
 // Whether a value is a calendar of the person, or an invitation: its identifier and its name are
 // strings and its role is one of the two a calendar has.
-function isLink(value: unknown): value is MyCalendar {
+function isLink(value: unknown): value is Omit<MyCalendar, 'assistant'> {
   return hasString(value, 'calendarId') && hasString(value, 'name') && (value.role === 'admin' || value.role === 'user');
 }
 
@@ -189,7 +189,8 @@ export function toPerson(answer: ApiOk): PersonResponse | null {
     familyName: me.familyName,
     address: me.address,
     superuser: me.superuser,
-    calendars: (calendars as MyCalendar[]).map(({ calendarId, name, role }) => ({ calendarId, name, role })),
+    // What the answer says of each calendar's assistant is not read: every calendar is taken to have it.
+    calendars: (calendars as MyCalendar[]).map(({ calendarId, name, role }) => ({ calendarId, name, role, assistant: true })),
     invitations: (invitations as MyInvitation[]).map(({ calendarId, name, role, invitedAt }) => ({ calendarId, name, role, invitedAt })),
   };
 }

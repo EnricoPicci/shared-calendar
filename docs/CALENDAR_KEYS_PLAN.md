@@ -1,6 +1,6 @@
 # Shared Calendar: an Anthropic API key per calendar (plan)
 
-**Version:** v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Version:** v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
 **Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v7), the design this plan builds, and
 through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
@@ -129,6 +129,15 @@ A new file under `src/assistant/` or `src/calendar/`, re-exported from `src/inde
 The back end and the page are made to compile with the new fields, answering fixed values
 until ck3: no behaviour changes.
 
+*As done (2026-12-03):* `shared/src/assistant/key.ts` holds the rule of a key as typed, the two
+bodies, `CalendarAssistant`, the check's answer and the one rule "has the assistant" (an own key
+or the switch on); the two codes are in `shared/src/api.ts`. `CalendarSummary.assistant` is
+`{ ownKey, globalKeyAllowed }`, `MyCalendar.assistant` a yes or no. The page's services answer
+fixed values (no own key, the switch on; every calendar of a person has the assistant) until
+ck8. Checked and committed together with ck3: the back end's fixed values were replaced by ck3's
+real ones in the same files before the step was checked alone, so the two could not be told
+apart cleanly any more.
+
 ### ck3. The switch
 
 The back end knows, per calendar, whether it has the assistant. Nothing uses it yet.
@@ -146,6 +155,17 @@ The back end knows, per calendar, whether it has the assistant. Nothing uses it 
 - Unit tests by link; journeys: the switch by a super-user and refused to the Administrator, a
   new calendar off, the two answers. The journeys' pages under `docs/journeys/`.
 - `docs/ARCHITECTURE.md` sections 4, 5.3 and 7.1; `backend/CLAUDE.md`.
+
+*As done (2026-12-03):* as written, with one file more, `backend/src/lib/calendarAssistant.ts`,
+the three small readings of a calendar's item the handlers and `me.ts` share. A calendar made
+before the attribute existed reads the switch as on; a new one is written with it off. The
+seeds of the local stack, of the journeys and of the walk write the switch on, so that the
+assistant's journeys go on as before. A new journey file, `calendar-assistant.test.ts`, with its
+page. `docs/ARCHITECTURE.md` v24 (sections 2, 4, 5.3 and 7.1). `npm run check` passed whole:
+lint, the types, the unit tests of the three packages, every back-end journey, the front end's
+integration tests and the walk of "calendars", "all-calendars", "settings" and "me" (512 yes;
+checks 257 to 260, which need the API restarted with the mail off, were not walked: nothing of
+the mail changed).
 
 ### ck4. The key
 

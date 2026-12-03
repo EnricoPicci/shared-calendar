@@ -38,6 +38,9 @@ export type ApiErrorCode =
   | 'assistant_limit_reached' // 429, the person has sent their messages for today
   | 'assistant_unavailable' // 503, Claude cannot be reached or asked, for a reason that is not the person's
   | 'assistant_budget_reached' // 503, the spending limit of the Anthropic account is reached
+  // The codes of a calendar's own Anthropic key, with the routes that answer each one (docs/CALENDAR_KEYS_ARCHITECTURE.md section 8.3).
+  | 'assistant_off' // 403, the calendar that would pay for the message does not have the assistant, or the person has no calendar that has it
+  | 'assistant_key_refused' // 400, PUT /calendars/{calendarId}/assistant/key: Anthropic refuses the key typed, nothing is saved
   // The codes of e-mail, with the routes that answer each one (docs/EMAIL_ARCHITECTURE.md section 9.1).
   | 'mail_limit_reached' // 429, the person has asked for their mails of today
   | 'mail_unavailable' // 503, e-mail is not switched on in this stack: the mail routes, the invitation of a User and its resend

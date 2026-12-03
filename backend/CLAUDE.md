@@ -26,6 +26,8 @@ Paths in this file are relative to `backend/`.
   calendar), `journeys.test.ts` (the sign-in, hello, `GET /me`, the Users of a calendar, the invitations),
   `calendar.test.ts` (the calendar's journeys), `two-administrators.test.ts` (two calendars
   whose Administrators must learn nothing of each other; it empties no table),
+  `calendar-assistant.test.ts` (a calendar's assistant: who reads it, who sets the
+  platform's key; it empties no table and leaves the second seeded calendar as it was),
   `calendar-life.test.ts` (calendars created, renamed and deleted, with the closing mail and
   the eraser; it empties no table, and its calendars are gone at its end),
   `retention.test.ts` (old appointments and events written by hand and the retention run; it
@@ -379,9 +381,17 @@ parameters → body →
   invitation waits may read it, and nobody else outside the calendar. It answers the
   identifier and the notice alone, and calls nothing of `calendarDb.ts` but `calendarConfig`.
   Neither logs the text.
+- A calendar's assistant (`docs/ARCHITECTURE.md` section 4, "A calendar's assistant"), through
+  the gate: `getCalendarAssistant.ts` (`GET …/assistant`, admin; it answers from the calendar
+  the gate read) and `setGlobalKeyAllowed.ts` (`PUT …/assistant/global-key`, **a super-user
+  alone**, `entered.access.role`; `calendarDb.setGlobalKeyAllowed`). What they answer is built
+  by `lib/calendarAssistant.ts` (`calendarAssistant`, `assistantOf`, `calendarHasAssistant`),
+  which `me.ts`, `listCalendars.ts` and `createCalendar.ts` use too. **A calendar's item with no
+  `globalKeyAllowed` reads as allowed**; `createCalendar` writes `false`. No log line holds
+  anything of a key, `endsWith` included.
 - `GATED_HANDLERS` of `eslint.config.js` lists every handler whose path names its calendar and
-  that asks the gate: the calendar's, the three of e-mail, the four of the Users, and
-  `renameCalendar`, `deleteCalendar` and `inviteAdministrator`. A new one is added there.
+  that asks the gate: the calendar's, the three of e-mail, the four of the Users, the two of
+  the calendar's assistant, and `renameCalendar`, `deleteCalendar` and `inviteAdministrator`. A new one is added there.
 - No calendar and no gate, any person's valid token: `hello.ts`, `getMe.ts` (the caller's own account
   and links), `updateMe.ts` (`PUT /me`, the caller's own three details) and
   `endConversation.ts`.

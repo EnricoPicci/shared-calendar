@@ -41,7 +41,10 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
   the people in an interval (`peopleIn`), the 5-minute step (`isOnTimeStep`), windows of whole
   hours (`lastsWholeHours`), `cancellableUntil`; `defaults.ts`, default
   settings, limits, settings ranges and the type's capacity range.
-- `src/assistant/`: the assistant's contract. `types.ts`, `AssistantReply` and its parts;
+- `src/assistant/`: the assistant's contract. `key.ts`, the assistant of one calendar: the rule
+  of an Anthropic API key as typed (`AssistantKey`, `assistantKeyEnding`), the bodies of the
+  key's route and of the switch's, `CalendarAssistant`, `hasAssistant` and the check's answer;
+  `types.ts`, `AssistantReply` and its parts;
   `schemas.ts`, the body of a message, with the page's language and the calendar on the
   person's screen (`calendarId`, optional); `limits.ts`; `texts.ts`, the
   type `AssistantTexts`, with one object per language in `texts.en.ts` and `texts.it.ts`,

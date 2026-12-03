@@ -55,8 +55,8 @@ describe('readMe', () => {
     );
     const me = await readMe(ada);
     expect(me.calendars).toEqual([
-      { calendarId: ATELIER, name: 'Atelier', role: 'admin' },
-      { calendarId: STUDIO, name: 'Studio', role: 'user' },
+      { calendarId: ATELIER, name: 'Atelier', role: 'admin', assistant: true },
+      { calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true },
     ]);
     expect(me.invitations).toEqual([{ calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt }]);
   });
@@ -97,6 +97,25 @@ describe('readMe', () => {
     expect((await readMe(ada)).invitations.map((invitation) => invitation.calendarId)).toEqual([BOTTEGA, CLOSING, STUDIO]);
   });
 
+  it('each calendar says whether it has the assistant: a key of its own or the platform\'s allowed, and nothing of the key', async () => {
+    const key = { endsWith: 'wxyz', setAt: LINK_TIMES.invitedAt, setBy: { id: BOB, role: 'admin' }, responsibleAt: LINK_TIMES.invitedAt };
+    seed(
+      { ...calendarItem(STUDIO, 'Studio', BOB), globalKeyAllowed: false },
+      { ...calendarItem(ATELIER, 'Atelier', BOB), globalKeyAllowed: false, assistantKey: key },
+      { ...calendarItem(BOTTEGA, 'Bottega', BOB), globalKeyAllowed: true },
+      ...linkItems(STUDIO, ADA, 'user', 'accepted'),
+      ...linkItems(ATELIER, ADA, 'user', 'accepted'),
+      ...linkItems(BOTTEGA, ADA, 'user', 'accepted'),
+    );
+    const me = await readMe(ada);
+    expect(me.calendars).toEqual([
+      { calendarId: ATELIER, name: 'Atelier', role: 'user', assistant: true },
+      { calendarId: BOTTEGA, name: 'Bottega', role: 'user', assistant: true },
+      { calendarId: STUDIO, name: 'Studio', role: 'user', assistant: false },
+    ]);
+    expect(JSON.stringify(me)).not.toContain('wxyz');
+  });
+
   it('a link whose calendar is missing or being deleted is left out', async () => {
     seed(
       calendarItem(STUDIO, 'Studio', BOB),
@@ -108,7 +127,7 @@ describe('readMe', () => {
       ...linkItems(GONE, ADA, 'user', 'pending'),
     );
     const me = await readMe(ada);
-    expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user' }]);
+    expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true }]);
     expect(me.invitations).toEqual([]);
   });
 

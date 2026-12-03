@@ -94,10 +94,11 @@ The super-user calls `GET /calendars`. The test checks:
 
 - `200`, a body with the one field `calendars`, sorted by name without case;
 - the two seeded calendars, each exactly `{ calendarId, name, state: 'active', createdAt,
-  administrator: { email, status: 'accepted' }, userCount }`, with the address of its
+  administrator: { email, status: 'accepted' }, userCount, assistant }`, with the address of its
   Administrator (`admin@example.com`, `bruno@example.com`). `userCount` is compared with the
   number of links of the role `user` the test reads in the calendar's `LINK` partition, at
-  least two;
+  least two. `assistant` is `{ ownKey: false, globalKeyAllowed: true }`: a seeded calendar has
+  no Anthropic key of its own and may use the platform's;
 - no calendar whose name starts with `Life journey`.
 
 Then `admin@example.com`, `bruno@example.com` and alice each call `GET /calendars` and
@@ -112,8 +113,10 @@ Neither route names a calendar, so neither asks the gate: the handler looks for 
 1. The super-user calls `POST /calendars` with the name `  Life journey Uno ` (spaces around
    it) and the address of `life-admin` in upper case with a space before it. The test checks
    `201` and exactly `{ calendarId, name: 'Life journey Uno', state: 'active', createdAt,
-   administrator: { email: 'life-admin@example.com', status: 'pending' }, userCount: 0 }`: the
-   name trimmed, the address trimmed and in lower case, the identifier a ULID the server made.
+   administrator: { email: 'life-admin@example.com', status: 'pending' }, userCount: 0,
+   assistant: { ownKey: false, globalKeyAllowed: false } }`: the
+   name trimmed, the address trimmed and in lower case, the identifier a ULID the server made. A
+   new calendar has no key and may not use the platform's: it has no assistant yet.
    `GET /calendars` then lists the calendar with the same object.
 2. The test checks that the address has an account from this moment, and that the fake mail
    holds no mail for it: the invitation of a new account is Cognito's own, which the local

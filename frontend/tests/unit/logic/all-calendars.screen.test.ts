@@ -29,6 +29,7 @@ const calendar = (calendarId: string, name: string, over: Partial<CalendarSummar
   createdAt: '2026-11-01T09:00:00.000Z',
   administrator: { email: 'ada@example.com', status: 'accepted' },
   userCount: 2,
+  assistant: { ownKey: false, globalKeyAllowed: true },
   ...over,
 });
 const ADA = calendar('calendar-1', 'Studio Ada');

@@ -97,7 +97,7 @@ describe('createCalendar handler', () => {
     const body = bodyOf(response);
     const calendarId = body.calendarId as string;
     expect(calendarId).toMatch(ULID);
-    expect(body).toEqual({ calendarId, name: NAME, state: 'active', createdAt: NOW, administrator: { email: NEW_ADDRESS, status: 'pending' }, userCount: 0 });
+    expect(body).toEqual({ calendarId, name: NAME, state: 'active', createdAt: NOW, administrator: { email: NEW_ADDRESS, status: 'pending' }, userCount: 0, assistant: { ownKey: false, globalKeyAllowed: false } });
 
     expect(people.reads()).toEqual([NEW_ADDRESS]);
     expect(counts().map((count) => count.Key)).toEqual([{ PK: `INVITES#${calendarId}`, SK: '2026-11-26' }]);
@@ -112,6 +112,7 @@ describe('createCalendar handler', () => {
       administratorId: NEW,
       createdAt: NOW,
       createdBy: { id: ROOT, role: 'superuser' },
+      globalKeyAllowed: false,
     });
     expect(table.get('CALNAME#piscina comunale', 'CALNAME')).toMatchObject({ calendarId });
     const link = { calendarId, personId: NEW, role: 'admin', state: 'pending', invitedAt: NOW, invitedBy: { id: ROOT, role: 'superuser' }, acceptedAt: null, declinedAt: null };

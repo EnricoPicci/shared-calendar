@@ -55,7 +55,7 @@ describe('getMe handler', () => {
       ...linkItems(BOTTEGA, ADA, 'user', 'pending'),
     );
     const me = body(await handler(ada));
-    expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user' }]);
+    expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true }]);
     expect(me.invitations).toEqual([{ calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt }]);
   });
 

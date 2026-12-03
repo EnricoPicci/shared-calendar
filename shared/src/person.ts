@@ -19,8 +19,12 @@ export type PersonId = z.infer<typeof PersonId>;
 export const UpdateMeBody = z.object({ givenName: PersonName, familyName: PersonName, address: PostalAddress.nullable() }).strict();
 export type UpdateMeBody = z.infer<typeof UpdateMeBody>;
 
-/** A calendar the person holds an accepted link to, with their role in it. */
-export type MyCalendar = { calendarId: CalendarId; name: string; role: LinkRole };
+/**
+ * A calendar the person holds an accepted link to, with their role in it. `assistant` says whether
+ * the calendar has the assistant, and nothing of the key that pays for it
+ * (docs/CALENDAR_KEYS_ARCHITECTURE.md section 8.2).
+ */
+export type MyCalendar = { calendarId: CalendarId; name: string; role: LinkRole; assistant: boolean };
 /** An invitation waiting for the person's Accept or Decline: a pending link. */
 export type MyInvitation = { calendarId: CalendarId; name: string; role: LinkRole; invitedAt: string };
 

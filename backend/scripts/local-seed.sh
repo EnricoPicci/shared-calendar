@@ -267,7 +267,7 @@ put_calendar() {
   local id=$1 name=$2 administrator=$3 key
   key=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
   put_item "{\"PK\":{\"S\":\"CALNAME#$key\"},\"SK\":{\"S\":\"CALNAME\"},\"calendarId\":{\"S\":\"$id\"}}"
-  put_item "{\"PK\":{\"S\":\"CALENDARS\"},\"SK\":{\"S\":\"$id\"},\"name\":{\"S\":\"$name\"},\"nameKey\":{\"S\":\"$key\"},\"state\":{\"S\":\"active\"},\"administratorId\":{\"S\":\"$administrator\"},\"createdAt\":{\"S\":\"$SEEDED_AT\"},\"createdBy\":$(actor)}"
+  put_item "{\"PK\":{\"S\":\"CALENDARS\"},\"SK\":{\"S\":\"$id\"},\"name\":{\"S\":\"$name\"},\"nameKey\":{\"S\":\"$key\"},\"state\":{\"S\":\"active\"},\"administratorId\":{\"S\":\"$administrator\"},\"createdAt\":{\"S\":\"$SEEDED_AT\"},\"createdBy\":$(actor),\"globalKeyAllowed\":{\"BOOL\":true}}"
   put_link "$id" "$administrator" admin
 }
 put_link() {

@@ -331,6 +331,7 @@ async function seedCalendars(): Promise<void> {
       administratorId: calendar.administrator,
       createdAt: SEEDED_AT,
       createdBy: { id: superuser, role: 'superuser' },
+      globalKeyAllowed: true,
     });
     await putLink(calendar.id, calendar.administrator, { role: 'admin' });
     for (const user of calendar.users) await putLink(calendar.id, user);

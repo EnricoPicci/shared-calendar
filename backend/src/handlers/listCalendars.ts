@@ -2,6 +2,7 @@ import type { CalendarSummary, ListCalendarsResponse } from '@shared-calendar/sh
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
 import { isSuperuser } from '../lib/access';
 import { getClaims } from '../lib/auth';
+import { assistantOf } from '../lib/calendarAssistant';
 import { calendarConfig, linksOfCalendar, listCalendars } from '../lib/calendarDb';
 import { peopleByIds } from '../lib/cognito';
 import { error, ok, type HttpResponse } from '../lib/http';
@@ -73,6 +74,7 @@ export const handler = async (event: APIGatewayProxyEventV2): Promise<HttpRespon
             ? { email: people.get(calendar.administratorId)?.email ?? '', status: administrator.state }
             : { email: '', status: 'declined' },
           userCount: ofCalendar.filter((link) => link.role === 'user').length,
+          assistant: assistantOf(calendar),
         };
         return { key: calendar.nameKey, summary };
       })

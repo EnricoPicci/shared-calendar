@@ -890,6 +890,12 @@ Resources:
             ApiId: !Ref HttpApi
             Method: GET
             Path: /calendars/{calendarId}/privacy
+        GetCalendarAssistant:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars/{calendarId}/assistant
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1448,6 +1454,12 @@ Resources:
             ApiId: !Ref HttpApi
             Method: PUT
             Path: /calendars/{calendarId}/privacy
+        SetGlobalKeyAllowed:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /calendars/{calendarId}/assistant/global-key
         BookAppointment:
           Type: HttpApi
           Properties:
