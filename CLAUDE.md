@@ -33,7 +33,7 @@ part you touch.
   `docs/EMAIL_PLAN.md`; each step merges what it built into the documents above.
 - `docs/MULTILANGUAGE_ARCHITECTURE.md` (the languages) and `docs/MULTI_CALENDAR_ARCHITECTURE.md`
   (several calendars, the super-user, the pool of people): merged into the documents above, which win.
-- `prompts/`: the briefs behind the documents and the code, a numbered folder per theme (`docs/FOLDER_STRUCTURE.md` section 8).
+- `prompts/`: the briefs behind the documents and the code, a numbered folder per theme (`docs/FOLDER_STRUCTURE.md` section 8). A brief is short and in simple words: `.claude/rules/briefs.md`.
 
 Not sources of truth; when one disagrees with the documents above or with the tests, it is the
 one that is fixed:
