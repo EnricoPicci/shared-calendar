@@ -1,4 +1,4 @@
-import { addDays, calendarMailText, closingMailText, dailyMailText, localDateOf, localTimeOf, mailTexts, mineMailText, readLanguage, waitingInvitationMailText, type Language, type MailText } from '@shared-calendar/shared';
+import { addDays, calendarMailText, closingMailText, dailyMailText, keyAlertMailText, localDateOf, localTimeOf, mailTexts, mineMailText, readLanguage, waitingInvitationMailText, type KeyAlertMailFacts, type Language, type MailText } from '@shared-calendar/shared';
 import type { Context } from 'aws-lambda';
 import type { ZodError } from 'zod';
 import { calendarConfig, listAppointments, markClosingMailRecipient, markClosingMailSent, readCalendar, readLink } from '../lib/calendarDb';
@@ -7,8 +7,8 @@ import { getPerson, listSuperusers, PersonNotFoundError, type Person } from '../
 import { appointmentsFile } from '../lib/excel';
 import { startEraser } from '../lib/lambdaInvoke';
 import { log } from '../lib/logger';
-import { finishDailyMark, getMailSettings, takeDailyMark, type DailyTake } from '../lib/mailDb';
-import { ClosingEvent, DailyEvent, InvitationEvent, isClosingEvent, isDailyEvent, isInvitationEvent, MailerEvent } from '../lib/mailerEvent';
+import { finishDailyMark, getMailSettings, giveBackKeyAlertMark, takeDailyMark, takeKeyAlertMark, type DailyTake } from '../lib/mailDb';
+import { ClosingEvent, DailyEvent, InvitationEvent, isClosingEvent, isDailyEvent, isInvitationEvent, isKeyAlertMailEvent, KeyAlertMailEvent, MailerEvent } from '../lib/mailerEvent';
 import { sendMail, XLSX_CONTENT_TYPE, type MailAttachment } from '../lib/ses';
 
 /**
@@ -53,6 +53,14 @@ export type InvitationResult = { outcome: 'sent' | 'invalid_event' | 'user_not_f
  */
 export type ClosingResult = { outcome: 'sent' | 'already_sent' | 'invalid_event' | 'no_calendar'; mailCount?: number; appointmentCount?: number };
 
+/**
+ * What one run of the mail of a failing key ends with: the outcome of the log line and, when the
+ * mails went, how many. `already_sent`: the mark of this key, reason and day was there.
+ * `no_calendar`: the calendar is gone, or is being deleted. `no_recipient`: the mark was taken and
+ * there is nobody to write to.
+ */
+export type KeyAlertMailResult = { outcome: 'sent' | 'already_sent' | 'invalid_event' | 'no_calendar' | 'no_recipient'; mailCount?: number };
+
 // The installation's language, for a recipient whose account holds none
 // (docs/MULTILANGUAGE_ARCHITECTURE.md section 4.3): the stack's parameter `DefaultLanguage`, given
 // as DEFAULT_LANGUAGE. The template allows only the calendar's languages; English when it is unset,
@@ -73,8 +81,9 @@ const nameOf = (err: unknown) => {
 
 // The mailer (docs/EMAIL_ARCHITECTURE.md section 6.1). An event of the kind `daily`, from the
 // starter of the daily mail, is the daily mail of one calendar, below; one of the kind `invitation` is the
-// invitation of a person who has an account, and one of the kind `closing` the last backup of a
-// calendar being deleted, below too. Any other is one mail on demand, of the
+// invitation of a person who has an account, one of the kind `closing` the last backup of a
+// calendar being deleted, and one of the kind `key_alert` the mail of a failing Anthropic API
+// key, below too. Any other is one mail on demand, of the
 // kind `calendar` (every appointment of the range, to the Administrator who asked) or `mine` (a
 // User's own appointments of the range, listed in the mail and in the file), for the calendar its
 // event names. It is started in the background by POST /calendars/{calendarId}/mail, with the
@@ -101,8 +110,9 @@ const nameOf = (err: unknown) => {
 // (docs/EMAIL_ARCHITECTURE.md section 16): the kind, the calendar, the recipient's identifier, the
 // range, the language's code, the count, the SES message id, the outcome; never an address, a
 // name, a text or a file.
-export const handler = async (event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<MailerResult | DailyResult | InvitationResult | ClosingResult> => {
+export const handler = async (event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<MailerResult | DailyResult | InvitationResult | ClosingResult | KeyAlertMailResult> => {
   if (isDailyEvent(event)) return daily(event, context);
+  if (isKeyAlertMailEvent(event)) return keyAlert(event, context);
   if (isInvitationEvent(event)) return invitation(event, context);
   if (isClosingEvent(event)) return closing(event, context);
   const started = Date.now();
@@ -318,6 +328,76 @@ class NoRecipientError extends Error {
   constructor() {
     super('The closing mail has no recipient');
     this.name = 'NoRecipientError';
+  }
+}
+
+// The mail of a failing Anthropic API key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4),
+// started in the background by the function `keyAlert` when a key reached its spending limit, ran
+// out of credit or is refused: a calendar's own key, or the platform's when the event names no
+// calendar. The run goes in this order:
+// 1. the event, then, for a calendar's key, the calendar: one that is gone, or is being deleted,
+//    gets nothing;
+// 2. the mark of this key, reason and local day, taken in one conditional write: a run that finds
+//    it sends nothing, so one mail leaves a day while the failure lasts;
+// 3. the recipients, each at their own address, read in Cognito, a person once: every super-user
+//    and, for a calendar's key, its Administrator, if their link is accepted and their account
+//    exists. With nobody to write to the run ends, the mark kept;
+// 4. one mail to each, in their own language, else the installation's. For a calendar's key it
+//    names the calendar and says, by the calendar's switch as it is now, whether the assistant
+//    goes on answering with the platform's key.
+// A failure is thrown, so that Lambda tries the run twice more and the mailer's errors count it.
+// When it came before any mail went, the mark is given back first and the next run sends; once a
+// mail has gone the mark stays, so that nobody gets the mail twice: who was not written to that
+// day is in the log line's count. One log line per run: the calendar's identifier, the reason, the
+// count of mails, the languages' codes, the SES message ids, the outcome; never an address, a
+// name, the calendar's included, a text or anything of a key.
+async function keyAlert(event: unknown, context?: Pick<Context, 'awsRequestId'>): Promise<KeyAlertMailResult> {
+  const started = Date.now();
+  const now = new Date(started).toISOString();
+  const invocationId = context?.awsRequestId ?? 'unknown';
+  const done = (result: KeyAlertMailResult, fields: Record<string, unknown>): KeyAlertMailResult => {
+    const level = result.outcome === 'invalid_event' ? 'error' : result.outcome === 'no_calendar' || result.outcome === 'no_recipient' ? 'warn' : 'info';
+    log(level, { requestId: invocationId, invocationId, kind: 'key_alert', ...fields, ...result, durationMs: Date.now() - started });
+    return result;
+  };
+
+  const parsed = KeyAlertMailEvent.safeParse(event);
+  if (!parsed.success) return done({ outcome: 'invalid_event' }, { problems: problemsOf(parsed.error) });
+  const { calendarId, reason } = parsed.data;
+  const fields = { calendarId, reason };
+
+  let mark: string | undefined;
+  let mailCount = 0;
+  try {
+    const { timeZone } = calendarConfig();
+    const calendar = calendarId === null ? null : await readCalendar(calendarId);
+    if (calendarId !== null && calendar?.state !== 'active') return done({ outcome: 'no_calendar' }, fields);
+    const date = localDateOf(now, timeZone);
+    if (!(await takeKeyAlertMark(calendarId, date, reason, now))) return done({ outcome: 'already_sent' }, fields);
+    mark = date;
+
+    const link = calendar ? await readLink(calendar.calendarId, calendar.administratorId) : null;
+    const [administrator, superusers] = await Promise.all([calendar && link?.state === 'accepted' ? personOrNull(calendar.administratorId) : Promise.resolve(null), listSuperusers()]);
+    // By identifier, so that nobody gets the mail twice.
+    const recipients = [...new Map([...(administrator ? [administrator] : []), ...superusers].map((person) => [person.id, person])).values()];
+    if (recipients.length === 0) return done({ outcome: 'no_recipient', mailCount }, fields);
+
+    const facts: KeyAlertMailFacts = calendar ? { key: 'own', reason, name: calendar.name, goesOn: calendar.globalKeyAllowed } : { key: 'platform', reason };
+    const languages = new Set<Language>();
+    const sesMessageIds: string[] = [];
+    for (const recipient of recipients) {
+      const language = recipient.language ?? defaultLanguage();
+      languages.add(language);
+      sesMessageIds.push(await sendMail(recipient.email, keyAlertMailText(language, facts), []));
+      mailCount += 1;
+    }
+    return done({ outcome: 'sent', mailCount }, { ...fields, languages: [...languages].sort(), sesMessageIds });
+  } catch (err) {
+    // Given back only while no mail has gone; should that write fail too, the mark stays.
+    if (mark !== undefined && mailCount === 0) await giveBackKeyAlertMark(calendarId, mark, reason, new Date().toISOString()).catch(() => undefined);
+    const name = nameOf(err);
+    log('error', { requestId: invocationId, ...fields, invocationId, kind: 'key_alert', outcome: 'error', mailCount, errorName: name, durationMs: Date.now() - started });
+    throw new Error(`The mail of a failing key was not sent: ${name}`);
   }
 }
 

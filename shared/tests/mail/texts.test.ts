@@ -4,6 +4,7 @@ import {
   dailyMailText,
   EXCEL_COLUMNS,
   invitationMailText,
+  keyAlertMailText,
   mailTexts,
   mineMailText,
   passwordCodeMailText,
@@ -119,6 +120,10 @@ describe('the mails and the files in each language', () => {
     waitingInvitationMailText(language, { page: 'https://calendar.example.com/?a&b' }),
     closingMailText(language, { name: 'Studio <b> Rossi', count: 1, file: 'last.xlsx' }),
     closingMailText(language, { name: 'Studio Rossi', count: 12, file: 'last.xlsx' }),
+    keyAlertMailText(language, { key: 'own', reason: 'spend_limit', name: 'Studio <b> Rossi', goesOn: true }),
+    keyAlertMailText(language, { key: 'own', reason: 'refused', name: 'Studio Rossi', goesOn: false }),
+    keyAlertMailText(language, { key: 'platform', reason: 'spend_limit' }),
+    keyAlertMailText(language, { key: 'platform', reason: 'refused' }),
   ];
   // The HTML read back as text: the tags gone, the entities written out, a list item as the plain text writes it.
   const readBack = (html: string) =>
@@ -294,5 +299,52 @@ describe('the invitation to a person who has an account, and the closing mail', 
     const { files } = mailTexts(language);
     expect(files.closing('2026-12-01')).toMatch(/^[a-z0-9-]+-2026-12-01\.xlsx$/);
     expect([files.backup('2026-12-01'), files.next7Days('2026-12-01')]).not.toContain(files.closing('2026-12-01'));
+  });
+});
+
+// The mail of a failing Anthropic API key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4).
+describe('the mail of a failing key', () => {
+  it("a calendar's key at its spending limit: the calendar's name, what happened, whether the assistant goes on, where it is mended", () => {
+    const mail = keyAlertMailText('en', { key: 'own', reason: 'spend_limit', name: 'Studio Rossi', goesOn: true });
+    expect(mail.subject).toBe('Calendar "Studio Rossi": its Anthropic key has no money left to spend');
+    expect(mail.text).toBe(
+      'The Anthropic API key of the calendar "Studio Rossi" has reached its spending limit, or its account has run out of credit.\n\n' +
+        "The assistant goes on answering in this calendar with the platform's key meanwhile.\n\n" +
+        'The limit is raised, or credit is bought, in the Anthropic Console of the account the key belongs to.\n\n' +
+        `${MAIL_FOOTER}\n`,
+    );
+    expect(keyAlertMailText('en', { key: 'own', reason: 'spend_limit', name: 'Studio Rossi', goesOn: false }).text).toContain('The assistant does not answer in this calendar until then.');
+  });
+
+  it("a calendar's key refused: its own words, and where a new key is saved", () => {
+    const mail = keyAlertMailText('en', { key: 'own', reason: 'refused', name: 'Studio Rossi', goesOn: false });
+    expect(mail.subject).toBe('Calendar "Studio Rossi": Anthropic refuses its key');
+    expect(mail.text).toContain('Anthropic refuses the API key of the calendar "Studio Rossi": it was revoked, it expired, or it may not use the model.');
+    expect(mail.text).toContain('The assistant does not answer in this calendar until then.');
+    expect(mail.text).toContain("A new key is saved in the calendar's Settings, under Assistant.");
+  });
+
+  it("the platform's key: no calendar is named, and the assistant is stopped for every calendar that uses it", () => {
+    const limit = keyAlertMailText('en', { key: 'platform', reason: 'spend_limit' });
+    expect(limit.subject).toBe("The assistant is stopped: the platform's Anthropic key has no money left to spend");
+    expect(limit.text).toContain('The assistant is stopped for every calendar that uses this key.');
+    const refused = keyAlertMailText('en', { key: 'platform', reason: 'refused' });
+    expect(refused.subject).toBe("The assistant is stopped: Anthropic refuses the platform's key");
+    expect(refused.text).toContain('It answers again once a new key is saved for the platform.');
+  });
+
+  it('in Italian, the four mails', () => {
+    const own = keyAlertMailText('it', { key: 'own', reason: 'spend_limit', name: 'Studio Rossi', goesOn: true });
+    expect(own.subject).toBe('Calendario «Studio Rossi»: la sua chiave Anthropic non ha più denaro da spendere');
+    expect(own.text).toContain("Nel frattempo l'assistente continua a rispondere in questo calendario con la chiave della piattaforma.");
+    const refused = keyAlertMailText('it', { key: 'own', reason: 'refused', name: 'Studio Rossi', goesOn: false });
+    expect(refused.subject).toBe('Calendario «Studio Rossi»: Anthropic rifiuta la sua chiave');
+    expect(refused.text).toContain("Fino ad allora l'assistente non risponde in questo calendario.");
+    expect(keyAlertMailText('it', { key: 'platform', reason: 'spend_limit' }).subject).toBe("L'assistente è fermo: la chiave Anthropic della piattaforma non ha più denaro da spendere");
+    expect(keyAlertMailText('it', { key: 'platform', reason: 'refused' }).subject).toBe("L'assistente è fermo: Anthropic rifiuta la chiave della piattaforma");
+  });
+
+  it('no line break of a name gets into the subject', () => {
+    expect(keyAlertMailText('en', { key: 'own', reason: 'refused', name: 'Studio\r\nBcc: x', goesOn: true }).subject).toBe('Calendar "Studio Bcc: x": Anthropic refuses its key');
   });
 });

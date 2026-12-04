@@ -1,4 +1,4 @@
-import { CalendarId, Instant, MailCalendarBody } from '@shared-calendar/shared';
+import { CalendarId, Instant, KEY_ALERT_REASONS, MailCalendarBody } from '@shared-calendar/shared';
 import { z } from 'zod';
 
 // What the mailer is started with (docs/EMAIL_ARCHITECTURE.md section 6.1): the kind, the calendar
@@ -92,3 +92,26 @@ export function isClosingEvent(event: unknown): boolean {
  */
 export const EraserEvent = z.object({ calendarId: CalendarId, requestId: z.string().min(1) }).strict();
 export type EraserEvent = z.infer<typeof EraserEvent>;
+
+/**
+ * What the function `keyAlert` is started with, by the functions that ask Claude, when an
+ * Anthropic API key fails (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4): the calendar whose
+ * own key failed, or `null` for the platform's key, and why: `spend_limit` (its spending limit,
+ * or no credit left) or `refused`. Nothing else: no person, no text, and never a key.
+ */
+export const KeyAlertEvent = z.object({ calendarId: CalendarId.nullable(), reason: z.enum(KEY_ALERT_REASONS) }).strict();
+export type KeyAlertEvent = z.infer<typeof KeyAlertEvent>;
+
+/**
+ * The event of the mail of a failing key, as `keyAlert` sends it to the mailer
+ * (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4): the kind, and what `keyAlert` was started
+ * with. No person: the mailer finds the recipients itself, the calendar's Administrator and every
+ * super-user.
+ */
+export const KeyAlertMailEvent = z.object({ kind: z.literal('key_alert'), calendarId: CalendarId.nullable(), reason: z.enum(KEY_ALERT_REASONS) }).strict();
+export type KeyAlertMailEvent = z.infer<typeof KeyAlertMailEvent>;
+
+/** Whether an event asks for the mail of a failing key: its kind alone decides which schema checks it. */
+export function isKeyAlertMailEvent(event: unknown): boolean {
+  return typeof event === 'object' && event !== null && (event as { kind?: unknown }).kind === 'key_alert';
+}

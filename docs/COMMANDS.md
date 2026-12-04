@@ -185,7 +185,10 @@ settings), which call Cognito. `MeFunction` has a section of its own too, with t
 emulator's address and the messages table of `POST /hello`. `DeleteCalendarFunction` calls no Cognito and needs none. `Parameters` also holds
 `ERASER_FUNCTION`, the eraser as `local:lambda` names it (`EraserFunction`), which the mailer
 starts after the closing mail of a deleted calendar: the deletion of a calendar needs
-`local:lambda` running, and its closing mail is read in the fake mail. For a calendar's own
+`local:lambda` running, and its closing mail is read in the fake mail. `Parameters` holds
+`KEY_ALERT_FUNCTION` too (`KeyAlertFunction`), which the assistant's functions start when an
+Anthropic key fails, and `KeyAlertFunction` a section of its own with the dummy credentials
+(section 3.6). For a calendar's own
 Anthropic key, `Parameters` holds `SSM_ENDPOINT` (the fake Parameter Store) and
 `CALENDAR_KEYS_PATH` (`/shared-calendar-local/calendar-anthropic-keys`), and
 `AssistantKeyFunction` has a section of its own with the dummy credentials (section 3.6).
@@ -417,6 +420,14 @@ Anthropic key, `Parameters` holds `SSM_ENDPOINT` (the fake Parameter Store) and
   assistant is asked with it: a way to see, by hand, the platform's key step in, or the
   assistant stop. Never type a real key into a stack that talks to the fake Claude: nothing
   needs it.
+- **The mail of a failing key, by hand.** With `local:lambda` running, save a key that ends in
+  `spendlimit` or `nocredit` in a calendar and write to the assistant there: the calendar's
+  Administrator and the super-user each get a mail in the fake mail, http://localhost:8025. A
+  key saved and then lost by the fake Parameter Store (a restart of its container) sends the
+  mail of a refused key. One mail leaves per key, reason and local day: to see it again the same
+  day, delete the mark in dynamodb-admin, table `mail`, partition `KEYALERT#<the calendar's
+  identifier>`. A stack started before this function existed needs `local:up` once more and a
+  restart of `local:api` and `local:lambda`.
 
 ## 4. The integration tests and the deploy gate
 

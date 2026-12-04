@@ -20,6 +20,7 @@ import {
   getCalendarItem,
   keyIsStored,
   queryAssistantPartition,
+  quietKeyAlerts,
   removePersonIfPresent,
   removeTypesAndTheirs,
   signIn,
@@ -322,6 +323,10 @@ describe.skipIf(process.env.RUN_INTEGRATION !== '1')('who pays a conversation: t
     ]);
     const settings = await api('GET', calendarPath('/settings', SECOND_CALENDAR), brunoToken);
     today = localDateOf(new Date().toISOString(), settings.body?.timeZone as string);
+    // The keys of this block fail on purpose, which mails the calendar's Administrator and the
+    // super-user once a day (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4): the day's marks are
+    // written first, so that no such mail leaves from here. The mail's own journeys are in mail.test.ts.
+    await quietKeyAlerts([B, null]);
     await asSeeded();
   });
 

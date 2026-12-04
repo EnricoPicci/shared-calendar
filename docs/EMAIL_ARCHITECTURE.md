@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Being built, `docs/EMAIL_PLAN.md`. The decisions of sections 2.2 and 2.3 and every open point (section 21) are confirmed by the Product Owner (2026-11-25); the plan's decisions F1 to F5, F13 and F15 (its section 3), and the deletion of the existing Users moved to step 9, are written in here (2026-11-25); step m5's decisions on the daily mail's retry and on several administrators are in section 6.2; the languages of `docs/MULTILANGUAGE_ARCHITECTURE.md` (English and Italian, built in `docs/MULTILANGUAGE_PLAN.md` steps l6 and l7, not deployed yet) replace decision M17 and are written in sections 2.3, 3.1, 4, 5.1, 6, 12, 13.1 and 21 (2026-11-27); `docs/MULTI_CALENDAR_PLAN.md` step cal6 (built, not deployed) removes the five routes under `/users` and moves the accounts to a pool where a person signs in with their e-mail address and is named by identifier, their role read from their link to the calendar: sections 1, 2.1, 4, 5, 6.1, 6.2, 6.5, 7, 9.1, 12.2, 12.4, 13.2, 13.3 and 16 say what holds in that state, and the invitation's successor is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9 (2026-11-29); step cal7 of that plan (built, not deployed) builds that successor: the invitation of a person to a calendar by e-mail address and its resend, the mailer's kind `invitation` for a person who has an account, Cognito's invitation in new words, the calendar's 20 invitations a day in the table `mail`, and a person's own three details through `PUT /me`: sections 1, 2.1, 4.2, 5.1, 5.3, 5.4, 6.1, 6.5, 6.6, 9.1, 10.1, 12.1, 12.2, 12.4, 13.2, 14.1 and 16 say what holds (2026-11-29); step cal8 of that plan (built, not deployed) puts the three e-mail routes under their calendar, `GET` and `PUT /calendars/{calendarId}/mail/settings` and `POST /calendars/{calendarId}/mail`, and the calendar into the mailer's event of a mail on demand, while the daily run still works on one calendar: sections 6.1, 6.2, 6.4, 7, 9.1, 12.4, 14.2 and 16 say what holds (2026-11-29); step cal9 of that plan (built, not deployed) names the third reason of a cancellation `user_removed`, "user removed" and "utente rimosso" in the files, where it was `user_deleted`: section 6.3 says what holds (2026-11-29); step cal10 of that plan (built, not deployed) makes the daily mail per calendar, one run over every calendar, each at the hour of its own settings and to its own Administrator, puts the calendar's name in the subject of the daily mail and of the Administrator's mail on demand, and sends no mail on demand for a calendar that is gone or being deleted: sections 6.1, 6.2, 6.4, 6.6, 9.1, 10.1, 12.2, 12.4, 14.2 and 16 say what holds, and section 6.2 states a known limit of the run (2026-11-29); step cal11 of that plan (built, not deployed) gives the mailer a fourth kind of run, `closing`, the last backup of a calendar being deleted, sent to its Administrator and to the super-users before the calendar is erased, with three more rights and a time limit of 60 seconds: sections 6.1, 6.2, 6.6, 12.2, 12.4 and 16 say what holds (2026-11-29); Stop 3 of that plan (built, not deployed) starts the daily mail once per calendar, through a new function, the starter of the daily mail, which the hourly timer starts and which starts the mailer for each calendar, and keeps on a calendar being deleted the people its closing mail already went to, so that nobody gets it twice: sections 1, 3, 6.1, 6.2, 6.4, 10.1, 12.2, 12.4, 14.2, 15 and 16 say what holds, and section 6.2's known limit is replaced by what holds (2026-11-29) |
+| Status | Being built, `docs/EMAIL_PLAN.md`. The decisions of sections 2.2 and 2.3 and every open point (section 21) are confirmed by the Product Owner (2026-11-25); the plan's decisions F1 to F5, F13 and F15 (its section 3), and the deletion of the existing Users moved to step 9, are written in here (2026-11-25); step m5's decisions on the daily mail's retry and on several administrators are in section 6.2; the languages of `docs/MULTILANGUAGE_ARCHITECTURE.md` (English and Italian, built in `docs/MULTILANGUAGE_PLAN.md` steps l6 and l7, not deployed yet) replace decision M17 and are written in sections 2.3, 3.1, 4, 5.1, 6, 12, 13.1 and 21 (2026-11-27); `docs/MULTI_CALENDAR_PLAN.md` step cal6 (built, not deployed) removes the five routes under `/users` and moves the accounts to a pool where a person signs in with their e-mail address and is named by identifier, their role read from their link to the calendar: sections 1, 2.1, 4, 5, 6.1, 6.2, 6.5, 7, 9.1, 12.2, 12.4, 13.2, 13.3 and 16 say what holds in that state, and the invitation's successor is designed in `docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5 and 9 (2026-11-29); step cal7 of that plan (built, not deployed) builds that successor: the invitation of a person to a calendar by e-mail address and its resend, the mailer's kind `invitation` for a person who has an account, Cognito's invitation in new words, the calendar's 20 invitations a day in the table `mail`, and a person's own three details through `PUT /me`: sections 1, 2.1, 4.2, 5.1, 5.3, 5.4, 6.1, 6.5, 6.6, 9.1, 10.1, 12.1, 12.2, 12.4, 13.2, 14.1 and 16 say what holds (2026-11-29); step cal8 of that plan (built, not deployed) puts the three e-mail routes under their calendar, `GET` and `PUT /calendars/{calendarId}/mail/settings` and `POST /calendars/{calendarId}/mail`, and the calendar into the mailer's event of a mail on demand, while the daily run still works on one calendar: sections 6.1, 6.2, 6.4, 7, 9.1, 12.4, 14.2 and 16 say what holds (2026-11-29); step cal9 of that plan (built, not deployed) names the third reason of a cancellation `user_removed`, "user removed" and "utente rimosso" in the files, where it was `user_deleted`: section 6.3 says what holds (2026-11-29); step cal10 of that plan (built, not deployed) makes the daily mail per calendar, one run over every calendar, each at the hour of its own settings and to its own Administrator, puts the calendar's name in the subject of the daily mail and of the Administrator's mail on demand, and sends no mail on demand for a calendar that is gone or being deleted: sections 6.1, 6.2, 6.4, 6.6, 9.1, 10.1, 12.2, 12.4, 14.2 and 16 say what holds, and section 6.2 states a known limit of the run (2026-11-29); step cal11 of that plan (built, not deployed) gives the mailer a fourth kind of run, `closing`, the last backup of a calendar being deleted, sent to its Administrator and to the super-users before the calendar is erased, with three more rights and a time limit of 60 seconds: sections 6.1, 6.2, 6.6, 12.2, 12.4 and 16 say what holds (2026-11-29); Stop 3 of that plan (built, not deployed) starts the daily mail once per calendar, through a new function, the starter of the daily mail, which the hourly timer starts and which starts the mailer for each calendar, and keeps on a calendar being deleted the people its closing mail already went to, so that nobody gets it twice: sections 1, 3, 6.1, 6.2, 6.4, 10.1, 12.2, 12.4, 14.2, 15 and 16 say what holds, and section 6.2's known limit is replaced by what holds (2026-11-29); `docs/CALENDAR_KEYS_PLAN.md` step ck6 adds the mail of a failing Anthropic key, the mailer's kind `key_alert`, started through a function of its own, `keyAlert`: sections 6.1, 6.6, 10.1, 12.2 and 12.4 (2026-12-04) |
 | Date | 2026-11-25; the languages 2026-11-27 |
 | Brief | `prompts/12-email/mail-m01-integrate-mail-idea.md`, with the answers of the clarification round (section 2.2) |
 | Builds on | `docs/ARCHITECTURE.md` (sections 4, 5, 6.3, 7, 9, 10), `docs/SHARED_CALENDAR_SPEC.md` section 15 (e-mail notifications prepared), `docs/CONVERSATIONAL_ARCHITECTURE.md` sections 5.4 and 8 (proposals and tools) |
@@ -436,6 +436,24 @@ one, and an account deleted since, are logged and send nothing; any other failur
 Lambda tries twice more and the mailer's alarm counts it. The run does not look at `MAIL_STAGE`:
 the routes that start it answer `503` below `on`, and the mailer exists only at `on`.
 
+**The kind `key_alert`** (`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 6.4;
+`docs/ARCHITECTURE.md` section 4, "The mail of a failing key"). Its event is
+`{ kind: "key_alert", calendarId, reason }`, checked by its own schema (`KeyAlertMailEvent` in
+`backend/src/lib/mailerEvent.ts`), which refuses any other field: `calendarId` is a calendar's
+identifier, or `null` for the platform's Anthropic key, and `reason` is `spend_limit` or
+`refused`. It is started by the function `keyAlert` alone, which the assistant's functions
+start when a key fails and which can start no other kind (`backend/src/handlers/keyAlert.ts`
+builds the event itself, from a calendar's identifier and a reason). The run reads the calendar
+(`no_calendar` when it is gone or being deleted), takes the mark of the local day for that key
+and reason (`already_sent` when it is taken), and sends one mail each, with no file, to the
+calendar's Administrator, when their link is accepted, and to every member of the group
+`superuser`, each person once and in their own language; for the platform's key, to the
+super-users alone. With nobody to write to it ends `no_recipient` and keeps the mark. A failure
+before any mail gives the mark back and is thrown, so Lambda tries twice more and the mailer's
+alarm counts it; after a first mail the mark stays, so that nobody gets the mail twice, and the
+failure is thrown all the same. The run does not look at the day's count of a person: nobody
+asked for this mail.
+
 **The kind `closing`** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 7.2;
 `docs/ARCHITECTURE.md` section 4, "A calendar being deleted"). Its event is
 `{ kind: "closing", calendarId, requestId }`, checked by its own schema (`ClosingEvent` in
@@ -664,7 +682,9 @@ a calendar being deleted (section 6.1).
 The texts are pure functions in `shared/src/mail/texts.ts` (subject, plain-text body, HTML
 body), so the tests can check them and the assistant can quote them. Each takes the language
 first (`dailyMailText`, `calendarMailText`, `mineMailText`, `invitationMailText` for Cognito's
-invitation, `waitingInvitationMailText` for the mailer's, `closingMailText`); the words of
+invitation, `waitingInvitationMailText` for the mailer's, `closingMailText`, `keyAlertMailText` for the
+mail of a failing key, whose facts are the reason, whose key it is, the calendar's name and
+whether the assistant goes on answering there); the words of
 each language are one object of the type `MailTexts`, `shared/src/mail/texts.en.ts` and
 `shared/src/mail/texts.it.ts`, reached through `mailTexts(language)`. The HTML body is one block
 `<div lang="en">` (or `"it"`), so that a reader pronounces it in its language.
@@ -913,14 +933,15 @@ Provisioned 2 RCU / 2 WCU: the account's total becomes 21/19, still inside the a
 | A calendar's daily mark | `CAL#<calendarId>#DAILY` | `<local date>` | `state` (`sending`, `sent`, `failed`), `startedAt`, `finishedAt`; when `sent` also `sesMessageIds` (the mail's, empty for a day finished with no recipient), `appointmentCount` (the next 7 days' file), `backupCount` (the backup's); `expiresAt` | 400 days after its latest write (TTL) |
 | A person's mails on demand of the day | `QUOTA#<sub>` | `<local date>` | `count`, `expiresAt` | 2 days (TTL) |
 | A calendar's invitations of the day | `INVITES#<calendarId>` | `<local date>` | `count`, `expiresAt` | 2 days (TTL) |
+| The mark of the mail of a failing key | `KEYALERT#<calendarId>`, `KEYALERT#GLOBAL` for the platform's key | `<local date>#<reason>` | `state` (`sent`, `failed`), `sentAt`, `failedAt`, `expiresAt` | 400 days (TTL) |
 
 Every item of a calendar carries the calendar's identifier in its partition key. The first two
 keys are built by `calendarPartition` of `backend/src/lib/calendarKeys.ts`, as the keys of the
 table `calendar` are (`docs/ARCHITECTURE.md` section 5.5); the invitations' key starts with
 `INVITES#` and is written by `mailDb.ts` itself. The count of the mails on demand is a person's,
 across every calendar: five a day, whichever calendars they ask for. The local date is in the
-calendars' time zone. No item is of the installation as a whole: the starter of the daily
-mail finds the calendars in the table `calendar`.
+calendars' time zone. One item is of the installation as a whole, the mark of the platform's
+key; the starter of the daily mail finds the calendars in the table `calendar`.
 
 The module that knows this layout is `backend/src/lib/mailDb.ts`, the only one, like
 `calendarDb.ts` for its table. No personal data is stored here: no address, no name.
@@ -975,6 +996,7 @@ views follow `docs/FRONTEND_ARCHITECTURE.md` sections 3 and 4 (a dialog, a form)
 | `confirmProposal` | `lambda:InvokeFunction` on the mailer, plus what `sendCalendarMail` needs: `dynamodb:UpdateItem` on the table `mail` (the `AdminGetUser` it already held); the variables `MAIL_STAGE`, `MAIL_TABLE`, `MAILER_FUNCTION`, `LAMBDA_ENDPOINT` |
 | `sendAssistantMessage`, `continueAssistant` | Cognito `AdminGetUser` on the one pool: the tool's proposal reads the person's address through the handler of `GET /me` (section 7); the variable `MAIL_STAGE`, and nothing of the table `mail` or the mailer |
 | `dailyStarter` (no route, at `MailStage` `on`) | `CalendarReadPolicy` (the list of the calendars) and `lambda:InvokeFunction` on the mailer alone. It cannot write an item, read the table `mail` or an account, or send a mail |
+| `keyAlert` (no route, at `MailStage` `on`) | `lambda:InvokeFunction` on the mailer alone. It reads no table and no account and sends no mail. `assistant` and `confirmProposal` gain `lambda:InvokeFunction` on it, and the variable `KEY_ALERT_FUNCTION` |
 | The hourly schedule (a role of its own) | assumable by `scheduler.amazonaws.com` only; `lambda:InvokeFunction` on the starter of the daily mail alone |
 | `getMe` | Cognito `AdminGetUser` alone, on the one pool; `CalendarReadPolicy`, for the person's links. The functions `createUser` and `updateUser` are removed with their roles |
 | `inviteUser`, `resendInvitation` (the routes of an invitation to a calendar) | Cognito `AdminGetUser` and `AdminCreateUser` on the one pool (the account of an address, made when there is none; the resend of Cognito's invitation); `dynamodb:UpdateItem` on the table `mail` (the calendar's count of the day); at `MailStage` `on`, `lambda:InvokeFunction` on the mailer alone; of the table `calendar`, `inviteUser` the read and write sets with `CalendarBookPolicy`, `resendInvitation` the read set. Neither can put an account in a group, set a password or delete an account (`docs/ARCHITECTURE.md` section 7.1) |
@@ -1015,7 +1037,10 @@ no calendar's identifier, no person. Its line of the kind `invitation` has the i
 the language's code, the SES message id and the outcome, and no range, count or calendar. Its
 line of the kind `closing` has the `calendarId`, the number of mails this run sent, the number of
 recipients an earlier run had written to, the number of appointments, the languages' codes, the
-SES message ids and the outcome, and no recipient's identifier. The
+SES message ids and the outcome, and no recipient's identifier. Its line of the kind
+`key_alert` has the `calendarId` (none for the platform's key), the reason, the number of mails,
+the languages' codes, the SES message ids and the outcome, and no recipient's identifier; the
+line of `keyAlert` has the `calendarId`, the reason and the outcome. The
 invitation function logs the kind of Cognito message, the language's code and the outcome,
 nothing of the person. The mail routes log the caller's `userId`, the `calendarId` and the role.
 The invitation and its resend log those three and the invited person's identifier

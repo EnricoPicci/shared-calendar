@@ -229,10 +229,12 @@ Paths in this file are relative to `backend/`.
   passed in); `excel.ts`, the only file that imports
   `write-excel-file` (`npm run lint`); `ses.ts`, one mail through SESv2; `lambdaInvoke.ts`, the
   mailer and the eraser started with an `Event` invoke (`startMailer`, also for one calendar's
-  daily mail, and `startEraser`); `mailerEvent.ts`, the mailer's events (`MailerEvent`: the
+  daily mail, and `startEraser`; `startKeyAlert`, the function between the assistant and the
+  mailer for the mail of a failing key); `mailerEvent.ts`, the mailer's events (`MailerEvent`: the
   `calendarId` of the route that asked, the `sub` and the role, never an address or a name;
   `DailyEvent`, one calendar and no person; `InvitationEvent`, the `sub` alone, no calendar;
-  `ClosingEvent`, the calendar alone), the event of the starter of the daily mail
+  `ClosingEvent`, the calendar alone; `KeyAlertMailEvent`, a calendar or `null` for the
+  platform's key, and a reason), the event of `keyAlert` (`KeyAlertEvent`, the same two), the event of the starter of the daily mail
   (`DailyStartEvent`, no calendar and no person), the eraser's `EraserEvent`, and the role's
   kind. Their handlers: `sendCalendarMail.ts` (`POST /calendars/{calendarId}/mail`),
   `getMailSettings.ts` and `updateMailSettings.ts` (`/calendars/{calendarId}/mail/settings`,
@@ -246,7 +248,12 @@ Paths in this file are relative to `backend/`.
   being deleted, one mail each to its Administrator and to the super-users, never twice
   (`closingMailedTo` on the calendar's item names who has theirs, and a later run skips them;
   `closingMailAt` says all went), after which it starts the eraser named in
-  `ERASER_FUNCTION`; the error's name only in its log, an SES message can quote an address).
+  `ERASER_FUNCTION`; and `key_alert`, the mail of a failing Anthropic key, one mail each to the
+  calendar's Administrator and the super-users, the super-users alone for the platform's key,
+  once per key, reason and local day (`takeKeyAlertMark` of `mailDb.ts`; **the mark is given
+  back only when no mail went**); the error's name only in its log, an SES message can quote an address).
+  `keyAlert.ts` (no route; started by `assistant` and `confirmProposal`): it checks its event
+  and starts the mailer with the kind `key_alert`, the only kind it can start.
   `dailyStarter.ts` (no route; the hourly timer's, or `npm run mail:daily`): it lists the
   calendars and starts the mailer with `{ kind: 'daily', calendarId }` for each `active` one,
   `STARTS_AT_ONCE` (10) at a time, passing on a `now` where `MAIL_ALLOW_NOW` is `true`; it
@@ -302,6 +309,11 @@ and no `role`). The handlers ask no gate and answer no `404 calendar_not_found`.
   **`continue` with no payer ends the conversation; a confirmation makes its changes all the
   same and leaves the closing words.** The log fields `payer`, `key`, `ownKeyFailure` are set
   in `runStep`.
+  `keyAlert.ts`: after every answer or failure of Claude, which keys failed for a spending limit
+  or a refusal (`failedKeys`: the calendar's own, the platform's, or both; a rate limit is
+  none) and the start of the function `keyAlert` for each (`alertFailedKeys`: once per key and
+  reason in ten minutes a container, nothing without `KEY_ALERT_FUNCTION`, **never throws**);
+  the log field `alert` (`started`, `failed`).
   `exchange.ts`: a message, `continue`, and the one step: Claude once, its reads or a proposal,
   one write. `proposal.ts`, `confirm.ts`, `decline.ts`: a proposal stored and settled.
 - `tools/`: `tool.ts` (what a tool is), one file per tool, `list.ts` (`DEFINITIONS` without

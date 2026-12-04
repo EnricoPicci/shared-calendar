@@ -331,6 +331,11 @@ describe('the ten minutes of the spending limit (6.1)', () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
+  it('keyFailureMemoryMs answers the memory in milliseconds: ten minutes, or what the local stack sets', async () => {
+    expect((await load()).keyFailureMemoryMs()).toBe(600_000);
+    expect((await load({ budgetMemorySeconds: '0' })).keyFailureMemoryMs()).toBe(0);
+  });
+
   it.each(['-1', '1.5', 'soon'])('refuses ASSISTANT_BUDGET_MEMORY_SECONDS = %s as a broken deployment', async (budgetMemorySeconds) => {
     const lib = await load({ budgetMemorySeconds });
     await expect(lib.askStep(request(), NOW)).rejects.toMatchObject({ name: 'AnthropicConfigError' });

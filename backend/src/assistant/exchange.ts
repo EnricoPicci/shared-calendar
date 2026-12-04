@@ -5,6 +5,7 @@ import { ulid } from 'ulid';
 import { AssistantBusyError, endConversation as endStored, saveStep, startConversation, type Conversation, type NewMessage } from '../lib/assistantDb';
 import { coreConfig, type CoreConfig } from './config';
 import { activityLine, currentConversation, remaining, replyOf, type CoreResult, type Current, type Identity, type Refusal, type StepLog } from './conversation';
+import { alertFailedKeys } from './keyAlert';
 import { payerOfConversation, payerOfMessage, type Payer } from './payer';
 import { INSTRUCTIONS, timeLine, type ScreenCalendar } from './prompt';
 import { TOOLS } from './tools/list';
@@ -115,10 +116,12 @@ export async function sendMessage(identity: Identity, message: AssistantMessageB
   }
 
   let language = conversation?.language;
-  let asking: { usage: TokenCounts; ms: number } | null = null;
+  let asking: StepInput['asking'] = null;
   if (!language) {
     const started = Date.now();
     const asked = await askLanguage(text, now, payer.keys);
+    // A key that failed for money, or is refused, is told to those who can mend it.
+    const alert = await alertFailedKeys(asked, payer, now);
     // Without a language there is no conversation to save the message in: nothing is written, and
     // the person sends the message again.
     if (asked.kind !== 'language') {
@@ -134,13 +137,14 @@ export async function sendMessage(identity: Identity, message: AssistantMessageB
           languageMs: Date.now() - started,
           payer: payerName(payer),
           ...(asked.ownKeyFailure && { ownKeyFailure: asked.ownKeyFailure }),
+          ...(alert && { alert }),
         },
       };
     }
     // A first message in none of the supported languages takes the page's language, English
     // when the page sent none (docs/MULTILANGUAGE_ARCHITECTURE.md section 9).
     language = asked.language ?? message.language ?? 'en';
-    asking = { usage: asked.usage, ms: Date.now() - started };
+    asking = { usage: asked.usage, ms: Date.now() - started, ...(alert && { alert }) };
   }
 
   const added: NewMessage[] = [
@@ -245,8 +249,9 @@ export type StepInput = {
   language: Language;
   // What the entry adds to the conversation before Claude is asked.
   added: NewMessage[];
-  // The language question, when this request asked it: its token counts and how long it took.
-  asking: { usage: TokenCounts; ms: number } | null;
+  // The language question, when this request asked it: its token counts, how long it took, and
+  // what came of the start of the mail of a failing key, when the question showed one.
+  asking: { usage: TokenCounts; ms: number; alert?: 'started' | 'failed' } | null;
   // False when the step is left to `continue`: the additions are saved and Claude is not asked.
   ask: boolean;
   model: string;
@@ -278,7 +283,8 @@ export type StepInput = {
  * Claude is asked with the payer's keys (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.2): its own
  * key first, the platform's when the own key itself failed and the calendar may use it. When the
  * own key failed and the time the function has left no longer holds a second request, the step is
- * left to `continue`, as a step that was never asked.
+ * left to `continue`, as a step that was never asked. A key that failed for money, or is refused,
+ * starts the mail that says so.
  */
 export async function runStep(input: StepInput): Promise<CoreResult> {
   const { identity, current, language, added, asking, ask, model, effort, now, config, request, tools, payer } = input;
@@ -292,6 +298,9 @@ export async function runStep(input: StepInput): Promise<CoreResult> {
     ? await askStep({ tools: current.tools, instructions: INSTRUCTIONS, context: current.context, conversation }, now, { ...payer.keys, secondTry })
     : null;
   const modelMs = Date.now() - asked;
+  // A key that failed for money, or is refused, is told to those who can mend it, at once
+  // (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4); the language question may have done so already.
+  const alert = (answer ? await alertFailedKeys(answer, payer, now) : undefined) ?? asking?.alert;
   // The requests to Claude the person's message has taken, this one included when it was answered.
   const steps = answersSinceThePerson(conversation) + (answer && 'content' in answer ? 1 : 0);
 
@@ -483,6 +492,7 @@ export async function runStep(input: StepInput): Promise<CoreResult> {
     payer: payerName(payer),
     ...(answeredWith && { key: answeredWith }),
     ...(ownKeyFailure && { ownKeyFailure }),
+    ...(alert && { alert }),
     ...(usage && { usage: counts(usage) }),
     ...(asking && { languageUsage: counts(asking.usage), languageMs: asking.ms }),
     newConversation: current.conversation === null,

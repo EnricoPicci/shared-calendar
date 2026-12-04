@@ -171,3 +171,4 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`backend/mail-route.md`](backend/mail-route.md) | `backend/tests/integration/mail.test.ts`, `POST /calendars/{calendarId}/mail (6.5, 9.1)` |
 | [`backend/mail-two-calendars.md`](backend/mail-two-calendars.md) | `backend/tests/integration/mail.test.ts`, `two calendars: a mail, the daily settings and the daily mail are each calendar's own` |
 | [`backend/mail-daily.md`](backend/mail-daily.md) | `backend/tests/integration/mail.test.ts`, `the daily mail (6.2, 6.3, 9.1)` |
+| [`backend/mail-failing-key.md`](backend/mail-failing-key.md) | `backend/tests/integration/mail.test.ts`, `the mail of a failing key (6.4)` |

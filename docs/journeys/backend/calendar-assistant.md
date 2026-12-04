@@ -212,7 +212,10 @@ asked with it.
 ### Before the block starts
 
 The `beforeAll` signs the four people in, reads today's date in the calendar's time zone from
-the settings of "Studio Bruno", and runs `asSeeded()`: the platform's key allowed, no key of the
+the settings of "Studio Bruno", writes the day's marks of the mail of a failing key for the
+calendar's key and the platform's (`quietKeyAlerts()`,
+[mail in the journeys](../concepts.md#mail-in-the-journeys)), so that the keys this block fails
+mail nobody, and runs `asSeeded()`: the platform's key allowed, no key of the
 calendar's own, each person's conversation ended and count of the day forgotten, the throw-away
 person removed, and the block's own type, "Journey of the keys", taken out of "Studio Bruno"
 with whatever hangs on it (`removeTypesAndTheirs()`).

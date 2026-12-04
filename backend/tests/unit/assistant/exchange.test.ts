@@ -16,7 +16,10 @@ const db = vi.hoisted(() => {
     endConversation: vi.fn(),
   };
 });
-const claude = vi.hoisted(() => ({ askStep: vi.fn(), askLanguage: vi.fn(), assistantModel: vi.fn(), assistantEffort: vi.fn(), STEP_TIMEOUT_MS: 22_000 }));
+const claude = vi.hoisted(() => ({ askStep: vi.fn(), askLanguage: vi.fn(), assistantModel: vi.fn(), assistantEffort: vi.fn(), keyFailureMemoryMs: vi.fn(() => 600_000), STEP_TIMEOUT_MS: 22_000 }));
+// The start of the mail of a failing key: nothing is started unless a test names KEY_ALERT_FUNCTION.
+const invoke = vi.hoisted(() => ({ startKeyAlert: vi.fn() }));
+vi.mock('../../../src/lib/lambdaInvoke', () => invoke);
 vi.mock('../../../src/lib/assistantDb', () => db);
 vi.mock('../../../src/lib/anthropic', () => claude);
 
@@ -1086,6 +1089,47 @@ describe('who pays, and with which key (4, 6.2, 14)', () => {
     const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
 
     expect(result).toMatchObject({ ok: false, refusal: 'assistant_unavailable', log: { outcome: 'language_unavailable', payer: 'cal-own', ownKeyFailure: 'refused' } });
+  });
+
+  // docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4.
+  it('an own key that failed for money starts the mail of a failing key, whoever answered after, and the log says so; a start that fails fails nothing', async () => {
+    vi.stubEnv('KEY_ALERT_FUNCTION', 'KeyAlertFunction');
+    invoke.startKeyAlert.mockReset().mockResolvedValue(undefined);
+    inConversation();
+    claude.askStep.mockResolvedValue({ kind: 'text', content: CONTENT, text: ANSWER, usage: USAGE, ownKeyFailure: 'spend_limit' });
+
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
+
+    expect(invoke.startKeyAlert.mock.calls).toEqual([[{ calendarId: 'cal-own', reason: 'spend_limit' }]]);
+    expect(result).toMatchObject({ ok: true, log: { ownKeyFailure: 'spend_limit', alert: 'started' } });
+
+    await load();
+    invoke.startKeyAlert.mockReset().mockRejectedValue(new Error('no such function'));
+    inConversation();
+    const again = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
+    expect(again).toMatchObject({ ok: true, reply: { status: 'idle' }, log: { alert: 'failed' } });
+    vi.unstubAllEnvs();
+  });
+
+  it('the language question that shows a failing key starts the mail too: in the line of its refusal, and in the line of the step that follows it', async () => {
+    vi.stubEnv('KEY_ALERT_FUNCTION', 'KeyAlertFunction');
+    invoke.startKeyAlert.mockReset().mockResolvedValue(undefined);
+    noConversation();
+    claude.askLanguage.mockResolvedValue({ kind: 'unavailable', reason: 'key_refused', ownKeyFailure: 'refused' });
+    const refused = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [{ ...OWN_KEY, globalKeyAllowed: false }] });
+    expect(refused).toMatchObject({ ok: false, log: { outcome: 'language_unavailable', alert: 'started' } });
+    expect(invoke.startKeyAlert.mock.calls).toEqual([[{ calendarId: 'cal-own', reason: 'refused' }]]);
+
+    // Answered by the platform's key, and so is the step: started once, said in the step's line.
+    await load();
+    invoke.startKeyAlert.mockReset().mockResolvedValue(undefined);
+    noConversation();
+    claude.askLanguage.mockResolvedValue({ kind: 'language', language: 'en', usage: LANGUAGE_USAGE, ownKeyFailure: 'refused' });
+    claude.askStep.mockResolvedValue({ kind: 'text', content: CONTENT, text: ANSWER, usage: USAGE, ownKeyFailure: 'refused' });
+    const answered = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
+    expect(answered).toMatchObject({ ok: true, log: { alert: 'started' } });
+    expect(invoke.startKeyAlert).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
   });
 
   it("the own key failed with no time left for the platform's: the message is saved and the step is left to continue", async () => {

@@ -1,6 +1,6 @@
 # Shared Calendar: an Anthropic API key per calendar (plan)
 
-**Version:** v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Version:** v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
 **Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v7), the design this plan builds, and
 through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
@@ -292,6 +292,49 @@ calendar's Administrator and the super-users, at once.
   `docs/COMMANDS.md`; `backend/CLAUDE.md`.
 
 **Looks at the end:** the mails at the fake mail, in English and in Italian.
+
+**As done (2026-12-04).** Built as listed. Which keys failed in a request is worked out in one
+place, `backend/src/assistant/keyAlert.ts`, from Claude's answer or failure and the payer, after
+the language question and after the step: the calendar's own key, the platform's, or both in
+one request. Points the design left open, decided here:
+
+- **Once per key and reason in ten minutes a container** is the memory of a failed key that
+  `backend/src/lib/anthropic.ts` already keeps (`ASSISTANT_BUDGET_MEMORY_SECONDS`, none
+  locally), two hundred entries at most. **It does not send too many mails**: whatever the
+  number of containers and of starts, the mark in the table `mail` lets one mail leave per key,
+  reason and local day. What the memory saves is starts of two small functions, not mails.
+- **The platform's key mails too**, the super-users alone, as the design's table says: also
+  when it fails for a calendar that has no key of its own, and for a super-user's own message.
+- **The mark is taken before the mails and given back only when none went.** A failure at the
+  second recipient leaves the mark: the first is not written to twice, the second gets no mail
+  that day, and the run fails, so the mailer's alarm tells the operator. The mailer cannot
+  delete an item, so "given back" is the mark set `failed`, which the next run may take.
+- **With no recipient** (no accepted Administrator and no super-user) the run ends
+  `no_recipient` and keeps the mark.
+- **No alarm of its own for `keyAlert`**: its failed start is an error line in its log, and
+  the assistant's line says `alert: failed` when it could not start it.
+- **The mail ends as every mail of ours does**, with the line on where replies go.
+- **The rule "the assistant sends a mail only through `confirmProposal`" stands**:
+  `docs/ARCHITECTURE.md` section 7.1 says why this mail is not the assistant's (no request of
+  Claude and no text asks for it; its event is a calendar and a reason).
+
+The journeys are a new block of `backend/tests/integration/mail.test.ts`, six tests, with its
+page `docs/journeys/backend/mail-failing-key.md`: both sentences of the mail, both reasons, both
+languages, the same day twice, a rate limit, the platform's key, and `keyAlert` given the
+events of the other kinds. The two older journey files that make a key fail on purpose
+(`calendar-assistant.test.ts`, `assistant.test.ts`) write the day's marks first, so that they
+mail nobody. `docs/ARCHITECTURE.md` v24 gains the step (sections 2, 4, 5.5, 7.1, 8 and 11);
+`docs/EMAIL_ARCHITECTURE.md` (sections 6.1, 6.6, 10.1, 12.2, 12.4); `docs/COMMANDS.md` sections
+3 and 3.6; `backend/CLAUDE.md`; `docs/FOLDER_STRUCTURE.md`. The local stack was restarted for
+the new function; `sam local` did not stall.
+
+**The checks.** `npm run check`: the lint, the typecheck, the unit tests of the three packages
+with their coverage and the back end's journeys, every file, passed. **The walk it asks for
+(the mails' texts changed) did not run**: on a Friday afternoon the walk's own reset fails
+before any screen, since the seed finds one day too few with a free slot in the week of today
+and books alice four appointments where `frontend/scripts/walk-state.mjs` wants five. Nothing of
+this step is in it, and no text of an existing mail changed; the walk is owed, on a day from
+Monday to Thursday, before the release.
 
 ### ck7. Which calendars the assistant works on
 

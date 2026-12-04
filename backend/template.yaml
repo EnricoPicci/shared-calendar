@@ -1685,8 +1685,12 @@ Resources:
   # of people at a time (AdminGetUser: the caller's, the Users' names, the Administrators'
   # addresses); and read the parameter of the platform's Anthropic API key and those of the
   # calendars' own keys, under their one path (ssm:GetParameter, nothing else of them). It can
-  # write nothing of the calendar and start no function, not the mailer: a change and a mail
-  # happen only in ConfirmProposalFunction, after the person's button. It touches nothing of the
+  # write nothing of the calendar and cannot start the mailer: a change and a mail a person asked
+  # for happen only in ConfirmProposalFunction, after the person's button. The one function it
+  # may start, at MailStage 'on' where it exists, is KeyAlertFunction, named in
+  # KEY_ALERT_FUNCTION, when an Anthropic API key fails: all that can come of it is the mail of a
+  # failing key, to the calendar's Administrator and the super-users
+  # (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4). It touches nothing of the
   # table mail and creates, changes or ends no account. Its time is 29 s, the API's own limit,
   # for a step of Claude. The person's day, for the daily limit, is counted in the calendar's time
   # zone. The endpoints, the local key and address of Claude, and the two settings of the local
@@ -1717,6 +1721,8 @@ Resources:
           USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
           MAIL_STAGE: !Ref MailStage
+          KEY_ALERT_FUNCTION: !If [MailOn, !Ref KeyAlertFunction, '']
+          LAMBDA_ENDPOINT: ''
       Events:
         SendAssistantMessage:
           Type: HttpApi
@@ -1819,6 +1825,19 @@ Resources:
                 Action:
                   - cognito-idp:AdminGetUser
                 Resource: !GetAtt PeoplePool.Arn
+        # The mail of a failing Anthropic API key: the role may start KeyAlertFunction and no
+        # other function, at MailStage 'on' where it exists.
+        - !If
+          - MailOn
+          - PolicyName: start-key-alert
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - lambda:InvokeFunction
+                  Resource: !GetAtt KeyAlertFunction.Arn
+          - !Ref AWS::NoValue
 
   # POST /assistant/proposals/{proposalId}/confirm (Administrator and Users): the person pressed
   # the button to confirm what the assistant proposed. This is the one function of the assistant
@@ -1843,7 +1862,9 @@ Resources:
   #   It sends no mail itself: the mailer does. MAIL_STAGE, MAIL_TABLE and MAILER_FUNCTION are what
   #   that route reads; LAMBDA_ENDPOINT is empty in the cloud, only the local stack fills it. The
   #   mailer exists at MailStage 'on' only: at the other stages MAILER_FUNCTION is empty and the role
-  #   cannot start anything, and the route answers 503 before it would.
+  #   cannot start anything, and the route answers 503 before it would;
+  # - for the mail of a failing Anthropic API key, as AssistantFunction: starting
+  #   KeyAlertFunction, named in KEY_ALERT_FUNCTION, at MailStage 'on' where it exists.
   ConfirmProposalFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -1872,6 +1893,7 @@ Resources:
           MAIL_STAGE: !Ref MailStage
           MAIL_TABLE: !Ref MailTable
           MAILER_FUNCTION: !If [MailOn, !Ref MailerFunction, '']
+          KEY_ALERT_FUNCTION: !If [MailOn, !Ref KeyAlertFunction, '']
           LAMBDA_ENDPOINT: ''
       Events:
         ConfirmProposal:
@@ -1973,6 +1995,19 @@ Resources:
                     - lambda:InvokeFunction
                   Resource: !GetAtt MailerFunction.Arn
           - !Ref AWS::NoValue
+        # The mail of a failing Anthropic API key: the role may start KeyAlertFunction and no
+        # other function, at MailStage 'on' where it exists.
+        - !If
+          - MailOn
+          - PolicyName: start-key-alert
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - lambda:InvokeFunction
+                  Resource: !GetAtt KeyAlertFunction.Arn
+          - !Ref AWS::NoValue
 
   # ---------------------------------------------------------------------------
   # E-mail (docs/EMAIL_ARCHITECTURE.md): the mailer, the one function that sends mail, and the
@@ -1991,7 +2026,9 @@ Resources:
   # library and the only one allowed to send mail. For a calendar being deleted
   # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2) it sends the closing mail, every appointment
   # of the calendar to its Administrator and to each super-user, marks on the calendar that the
-  # mail went, and starts the eraser, named in ERASER_FUNCTION.
+  # mail went, and starts the eraser, named in ERASER_FUNCTION. For an Anthropic API key that fails
+  # (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4), started by KeyAlertFunction, it sends one
+  # mail with no file to the calendar's Administrator and to each super-user, once a day.
   # Its memory and time, measured in AWS's Lambda image for Node 22 on the local stack, with the
   # CPU share Lambda gives each size: a mail of a whole year, 3 000 appointments, took 5.2 s to 5.8 s
   # at 512 MB, peak 139 MB; at 256 MB it took 18.9 s. Hence 512 MB. Its time is 60 s: the closing
@@ -2066,7 +2103,8 @@ Resources:
   # one account at a time (AdminGetUser: the asker's address, the Users' names for the
   # Administrator's file, the Administrator's address for the daily mail), on the pool of people
   # only; in the mail table only, read the daily mail's settings and the
-  # day's mark (GetItem), write the mark (PutItem) and record how the run ended on it (UpdateItem);
+  # day's mark (GetItem), write the mark (PutItem) and record how the run ended on it (UpdateItem),
+  # and the same two writes for the mark of the mail of a failing key;
   # and send mail through SES, only from the stack's own address and only through the stack's
   # configuration set: the sending right names the domain's identity and the configuration set
   # alone, and the condition on ses:FromAddress keeps the sender to the stack's address. For the
@@ -2148,6 +2186,84 @@ Resources:
                 Condition:
                   StringEquals:
                     ses:FromAddress: !Sub ${MailFromLocalPart}@${MailDomain}
+
+  # The function between the assistant and the mailer (docs/CALENDAR_KEYS_ARCHITECTURE.md section
+  # 6.4): no route of its own, and only at MailStage 'on', as the mailer it starts.
+  # AssistantFunction and ConfirmProposalFunction start it in the background when an Anthropic API
+  # key reached its spending limit, ran out of credit or is refused, with the calendar whose key
+  # it is (none for the platform's key) and the reason. It checks that the event is exactly that
+  # and starts the mailer with the one kind of mail 'key_alert'. It is there because a permission
+  # to start the mailer is a permission to start any of its kinds of mail, and the function that
+  # reads free text must not hold it: through this function it can cause the mail of a failing
+  # key and no other. Lambda keeps the request, runs it, and tries a failed run twice more.
+  # Its time is 10 s: one short call to Lambda. MAILER_FUNCTION names the function to start;
+  # LAMBDA_ENDPOINT is empty in the cloud: only the local stack fills it.
+  KeyAlertFunction:
+    Type: AWS::Serverless::Function
+    Condition: MailOn
+    Properties:
+      Handler: keyAlert.handler
+      Role: !GetAtt KeyAlertRole.Arn
+      Timeout: 10
+      LoggingConfig:
+        LogGroup: !Ref KeyAlertLogGroup
+      Environment:
+        Variables:
+          MAILER_FUNCTION: !Ref MailerFunction
+          LAMBDA_ENDPOINT: ''
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/keyAlert.ts
+
+  KeyAlertLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: MailOn
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-keyAlert
+      RetentionInDays: 14
+
+  # What the function may do, and nothing more: start the mailer, that one function only. It can
+  # read or write no table, read no account and no key, and send no mail itself.
+  KeyAlertRole:
+    Type: AWS::IAM::Role
+    Condition: MailOn
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${KeyAlertLogGroup}:log-stream:*
+        - PolicyName: start-mailer
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt MailerFunction.Arn
 
   # The starter of the daily mail (docs/EMAIL_ARCHITECTURE.md section 6.2): no route of its own.
   # The hourly timer below starts it. It sends no mail: it reads the list of the calendars and

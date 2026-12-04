@@ -65,6 +65,8 @@ const CALLS: Record<string, (calendarId: string) => Promise<unknown>> = {
   putMailSettings: (c) => mailDb.putMailSettings(c, { dailyEnabled: true, dailyHour: 7 }, 'admin', NOW),
   takeDailyMark: (c) => mailDb.takeDailyMark(c, TODAY, 'hour', NOW),
   finishDailyMark: (c) => mailDb.finishDailyMark(c, TODAY, NOW, { state: 'failed' }, NOW),
+  takeKeyAlertMark: (c) => mailDb.takeKeyAlertMark(c, TODAY, 'refused', NOW),
+  giveBackKeyAlertMark: (c) => mailDb.giveBackKeyAlertMark(c, TODAY, 'refused', NOW),
   countInvitation: (c) => mailDb.countInvitation(c, TODAY, NOW),
   renameCalendar: (c) => calendarDb.renameCalendar(c, 'Nuovo'),
   setPrivacyNotice: (c) => calendarDb.setPrivacyNotice(c, 'A notice'),
@@ -116,11 +118,12 @@ function partitions(): string[] {
   return [...single, ...transacted];
 }
 
-// A partition of some calendar: one of its kinds, or its invitations of a day in the table `mail`.
+// A partition of some calendar: one of its kinds, or its invitations of a day or the marks of the
+// mails of its failing key in the table `mail`.
 // The others belong to no calendar: a person's (`PERSON#…`), or the list of the calendars.
 // A calendar's name is its own too: the erasing deletes the name of the calendar it erases.
-const ofACalendar = (pk: string) => pk.startsWith('CAL#') || pk.startsWith('INVITES#') || pk.startsWith('CALNAME#');
-const ofCalendar = (pk: string, calendarId: string) => pk.startsWith(`CAL#${calendarId}#`) || pk === `INVITES#${calendarId}` || pk === `CALNAME#studio ${calendarId.toLowerCase()}` || pk === `CALNAME#studio ${calendarId}`;
+const ofACalendar = (pk: string) => pk.startsWith('CAL#') || pk.startsWith('INVITES#') || pk.startsWith('KEYALERT#') || pk.startsWith('CALNAME#');
+const ofCalendar = (pk: string, calendarId: string) => pk.startsWith(`CAL#${calendarId}#`) || pk === `INVITES#${calendarId}` || pk === `KEYALERT#${calendarId}` || pk === `CALNAME#studio ${calendarId.toLowerCase()}` || pk === `CALNAME#studio ${calendarId}`;
 
 beforeEach(() => {
   ddb.reset();

@@ -81,8 +81,9 @@ stays at the root.
 │   │   │                        # the mailer once for each calendar every hour, eraser.ts
 │   │   │                        # deletes what a calendar being deleted holds, and
 │   │   │                        # retention.ts deletes once a day what is kept long enough
-│   │   │                        # (docs/ARCHITECTURE.md section 4, "Retention"), all four on
-│   │   │                        # no route either
+│   │   │                        # (docs/ARCHITECTURE.md section 4, "Retention"), and
+│   │   │                        # keyAlert.ts starts the mailer for the mail of a failing
+│   │   │                        # Anthropic key, all five on no route either
 │   │   ├── functions/           # the entry file of each function that serves several routes:
 │   │   │                        # a table from the route to its handler (docs/ARCHITECTURE.md
 │   │   │                        # section 12): read.ts, calendarWrite.ts,
@@ -93,7 +94,8 @@ stays at the root.
 │   │   │   │                    # Claude through lib/ only, and the calendar through a handler only;
 │   │   │   │                    # proposal.ts (a proposal as stored), confirm.ts and decline.ts
 │   │   │   │                    # (the two answers to one), payer.ts (which calendar's keys a
-│   │   │   │                    # request to Claude is asked with)
+│   │   │   │                    # request to Claude is asked with), keyAlert.ts (which keys
+│   │   │   │                    # failed, and the start of their mail)
 │   │   │   └── tools/           # tool.ts (what a tool is), one file per tool, list.ts (the tools
 │   │   │                        # in the order Claude gets them), event.ts (the event a handler is
 │   │   │                        # called with), calendarPath.ts (the calendar a tool's input

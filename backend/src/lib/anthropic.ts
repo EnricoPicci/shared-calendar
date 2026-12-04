@@ -81,6 +81,14 @@ export function assistantEffort(): Effort {
   return anthropicConfig().effort;
 }
 
+/**
+ * How long a key's failure, once seen, is remembered by the container, in milliseconds: ten
+ * minutes, or what the local stack sets. Throws `AnthropicConfigError` on a broken setting.
+ */
+export function keyFailureMemoryMs(): number {
+  return anthropicConfig().budgetMemoryMs;
+}
+
 // ── What goes in and what comes back ───────────────────────────────────────────────────────────
 
 // One entry of the conversation as it is sent to Claude: a message of the person, a line of the

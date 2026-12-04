@@ -229,6 +229,20 @@ describe('the real templates', () => {
     expect(new Set(ssmOf('ConfirmProposalRole'))).toEqual(new Set(['ssm:GetParameter']));
   });
 
+  // docs/CALENDAR_KEYS_ARCHITECTURE.md sections 6.4 and 10.2.
+  it('the back end\'s: the function that reads free text can start the function of the failing key\'s mail and no other; that function starts the mailer alone', () => {
+    const permissions = readPermissions(BACKEND);
+    // What a role may start: the resources of its statements, since `lambda:InvokeFunction` is the one action a role holds on a function.
+    const startedBy = (role: string) => permissions.filter(({ resource, key, value }) => resource === role && key === 'Resource' && /Function\.Arn$/.test(value)).map(({ value }) => value).sort();
+    expect(startedBy('AssistantRole')).toEqual(['KeyAlertFunction.Arn']);
+    expect(startedBy('ConfirmProposalRole')).toEqual(['KeyAlertFunction.Arn', 'MailerFunction.Arn']);
+    expect(startedBy('KeyAlertRole')).toEqual(['MailerFunction.Arn']);
+    // The function in between holds its log streams and that start, nothing else.
+    expect(permissions.filter(({ resource, key }) => resource === 'KeyAlertRole' && key === 'Action').map(({ value }) => value).sort()).toEqual(['lambda:InvokeFunction', 'logs:CreateLogStream', 'logs:PutLogEvents', 'sts:AssumeRole']);
+    // Nobody else starts it.
+    expect(permissions.filter(({ key, value }) => key === 'Resource' && value === 'KeyAlertFunction.Arn').map(({ resource }) => resource).sort()).toEqual(['AssistantRole', 'ConfirmProposalRole']);
+  });
+
   it('the page\'s: the bucket\'s policy names its four files', () => {
     expect(readPermissions(FRONTEND).filter(({ key }) => key === 'Resource')).toHaveLength(4);
     expect(problems(readPermissions(FRONTEND), readFunctions(FRONTEND))).toEqual([]);

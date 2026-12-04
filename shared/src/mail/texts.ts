@@ -43,6 +43,17 @@ export type WaitingInvitationFacts = { page: string };
 /** The closing mail of a deleted calendar: its name, the count of its appointments, the file. */
 export type ClosingMailFacts = { name: string; count: number; file: string };
 
+/** Why the mail of a failing key is sent: the key's Anthropic account has no money left to spend, or Anthropic refuses the key. */
+export const KEY_ALERT_REASONS = ['spend_limit', 'refused'] as const;
+export type KeyAlertReason = (typeof KEY_ALERT_REASONS)[number];
+
+/**
+ * The mail of a failing Anthropic API key: why it fails, and whose key it is. A calendar's own
+ * key comes with the calendar's name and with `goesOn`, whether the assistant goes on answering
+ * in that calendar with the platform's key meanwhile; the platform's key with neither.
+ */
+export type KeyAlertMailFacts = { reason: KeyAlertReason } & ({ key: 'own'; name: string; goesOn: boolean } | { key: 'platform' });
+
 /** A mail before it is put together: its subject, its paragraphs, and the items of a list after the first paragraph. */
 export type MailParts = { subject: string; paragraphs: string[]; items?: string[] };
 
@@ -91,6 +102,10 @@ export type MailTexts = {
   // The last backup of a deleted calendar, to its Administrator and to every super-user
   // (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2).
   closing: (facts: ClosingMailFacts) => MailParts;
+  // The mail of a failing Anthropic API key, to the calendar's Administrator and to every
+  // super-user, or to the super-users alone for the platform's key
+  // (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4). It never holds a key, or any character of one.
+  keyAlert: (facts: KeyAlertMailFacts) => MailParts;
   // The words of an appointment's status and of the reason of a cancellation, in a mail's list and
   // in a file.
   statuses: Record<AppointmentStatus, string>;
@@ -202,4 +217,9 @@ export function waitingInvitationMailText(language: Language, facts: WaitingInvi
 /** The closing mail of a deleted calendar, with its last backup. */
 export function closingMailText(language: Language, facts: ClosingMailFacts): MailText {
   return mail(language, mailTexts(language).closing(facts));
+}
+
+/** The mail of a failing Anthropic API key: a calendar's own, or the platform's. */
+export function keyAlertMailText(language: Language, facts: KeyAlertMailFacts): MailText {
+  return mail(language, mailTexts(language).keyAlert(facts));
 }

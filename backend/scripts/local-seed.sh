@@ -327,7 +327,9 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # `npm run local:lambda`, which serves the functions' invoke on the host's port 3001, reached from
 # a Lambda container at host.docker.internal (docs/EMAIL_PLAN.md finding F3), under the function's
 # name in template.yaml. The mailer starts the eraser of a calendar being deleted the same way,
-# under the name in ERASER_FUNCTION. The mailer and MailStartFunction read Cognito too, each with
+# under the name in ERASER_FUNCTION, and the functions that ask Claude start KeyAlertFunction,
+# under the name in KEY_ALERT_FUNCTION, which starts the mailer for the mail of a failing key
+# (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4). The mailer and MailStartFunction read Cognito too, each with
 # a section of its own below. The mailer's section also sets MAIL_ALLOW_NOW: the daily mail takes its "now" from the
 # event, so that the journeys and npm run mail:daily can run it at any hour; the template declares it
 # empty, and in the cloud the run reads the clock. DailyStarterFunction, which starts the mailer
@@ -390,6 +392,7 @@ rm -f env.local.json
     "LAMBDA_ENDPOINT": "http://host.docker.internal:3001",
     "MAILER_FUNCTION": "MailerFunction",
     "ERASER_FUNCTION": "EraserFunction",
+    "KEY_ALERT_FUNCTION": "KeyAlertFunction",
 EOF
   if [[ -n "$REAL_CLAUDE_KEY" ]]; then
     printf '    "ANTHROPIC_API_KEY": "%s",\n' "$REAL_CLAUDE_KEY"
@@ -463,6 +466,10 @@ EOF
   "ConfirmProposalFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "KeyAlertFunction": {
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },

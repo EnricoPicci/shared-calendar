@@ -728,6 +728,38 @@ export async function runMailer(event: MailerEventInput | Record<string, unknown
   return JSON.parse(text) as Record<string, unknown>;
 }
 
+// Runs the function between the assistant and the mailer once through `npm run local:lambda`,
+// synchronously, and gives its result: it only starts the mailer, in the background.
+export async function runKeyAlert(event: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const res = await fetch(`http://127.0.0.1:${LAMBDA_PORT}/2015-03-31/functions/KeyAlertFunction/invocations`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(event),
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`The key alert's run answered ${res.status}: ${text}`);
+  return JSON.parse(text) as Record<string, unknown>;
+}
+
+// The partition of the marks of the mail of a failing key: a calendar's own key, or the
+// platform's when no calendar is given (docs/CALENDAR_KEYS_ARCHITECTURE.md section 9).
+export const keyAlertMarks = (calendarId: string | null): string => `KEYALERT#${calendarId ?? 'GLOBAL'}`;
+const KEY_ALERT_REASONS = ['spend_limit', 'refused'];
+// Yesterday, today and tomorrow as UTC dates: the local date of any time zone is one of them.
+const daysAroundNow = () => [-1, 0, 1].map((days) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10));
+
+// Writes the marks of the mail of a failing key for these keys (null is the platform's), both
+// reasons, straight in DynamoDB Local, as if today's mails had gone: a journey that makes a key
+// fail for another purpose then sends no mail to the seeded people, whose mails other journeys count.
+export async function quietKeyAlerts(calendarIds: (string | null)[]): Promise<void> {
+  for (const calendarId of calendarIds) for (const date of daysAroundNow()) for (const reason of KEY_ALERT_REASONS) await putMailItem({ PK: keyAlertMarks(calendarId), SK: `${date}#${reason}`, state: 'sent', sentAt: new Date().toISOString() });
+}
+
+// Deletes the same marks: the journeys of the mail of a failing key start from none.
+export async function forgetKeyAlerts(calendarIds: (string | null)[]): Promise<void> {
+  for (const calendarId of calendarIds) for (const date of daysAroundNow()) for (const reason of KEY_ALERT_REASONS) await deleteMailItem(keyAlertMarks(calendarId), `${date}#${reason}`);
+}
+
 /** An item of the local table `mail` (docs/EMAIL_ARCHITECTURE.md section 10.1). */
 export type MailItem = { PK: string; SK: string } & Record<string, unknown>;
 

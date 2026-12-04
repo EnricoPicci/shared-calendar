@@ -896,7 +896,12 @@ The local stack sends no real mail. Two pieces stand in for the cloud
   which is why a journey waits for the mail with `waitForMails()`. The routes of the invitations
 start it the same way, with an event of the kind `invitation`
 ([invitations in the journeys](#invitations-in-the-journeys)), and the deletion of a calendar
-with one of the kind `closing` ([the life of a calendar](#the-life-of-a-calendar)).
+with one of the kind `closing` ([the life of a calendar](#the-life-of-a-calendar)). The mail of
+a failing Anthropic key has one function more on its way: the function that asked Claude starts
+`KeyAlertFunction` in the background, which starts the mailer with the kind `key_alert`; a
+journey that makes a key fail for another purpose writes the day's marks first
+(`quietKeyAlerts()`), so that the mailer finds one and sends nothing
+(`docs/ARCHITECTURE.md` section 4, "The mail of a failing key").
 
 The mailer's event never holds an address, nor a name (`docs/EMAIL_ARCHITECTURE.md` section
 6.1): it names the calendar of the route that asked (`calendarId`) and the asker by [their identifier](#a-person-is-named-by-their-identifier), the mailer

@@ -1,11 +1,12 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
-import { CALENDARS_LIMITS, DEFAULT_MAIL_SETTINGS, isValidTimeZone, MAIL_LIMITS, type MailSettings } from '@shared-calendar/shared';
+import { CALENDARS_LIMITS, DEFAULT_MAIL_SETTINGS, isValidTimeZone, MAIL_LIMITS, type KeyAlertReason, type MailSettings } from '@shared-calendar/shared';
 import { calendarPartition } from './calendarKeys';
 import { documentClient } from './db';
 
 // The table `mail` (docs/EMAIL_ARCHITECTURE.md section 10.1). This is the only module that knows
-// its item layout: the daily mail's settings, the daily mark, the counts of the mails on demand. It
+// its item layout: the daily mail's settings, the daily mark, the counts of the mails on demand,
+// the mark of the mail of a failing key. It
 // holds no personal data: no address, no name, only a person's `sub`, that of the last person who
 // saved the settings included. It logs nothing, and "now" is passed in.
 
@@ -224,6 +225,55 @@ export async function finishDailyMark(calendarId: string, date: string, startedA
   }
 }
 
+// ── The mark of the mail of a failing key (docs/CALENDAR_KEYS_ARCHITECTURE.md sections 6.4 and 9) ─
+
+// The partition of the marks of one key: a calendar's own, or the platform's when there is none.
+const keyAlertPartition = (calendarId: string | null) => `KEYALERT#${calendarId ?? 'GLOBAL'}`;
+const keyAlertKey = (calendarId: string | null, date: string, reason: KeyAlertReason) => ({ PK: keyAlertPartition(calendarId), SK: `${date}#${reason}` });
+
+/**
+ * Takes the mark of the mail of a failing key for a key (a calendar's own, or the platform's when
+ * `calendarId` is null), a reason and a local date, in one conditional write: of two runs at the
+ * same moment one takes it, and so one mail leaves per key, reason and day. Answers false, writing
+ * nothing, when the mark is there. A mark given back after a run that sent no mail is taken again.
+ * The mark is kept 400 days, as the daily mark.
+ */
+export async function takeKeyAlertMark(calendarId: string | null, date: string, reason: KeyAlertReason, now: string): Promise<boolean> {
+  const { table } = mailConfig();
+  try {
+    await documentClient.send(
+      new PutCommand({
+        TableName: table,
+        Item: { ...keyAlertKey(calendarId, date, reason), state: 'sent', sentAt: now, expiresAt: expiresAt(now) },
+        ConditionExpression: 'attribute_not_exists(PK) OR #state = :failed',
+        ExpressionAttributeNames: { '#state': 'state' },
+        ExpressionAttributeValues: { ':failed': 'failed' },
+      }),
+    );
+    return true;
+  } catch (err) {
+    if (err instanceof ConditionalCheckFailedException) return false;
+    throw err;
+  }
+}
+
+/**
+ * Gives a mark back after a run that took it and sent no mail: its state becomes `failed`, and
+ * the next run takes it again. The mailer may not delete an item of the table, so the mark stays.
+ */
+export async function giveBackKeyAlertMark(calendarId: string | null, date: string, reason: KeyAlertReason, now: string): Promise<void> {
+  const { table } = mailConfig();
+  await documentClient.send(
+    new UpdateCommand({
+      TableName: table,
+      Key: keyAlertKey(calendarId, date, reason),
+      UpdateExpression: 'SET #state = :failed, failedAt = :now',
+      ExpressionAttributeNames: { '#state': 'state' },
+      ExpressionAttributeValues: { ':failed': 'failed', ':now': now },
+    }),
+  );
+}
+
 // ── Erasing a calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2, step 3) ────────────────
 
 /** Items deleted per page: one read of a partition, and one delete an item, at the same time. */
@@ -231,7 +281,8 @@ export const MAIL_ERASE_PAGE = 25;
 
 /**
  * Deletes one page of what the table holds of a calendar: its daily mail's settings, its daily
- * marks and its counts of invitations, the first partition of the three that still holds
+ * marks, its counts of invitations and the marks of the mails of its failing key, the first
+ * partition of the four that still holds
  * something, its first items. Answers how many it deleted, and `more` while it deleted any: the
  * eraser calls it until it answers none. It deletes only what it has just read, so it can be
  * called again after a run that stopped anywhere. It does not know whether the calendar is being
@@ -240,7 +291,7 @@ export const MAIL_ERASE_PAGE = 25;
  */
 export async function eraseCalendarMailPage(calendarId: string): Promise<{ deleted: number; more: boolean }> {
   const { table } = mailConfig();
-  for (const partition of [calendarPartition(calendarId, 'SETTINGS'), calendarPartition(calendarId, 'DAILY'), invitesPartition(calendarId)]) {
+  for (const partition of [calendarPartition(calendarId, 'SETTINGS'), calendarPartition(calendarId, 'DAILY'), invitesPartition(calendarId), keyAlertPartition(calendarId)]) {
     const page = await documentClient.send(
       new QueryCommand({ TableName: table, KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': partition }, ConsistentRead: true, Limit: MAIL_ERASE_PAGE }),
     );

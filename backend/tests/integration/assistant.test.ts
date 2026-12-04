@@ -21,6 +21,7 @@ import {
   localDailyMessageLimit,
   putLink,
   queryAssistantPartition,
+  quietKeyAlerts,
   removeLink,
   removePersonIfPresent,
   reportAssistantCosts,
@@ -350,6 +351,10 @@ const HELLO_ANSWER = 'Hello. I am the assistant of the shared calendar.';
 beforeAll(async () => {
   adminToken = await signIn(ADMIN, ADMIN_PASSWORD);
   brunoToken = await signIn(BRUNO, BRUNO_PASSWORD);
+  // Some blocks make the platform's key fail, which mails the super-user once a day
+  // (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4): the day's marks are written first, so that
+  // no such mail leaves from here. The mail's own journeys are in mail.test.ts.
+  await quietKeyAlerts([null]);
   // The link an interrupted run of the block about a person of two roles left.
   await removeLink(BRUNOS, subOf(adminToken));
   // The blocks open the same early hours on neighbouring days, so what an interrupted run of one
