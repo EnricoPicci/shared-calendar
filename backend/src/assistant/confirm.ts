@@ -4,12 +4,12 @@ import { AssistantBusyError, saveStep, takeProposal, type Conversation, type New
 import { coreConfig } from './config';
 import { activityLine, currentConversation, remaining, replyOf, type CoreResult, type Identity } from './conversation';
 import { AFTER_CLAUDE_MS, runStep, type RequestInfo } from './exchange';
-import { payerOfConversation } from './payer';
+import { calendarHasTheAssistant, payerOfConversation } from './payer';
 import { DONE, notRunResult, proposalOf, settlement, type Proposal, type ProposedChange } from './proposal';
 import { CHANGE_HANDLERS } from './tools/changeHandlers';
 import { TOOLS } from './tools/list';
 import { cappedJson, refusalForModel } from './tools/result';
-import { callRoute, refusalOf, succeeded } from './tools/run';
+import { ASSISTANT_OFF, callRoute, errorResult, refusalOf, succeeded } from './tools/run';
 import { isChange, type RouteHandler, type Tool, type ToolResult, type ToolResultBlock } from './tools/tool';
 
 // The result of a change that was made, as Claude gets it: that the person confirmed and the
@@ -22,8 +22,9 @@ const made = (result: ToolResult): ToolResult => ({ ...result, fields: { ...DONE
 // the button, never by an answer of Claude and never by a text anybody typed.
 
 // What the log line says of one change that was run: the tool, the status its route answered and
-// how long it took. Never what the route was sent or what it answered.
-type ChangeLog = { name: string; status: number; ms: number };
+// how long it took, or that it was not run because its calendar no longer has the assistant.
+// Never what the route was sent or what it answered.
+type ChangeLog = { name: string; status: number; ms: number } | { name: string; notRun: 'assistant_off' };
 
 /**
  * The person pressed the button to confirm. In order:
@@ -35,7 +36,10 @@ type ChangeLog = { name: string; status: number; ms: number };
  *    again, the person's link to the calendar first: a slot taken in the meantime is refused, and
  *    so is a change in a calendar that is gone or is not the person's any more; the refusal is
  *    that change's outcome, and the changes in the other calendars are run all the same
- *    (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1, "A proposal").
+ *    (docs/MULTI_CALENDAR_ARCHITECTURE.md section 11.1, "A proposal"). A change in a calendar
+ *    of the person's that lost the assistant since the proposal was made is refused here, with
+ *    `assistant_off`, and its route is not called (docs/CALENDAR_KEYS_ARCHITECTURE.md section
+ *    5); a super-user's changes are not checked.
  * 3. The outcomes are saved before Claude is asked anything: the entry that answers Claude's
  *    request, with the results that were kept back, and the proposal with each outcome.
  * 4. Claude is asked for the closing words, as one more step, paid by the calendar the person's
@@ -73,7 +77,15 @@ export async function confirmProposal(
   const results: ToolResultBlock[] = [];
   const changes: ProposedChange[] = [];
   const ran: ChangeLog[] = [];
+  // The person's calendars that do not have the assistant, as this request read them.
+  const off = new Set(identity.superuser ? [] : request.joined.filter((calendar) => !calendarHasTheAssistant(calendar)).map((calendar) => calendar.calendarId));
   for (const change of waiting.changes) {
+    if (change.calendarId !== null && off.has(change.calendarId)) {
+      results.push(errorResult(change.toolUseId, ASSISTANT_OFF.error, ASSISTANT_OFF.message));
+      changes.push({ ...change, outcome: 'refused', error: ASSISTANT_OFF.error });
+      ran.push({ name: change.tool, notRun: ASSISTANT_OFF.error });
+      continue;
+    }
     const started = Date.now();
     const tool = tools.filter(isChange).find((candidate) => candidate.definition.name === change.tool);
     const handler = handlers[change.tool];

@@ -1,6 +1,6 @@
 # Shared Calendar: an Anthropic API key per calendar (plan)
 
-**Version:** v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Version:** v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
 **Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v7), the design this plan builds, and
 through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
@@ -351,6 +351,40 @@ Monday to Thursday, before the release.
 - The evaluation's new requests are written, not run: the paid run is ck11's.
 - `docs/CONVERSATIONAL_ARCHITECTURE.md` sections 3, 5.5, 7.3, 8 and 12.3;
   `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1.
+
+**As done (2026-12-04).** Built as listed, with these points decided here:
+
+- **The check comes after the role's**: a tool of the Administrator asked on a calendar where
+  the person is a User is still answered as a tool that does not exist, with or without the
+  assistant there. It comes before the input's: an input that is not valid for a calendar
+  without the assistant is not looked at.
+- **The mark is given only where the assistant is missing**: `list_my_calendars` adds
+  `"assistant": false` to such a calendar and nothing to the others, so the answer for everyone
+  else is what it was. A super-user's calendars never carry it.
+- **At the confirmation** the calendars without the assistant are those of the reading the
+  request already makes for the payer (`joined`); the route of a refused change is not called,
+  and the log line names the tool with `notRun: assistant_off`.
+- **`shared/src/assistant/texts.*.ts` did not change in this step.** The result of a refused
+  request is read by Claude, in English like every result of a tool, and Claude words it for the
+  person: the back end says no sentence of a language here. The one sentence a person reads for
+  `assistant_off`, in both languages, is written with ck8, where the panel first says it.
+- **The instructions' sentences are in the paragraph "Calendars"**, after the sentence on
+  `list_my_calendars`. Their mark changed: **the deployment ends the conversations in progress.**
+- **The fake Claude's answers did not change**: the sentences the journeys need were there (the
+  list of the calendars, the settings and a booking of the second calendar).
+- **The evaluation**: four requests, of the kind `calendars`, ids `without-…`, with a new field
+  `without` that names the calendar the run leaves without the assistant for that request
+  (`backend/tests/eval/run.ts` takes the platform's key away from it and gives it back). The
+  list is 94 requests. **Not played**: the paid run is ck11's.
+
+Unit tests of `checkRequest`, the tool, the confirmation, the instructions and the list of the
+evaluation; a fourth block of six journeys in
+`backend/tests/integration/calendar-assistant.test.ts`, with its page. `docs/ARCHITECTURE.md`
+v24 (section 4, "Which calendars the assistant works on");
+`docs/CONVERSATIONAL_ARCHITECTURE.md` v32 (sections 3, 5.4, 5.5, 6, 7.3, 7.4, 8.2, 8.3, 11.3 and
+12.3; two sentences of section 3 and 6 that still said a person with no calendar is answered
+were put right); `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1; `docs/COMMANDS.md`;
+`backend/CLAUDE.md`.
 
 ### ck8. The page's services
 

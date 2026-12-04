@@ -248,10 +248,10 @@ Anthropic key, `Parameters` holds `SSM_ENDPOINT` (the fake Parameter Store) and
   `xhigh`, `max`; `local:up` refuses another value. Without them the template's model and the
   effort `low` are used, and a `local:up` without them is the way back.
 - **`npm run assistant:eval -w backend`: the evaluation with the real model**
-  (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 12.3). It plays 90 requests in English and
-  Italian, two of them a first message in German and 21 over two or three calendars, against the local API and checks what Claude
+  (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 12.3). It plays 94 requests in English and
+  Italian, two of them a first message in German and 25 over two or three calendars, four of these about a calendar without the assistant, against the local API and checks what Claude
   did, the wrong calendar chosen among it. **It costs money at Anthropic**: about 53 US cents and four minutes for the 69 requests with one calendar on `claude-sonnet-5-5`, 3 cents on
-  `claude-haiku-5-5`; the whole list of 90 has not been played, and its cost is to be said before it is. It is no part of `verify`. Run it before a deployment that changes the
+  `claude-haiku-5-5`; the whole list of 94 has not been played, and its cost is to be said before it is. It is no part of `verify`. Run it before a deployment that changes the
   instructions (`backend/src/assistant/prompt.ts`), a tool or the model.
   - It needs: the real Claude wired; **a stack started afresh** (`local:down`, `local:up`), as
     it refuses a calendar that holds a type whose name does not start with "eval", so never

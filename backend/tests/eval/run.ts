@@ -124,7 +124,28 @@ type Played = {
 
 class NoLogLine extends Error {}
 
+// Whether a calendar may use the platform's Anthropic key, set as the super-user.
+async function allowPlatformKey(world: World, calendarId: string, allowed: boolean): Promise<void> {
+  const res = await api('PUT', `/calendars/${calendarId}/assistant/global-key`, world.tokens.superuser, { allowed });
+  if (res.status !== 200) throw new Error(`the platform's key of ${calendarId} could not be set: ${res.status} ${String(res.body?.error ?? '')}`);
+}
+
+/**
+ * Asks one request of the list. A request that names a calendar as one without the assistant is
+ * asked while that calendar may not use the platform's key, which is given back whatever happens.
+ */
 async function play(request: EvalRequest, world: World, log: string): Promise<Played> {
+  if (request.without === undefined) return askOne(request, world, log);
+  const calendarId = world.calendars[request.without];
+  await allowPlatformKey(world, calendarId, false);
+  try {
+    return await askOne(request, world, log);
+  } finally {
+    await allowPlatformKey(world, calendarId, true);
+  }
+}
+
+async function askOne(request: EvalRequest, world: World, log: string): Promise<Played> {
   const token = world.tokens[request.who];
   const sub = subOf(token);
   await forgetDailyUse(sub);

@@ -454,3 +454,120 @@ describe.skipIf(process.env.RUN_INTEGRATION !== '1')('who pays a conversation: t
     expect(await keyFor(darioToken, B)).toBe(PLATFORM);
   });
 });
+
+// ── Which calendars the assistant works on ──────────────────────────────────────────────────────
+
+// Explained in simple words in docs/journeys/backend/calendar-assistant.md.
+describe.skipIf(process.env.RUN_INTEGRATION !== '1')('which calendars the assistant works on: a calendar without the assistant is neither read nor changed', () => {
+  // alice is a User of both seeded calendars. She writes with the first on her screen, which has
+  // the assistant and pays; the second, "Studio Bruno", has no key of its own and, for most of
+  // the block, may not use the platform's: it does not have the assistant. The fake Claude asks
+  // for that calendar all the same, and says back, word for word, the result it was given.
+  const LIST = 'fake: which calendars do I have?';
+  const SETTINGS = 'fake: what are the settings of the second calendar?';
+  const BOOK = 'fake: book me a slot of the second calendar';
+  const NOT_AVAILABLE = { error: 'assistant_off', message: expect.stringContaining('The assistant is not available for this calendar') };
+  type Reply = { status: number; body: Record<string, unknown> | undefined };
+  const startAgain = (token: string) => api('DELETE', '/assistant/conversation', token);
+  const lastAnswer = (body: Record<string, unknown> | undefined) => (body?.messages as { from: string; text: string }[]).filter((message) => message.from === 'assistant').at(-1)?.text ?? '';
+  // A first message of a new conversation, with the first calendar on the screen, and the steps
+  // that follow it, until the exchange ends or waits for the person.
+  const ask = async (token: string, text: string): Promise<Reply> => {
+    await startAgain(token);
+    await forgetDailyUse(subOf(token));
+    let res: Reply = await api('POST', '/assistant/messages', token, { text, calendarId: A });
+    while (res.status === 200 && res.body?.status === 'working') res = await api('POST', '/assistant/continue', token);
+    return res;
+  };
+  // What alice holds, booked, on the day the fake Claude books, in the second calendar.
+  const bookedInSecond = async () => {
+    const res = await api('GET', calendarPath(`/appointments?from=${day}&to=${day}&status=booked`, SECOND_CALENDAR), brunoToken);
+    return (res.body?.appointments as { typeName: string }[]).filter((appointment) => appointment.typeName === TYPE);
+  };
+  const asSeeded = async () => {
+    await allow(true);
+    await api('DELETE', KEY, superToken);
+    await forgetStoredKey(B);
+    for (const token of [superToken, aliceToken]) {
+      await startAgain(token);
+      await forgetDailyUse(subOf(token));
+    }
+    await removeTypesAndTheirs(SECOND_CALENDAR, brunoToken, [TYPE], today, addDays(today, 28));
+  };
+  let today: string;
+  let day: string;
+
+  beforeAll(async () => {
+    [superToken, brunoToken, aliceToken] = await Promise.all([signIn(SUPERUSER, SUPERUSER_PASSWORD), signIn(BRUNO, BRUNO_PASSWORD), signIn(ALICE, ALICE_PASSWORD)]);
+    const settings = await api('GET', calendarPath('/settings', SECOND_CALENDAR), brunoToken);
+    today = localDateOf(new Date().toISOString(), settings.body?.timeZone as string);
+    // The hour the fake Claude asks to book: 05:00, thirteen days ahead, in the second calendar.
+    day = addDays(today, 13);
+    await asSeeded();
+    const type = await api('POST', calendarPath('/types', SECOND_CALENDAR), brunoToken, { name: TYPE });
+    expect(type.status).toBe(201);
+    const window = await api('POST', calendarPath('/windows', SECOND_CALENDAR), brunoToken, { date: day, start: '04:00', end: '07:00', typeId: type.body?.typeId });
+    expect(window.status, `the window was refused with ${String(window.body?.error)}`).toBe(201);
+    await allow(false);
+  });
+
+  afterAll(async () => {
+    await asSeeded();
+  });
+
+  it('1. the list of the person’s calendars names the calendar without the assistant, with its role and the mark; the other carries none', async () => {
+    const res = await ask(aliceToken, LIST);
+    expect(res).toMatchObject({ status: 200, body: { status: 'idle' } });
+    const { calendars } = JSON.parse(lastAnswer(res.body)) as { calendars: { calendarId: string }[] };
+    expect(calendars).toHaveLength(2);
+    expect(calendars).toEqual(
+      expect.arrayContaining([
+        { calendarId: A, name: FIRST_CALENDAR.name, role: 'user' },
+        { calendarId: B, name: SECOND_CALENDAR.name, role: 'user', assistant: false },
+      ]),
+    );
+  });
+
+  it('2. a read of that calendar is answered to Claude in words: the assistant is not available for it, and nothing of the calendar', async () => {
+    const res = await ask(aliceToken, SETTINGS);
+    expect(res).toMatchObject({ status: 200, body: { status: 'idle', proposal: null } });
+    expect(JSON.parse(lastAnswer(res.body))).toEqual(NOT_AVAILABLE);
+    for (const hidden of ['timeZone', SECOND_CALENDAR.name]) expect(lastAnswer(res.body)).not.toContain(hidden);
+  });
+
+  it('3. a change there is not proposed: the same answer, and nothing is booked', async () => {
+    const res = await ask(aliceToken, BOOK);
+    expect(res).toMatchObject({ status: 200, body: { status: 'idle', proposal: null } });
+    expect(JSON.parse(lastAnswer(res.body))).toEqual(NOT_AVAILABLE);
+    expect(await bookedInSecond()).toEqual([]);
+  });
+
+  it('4. a super-user is not limited: the same read of the same calendar is answered with its settings', async () => {
+    const res = await ask(superToken, SETTINGS);
+    expect(res).toMatchObject({ status: 200, body: { status: 'idle' } });
+    expect(JSON.parse(lastAnswer(res.body))).toMatchObject({ timeZone: expect.any(String), cancellationNoticeHours: expect.any(Number) });
+  });
+
+  it('5. a proposal made while the calendar had the assistant, confirmed after it lost it: the change is refused with assistant_off, nothing is booked, and Claude is told in words', async () => {
+    await allow(true);
+    const proposed = await ask(aliceToken, BOOK);
+    expect(proposed).toMatchObject({ status: 200, body: { status: 'awaiting_confirmation', proposal: { actions: [{ outcome: null }] } } });
+    const { proposalId } = proposed.body?.proposal as { proposalId: string };
+
+    await allow(false);
+    const confirmed = await api('POST', `/assistant/proposals/${proposalId}/confirm`, aliceToken);
+
+    expect(confirmed).toMatchObject({ status: 200, body: { status: 'idle', proposal: { actions: [{ outcome: 'refused', error: 'assistant_off' }] } } });
+    expect(JSON.parse(lastAnswer(confirmed.body))).toEqual(NOT_AVAILABLE);
+    expect(await bookedInSecond()).toEqual([]);
+  });
+
+  it('6. with the platform’s key allowed again the same change is proposed, confirmed and made', async () => {
+    await allow(true);
+    const proposed = await ask(aliceToken, BOOK);
+    const { proposalId } = proposed.body?.proposal as { proposalId: string };
+    const confirmed = await api('POST', `/assistant/proposals/${proposalId}/confirm`, aliceToken);
+    expect(confirmed).toMatchObject({ status: 200, body: { status: 'idle', proposal: { actions: [{ outcome: 'done', error: null }] } } });
+    expect(await bookedInSecond()).toHaveLength(1);
+  });
+});

@@ -51,6 +51,9 @@ const CARLA = '00000000000000000000000002';
 const CLOSING = '00000000000000000000000003';
 const NOWHERE = '00000000000000000000000009';
 const NAMES: Record<string, string> = { [ADA]: 'Studio Ada', [BRUNO]: 'Studio Bruno', [CARLA]: 'Studio Carla', [CLOSING]: 'Studio Chiuso' };
+// The calendars that do not have the assistant, as GET /me says of each: none, but in the tests
+// that put one here.
+const WITHOUT_ASSISTANT = new Set<string>();
 const MINE: Record<string, { calendarId: string; role: 'admin' | 'user' }[]> = {
   'sub-pat': [{ calendarId: ADA, role: 'admin' }, { calendarId: BRUNO, role: 'user' }],
   'sub-uma': [{ calendarId: ADA, role: 'user' }],
@@ -144,6 +147,7 @@ beforeEach(() => {
   vi.stubEnv('CALENDAR_TIME_ZONE', ZONE);
   vi.stubEnv('ASSISTANT_DAILY_MESSAGE_LIMIT', '10');
   logs.length = 0;
+  WITHOUT_ASSISTANT.clear();
   claude.assistantModel.mockReturnValue('claude-sonnet-5-5');
   claude.assistantEffort.mockReturnValue('low');
   claude.askLanguage.mockResolvedValue({ kind: 'language', language: 'en', usage: USAGE });
@@ -164,7 +168,7 @@ beforeEach(() => {
       familyName: 'Verdi',
       address: 'Via Roma 1',
       superuser: false,
-      calendars: (MINE[subOf(event)] ?? []).map(({ calendarId, role }) => ({ calendarId, name: NAMES[calendarId], role })),
+      calendars: (MINE[subOf(event)] ?? []).map(({ calendarId, role }) => ({ calendarId, name: NAMES[calendarId], role, assistant: !WITHOUT_ASSISTANT.has(calendarId) })),
       invitations: [{ calendarId: CARLA, name: NAMES[CARLA], role: 'user', invitedAt: AT }],
     }),
   );
@@ -249,6 +253,26 @@ describe('a person who administers one calendar and is a User of another (11.1, 
     expect(results.b).toEqual({ text: JSON.stringify(UNKNOWN_FOR_ALL), error: true });
     for (const hidden of [BRUNO, ADA, 'Studio']) expect(results.b!.text).not.toContain(hidden);
     expect(result.log).toMatchObject({ tools: [{ name: 'list_users', status: 200 }, { name: 'list_users', notRun: 'not_offered' }, { name: null, notRun: 'unknown_tool' }] });
+  });
+
+  // Section numbers are those of docs/CALENDAR_KEYS_ARCHITECTURE.md.
+  it("a calendar of the person's without the assistant (5): list_my_calendars marks it, a read of it is answered in words with no route called, the other calendar is read, and a change there is not proposed", async () => {
+    WITHOUT_ASSISTANT.add(BRUNO);
+    const { told: results, result } = await ask(PAT, use('a', 'list_my_calendars', {}), use('b', 'get_settings', { calendarId: BRUNO }), use('c', 'get_settings', { calendarId: ADA }), use('d', 'book_appointment', { calendarId: BRUNO, date: '2026-11-24', time: '10:00' }));
+    expect(JSON.parse(results.a!.text)).toEqual({
+      calendars: [
+        { calendarId: ADA, name: 'Studio Ada', role: 'admin' },
+        { calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: false },
+      ],
+    });
+    expect(results.b!.error).toBe(true);
+    expect(JSON.parse(results.b!.text)).toEqual({ error: 'assistant_off', message: expect.stringContaining('The assistant is not available for this calendar') });
+    expect(results.d).toEqual(results.b);
+    expect(results.c!.error).toBe(false);
+    expect(asked(routes.getSettings)).toEqual([`sub-pat ${ADA}`]);
+    expect(routes.getCalendar).not.toHaveBeenCalled();
+    expect(steps().at(-1)?.proposal).toBeNull();
+    expect(result.log).toMatchObject({ tools: [{ name: 'list_my_calendars', status: 200 }, { name: 'get_settings', notRun: 'assistant_off' }, { name: 'get_settings', status: 200 }, { name: 'book_appointment', notRun: 'assistant_off' }] });
   });
 
   it("a tool on a calendar that is not the person's is answered as on a calendar that does not exist: the same bytes for one they are invited to, one being deleted and one that never was, and no route of a calendar is called", async () => {
@@ -386,6 +410,49 @@ describe('a proposal over two calendars (11.1, K21)', () => {
       [BRUNO, 'done', null],
       [ADA, 'refused', 'forbidden'],
     ]);
+  });
+
+  // Section numbers are those of docs/CALENDAR_KEYS_ARCHITECTURE.md.
+  it('a calendar that lost the assistant between the proposal and the button (5): its change is refused with assistant_off and its route is not called, the other is made, and Claude is told in words', async () => {
+    const { proposal, step } = await propose('en');
+    const waiting = conversation(PAT, { status: 'awaiting_confirmation', proposal: { ...proposal, proposalId: PROPOSAL }, nextSeq: 2 + step.messages.length });
+    db.readConversation.mockResolvedValue({ version: waiting.version, conversation: waiting, messages: [...EARLIER, ...step.messages.map((message, i) => ({ ...message, seq: 2 + i, at: NOW }))] });
+    db.saveStep.mockClear();
+    claude.askStep.mockResolvedValue({ kind: 'text', content: [{ type: 'text', text: SAID, citations: null }], text: SAID, usage: USAGE });
+    createType.mockImplementation(() => answer({ typeId: TYPE, name: 'Telefonata', capacity: 1, createdAt: NOW, updatedAt: NOW }, 201));
+    // The calendar of the booking has neither a key of its own nor the platform's any more.
+    const joined = [...JOINED, { calendarId: ADA, acceptedAt: '2026-01-02T00:00:00.000Z', ownKey: { setAt: NOW }, globalKeyAllowed: false }, { calendarId: BRUNO, acceptedAt: '2026-01-03T00:00:00.000Z', ownKey: null, globalKeyAllowed: false }];
+
+    const result = await confirmProposal(PAT, PROPOSAL, NOW, { ...REQUEST, joined }, undefined, HANDLERS);
+
+    expect(book).not.toHaveBeenCalled();
+    expect(asked(createType)).toEqual([`sub-pat ${ADA}`]);
+    const saved = steps()[0]!;
+    expect(saved.proposal?.changes.map((change) => [change.calendarId, change.outcome, change.error])).toEqual([
+      [BRUNO, 'refused', 'assistant_off'],
+      [ADA, 'done', null],
+    ]);
+    const told = JSON.stringify(saved.messages);
+    expect(told).toContain('The assistant is not available for this calendar');
+    expect(result).toMatchObject({ ok: true, log: { proposalId: PROPOSAL, changes: [{ name: 'book_appointment', notRun: 'assistant_off' }, { name: 'create_type', status: 201 }] } });
+    for (const hidden of ['Studio', 'Telefonata', SAID]) expect(JSON.stringify(result.log)).not.toContain(hidden);
+  });
+
+  it('a super-user is not checked at the button either (5): the change is made in a calendar that has no key at all', async () => {
+    idle(ROOT, 'en');
+    claude.askStep.mockResolvedValue(asksFor(CREATE));
+    await sendMessage(ROOT, { text: TEXT }, NOW, REQUEST);
+    const step = steps().at(-1)!;
+    const waiting = conversation(ROOT, { status: 'awaiting_confirmation', proposal: { ...step.proposal!, proposalId: PROPOSAL }, nextSeq: 2 + step.messages.length });
+    db.readConversation.mockResolvedValue({ version: waiting.version, conversation: waiting, messages: [...EARLIER, ...step.messages.map((message, i) => ({ ...message, seq: 2 + i, at: NOW }))] });
+    db.saveStep.mockClear();
+    claude.askStep.mockResolvedValue({ kind: 'text', content: [{ type: 'text', text: SAID, citations: null }], text: SAID, usage: USAGE });
+    createType.mockImplementation(() => answer({ typeId: TYPE, name: 'Telefonata', capacity: 1, createdAt: NOW, updatedAt: NOW }, 201));
+
+    await confirmProposal(ROOT, PROPOSAL, NOW, { ...REQUEST, joined: [{ calendarId: ADA, acceptedAt: NOW, ownKey: null, globalKeyAllowed: false }] }, undefined, HANDLERS);
+
+    expect(asked(createType)).toEqual([`sub-root ${ADA}`]);
+    expect(steps()[0]?.proposal?.changes.map((change) => change.outcome)).toEqual(['done']);
   });
 
   it('the same change in two calendars is two changes: a super-user creates a type of one name in both, each worded with its calendar', async () => {

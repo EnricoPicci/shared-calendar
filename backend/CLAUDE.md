@@ -291,7 +291,11 @@ and no `role`). The handlers ask no gate and answer no `404 calendar_not_found`.
   that is not the person's as one that does not exist (`CALENDAR_NOT_FOUND`) and a tool of the
   Administrator on a calendar where the person is a User with `unknownTool`, the very result of
   a made-up name. A new check on a request goes there, and keeps both answers free of anything
-  of the calendar.
+  of the calendar. The last check before the input's: a calendar of the person's that does not
+  have the assistant is answered with `ASSISTANT_OFF`, words and no handler called, for a read
+  and for a change; **a super-user is not checked**. `confirm.ts` refuses a stored change in
+  such a calendar the same way, from the `joined` of its request (`assistant_off` as the
+  change's error, its route not called).
 - `handlers/sendAssistantMessage.ts` asks `resolveAccess` about the body's `calendarId`, the
   calendar on the person's screen, and gives the core `screen` only when it is the person's:
   the core never sees the body's identifier, and `timeLine` names a calendar only from `screen`.
@@ -327,7 +331,9 @@ and no `role`). The handlers ask no gate and answer no `404 calendar_not_found`.
   `calendarId`). `listMyCalendars.ts` holds the one tool that names no calendar
   (`noCalendar: true`; `GET /me`, or `GET /calendars` for a super-user, through
   `toHandler.forSuperuser`) and `calendarsOf`, the reading of the person's calendars that the
-  requests of one step are checked against, made once per step.
+  requests of one step are checked against, made once per step. A `KnownCalendar` says whether
+  the calendar has the assistant (always, for a super-user); Claude is given the mark
+  `assistant: false` on the calendars without it and nothing on the others.
 - **A new tool of a calendar** puts `calendarId: CALENDAR_ID` first in its schema and builds
   every request with `calendarCall(calendarId, …)`. Its `roles` say whom it is for: a person
   is offered the tools of the widest role they hold (`offeredTo`), with that role's schema, and

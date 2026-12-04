@@ -30,6 +30,10 @@ import {
 // answered as one that does not exist, and a tool of the Administrator asked on a calendar where
 // the person is a User exactly as a tool that does not exist. Neither answer holds anything of the
 // calendar, and the route's handler, when it is called, asks its own gate again.
+//
+// A calendar of the person's that does not have the assistant is answered with a result of its
+// own, in words, and no handler is called: the assistant neither reads nor changes it
+// (docs/CALENDAR_KEYS_ARCHITECTURE.md section 5). A super-user is not checked.
 
 export type { ToolResultBlock } from './tool';
 
@@ -38,6 +42,7 @@ export type NotRun =
   | 'unknown_tool'
   | 'not_offered'
   | 'calendar_not_found'
+  | 'assistant_off'
   | 'calendars_not_read'
   | 'not_a_read'
   | 'invalid_input'
@@ -101,6 +106,15 @@ export function refusalOf(answer: RouteAnswer, failure: string): { error: string
 // the person does not have is answered with the same code and sentence, before any handler.
 export const CALENDAR_NOT_FOUND = { error: 'calendar_not_found', message: 'No calendar with this identifier' } as const;
 
+// What Claude is told of a request for a calendar of the person's that does not have the
+// assistant: nothing of the calendar, and what the person can do instead. The confirmation answers
+// a stored change in such a calendar with the same words.
+export const ASSISTANT_OFF = {
+  error: 'assistant_off',
+  message:
+    'The assistant is not available for this calendar: nothing of it was read and nothing was changed. Tell the person so, and that they can use the pages of the calendar instead.',
+} as const;
+
 // What the step in progress gives the answering of a request: the calendars' time zone.
 export type StepContext = { timeZone: string };
 
@@ -132,7 +146,8 @@ const Named = z.object({ calendarId: Ulid });
  * Checks one request of Claude before anything of a calendar is called, in this order: the tool
  * must exist and be offered to the person; the calendar it names must be one of the person's, as
  * `calendars` reads them through the person's own routes; the tool must be one of the role the
- * person has in that calendar; and the input must be one the schema of that role accepts. Each
+ * person has in that calendar; the calendar must have the assistant, unless the person is a
+ * super-user; and the input must be one the schema of that role accepts. Each
  * failure is answered to Claude with an error result. Only the log line tells a tool that does not
  * exist from one the person may not use, and a calendar that does not exist from one that is not
  * theirs is told apart nowhere.
@@ -158,6 +173,7 @@ export async function checkRequest(request: ToolRequest, tools: readonly Tool[],
     if (!calendar) return { ok: false, outcome: notRun(request.id, definition.name, CALENDAR_NOT_FOUND.error, CALENDAR_NOT_FOUND.message) };
     role = calendar.role;
     if (!definition.roles.includes(role)) return unknown({ name: definition.name, notRun: 'not_offered' });
+    if (!caller.superuser && !calendar.assistant) return { ok: false, outcome: notRun(request.id, definition.name, ASSISTANT_OFF.error, ASSISTANT_OFF.message) };
   }
 
   const input = definition.input(role).safeParse(request.input);

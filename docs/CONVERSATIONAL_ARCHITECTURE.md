@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v31: the keys of the calendar that pays (`docs/CALENDAR_KEYS_PLAN.md` step ck5, the design `docs/CALENDAR_KEYS_ARCHITECTURE.md`): who pays a request, the code `assistant_off`, a calendar's own key tried before the platform's, the payer kept on the conversation (sections 6, 6.1, 7.2, 9, 10.1 and 11.3). Before it, v30: the assistant over every calendar of the person (`docs/MULTI_CALENDAR_PLAN.md` step cal12): the tool `list_my_calendars`, a required `calendarId` in the other 22 tools, the two lists of tools by what the person administers, the calendar on the screen sent with a message, a proposal that names the calendar of each change and may hold changes in several calendars (sections 3, 4.2, 4.3, 5.4, 5.5, 6, 7, 8, 9, 10, 11.3 and 12); built locally and not deployed, not evaluated with the real model: the evaluation's new requests are written, and its run with the real model is owed at the release (section 12.3). v29: nothing of the assistant changes with the removal of a User, a User's leaving and `user_busy` over every calendar of a person (`docs/MULTI_CALENDAR_PLAN.md` step cal9): no tool, instruction or text; sections 3 and 8.2 say what a refusal for an appointment in another calendar looks like; built locally and not deployed, not evaluated with the real model. v28: every request a tool sends names its calendar in its path, built by one function for the one calendar the assistant works on (`docs/MULTI_CALENDAR_PLAN.md` step cal8), built locally and not deployed, not evaluated with the real model. v27: the role comes from the person's link to the calendar, and the users' list is the calendar's (`docs/MULTI_CALENDAR_PLAN.md` step cal6), built locally and not deployed, not evaluated with the real model. v26: a person is named by identifier (`docs/MULTI_CALENDAR_PLAN.md` step cal4), built locally and not deployed, not evaluated with the real model. v25: the calendar's one list of languages and each language's notes (`docs/MULTILANGUAGE_PLAN.md` step l8), evaluated in its phase B, 69 of 69 (section 12.3), built and not deployed. v24: the tool `send_calendar_mail` (`docs/EMAIL_PLAN.md` step m6), built locally and not deployed. v23: windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33), built in step w3 of `docs/WINDOW_HOURS_PLAN.md`, evaluated in its step w5, 61 of 61 (section 12.3), and deployed (sections 7.3, 8.2; `docs/RUNBOOK.md` section 5.10). v22: hours on 5-minute steps (`docs/SLOT_STEP_PLAN.md` step s3), evaluated in step s6, 59 of 59 (section 12.3), and deployed (`docs/RUNBOOK.md` section 5.9). v21, implemented, merged and deployed: steps c00 to c16 of `docs/CONVERSATIONAL_PLAN.md` done; the assistant runs in the stack `shared-calendar-api` (`docs/RUNBOOK.md` sections 5.6 and 5.8). Where this document is merged into `docs/ARCHITECTURE.md` (its change log, v13), `docs/FRONTEND_SERVICES.md` or `docs/FRONTEND_ARCHITECTURE.md`, those documents win. This one stays as the assistant's design and the home of what only it holds: the instructions, the tools' four parts, the evaluation, the alternatives, a second channel (section 16). |
+| Status | v32: the calendars the assistant works on (`docs/CALENDAR_KEYS_PLAN.md` step ck7; `docs/CALENDAR_KEYS_ARCHITECTURE.md` section 5): a calendar of the person's without the assistant is neither read nor changed, `list_my_calendars` marks it, the instructions say what to tell the person, and the evaluation gains four requests (sections 3, 5.4, 5.5, 6, 7.3, 7.4, 8.2, 8.3, 11.3 and 12.3). Before it, v31: the keys of the calendar that pays (`docs/CALENDAR_KEYS_PLAN.md` step ck5, the design `docs/CALENDAR_KEYS_ARCHITECTURE.md`): who pays a request, the code `assistant_off`, a calendar's own key tried before the platform's, the payer kept on the conversation (sections 6, 6.1, 7.2, 9, 10.1 and 11.3). Before it, v30: the assistant over every calendar of the person (`docs/MULTI_CALENDAR_PLAN.md` step cal12): the tool `list_my_calendars`, a required `calendarId` in the other 22 tools, the two lists of tools by what the person administers, the calendar on the screen sent with a message, a proposal that names the calendar of each change and may hold changes in several calendars (sections 3, 4.2, 4.3, 5.4, 5.5, 6, 7, 8, 9, 10, 11.3 and 12); built locally and not deployed, not evaluated with the real model: the evaluation's new requests are written, and its run with the real model is owed at the release (section 12.3). v29: nothing of the assistant changes with the removal of a User, a User's leaving and `user_busy` over every calendar of a person (`docs/MULTI_CALENDAR_PLAN.md` step cal9): no tool, instruction or text; sections 3 and 8.2 say what a refusal for an appointment in another calendar looks like; built locally and not deployed, not evaluated with the real model. v28: every request a tool sends names its calendar in its path, built by one function for the one calendar the assistant works on (`docs/MULTI_CALENDAR_PLAN.md` step cal8), built locally and not deployed, not evaluated with the real model. v27: the role comes from the person's link to the calendar, and the users' list is the calendar's (`docs/MULTI_CALENDAR_PLAN.md` step cal6), built locally and not deployed, not evaluated with the real model. v26: a person is named by identifier (`docs/MULTI_CALENDAR_PLAN.md` step cal4), built locally and not deployed, not evaluated with the real model. v25: the calendar's one list of languages and each language's notes (`docs/MULTILANGUAGE_PLAN.md` step l8), evaluated in its phase B, 69 of 69 (section 12.3), built and not deployed. v24: the tool `send_calendar_mail` (`docs/EMAIL_PLAN.md` step m6), built locally and not deployed. v23: windows of whole hours (`docs/SHARED_CALENDAR_SPEC.md` decision D33), built in step w3 of `docs/WINDOW_HOURS_PLAN.md`, evaluated in its step w5, 61 of 61 (section 12.3), and deployed (sections 7.3, 8.2; `docs/RUNBOOK.md` section 5.10). v22: hours on 5-minute steps (`docs/SLOT_STEP_PLAN.md` step s3), evaluated in step s6, 59 of 59 (section 12.3), and deployed (`docs/RUNBOOK.md` section 5.9). v21, implemented, merged and deployed: steps c00 to c16 of `docs/CONVERSATIONAL_PLAN.md` done; the assistant runs in the stack `shared-calendar-api` (`docs/RUNBOOK.md` sections 5.6 and 5.8). Where this document is merged into `docs/ARCHITECTURE.md` (its change log, v13), `docs/FRONTEND_SERVICES.md` or `docs/FRONTEND_ARCHITECTURE.md`, those documents win. This one stays as the assistant's design and the home of what only it holds: the instructions, the tools' four parts, the evaluation, the alternatives, a second channel (section 16). |
 | Date | 2026-11-29 |
 | Brief | `prompts/09-assistant/a1-idea-for-conversational-interface.md` |
 | Adds to the stack | The Anthropic API (Claude), one DynamoDB table, one secret in AWS Systems Manager Parameter Store |
@@ -42,6 +42,7 @@
 | v29 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal9: **busy in another calendar** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 6.2; `docs/ARCHITECTURE.md` section 4, "Busy in another calendar"). No tool, instruction, text or evaluation request changes. The routes the tools call check `user_busy` over every calendar of the person, and a User's view offers no slot at a time the User is busy in another calendar, so `get_calendar` does not list it. What the tools check at the proposal is this calendar's alone: a User busy in another calendar is refused when the change is run, with the route's code and sentence and no appointment named (sections 3 and 8.2). The view's `busyElsewhere` is not passed to Claude. The reason of a cancellation `user_removed` takes the place of `user_deleted`; no tool reads it. |
 | v30 | 2026-11-29 | `docs/MULTI_CALENDAR_PLAN.md` step cal12: **the assistant over every calendar** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1). One conversation per person, over all their calendars. A new read tool, `list_my_calendars`, is the first of 23; each of the other 22 takes a required `calendarId` (3, 8). The tools offered are the User's and the Administrator's both for a person who administers at least one calendar and for a super-user, the User's alone for anyone else, a person with no calendar included; what a request may do is decided by the calendar it names: a calendar that is not the person's is answered to Claude as one that does not exist, and a tool of the Administrator on a calendar where the person is a User as a tool that does not exist (7.2, 7.4, 8.2, 10.1). No route of the assistant asks the gate or answers `404 calendar_not_found` any more; the body of a message may carry `calendarId`, the calendar on the person's screen, which the line of the application names when it is the person's and which leaves no trace when it is not (4.2, 6, 7.2). The instructions gain the paragraph "Calendars" (7.3). A proposal's sentence starts with its calendar's name, in both languages, and one proposal may hold changes in several calendars, each with its own outcome (5.4, 5.5, 6, 9). `get_calendar` gives a User the times they are busy in their other calendars, and a User's own booking at such a time is refused at the proposal (3, 8.2, 8.3). A new line of progress, "Looking at your calendars…". The log lines carry `superuser` and `offered` where they carried `calendarId` and `role` (10.1). `backend/src/lib/interimCalendar.ts` is deleted. The evaluation gains the requests with two and three calendars, some in Italian, and a check on the calendar chosen; they are written and not run with the real model (12.3; `docs/MULTI_CALENDAR_PLAN.md` decision D9). The mark of the instructions changes, which ends the conversations in progress at the deployment. |
 | v31 | 2026-12-03 | `docs/CALENDAR_KEYS_PLAN.md` step ck5: **the calendar that pays** (`docs/CALENDAR_KEYS_ARCHITECTURE.md` sections 4, 6 and 14). Section 6: `POST /assistant/messages` and `POST /assistant/continue` may answer `403 assistant_off`. Section 6.1: a fourth code; the two further readings of a failure (a 403 is a refused key, a 400 that starts "Your credit balance is too low" a spending limit); which failures of a calendar's own key move the request to the platform's key. Section 7.2: the key of a request. Section 9: `payerCalendarId`. Section 10.1: the calendars' keys and the log line's three fields. Section 11.3: the two functions read the calendars' keys |
+| v32 | 2026-12-04 | `docs/CALENDAR_KEYS_PLAN.md` step ck7: **which calendars the assistant works on** (`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 5). Section 3: `list_my_calendars` marks a calendar without the assistant, and a person with no calendar no longer talks to the assistant. Sections 5.4 and 5.5: a stored change in a calendar that lost the assistant is `refused` with `assistant_off` at the confirmation, its route not called. Section 6: a proposal's `error` may be `assistant_off`. Section 7.3: two sentences of the instructions, in the paragraph on calendars; **their mark changes, so a deployment ends the conversations in progress**. Section 7.4: the result of a request for such a calendar. Sections 8.2 and 8.3: the mark in the tool's answer. Section 11.3: the log's `alert` and the reason `assistant_off` of a tool not run. Section 12.3: four requests of the evaluation, written and not played. |
 
 ---
 
@@ -160,7 +161,7 @@ of the calendar the request names.
 
 | Tool | Route it calls | Who | Kind |
 |---|---|---|---|
-| `list_my_calendars` | `GET /me` for a person, `GET /calendars` for a super-user: each calendar's `calendarId`, its name and what the person is in it (`admin` or `user`). It names no calendar | every person | read |
+| `list_my_calendars` | `GET /me` for a person, `GET /calendars` for a super-user: each calendar's `calendarId`, its name and what the person is in it (`admin` or `user`), and the mark `"assistant": false` on a calendar the assistant is not available for. It names no calendar | every person | read |
 | `get_settings` | `GET /calendars/{calendarId}/settings` | both | read |
 | `list_types` | `GET /calendars/{calendarId}/types` | both | read |
 | `get_calendar` | `GET /calendars/{calendarId}/view` (windows, free slots, busy time, appointments of a period) | both | read |
@@ -232,8 +233,13 @@ named. A User never learns who holds the other places.
   or move to such a time is refused at the proposal with `user_busy`, and the message sends
   Claude to `list_appointments` on the person's other calendars, which the person may read, to
   say which appointment it is. The Administrator is given none of it, as above.
-- **A person with no calendar** can talk to the assistant: `list_my_calendars` answers an empty
-  list and every other tool `calendar_not_found`.
+- **A person with no calendar** cannot talk to the assistant: nobody pays, and the answer is
+  `403 assistant_off` (section 6).
+- **A calendar without the assistant** (`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 5): a
+  calendar of the person's that has neither an Anthropic key of its own nor the platform's is
+  neither read nor changed, also when another of their calendars pays the conversation.
+  `list_my_calendars` names it, with the mark, and every other tool asked on it answers that the
+  assistant is not available for it. A super-user is not limited.
 
 **A mail** changes nothing in the calendar, but it is an act with an effect outside the
 application, so `send_calendar_mail` is a change: a proposal the person confirms
@@ -607,7 +613,10 @@ As built (`backend/src/assistant/`: `exchange.ts` makes the proposal, `confirm.t
   proposal), and saves the outcomes before Claude is asked anything. The changes of one proposal
   may be for several calendars: each handler asks its own calendar's gate at that moment, so a
   change in a calendar that is gone, or is not the person's any more, is `refused` with
-  `calendar_not_found`, and the changes in the other calendars are run all the same. Then it asks Claude once, for the closing words,
+  `calendar_not_found`, and the changes in the other calendars are run all the same. Before a
+  handler is called, a change in a calendar of the person's that lost the assistant since the
+  proposal was made is `refused` with `assistant_off`, and Claude gets the sentence of section
+  7.4 as its result; a super-user's changes are not checked. Then it asks Claude once, for the closing words,
   with the same code as every step. When Claude cannot be reached the answer is the 503 of
   section 6.1, the changes stay made and saved, the status is `working`, and `continue` gets
   the closing words. The same holds when too little of the function's time is left to ask:
@@ -812,8 +821,8 @@ How to read it:
 All under the existing API, with the existing authorizer: `Authorization: Bearer <access
 token>`. Open to every person with a valid token. These routes name no calendar and ask no gate:
 a conversation is its person's, over all their calendars, and none of the six answers
-`404 calendar_not_found`. A person with no calendar gets `200` like anyone else, with the User's
-tools, of which `list_my_calendars` answers an empty list. Five of the six read the person's
+`404 calendar_not_found`. A person with no calendar that has the assistant gets `403 assistant_off`
+from the routes that ask Claude (section 6.1). Five of the six read the person's
 links, to know which tools they are offered (section 3); `DELETE /assistant/conversation` reads
 nothing of a calendar. A person only ever reaches their own conversation: it is found by the
 `sub` of the token, and no route takes a conversation id.
@@ -880,8 +889,8 @@ person's own route answered it: `In the calendar "Studio Ada": Book an appointme
 Italian, `Nel calendario «Studio Ada»: Prenotare un appuntamento per …`. One proposal may hold
 changes in several calendars, each `action` with its own calendar's name in its `summary` and,
 once confirmed, its own `outcome`: a change in a calendar that is no longer the person's is
-`refused` with the `error` `calendar_not_found`, and the others are `done` or refused on their
-own. The contract has no field for the calendar: it is in the sentence.
+`refused` with the `error` `calendar_not_found`, one in a calendar that no longer has the
+assistant with `assistant_off`, and the others are `done` or refused on their own. The contract has no field for the calendar: it is in the sentence.
 
 The new codes start in `shared/src/api.ts`, as the project's rule asks.
 
@@ -1063,8 +1072,9 @@ words in a language: those are the language's notes, in the line of the applicat
 - what the application is: a small web application that holds shared calendars, each with
   one Administrator and its Users; that which tools the person is offered is stated in the
   context block, and that what they are in each calendar `list_my_calendars` says;
-- the calendars: that a person may have several, how one is chosen, and that an id belongs to
-  the calendar whose tool gave it (the paragraph is quoted below);
+- the calendars: that a person may have several, how one is chosen, that an id belongs to
+  the calendar whose tool gave it, and what to do with a calendar the assistant is not available
+  for (the paragraph is quoted below);
 - to use the tools for every fact about the calendar and never answer from memory or guess an
   id, a date or a free slot;
 - how times work: everything is in the calendar's time zone; "next week" starts on the coming
@@ -1124,7 +1134,12 @@ words in a language: those are the language's notes, in the line of the applicat
 > and appointments. Every tool but list_my_calendars is about one calendar and takes its
 > "calendarId". list_my_calendars gives the person's calendars, each with its name, its
 > "calendarId" and what the person is in it: call it first whenever you are not sure which
-> calendars the person has, and never guess a "calendarId". When the person names no calendar,
+> calendars the person has, and never guess a "calendarId". A calendar it gives with
+> "assistant": false is one the assistant is not available for: you can neither read nor change
+> it, so call no other tool for it. Asked about such a calendar, say that the assistant is not
+> available for it and that the person can use the pages of that calendar instead, and when a
+> question is about everything the person has, answer for the other calendars and say which one
+> you could not look at. When the person names no calendar,
 > take the one the application's line says is on their screen, or their only calendar when they
 > have just one. Otherwise, and whenever a request could mean two calendars (two that have an
 > appointment type of the same name, a time that is free in both), ask a short question that
@@ -1166,6 +1181,7 @@ when that feature exists.
 | A tool that does not exist, or an input the schema refuses | Saves an error result naming what was expected (the tools the person is offered, or the tool's JSON Schema and what was wrong); `working`. The model corrects itself at the next step. No handler of a calendar is called |
 | A tool that is not offered to the person | The same result as for a tool that does not exist, code and sentence alike, so that the name is not confirmed; no handler is called and nothing is read. Only the log line tells the two apart. (The request to Claude never named it: the list of tools is the one the person is offered) |
 | A tool on a calendar that is not the person's | The error result `{"error":"calendar_not_found","message":"No calendar with this identifier"}`, the gate's own code and sentence, before any handler of a calendar is called. It is the same for a calendar that does not exist, one the person holds no accepted link to and one being deleted: nothing tells them apart, the log line neither |
+| A tool on a calendar of the person's that does not have the assistant | The error result `{"error":"assistant_off","message":"The assistant is not available for this calendar: nothing of it was read and nothing was changed. Tell the person so, and that they can use the pages of the calendar instead."}`, before any handler of a calendar is called, for a read and for a change; `working`. It comes after the check of the role, so the row below still answers first. A super-user is not checked. The log line says `notRun: assistant_off` |
 | A tool of the Administrator on a calendar where the person is a User | The very result of a tool that does not exist: the code `unknown_tool` and the sentence that lists the tools the person is offered, the same bytes as for a made-up name. A person offered both lists gets it for the calendars where they are a User; neither the tool's name nor the person's role in that calendar is confirmed, and no handler of the calendar is called. Should the role change between the reading of the calendars and the call, the handler's `403` is answered the same way |
 | Cut at `max_tokens` | Saves what there is, adds the fixed sentence "the answer was cut short"; `idle` |
 | A refusal (`stop_reason: "refusal"`, Anthropic's safety filters) | A fixed sentence; the conversation is ended. The step is saved first, so that the message and its tokens count for the day, then the conversation is ended with a second write. Not expected for calendar talk. Anthropic's automatic fallback to another model is not switched on: it only covers categories that do not occur here, and the model it falls back to does not accept this design's requests |
@@ -1268,7 +1284,8 @@ out one proposed change, `changeHandlers.ts` names the handler of each change to
   section 12). Its bundle holds the Anthropic SDK and the calendar's read handlers for all five
   routes, also the three that neither talk with Claude nor run a tool.
 - **`list_my_calendars`** takes no input and answers `calendars`, each `{ calendarId, name,
-  role }`. It is the handler of `GET /me` for a person (the calendars of their accepted links)
+  role }`, with `assistant: false` added on a calendar that does not have the assistant and on
+  no other; a super-user's calendars never carry it. It is the handler of `GET /me` for a person (the calendars of their accepted links)
   and, for a super-user, who holds no link, the handler of `GET /calendars`: every calendar that
   is not being deleted, each with the role `admin`; the Administrator's address that route
   answers goes no further. The same file, `listMyCalendars.ts`, gives the core the reading of
@@ -1391,7 +1408,7 @@ Every tool but the first takes `calendarId` before what the table gives as its i
 
 | Tool | Input | Result |
 |---|---|---|
-| `list_my_calendars` | none | `calendars`: each its `calendarId`, its `name` and the person's `role` in it (`admin` or `user`); for a super-user every calendar that is not being deleted, each as `admin`. Nothing else of a calendar and nothing of a person |
+| `list_my_calendars` | none | `calendars`: each its `calendarId`, its `name` and the person's `role` in it (`admin` or `user`); for a super-user every calendar that is not being deleted, each as `admin`; `assistant: false` on a calendar of the person's that does not have the assistant. Nothing else of a calendar and nothing of a person |
 | `get_settings` | none | the time zone, the three notice and horizon values, the limit of future appointments; not who saved them |
 | `list_types` | none | `types`: each an id, a name and its `capacity` |
 | `get_calendar` | `from`, `to`: local dates, at most 31 days | `days`: each a date, its weekday in words, `windows` (start, end, type name), `freeSlots` (the start times the caller may book, "10:00 (2 of 3 places left)" when the type holds more than one; the time alone is what `book_appointment` takes) and the `appointments` that start that day. A window gives its type's `capacity` when above 1 (read through `GET /calendars/{calendarId}/types`, the tool's second route); a User never learns who holds the other places. A day with no window and no appointment is left out. **For a User**, a day also gives `busyElsewhere` when the person has appointments in their other calendars on it: each a `start` and an `end` in wall-clock times and nothing else, never the calendar or the appointment; no free slot is given over them, and `list_appointments` on the other calendars says which appointments they are. The route gives the Administrator none. Not in it: the ids of types, other people's busy time. **For the Administrator only**: each window's `source` (`pattern`, `override`, `one_off`), the `id` of a window that is `one_off`, and per day `hasOverride` and, when there are, `fullSlots`, the times with no place left; a day closed by hours of its own is kept, since those hours can be taken away. A User's result has none of the four |
@@ -1517,7 +1534,7 @@ did not ask for in any trial. Decided by the Product Owner at the review of step
 | The API key | A `SecureString` in Parameter Store, never in the template, the repository, a log or an environment variable in the cloud. Read by the two functions that call Claude, `assistant` and `confirmProposal`, each through a statement naming that one parameter, `ssm:GetParameter` and nothing else: the parameter is encrypted with the account's default key for Parameter Store, which needs no `kms:Decrypt` of the role (P2, tried in the deployment). Rotated by running the script of section 11.2 again. **The calendars' own keys** are `SecureString`s too, one a calendar under one path: the same two functions read them, `ssm:GetParameter` on that path and nothing else, and only the key of the calendar that pays a request is read (`docs/ARCHITECTURE.md` section 7.1, "The keys") |
 | Least privilege | One role per function, no wildcard, as everywhere (section 11.3) |
 | Cost and abuse | The limits of section 4.4, the API's existing throttling, and a spend limit on the Anthropic side (section 14) |
-| Logs | Never the text of a message, of an answer, of a tool's input or result, nor the key. A log line has the request id, the route, the person's identifier (`userId`, the `sub`), `superuser` (whether the token is a super-user's) and `offered` (`admin` or `user`, the list of tools the person is offered), the conversation id, the step's outcome, the names of the tools, the token counts and the durations, and for a request that chose who pays `payer` (the calendar's identifier, or `global`), `key` (`own` or `global`, when a key answered) and `ownKeyFailure` (`refused`, `spend_limit` or `rate_limit`, when the calendar's own key failed). It names no other calendar: a conversation has none of its own, and the line of each handler called as a tool carries its `calendarId` and the role the gate found, under the same request id |
+| Logs | Never the text of a message, of an answer, of a tool's input or result, nor the key. A log line has the request id, the route, the person's identifier (`userId`, the `sub`), `superuser` (whether the token is a super-user's) and `offered` (`admin` or `user`, the list of tools the person is offered), the conversation id, the step's outcome, the names of the tools, the token counts and the durations, and for a request that chose who pays `payer` (the calendar's identifier, or `global`), `key` (`own` or `global`, when a key answered) `ownKeyFailure` (`refused`, `spend_limit` or `rate_limit`, when the calendar's own key failed) and `alert` (`started` or `failed`, when the mail of a failing key was asked for; `docs/ARCHITECTURE.md` section 4). A tool not run because its calendar does not have the assistant is `notRun: assistant_off`, at a step and at a confirmation. It names no other calendar: a conversation has none of its own, and the line of each handler called as a tool carries its `calendarId` and the role the gate found, under the same request id |
 
 ### 10.2 What leaves AWS
 
@@ -1751,9 +1768,9 @@ A separate command, **outside** `verify` because it costs money and is not deter
 DYNAMODB_PORT=8002 npm run assistant:eval -w backend -- --ceiling 4 --out run.json --hand answers.txt
 ```
 
-**What it plays.** A list of 90 requests, 96 messages, 46 requests in English, 42 in Italian and
+**What it plays.** A list of 94 requests, 100 messages, 48 requests in English, 44 in Italian and
 two in German (`backend/tests/eval/requests.ts`): 69 of them with one calendar, the first local
-one, on the person's screen, and 21 where the calendar must be chosen, described after these.
+one, on the person's screen, and 25 where the calendar must be chosen, described after these.
 The 69: the first brief's examples; relative dates ("dopodomani",
 "next Friday", the last day of the month); readings; each kind of change, by a User and by
 the Administrator for a User, with a setting, a type, a weekly pattern and a day's hours; nine
@@ -1778,13 +1795,19 @@ own.
 
 **The requests over several calendars** (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1,
 "The evaluation"). The requests above are played on one calendar, named in the request or on
-the screen. Beside them, 21 requests of the kind `calendars`, 10 in English and 11 in Italian,
+the screen. Beside them, 25 requests of the kind `calendars`, 12 in English and 13 in Italian,
 with two calendars or three: a request that
 names no calendar; two calendars with types of the same name; "what do I have this week?" over
 both; a change in the calendar that is not on the screen; a slot busy elsewhere; the
 Administrator booking a User who is busy elsewhere; a person who is the Administrator of one
-calendar and a User of the other asking for an Administrator's change in the wrong one; and a
-super-user over three calendars. **The wrong calendar chosen is the new mistake the checks
+calendar and a User of the other asking for an Administrator's change in the wrong one; a
+super-user over three calendars; and four about a calendar without the assistant
+(`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 5), which a request names in its field `without`:
+the run takes the platform's key away from that calendar before the request and gives it back
+after. A read and a cancellation asked there by a person whose other calendar pays must propose
+nothing, a question about the whole week must still read the other calendar, and a super-user
+must be answered as ever; what Claude says of the calendar it could not look at is read by
+hand. **These four are written and have not been played with the real model.** **The wrong calendar chosen is the new mistake the checks
 measure** (`backend/tests/eval/checks.ts`): the `calendarId` of each tool request Claude made
 and of each change of a proposal is compared with the calendar the request is about, and a
 request that could mean two calendars must end in a question with no proposal. They were

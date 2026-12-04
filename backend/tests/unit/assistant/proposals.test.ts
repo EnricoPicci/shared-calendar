@@ -206,7 +206,7 @@ beforeEach(async () => {
       familyName: null,
       address: null,
       superuser: false,
-      calendars: [{ calendarId: CALENDAR, name: CALENDAR_NAME, role: event.requestContext.authorizer.lambda.sub === ADMIN.sub ? 'admin' : 'user' }],
+      calendars: [{ calendarId: CALENDAR, name: CALENDAR_NAME, role: event.requestContext.authorizer.lambda.sub === ADMIN.sub ? 'admin' : 'user', assistant: true }],
       invitations: [],
     }),
   );

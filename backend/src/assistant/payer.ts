@@ -14,10 +14,12 @@ export type Payer = { calendarId: string | null; keys: Pick<KeyChoice, 'own' | '
 
 const SUPERUSER: Payer = { calendarId: null, keys: { own: null, global: true } };
 
-// A calendar as a payer, or null when it does not have the assistant: neither a key of its own
-// nor the platform's.
+/** Whether a calendar has the assistant: a key of its own, or the platform's allowed. */
+export const calendarHasTheAssistant = (calendar: PayerCalendar): boolean => hasAssistant({ ownKey: calendar.ownKey !== null, globalKeyAllowed: calendar.globalKeyAllowed });
+
+// A calendar as a payer, or null when it does not have the assistant.
 function payerOf(calendar: PayerCalendar): Payer | null {
-  if (!hasAssistant({ ownKey: calendar.ownKey !== null, globalKeyAllowed: calendar.globalKeyAllowed })) return null;
+  if (!calendarHasTheAssistant(calendar)) return null;
   return {
     calendarId: calendar.calendarId,
     keys: { own: calendar.ownKey ? { calendarId: calendar.calendarId, setAt: calendar.ownKey.setAt } : null, global: calendar.globalKeyAllowed },

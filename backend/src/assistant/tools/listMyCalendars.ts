@@ -11,13 +11,21 @@ import type { CallRoute, ReadTool, RouteAnswer, ToolCall, ToolDefinition } from 
 // each with the Administrator's role. It is the one tool that names no calendar. The same reading
 // tells the core, at every step, which calendars a request may name and what the person is in
 // each, so this file holds both.
+//
+// A calendar that does not have the assistant (neither an Anthropic key of its own nor the
+// platform's allowed) is listed all the same, with the mark `"assistant": false`, which the
+// others do not carry: the person sees
+// it on their screen, and Claude must be able to say why it does nothing there
+// (docs/CALENDAR_KEYS_ARCHITECTURE.md section 5). Its name and identifier go to Claude, nothing
+// it holds does. A super-user is not limited: every calendar is given as one that has it.
 
 const Input = z.object({}).strict();
 
 export const listMyCalendarsDefinition: ToolDefinition = {
   name: 'list_my_calendars',
   description:
-    'Lists the calendars of the person, each with its name, its "calendarId", which every other tool takes, and what the person is in it ("role": "admin" for its Administrator, "user" for a User). ' +
+    'Lists the calendars of the person, each with its name, its "calendarId", which every other tool takes, what the person is in it ("role": "admin" for its Administrator, "user" for a User), ' +
+    'and "assistant": false when the assistant is not available for that calendar: no tool reads or changes such a calendar. ' +
     'Use it whenever you do not know the "calendarId" of the calendar a request is about, when the person asks which calendars they have, and before a question about all of them.',
   kind: 'read',
   roles: ['admin', 'user'],
@@ -27,20 +35,21 @@ export const listMyCalendarsDefinition: ToolDefinition = {
 };
 
 // A calendar the person may name, as the core and Claude know it: nothing else of a calendar, and
-// nothing of a person.
-export type KnownCalendar = { calendarId: string; name: string; role: Role };
+// nothing of a person. `assistant` is whether the assistant may read and change it for this person.
+export type KnownCalendar = { calendarId: string; name: string; role: Role; assistant: boolean };
 
 /**
  * The calendars in the answer of either route. GET /me answers the person's accepted links, each
- * with its role. GET /calendars answers a super-user every calendar with its state and its
- * Administrator's address: the ones being deleted are left out, each of the others is given with
- * the role of the Administrator, and the address goes no further.
+ * with its role and whether it has the assistant. GET /calendars answers a super-user every
+ * calendar with its state and its Administrator's address: the ones being deleted are left out,
+ * each of the others is given with the role of the Administrator, as one the assistant works on
+ * whatever its keys, and the address goes no further.
  */
 export function calendarsIn(body: unknown): KnownCalendar[] {
   if ('superuser' in (body as object)) {
-    return (body as PersonResponse).calendars.map(({ calendarId, name, role }) => ({ calendarId, name, role }));
+    return (body as PersonResponse).calendars.map(({ calendarId, name, role, assistant }) => ({ calendarId, name, role, assistant }));
   }
-  return (body as ListCalendarsResponse).calendars.flatMap(({ calendarId, name, state }) => (state === 'active' ? [{ calendarId, name, role: 'admin' as const }] : []));
+  return (body as ListCalendarsResponse).calendars.flatMap(({ calendarId, name, state }) => (state === 'active' ? [{ calendarId, name, role: 'admin' as const, assistant: true }] : []));
 }
 
 const ME: ToolCall = { routeKey: 'GET /me', path: '/me' };
@@ -49,7 +58,11 @@ const CALENDARS: ToolCall = { routeKey: 'GET /calendars', path: '/calendars' };
 const parts: ReadTool<z.infer<typeof Input>> = {
   definition: listMyCalendarsDefinition,
   toHandler: { handler: getMe, request: () => ME, forSuperuser: { handler: listCalendars, call: CALENDARS } },
-  toModel: (body) => ({ fields: {}, list: { name: 'calendars', items: calendarsIn(body) } }),
+  // The mark is given only where the assistant is not available: a calendar without it has it.
+  toModel: (body) => ({
+    fields: {},
+    list: { name: 'calendars', items: calendarsIn(body).map(({ assistant, ...calendar }) => (assistant ? calendar : { ...calendar, assistant: false })) },
+  }),
 };
 export const listMyCalendars = parts as ReadTool;
 
