@@ -184,6 +184,9 @@ export const SOURCES = {
   // Signing out and the session kept alive are every screen's.
   'services/logout.service.ts': ENGLISH,
   'services/logout.types.ts': ENGLISH,
+  // A calendar's assistant and its keys, which no screen uses yet.
+  'services/assistant-settings.service.ts': [],
+  'services/assistant-settings.types.ts': [],
   'services/calendar-privacy.service.ts': ['calendars', 'settings'],
   'services/calendar-privacy.types.ts': ['calendars', 'settings'],
   'services/mail-settings.service.ts': ['settings'],

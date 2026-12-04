@@ -1,6 +1,6 @@
 # Shared Calendar: an Anthropic API key per calendar (plan)
 
-**Version:** v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Version:** v15 (2026-12-04): ck8, the page's services (its note). v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
 **Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v7), the design this plan builds, and
 through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
@@ -392,6 +392,43 @@ were put right); `docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1; `docs/COMMA
 routes; `me.types.ts` and `calendars.types.ts` with the new fields; `assistant.service.ts`
 answers `assistant_off` as an outcome of its own. Unit tests, and the front end's integration
 tests against the local API. `docs/FRONTEND_SERVICES.md`.
+
+**As done (2026-12-04).** Built as listed, with these points decided here:
+
+- **The new service** is `AssistantSettingsService`: five methods, `getAssistant`, `saveKey`,
+  `removeKey`, `checkKey` and `setGlobalKey`, a pair of streams each, the calendar an argument of
+  each method as in `CalendarsService`, since a super-user sets the platform's key from the
+  list of all calendars. The key a person types is checked with the shared rule, goes in the
+  one request's body, and is in no state, no result and no field of the service; the unit test
+  and the journey both look for it in what the service says.
+- **The two fields are read, not typed anew.** `MyCalendar` and `CalendarSummary` are
+  `shared/`'s and had the fields since ck2: what changed is `me.service.ts` and
+  `calendars.service.ts`, which answered fixed values and now hand on the server's; an answer
+  without the field is `unexpected`. `me.types.ts` and `calendars.types.ts` did not change.
+  The journey of a calendar's life (`frontend/tests/integration/calendars.test.ts`) expected
+  the fixed value of a calendar just created, and now the real one: the platform's key not
+  allowed, as ck3 writes a new calendar.
+- **`assistant_off`** is a reason of `send` and of `continue`, the two routes that answer it.
+  A confirmation never fails with it: a change in a calendar that lost the assistant is a
+  refused action in a reply that is a success, which the panel words with ck9.
+- **The one sentence**, as agreed in the brief: "The assistant is not available for this
+  calendar." and "L'assistente non è disponibile per questo calendario.". It is `assistantOff`
+  of `shared/src/assistant/texts`, beside the other sentences the panel says when the assistant
+  cannot answer, so it is said in the conversation's language as they are. The panel's model
+  (`frontend/src/logic/assistant.model.ts`) says it for both calls; after a `continue` it also
+  reads the conversation again, because the server ended it. No view, no `index.html` and no
+  style changed.
+
+Unit tests of the new service, the two fields, the outcome and the sentence; a journey file,
+`frontend/tests/integration/calendar-assistant.test.ts`, six tests on the second seeded
+calendar, with its page `docs/journeys/frontend/calendar-assistant.md`.
+`docs/FRONTEND_SERVICES.md` v26 (sections 21.1, 23.5, 27.5 and the new section 30);
+`frontend/CLAUDE.md`; `docs/FOLDER_STRUCTURE.md`.
+
+**The checks.** The lint, the typecheck, the unit tests and the journeys of both packages
+passed. The walk the change asks for did not run, as with ck6 and for the same reason: its
+reset fails before any screen on a Friday afternoon, when the seed can book alice four
+appointments and not five. It is owed before the release, on a day when the seed holds.
 
 ### ck9. The page's screens
 

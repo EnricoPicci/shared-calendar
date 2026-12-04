@@ -40,6 +40,10 @@ export type AssistantTexts = {
   refused: string;
   // Said when the conversation can take no more messages.
   conversationFull: string;
+  // Said where the answer would have been when no calendar can pay it, the route's
+  // `assistant_off` (docs/CALENDAR_KEYS_ARCHITECTURE.md section 8.3): the panel is hidden where
+  // this would be answered, so it is read only after a change made meanwhile.
+  assistantOff: string;
   // The opening words of a proposal's question, for the number of changes it lists.
   proposalQuestion: (changes: number) => string;
   // The labels of a proposal's two buttons.

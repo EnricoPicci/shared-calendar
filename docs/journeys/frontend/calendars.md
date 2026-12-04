@@ -111,7 +111,8 @@ test checks that the result is exactly a success with two calendars in this orde
 then "Studio Bruno", which is the server's order, by name. Each one has its seeded identifier
 and name, the state `active`, a text `createdAt`, its Administrator's address
 (`admin@example.com`, `bruno@example.com`) with the status `accepted`, a number `userCount`, and
-`assistant` `{ ownKey: false, globalKeyAllowed: true }`.
+`assistant` `{ ownKey: false, globalKeyAllowed: true }`: the seed lets both use the platform's
+Anthropic API key, and neither has a key of its own.
 The test asks only that the count is a number: the other journeys' throw-away Users come and go
 in the seeded calendars.
 
@@ -158,7 +159,9 @@ The test checks that:
 - the result is exactly a success with the calendar: an identifier of 26 characters of a ULID,
   the name `Page journey Uno`, the state `active`, a text `createdAt`, the Administrator's
   address in lower case with the status `pending`, `userCount` 0, and `assistant`
-  `{ ownKey: false, globalKeyAllowed: true }`, the value the service gives every calendar;
+  `{ ownKey: false, globalKeyAllowed: false }`: a new calendar has no key of its own and may
+  not use the platform's until a super-user allows it (`docs/ARCHITECTURE.md` section 4, "A
+  calendar's assistant");
 - the address now has an account (`idOf()` finds its identifier, which the block keeps as
   `keeperId`);
 - the super-user's list is exactly three calendars: the new one, as the creation answered it,

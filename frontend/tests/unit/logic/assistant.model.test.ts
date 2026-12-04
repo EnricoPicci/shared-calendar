@@ -189,6 +189,13 @@ describe('the assistant\'s model', () => {
       expect(sendTrouble(PAGE_TEXTS_EN, 'assistant_unavailable', 'it')).toEqual({ ...plain(ASSISTANT_TEXTS_IT.cannotAnswer.assistant_unavailable), then: 'read' });
     });
 
+    it('nobody to pay: the one sentence of shared/, in the language handed in; after a message nothing follows, after a step the conversation, which the server ended, is read again', () => {
+      expect(sendTrouble(PAGE_TEXTS_EN, 'assistant_off', 'en')).toEqual(plain('The assistant is not available for this calendar.'));
+      expect(sendTrouble(PAGE_TEXTS_EN, 'assistant_off', 'it')).toEqual(plain(ASSISTANT_TEXTS_IT.assistantOff));
+      expect(continueTrouble(PAGE_TEXTS_EN, 'assistant_off', 'en')).toEqual({ ...plain(ASSISTANT_TEXTS_EN.assistantOff), then: 'read' });
+      expect(continueTrouble(PAGE_TEXTS_EN, 'assistant_off', 'it')).toEqual({ ...plain(ASSISTANT_TEXTS_IT.assistantOff), then: 'read' });
+    });
+
     it('send: a full conversation has the sentence of shared/ and closes the field until a new one', () => {
       expect(sendTrouble(PAGE_TEXTS_EN, 'conversation_full', 'it')).toEqual({ ...plain(ASSISTANT_TEXTS_IT.conversationFull), stop: 'full' });
       expect(sendTrouble(PAGE_TEXTS_EN, 'conversation_full', 'en')).toEqual({ ...plain('This conversation is full. To continue, start a new one.'), stop: 'full' });

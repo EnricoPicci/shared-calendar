@@ -32,6 +32,8 @@ const getMe: MethodSpec<MeService> = {
     ['200 with a calendar of another role', () => json(200, { ...ME, calendars: [{ ...ME.calendars[0], role: 'owner' }] })],
     ['200 with a calendar that is none', () => json(200, { ...ME, calendars: [null] })],
     ['200 without the invitations', () => json(200, { ...ME, invitations: undefined })],
+    ['200 with a calendar that does not say whether it has the assistant', () => json(200, { ...ME, calendars: [{ ...ME.calendars[0], assistant: undefined }] })],
+    ['200 with a calendar whose assistant is no yes or no', () => json(200, { ...ME, calendars: [{ ...ME.calendars[0], assistant: 'yes' }] })],
     ['200 with an invitation without its date', () => json(200, { ...ME, invitations: [{ ...INVITATION, invitedAt: undefined }] })],
     ['201', () => json(201, ME)],
   ],

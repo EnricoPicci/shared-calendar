@@ -173,7 +173,8 @@ stays at the root.
 │   │   │                        # .types.ts), me and mail (each .service.ts, .types.ts);
 │   │   │                        # calendars.service.ts and .types.ts, a calendar's life, for a
 │   │   │                        # super-user; calendar-privacy.service.ts and .types.ts, a
-│   │   │                        # calendar's own privacy notice; the
+│   │   │                        # calendar's own privacy notice; assistant-settings.service.ts
+│   │   │                        # and .types.ts, a calendar's assistant and its keys; the
 │   │   │                        # person's language in their account (language.service.ts,
 │   │   │                        # .types.ts, straight at Cognito) and in this browser
 │   │   │                        # (language-memory.ts); the forgotten password

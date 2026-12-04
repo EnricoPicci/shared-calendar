@@ -162,7 +162,7 @@ export class MeService {
 
 // Whether a value is a calendar of the person, or an invitation: its identifier and its name are
 // strings and its role is one of the two a calendar has.
-function isLink(value: unknown): value is Omit<MyCalendar, 'assistant'> {
+function isLink(value: unknown): value is Pick<MyCalendar, 'calendarId' | 'name' | 'role'> {
   return hasString(value, 'calendarId') && hasString(value, 'name') && (value.role === 'admin' || value.role === 'user');
 }
 
@@ -175,7 +175,8 @@ export function toPerson(answer: ApiOk): PersonResponse | null {
   const detailsOk = DETAILS.every((detail) => typeof body[detail] === 'string' || body[detail] === null);
   const listsOk =
     Array.isArray(calendars) &&
-    calendars.every(isLink) &&
+    // A calendar also says whether it has the assistant; an invitation does not.
+    calendars.every((calendar) => isLink(calendar) && typeof (calendar as { assistant?: unknown }).assistant === 'boolean') &&
     Array.isArray(invitations) &&
     invitations.every((invitation) => isLink(invitation) && hasString(invitation, 'invitedAt'));
   if (answer.httpStatus !== 200 || typeof body.id !== 'string' || typeof body.email !== 'string' || typeof body.superuser !== 'boolean' || !detailsOk || !listsOk) {
@@ -189,8 +190,7 @@ export function toPerson(answer: ApiOk): PersonResponse | null {
     familyName: me.familyName,
     address: me.address,
     superuser: me.superuser,
-    // What the answer says of each calendar's assistant is not read: every calendar is taken to have it.
-    calendars: (calendars as MyCalendar[]).map(({ calendarId, name, role }) => ({ calendarId, name, role, assistant: true })),
+    calendars: (calendars as MyCalendar[]).map(({ calendarId, name, role, assistant }) => ({ calendarId, name, role, assistant })),
     invitations: (invitations as MyInvitation[]).map(({ calendarId, name, role, invitedAt }) => ({ calendarId, name, role, invitedAt })),
   };
 }

@@ -203,19 +203,29 @@ function notACalendar(): ApiFailure<'invalid_request'> {
 
 // Whether a value is one calendar as the routes answer it (docs/ARCHITECTURE.md section 4, "A
 // calendar's life"): the identifier, the name, the state, when it was created, the Administrator's
-// address, which is empty once their link is gone, with the state of their invitation, and the
-// number of Users.
+// address, which is empty once their link is gone, with the state of their invitation, the
+// number of Users, and what its assistant runs on: a key of its own, the platform's, both or
+// neither (docs/ARCHITECTURE.md section 4, "A calendar's own key").
 function isCalendarSummary(value: unknown): value is CalendarSummary {
   if (!hasString(value, 'calendarId') || !hasString(value, 'name') || !hasString(value, 'createdAt')) return false;
   if (!CALENDAR_STATES.some((state) => state === value['state']) || typeof value['userCount'] !== 'number') return false;
   const administrator = value['administrator'];
+  const assistant = value['assistant'] as { ownKey?: unknown; globalKeyAllowed?: unknown } | null | undefined;
+  if (typeof assistant?.ownKey !== 'boolean' || typeof assistant.globalKeyAllowed !== 'boolean') return false;
   return hasString(administrator, 'email') && LINK_STATES.some((state) => state === administrator['status']);
 }
 
-// One calendar with the fields of the contract and no other. What the answer says of the
-// calendar's assistant is not read: every calendar is taken to use the platform's key.
-function toSummary({ calendarId, name, state, createdAt, administrator, userCount }: CalendarSummary): CalendarSummary {
-  return { calendarId, name, state, createdAt, administrator: { email: administrator.email, status: administrator.status }, userCount, assistant: { ownKey: false, globalKeyAllowed: true } };
+// One calendar with the fields of the contract and no other.
+function toSummary({ calendarId, name, state, createdAt, administrator, userCount, assistant }: CalendarSummary): CalendarSummary {
+  return {
+    calendarId,
+    name,
+    state,
+    createdAt,
+    administrator: { email: administrator.email, status: administrator.status },
+    userCount,
+    assistant: { ownKey: assistant.ownKey, globalKeyAllowed: assistant.globalKeyAllowed },
+  };
 }
 
 // A success is checked for its status, the array under `calendars` and each of its elements.

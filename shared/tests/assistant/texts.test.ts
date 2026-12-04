@@ -168,6 +168,13 @@ describe('assistantTexts', () => {
     });
   });
 
+  // Section numbers are those of docs/CALENDAR_KEYS_ARCHITECTURE.md.
+  it('the sentence for a message nobody can pay is that of the design (8.3), in both languages, and promises nothing', () => {
+    expect(ASSISTANT_TEXTS_EN.assistantOff).toBe('The assistant is not available for this calendar.');
+    expect(assistantTexts('it').assistantOff).toBe("L'assistente non è disponibile per questo calendario.");
+    for (const language of SUPPORTED_LANGUAGES) expect(assistantTexts(language).assistantOff).not.toBe(assistantTexts(language).cannotAnswer.assistant_unavailable);
+  });
+
   it.each(SUPPORTED_LANGUAGES)('the question of %s tells one change from several, and names how many', (language) => {
     const { proposalQuestion }: AssistantTexts = assistantTexts(language);
     expect(proposalQuestion(1)).not.toMatch(/\d/);
