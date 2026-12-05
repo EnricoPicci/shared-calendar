@@ -204,6 +204,8 @@ stays at the root.
 │   │   │                        # calendars", a super-user's), calendar-name.screen.ts (the
 │   │   │                        # settings' "Calendar name"), privacy-notice.screen.ts (the
 │   │   │                        # settings' "Privacy notice of this calendar"),
+│   │   │                        # assistant-settings.model.ts, assistant-settings.screen.ts (the
+│   │   │                        # settings' "Assistant": the calendar's key and the platform's),
 │   │   │                        # calendar-privacy.screen.ts (the dialog of a calendar's notice),
 │   │   │                        # choose-password.screen.ts, forgot-password.screen.ts,
 │   │   │                        # times.ts (a time as
@@ -214,7 +216,9 @@ stays at the root.
 │   │                            # date.view.ts (two views of one screen, with what they share
 │   │                            # in availability.parts.ts); detail.view.ts, the appointment's
 │   │                            # dialog that two views mount; calendar-privacy.view.ts, the
-│   │                            # dialog of a calendar's own privacy notice; assistant.view.ts, the
+│   │                            # dialog of a calendar's own privacy notice;
+│   │                            # assistant-settings.view.ts, the settings' "Assistant";
+│   │                            # assistant.view.ts, the
 │   │                            # assistant's panel, at the bottom of every screen;
 │   │                            # password.view.ts, the change of one's own password;
 │   │                            # choose-password.view.ts, the first sign-in's new password;

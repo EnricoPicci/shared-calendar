@@ -40,19 +40,23 @@ export function session(over: Partial<Session> = {}, minutes = 15): Session {
 }
 
 // A person as GET /me answers one (docs/MULTI_CALENDAR_ARCHITECTURE.md section 9.2), named after
-// `name`: no detail typed yet and a User of one calendar, unless `over` says otherwise.
+// `name`: no detail typed yet and a User of one calendar, unless `over` says otherwise. The
+// calendar that pays the assistant outside a calendar is, unless given, the first of the person's
+// that has the assistant, and none for a super-user.
 export function personOf(name: string, over: Partial<PersonResponse> = {}): PersonResponse {
-  return {
+  const person: Omit<PersonResponse, 'assistantPayer'> = {
     id: `id-${name}`,
     email: `${name}@example.com`,
     givenName: null,
     familyName: null,
     address: null,
     superuser: false,
-    calendars: [{ calendarId: 'calendar-1', name: 'Studio', role: 'user', assistant: true }],
+    calendars: [{ calendarId: 'calendar-1', name: 'Studio', role: 'user', assistant: true, assistantOwnKey: false }],
     invitations: [],
     ...over,
   };
+  const payer = person.superuser ? undefined : person.calendars.find((calendar) => calendar.assistant);
+  return { assistantPayer: payer?.calendarId ?? null, ...person };
 }
 
 // The fetch stub's call `i`: URL and init.

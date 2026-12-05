@@ -1,7 +1,7 @@
 import { BehaviorSubject } from 'rxjs';
 import type { ShownMessage, ShownProposal } from '../../../src/logic/assistant.model';
 import type { AssistantState } from '../../../src/logic/assistant.screen';
-import { mountAssistant, type AssistantDeps } from '../../../src/views/assistant.view';
+import { mountAssistant, showPayer, type AssistantDeps } from '../../../src/views/assistant.view';
 import { find, submit, useRealPage } from './page';
 
 // The DOM test of the assistant's panel (docs/FRONTEND_ARCHITECTURE.md section 8): the real
@@ -55,6 +55,20 @@ const key = (name: string) => find('#assistant').dispatchEvent(new KeyboardEvent
 // How many calls each spy got.
 const calls = (screen: ReturnType<typeof mounted>['screen']) => Object.fromEntries(Object.entries(screen).filter(([name]) => name !== 'assistant$').map(([name, spy]) => [name, (spy as ReturnType<typeof vi.fn>).mock.calls.length]));
 const NO_CALLS = { open: 0, close: 0, toggle: 0, send: 0, confirm: 0, decline: 0, end: 0 };
+
+describe('showPayer', () => {
+  useRealPage();
+
+  it('one of the two lines under the heading is on show: the plain one, or the one of a calendar\'s own key, which names its Administrator\'s account', () => {
+    const lines = () => ['.processed', '.processed-own'].map((selector) => find(`#assistant ${selector}`).hidden);
+    expect(lines()).toEqual([false, true]);
+    showPayer(find('#assistant'), true);
+    expect(lines()).toEqual([true, false]);
+    expect(find('#assistant .processed-own').textContent).toBe("This conversation is processed by Anthropic's Claude, under the Anthropic account of this calendar's Administrator.");
+    showPayer(find('#assistant'), false);
+    expect(lines()).toEqual([false, true]);
+  });
+});
 
 describe('mountAssistant', () => {
   useRealPage();

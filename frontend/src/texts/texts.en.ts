@@ -78,7 +78,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
       about: 'After the change you are signed out, here and on every other device, and sign in again with the new password.',
       submit: 'Change password',
     },
-    reveal: { show: 'Show password', hide: 'Hide password' },
+    reveal: { show: 'Show password', hide: 'Hide password', showKey: 'Show key', hideKey: 'Hide key' },
     week: {
       previous: 'Previous week',
       today: 'Today',
@@ -174,6 +174,21 @@ export const PAGE_TEXTS_EN: PageTexts = {
       privacyLabel: 'Text',
       savePrivacy: 'Save notice',
       privacySaved: 'Notice saved.',
+      assistantHeading: 'Assistant',
+      assistantRetryLabel: "Try again to read the assistant's settings",
+      assistantKeyLabel: 'Anthropic API key',
+      assistantKeyHint: 'It starts with sk-ant-. Once saved, it is never shown again.',
+      assistantResponsible:
+        'This key belongs to an Anthropic account I answer for. I have read its data terms. Conversations of the people of this calendar, which can include what they read in their other calendars, are sent to Anthropic under this account.',
+      saveKey: 'Save the key',
+      replaceKey: 'Replace',
+      removeKey: 'Remove',
+      removeKeyQuestion: 'Remove this key? It is deleted, and cannot be read back: to use it again you will have to type it again.',
+      keepKey: 'Keep the key',
+      assistantCheckNote: 'This checks that the key is accepted, not that the account has credit.',
+      assistantGlobal: "May use the platform's key",
+      assistantGlobalIs: "May use the platform's key:",
+      assistantGlobalOnly: "Only the platform's operator can change this.",
     },
     calendarPrivacy: {
       open: 'Privacy of this calendar',
@@ -226,6 +241,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
       toggle: 'Assistant',
       end: 'New conversation',
       processed: "This conversation is processed by Anthropic's Claude.",
+      processedOwn: "This conversation is processed by Anthropic's Claude, under the Anthropic account of this calendar's Administrator.",
       message: 'Message',
       send: 'Send',
     },
@@ -318,6 +334,13 @@ export const PAGE_TEXTS_EN: PageTexts = {
       assistant_busy: 'The assistant was still at work on this conversation. The conversation has been read again: please look at it before going on.',
       proposal_not_found: 'This proposal was no longer waiting for an answer. The conversation has been read again.',
       nothing_to_continue: 'The assistant had nothing left to do. The conversation has been read again.',
+      // A change of a proposal refused because its calendar lost the assistant meanwhile
+      // (docs/CALENDAR_KEYS_ARCHITECTURE.md section 5).
+      assistant_off: 'The assistant is not available for this calendar.',
+      // A calendar's own key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 8.3): Anthropic refused the
+      // key typed, or could not be asked; nothing was saved in either case.
+      assistant_key_refused: 'Anthropic does not accept this key. Check that you copied all of it.',
+      assistant_unavailable: 'Anthropic could not be reached, so the key was not saved. Please try again in a moment.',
       // The login (docs/FRONTEND_SERVICES.md section 4.3). A wrong password and an unknown address
       // are one reason, so that the sentence does not say which accounts exist.
       invalid_credentials: 'The e-mail address or the password is not correct.',
@@ -482,6 +505,7 @@ export const PAGE_TEXTS_EN: PageTexts = {
     noAdministrator: 'No Administrator',
     users: (count) => (count === 1 ? '1 user' : `${count} users`),
     deleting: 'being deleted',
+    assistant: { own: 'Assistant: own key', both: "Assistant: own key, then the platform's", platform: "Assistant: the platform's key", off: 'Assistant: off' },
     resendLabel: (name) => `Send the invitation to the Administrator of ${name} again`,
     renameLabel: (name) => `Rename ${name}`,
     deleteLabel: (name) => `Delete ${name}`,
@@ -519,6 +543,22 @@ export const PAGE_TEXTS_EN: PageTexts = {
       range: "A whole hour, from 00:00 to 23:00, in the calendar's time zone.",
       rangeIn: (timeZone) => `A whole hour, from 00:00 to 23:00, in the calendar's time zone, ${timeZone}.`,
       refusal: 'The hour must be a whole hour from 00:00 to 23:00, such as 07:00.',
+    },
+    assistant: {
+      states: {
+        own: "The assistant answers with this calendar's own key.",
+        both: "The assistant answers with this calendar's own key and, if that key fails, with the platform's.",
+        platform: "The assistant answers in this calendar with the platform's key.",
+        off: "The assistant is not available in this calendar: save a key, or ask the platform's operator.",
+      },
+      keySet: (ending, since) => `A key is set, ending in …${ending}, since ${since}.`,
+      checks: { accepted: 'Anthropic accepts this key.', refused: 'Anthropic refuses this key: replace it.', unknown: 'The key could not be checked now.' },
+      allowed: { yes: 'yes', no: 'no' },
+      keyRefusal: (shortest, longest) => `An Anthropic API key starts with sk-ant- and has ${shortest} to ${longest} letters, digits, hyphens and underscores.`,
+      boxRefusal: 'Tick the box to save the key.',
+      keySaved: 'Key saved.',
+      keyRemoved: 'Key removed.',
+      globalSaved: 'Saved.',
     },
     privacy: {
       count: (used, most) => `${used} of ${most} characters`,

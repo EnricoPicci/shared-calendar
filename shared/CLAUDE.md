@@ -20,7 +20,8 @@ adds to the root `CLAUDE.md`, whose rules all apply here. Paths are relative to 
   `PostalAddress` and their lengths, `PROFILE_LIMITS`.
 - `src/person.ts`: a person of several calendars: `PersonId`, `UpdateMeBody` (the three details
   of `PUT /me`, the postal address a text or `null`), `PersonResponse` with the person's
-  calendars and invitations.
+  calendars (each says whether it has the assistant and a key of its own), invitations and the
+  calendar that pays the assistant outside a calendar.
 - `src/privacy.ts`: `PRIVACY_HASH` and `privacyAddress`, where the page shows the privacy notice
   and what a mail's link to it holds; and a calendar's own notice: `PRIVACY_LIMITS`,
   `PrivacyNotice` (plain text, trimmed, line ends as line feeds), `CalendarPrivacyBody` and

@@ -139,6 +139,8 @@ describe('the assistant\'s model', () => {
       const words = (error: ApiErrorCode, role: 'admin' | 'user') => proposalShown(PAGE_TEXTS_EN, refused(error), 'idle', false, role)!.actions[0]!.outcome;
       expect(words('user_busy', 'admin')).toBe('Not done. This User already has an appointment at this time.');
       expect(words('slot_taken', 'admin')).toBe('Not done. This time is full: there is no place left.');
+      // A change in a calendar that lost the assistant after the proposal was made.
+      expect(words('assistant_off', 'user')).toBe('Not done. The assistant is not available for this calendar.');
       expect(words('user_busy', 'user')).toBe('Not done. You already have an appointment at this time. To move it, change that appointment instead.');
       expect(words('slot_taken', 'user')).toBe('Not done. This time is full: there is no place left. The calendar has been refreshed: please choose another time.');
       // Every other code reads the same for both roles.

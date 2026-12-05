@@ -63,6 +63,9 @@ export const FAILURE_REASONS = [
   'assistant_busy',
   'proposal_not_found',
   'nothing_to_continue',
+  'assistant_off',
+  'assistant_key_refused',
+  'assistant_unavailable',
   'invalid_credentials',
   'too_many_attempts',
   'password_reset_required',
@@ -247,12 +250,19 @@ export type CalendarsTexts = {
 // Administrator's invitation sent again, and what is said once it went; a creation the server
 // failed; the question before a deletion, and before a deletion is started again; and the words of
 // the name's rule, with the shared rule's longest.
+// The four states of a calendar's assistant (docs/CALENDAR_KEYS_ARCHITECTURE.md section 3.2): a
+// key of its own alone, its own and then the platform's, the platform's alone, neither.
+export type AssistantKeys = 'own' | 'both' | 'platform' | 'off';
+
 export type AllCalendarsTexts = {
   none: string;
   administrator: (email: string, status: string) => string;
   noAdministrator: string;
   users: (count: number) => string;
   deleting: string;
+  // Which keys the calendar's assistant answers with, by the four states of a calendar
+  // (docs/CALENDAR_KEYS_ARCHITECTURE.md section 3.2).
+  assistant: Record<AssistantKeys, string>;
   resendLabel: (name: string) => string;
   renameLabel: (name: string) => string;
   deleteLabel: (name: string) => string;
@@ -283,6 +293,21 @@ export type SettingsTexts = {
   // The calendar's own privacy notice: how many characters the text holds of those it may, and
   // why a text was not sent.
   privacy: { count: (used: number, most: number) => string; refusal: (most: number) => string };
+  // The part "Assistant": what the calendar's state means, in one sentence; the key that is set,
+  // by its last characters and the day it was saved; what Anthropic said of it; whether the
+  // platform's key may be used, in a word; why a key was not sent, with the lengths a key may
+  // have, and why not without the box; and what is said after each change.
+  assistant: {
+    states: Record<AssistantKeys, string>;
+    keySet: (ending: string, since: string) => string;
+    checks: { accepted: string; refused: string; unknown: string };
+    allowed: { yes: string; no: string };
+    keyRefusal: (shortest: number, longest: number) => string;
+    boxRefusal: string;
+    keySaved: string;
+    keyRemoved: string;
+    globalSaved: string;
+  };
 };
 
 // "Availability": the types, the weekly patterns and the refusals of a window's fields, which a
@@ -418,7 +443,7 @@ export type HtmlTexts = {
   password: { heading: string; current: string; newPassword: string; newPasswordAgain: string; about: string; submit: string };
   // The button beside every password field, named by what a press does: it shows the password, or
   // hides it again.
-  reveal: { show: string; hide: string };
+  reveal: { show: string; hide: string; showKey: string; hideKey: string };
   // The week: its toolbar, the banner of a move (a sentence around the appointment moved), the
   // line of the time zone (a sentence around the zone's name), a time that is full for a User, and
   // a time the User is busy in another calendar.
@@ -519,6 +544,21 @@ export type HtmlTexts = {
     privacyLabel: string;
     savePrivacy: string;
     privacySaved: string;
+    // The part about the calendar's assistant: its key and whether the platform's may be used.
+    assistantHeading: string;
+    assistantRetryLabel: string;
+    assistantKeyLabel: string;
+    assistantKeyHint: string;
+    assistantResponsible: string;
+    saveKey: string;
+    replaceKey: string;
+    removeKey: string;
+    removeKeyQuestion: string;
+    keepKey: string;
+    assistantCheckNote: string;
+    assistantGlobal: string;
+    assistantGlobalIs: string;
+    assistantGlobalOnly: string;
   };
   // A calendar's own privacy notice as its people read it: the button that opens it, under a
   // screen of the calendar and on an invitation, which is also the dialog's title, and what the
@@ -559,7 +599,9 @@ export type HtmlTexts = {
     changePattern: string;
     confirmTitle: string;
   };
-  assistant: { toggle: string; end: string; processed: string; message: string; send: string };
+  // `processed` is the line under the heading; `processedOwn` is that line when the conversation
+  // is paid with a calendar's own key.
+  assistant: { toggle: string; end: string; processed: string; processedOwn: string; message: string; send: string };
   detail: { title: string; when: string; type: string; forUser: string; saveNote: string; cancelAppointment: string };
 };
 

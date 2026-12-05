@@ -113,11 +113,11 @@ describe.skipIf(process.env.RUN_INTEGRATION !== '1')('the assistant of a calenda
     expect(await api('GET', ASSISTANT, brunoToken)).toEqual(withNothing);
     expect(await storedSetting()).toBe(false);
 
-    expect(await calendarsOfMe(brunoToken)).toEqual([{ calendarId: B, name: SECOND_CALENDAR.name, role: 'admin', assistant: false }]);
+    expect(await calendarsOfMe(brunoToken)).toEqual([{ calendarId: B, name: SECOND_CALENDAR.name, role: 'admin', assistant: false, assistantOwnKey: false }]);
     // alice is a User of both calendars: the first still has the assistant.
     expect(await calendarsOfMe(aliceToken)).toEqual([
-      { calendarId: FIRST_CALENDAR.id, name: FIRST_CALENDAR.name, role: 'user', assistant: true },
-      { calendarId: B, name: SECOND_CALENDAR.name, role: 'user', assistant: false },
+      { calendarId: FIRST_CALENDAR.id, name: FIRST_CALENDAR.name, role: 'user', assistant: true, assistantOwnKey: false },
+      { calendarId: B, name: SECOND_CALENDAR.name, role: 'user', assistant: false, assistantOwnKey: false },
     ]);
     expect(await listedAssistant()).toEqual({ ownKey: false, globalKeyAllowed: false });
     expect(await api('GET', calendarPath('/assistant', FIRST_CALENDAR), adminToken)).toEqual({
@@ -130,7 +130,7 @@ describe.skipIf(process.env.RUN_INTEGRATION !== '1')('the assistant of a calenda
     expect(await allow(true)).toEqual(withPlatformKey);
     expect(await api('GET', ASSISTANT, brunoToken)).toEqual(withPlatformKey);
     expect(await storedSetting()).toBe(true);
-    expect(await calendarsOfMe(brunoToken)).toEqual([{ calendarId: B, name: SECOND_CALENDAR.name, role: 'admin', assistant: true }]);
+    expect(await calendarsOfMe(brunoToken)).toEqual([{ calendarId: B, name: SECOND_CALENDAR.name, role: 'admin', assistant: true, assistantOwnKey: false }]);
     expect(await listedAssistant()).toEqual({ ownKey: false, globalKeyAllowed: true });
   });
 });
@@ -225,7 +225,7 @@ describe.skipIf(process.env.RUN_INTEGRATION !== '1')('a key of the calendar’s 
 
   it('5. with a key of its own the calendar keeps the assistant when the super-user turns the platform’s key off', async () => {
     expect(await allow(false)).toEqual(withKey('Ab12', false));
-    expect(await calendarsOfMe(brunoToken)).toEqual([{ calendarId: B, name: SECOND_CALENDAR.name, role: 'admin', assistant: true }]);
+    expect(await calendarsOfMe(brunoToken)).toEqual([{ calendarId: B, name: SECOND_CALENDAR.name, role: 'admin', assistant: true, assistantOwnKey: true }]);
     expect(await listedAssistant()).toEqual({ ownKey: true, globalKeyAllowed: false });
   });
 
@@ -251,7 +251,7 @@ describe.skipIf(process.env.RUN_INTEGRATION !== '1')('a key of the calendar’s 
     expect(await keyIsStored(B)).toBe(false);
     expect(await storedKey()).toBeUndefined();
     expect(await stateOf(brunoToken)).toEqual({ state: 'none' });
-    expect(await calendarsOfMe(brunoToken)).toEqual([{ calendarId: B, name: SECOND_CALENDAR.name, role: 'admin', assistant: false }]);
+    expect(await calendarsOfMe(brunoToken)).toEqual([{ calendarId: B, name: SECOND_CALENDAR.name, role: 'admin', assistant: false, assistantOwnKey: false }]);
     expect(await api('DELETE', KEY, superToken)).toEqual(withNothing);
   });
 

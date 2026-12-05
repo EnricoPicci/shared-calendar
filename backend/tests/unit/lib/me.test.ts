@@ -33,13 +33,13 @@ afterEach(() => {
 
 describe('readMe', () => {
   it('a person with no link: the identifier, the address, the three details, no calendar and no invitation', async () => {
-    await expect(readMe(ada)).resolves.toEqual({ id: ADA, email: 'ada@example.com', ...DETAILS, superuser: false, calendars: [], invitations: [] });
+    await expect(readMe(ada)).resolves.toEqual({ id: ADA, email: 'ada@example.com', ...DETAILS, superuser: false, calendars: [], invitations: [], assistantPayer: null });
     expect(people.cognito.commandCalls(AdminGetUserCommand).map((call) => call.args[0].input)).toEqual([{ UserPoolId: USER_POOL, Username: ADA }]);
   });
 
   it('answers null for each detail not typed yet, and no language', async () => {
     people.add(ADA, 'ada@example.com', { locale: 'it' });
-    await expect(readMe(ada)).resolves.toEqual({ id: ADA, email: 'ada@example.com', givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [] });
+    await expect(readMe(ada)).resolves.toEqual({ id: ADA, email: 'ada@example.com', givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [], assistantPayer: null });
   });
 
   it('the accepted links are calendars, the pending ones invitations; a declined link is in neither', async () => {
@@ -55,8 +55,8 @@ describe('readMe', () => {
     );
     const me = await readMe(ada);
     expect(me.calendars).toEqual([
-      { calendarId: ATELIER, name: 'Atelier', role: 'admin', assistant: true },
-      { calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true },
+      { calendarId: ATELIER, name: 'Atelier', role: 'admin', assistant: true, assistantOwnKey: false },
+      { calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true, assistantOwnKey: false },
     ]);
     expect(me.invitations).toEqual([{ calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt }]);
   });
@@ -97,7 +97,7 @@ describe('readMe', () => {
     expect((await readMe(ada)).invitations.map((invitation) => invitation.calendarId)).toEqual([BOTTEGA, CLOSING, STUDIO]);
   });
 
-  it('each calendar says whether it has the assistant: a key of its own or the platform\'s allowed, and nothing of the key', async () => {
+  it('each calendar says whether it has the assistant, a key of its own or the platform\'s allowed, and whether the key is its own; nothing else of the key', async () => {
     const key = { endsWith: 'wxyz', setAt: LINK_TIMES.invitedAt, setBy: { id: BOB, role: 'admin' }, responsibleAt: LINK_TIMES.invitedAt };
     seed(
       { ...calendarItem(STUDIO, 'Studio', BOB), globalKeyAllowed: false },
@@ -109,11 +109,26 @@ describe('readMe', () => {
     );
     const me = await readMe(ada);
     expect(me.calendars).toEqual([
-      { calendarId: ATELIER, name: 'Atelier', role: 'user', assistant: true },
-      { calendarId: BOTTEGA, name: 'Bottega', role: 'user', assistant: true },
-      { calendarId: STUDIO, name: 'Studio', role: 'user', assistant: false },
+      { calendarId: ATELIER, name: 'Atelier', role: 'user', assistant: true, assistantOwnKey: true },
+      { calendarId: BOTTEGA, name: 'Bottega', role: 'user', assistant: true, assistantOwnKey: false },
+      { calendarId: STUDIO, name: 'Studio', role: 'user', assistant: false, assistantOwnKey: false },
     ]);
     expect(JSON.stringify(me)).not.toContain('wxyz');
+  });
+
+  it('the calendar that pays outside a calendar is the one joined first among those that have the assistant, whatever the names; none when none has it', async () => {
+    seed(
+      { ...calendarItem(ATELIER, 'Atelier', BOB), globalKeyAllowed: true },
+      { ...calendarItem(BOTTEGA, 'Bottega', BOB), globalKeyAllowed: false },
+      { ...calendarItem(STUDIO, 'Studio', BOB), globalKeyAllowed: true },
+      ...linkItems(ATELIER, ADA, 'user', 'accepted').map((item) => ({ ...item, acceptedAt: '2026-11-03T10:00:00.000Z' })),
+      ...linkItems(BOTTEGA, ADA, 'user', 'accepted').map((item) => ({ ...item, acceptedAt: '2026-11-01T10:00:00.000Z' })),
+      ...linkItems(STUDIO, ADA, 'user', 'accepted').map((item) => ({ ...item, acceptedAt: '2026-11-02T10:00:00.000Z' })),
+    );
+    // Bottega was joined first and has no assistant: Studio, joined next, pays.
+    await expect(readMe(ada)).resolves.toMatchObject({ assistantPayer: STUDIO });
+    seed({ ...calendarItem(STUDIO, 'Studio', BOB), globalKeyAllowed: false }, { ...calendarItem(ATELIER, 'Atelier', BOB), globalKeyAllowed: false });
+    await expect(readMe(ada)).resolves.toMatchObject({ assistantPayer: null });
   });
 
   it('a link whose calendar is missing or being deleted is left out', async () => {
@@ -127,7 +142,7 @@ describe('readMe', () => {
       ...linkItems(GONE, ADA, 'user', 'pending'),
     );
     const me = await readMe(ada);
-    expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true }]);
+    expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true, assistantOwnKey: false }]);
     expect(me.invitations).toEqual([]);
   });
 
@@ -143,6 +158,7 @@ describe('readMe', () => {
       superuser: true,
       calendars: [],
       invitations: [],
+      assistantPayer: null,
     });
     expect(table.ddb.calls()).toHaveLength(0);
   });

@@ -81,7 +81,9 @@ sheet load on their own when those files are touched (`.claude/rules/frontend-vi
   the forgotten password's two steps, both page-wide; `mail.screen.ts`,
   the week's "E-mail…" dialog; `daily-mail.screen.ts`, the settings' "Daily e-mail";
   `calendar-name.screen.ts`, the settings' "Calendar name"; `privacy-notice.screen.ts`, the
-  settings' "Privacy notice of this calendar"; `calendar-privacy.screen.ts`, the dialog that
+  settings' "Privacy notice of this calendar"; `assistant-settings.screen.ts` with
+  `assistant-settings.model.ts`, the settings' "Assistant" (the calendar's own key, never kept in
+  a state, and whether it may use the platform's); `calendar-privacy.screen.ts`, the dialog that
   shows a calendar's own notice).
 - `scripts/` (Node, outside the browser's lint rules): `bundle.mjs`, `build.mjs`, `dev.mjs` with
   `lan.mjs`, its deciding part for `--lan` (tested in `tests/unit/scripts/`),

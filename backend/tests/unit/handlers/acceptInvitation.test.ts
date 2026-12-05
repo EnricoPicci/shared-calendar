@@ -56,8 +56,9 @@ describe('acceptInvitation handler', () => {
       email: 'ada@example.com',
       ...DETAILS,
       superuser: false,
-      calendars: [{ calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true }],
+      calendars: [{ calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true, assistantOwnKey: false }],
       invitations: [{ calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt }],
+      assistantPayer: STUDIO,
     });
     for (const item of stored(STUDIO, ADA)) expect(item).toMatchObject({ state: 'accepted', acceptedAt: NOW, declinedAt: null, invitedAt: LINK_TIMES.invitedAt, role: 'user' });
   });
@@ -66,7 +67,7 @@ describe('acceptInvitation handler', () => {
     seed(...linkItems(BOTTEGA, ADA, 'admin', 'pending'));
     const response = await answer(BOTTEGA);
     expect(response.statusCode).toBe(200);
-    expect(body(response).calendars).toEqual([{ calendarId: BOTTEGA, name: 'Bottega', role: 'admin', assistant: true }]);
+    expect(body(response).calendars).toEqual([{ calendarId: BOTTEGA, name: 'Bottega', role: 'admin', assistant: true, assistantOwnKey: false }]);
   });
 
   it.each([

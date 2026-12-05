@@ -84,7 +84,7 @@ const declinePath = (calendarId: string) => `/me/invitations/${calendarId}/decli
 // A link as GET /me answers it; an accepted one, a calendar of the person, also says that the
 // calendar has the assistant, which both seeded calendars do.
 const linkTo = (calendar: { id: string; name: string }, role: 'admin' | 'user') => ({ calendarId: calendar.id, name: calendar.name, role });
-const calendarAs = (calendar: { id: string; name: string }, role: 'admin' | 'user') => ({ ...linkTo(calendar, role), assistant: true });
+const calendarAs = (calendar: { id: string; name: string }, role: 'admin' | 'user') => ({ ...linkTo(calendar, role), assistant: true, assistantOwnKey: false });
 
 // The invitations a calendar has counted today, read straight in the local table `mail`; 0 when it
 // has counted none.
@@ -281,8 +281,8 @@ it('6. /hello as a person with no first name and no calendar says a new person',
 // Explained in simple words in docs/journeys/backend/profiles.md.
 describe('profiles', () => {
   const INVITED = 'profile-invited';
-  const first = (role: 'admin' | 'user') => ({ calendarId: FIRST_CALENDAR.id, name: FIRST_CALENDAR.name, role, assistant: true });
-  const second = (role: 'admin' | 'user') => ({ calendarId: SECOND_CALENDAR.id, name: SECOND_CALENDAR.name, role, assistant: true });
+  const first = (role: 'admin' | 'user') => ({ calendarId: FIRST_CALENDAR.id, name: FIRST_CALENDAR.name, role, assistant: true, assistantOwnKey: false });
+  const second = (role: 'admin' | 'user') => ({ calendarId: SECOND_CALENDAR.id, name: SECOND_CALENDAR.name, role, assistant: true, assistantOwnKey: false });
 
   beforeAll(() => removePersonIfPresent(INVITED));
   afterAll(() => removePersonIfPresent(INVITED));
@@ -299,6 +299,7 @@ describe('profiles', () => {
       superuser: false,
       calendars: [first('user'), second('user')],
       invitations: [],
+      assistantPayer: FIRST_CALENDAR.id,
     });
   });
 
@@ -314,6 +315,7 @@ describe('profiles', () => {
       superuser: false,
       calendars: [first('admin')],
       invitations: [],
+      assistantPayer: FIRST_CALENDAR.id,
     });
     const asBruno = await api('GET', '/me', await signIn(BRUNO, BRUNO_PASSWORD));
     expect(asBruno.body).toMatchObject({ email: BRUNO, superuser: false, calendars: [second('admin')], invitations: [] });
@@ -331,6 +333,7 @@ describe('profiles', () => {
       superuser: true,
       calendars: [],
       invitations: [],
+      assistantPayer: null,
     });
   });
 
@@ -348,13 +351,14 @@ describe('profiles', () => {
       superuser: false,
       calendars: [],
       invitations: [{ ...linkTo(FIRST_CALENDAR, 'user'), invitedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) }],
+      assistantPayer: null,
     });
   });
 
   it('a person with no link: GET /me answers them with no calendar, and a route of the calendar is 404 calendar_not_found', async () => {
     const me = await api('GET', '/me', newPersonToken);
     expect(me.status).toBe(200);
-    expect(me.body).toEqual({ id: newPerson.id, email: newPerson.email, givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [] });
+    expect(me.body).toEqual({ id: newPerson.id, email: newPerson.email, givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [], assistantPayer: null });
 
     const notFound = { status: 404, body: { error: 'calendar_not_found', message: 'No calendar with this identifier' } };
     expect(await api('GET', calendarPath('/settings'), newPersonToken)).toEqual(notFound);
@@ -576,6 +580,7 @@ describe('an invitation accepted, and one declined', () => {
       superuser: false,
       calendars: [],
       invitations: [{ ...linkTo(FIRST_CALENDAR, 'user'), invitedAt }],
+      assistantPayer: null,
     });
 
     // A pending link opens nothing.
@@ -605,6 +610,7 @@ describe('an invitation accepted, and one declined', () => {
       superuser: false,
       calendars: [],
       invitations: [{ ...linkTo(FIRST_CALENDAR, 'user'), invitedAt }],
+      assistantPayer: null,
     };
     expect(stored.body).toEqual(me);
     expect((await api('GET', '/me', acceptsToken)).body).toEqual(me);
@@ -616,7 +622,7 @@ describe('an invitation accepted, and one declined', () => {
   it('accepting answers 200 with the calendar among calendars; the calendar opens to the person as a User; the Administrator\'s list shows the details and acceptedAt', async () => {
     const accepted = await api('POST', acceptPath(FIRST_CALENDAR.id), acceptsToken);
     expect(accepted.status).toBe(200);
-    const me = { id: acceptsId, email: acceptsEmail, ...DETAILS, superuser: false, calendars: [calendarAs(FIRST_CALENDAR, 'user')], invitations: [] };
+    const me = { id: acceptsId, email: acceptsEmail, ...DETAILS, superuser: false, calendars: [calendarAs(FIRST_CALENDAR, 'user')], invitations: [], assistantPayer: FIRST_CALENDAR.id };
     expect(accepted.body).toEqual(me);
     expect((await api('GET', '/me', acceptsToken)).body).toEqual(me);
 
@@ -655,7 +661,7 @@ describe('an invitation accepted, and one declined', () => {
 
     const declined = await api('POST', declinePath(FIRST_CALENDAR.id), token);
     expect(declined.status).toBe(200);
-    const me = { id, email: declinesEmail, ...DETAILS, superuser: false, calendars: [], invitations: [] };
+    const me = { id, email: declinesEmail, ...DETAILS, superuser: false, calendars: [], invitations: [], assistantPayer: null };
     expect(declined.body).toEqual(me);
     expect((await api('GET', '/me', token)).body).toEqual(me);
 
@@ -713,7 +719,7 @@ describe('an invitation accepted, and one declined', () => {
 
     // The Administrator sees a pending row again, with no detail; the person sees the invitation.
     expect(await listedRow(FIRST_CALENDAR.id, adminToken, declinesEmail)).toEqual({ userId: id, email: declinesEmail, invitedAt: invitedAgainAt, status: 'pending' });
-    const waiting = { id, email: declinesEmail, ...DETAILS, superuser: false, calendars: [], invitations: [{ ...linkTo(FIRST_CALENDAR, 'user'), invitedAt: invitedAgainAt }] };
+    const waiting = { id, email: declinesEmail, ...DETAILS, superuser: false, calendars: [], invitations: [{ ...linkTo(FIRST_CALENDAR, 'user'), invitedAt: invitedAgainAt }], assistantPayer: null };
     expect(await api('GET', '/me', token)).toEqual({ status: 200, body: waiting });
     expect(await api('GET', calendarPath('/settings'), token)).toEqual(CALENDAR_NOT_FOUND);
 
@@ -727,7 +733,7 @@ describe('an invitation accepted, and one declined', () => {
     const noAddress = { ...waiting, address: null };
     expect(await api('PUT', '/me', token, { givenName, familyName, address: null })).toEqual({ status: 200, body: noAddress });
     const accepted = await api('POST', acceptPath(FIRST_CALENDAR.id), token);
-    expect(accepted).toEqual({ status: 200, body: { ...noAddress, calendars: [calendarAs(FIRST_CALENDAR, 'user')], invitations: [] } });
+    expect(accepted).toEqual({ status: 200, body: { ...noAddress, calendars: [calendarAs(FIRST_CALENDAR, 'user')], invitations: [], assistantPayer: FIRST_CALENDAR.id } });
     expect(await listedRow(FIRST_CALENDAR.id, adminToken, declinesEmail)).toMatchObject({ status: 'accepted', givenName, familyName, address: null });
     expect((await api('GET', calendarPath('/settings'), token)).status).toBe(200);
     const acceptedLink = { state: 'accepted', invitedAt: invitedAgainAt, acceptedAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) as unknown, declinedAt: null };
@@ -838,12 +844,13 @@ describe('a person invited by two calendars has one account, and the two answers
       superuser: false,
       calendars: [],
       invitations: [invitation(FIRST_CALENDAR), invitation(SECOND_CALENDAR)],
+      assistantPayer: null,
     });
 
     expect((await api('PUT', '/me', token, DETAILS)).status).toBe(200);
     const accepted = await api('POST', acceptPath(SECOND_CALENDAR.id), token);
     expect(accepted.status).toBe(200);
-    expect(accepted.body).toEqual({ id, email, ...DETAILS, superuser: false, calendars: [calendarAs(SECOND_CALENDAR, 'user')], invitations: [invitation(FIRST_CALENDAR)] });
+    expect(accepted.body).toEqual({ id, email, ...DETAILS, superuser: false, calendars: [calendarAs(SECOND_CALENDAR, 'user')], invitations: [invitation(FIRST_CALENDAR)], assistantPayer: SECOND_CALENDAR.id });
     expect((await linkItems(FIRST_CALENDAR.id, id))[0]).toMatchObject({ state: 'pending', acceptedAt: null });
     expect((await linkItems(SECOND_CALENDAR.id, id))[0]).toMatchObject({ state: 'accepted' });
   });
@@ -1223,7 +1230,7 @@ describe('a User leaving a calendar', () => {
 
     const left = await api('DELETE', leavePath(FIRST_CALENDAR.id), token);
     expect(left.status).toBe(200);
-    expect(left.body).toEqual({ id: person.id, email: person.email, ...detailsOf(BOTH), superuser: false, calendars: [calendarAs(SECOND_CALENDAR, 'user')], invitations: [] });
+    expect(left.body).toEqual({ id: person.id, email: person.email, ...detailsOf(BOTH), superuser: false, calendars: [calendarAs(SECOND_CALENDAR, 'user')], invitations: [], assistantPayer: SECOND_CALENDAR.id });
     expect(await api('GET', '/me', token)).toEqual(left);
 
     // The calendar is closed to them at once, and its Administrator's list has no row of them.

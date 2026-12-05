@@ -72,7 +72,7 @@ const CALENDAR = '01M6DMBE00CA1ENDAR00000001';
 const personOf = (name: string, over: Partial<PersonResponse> = {}): PersonResponse => bare(name, { givenName: 'Given', familyName: 'Family', address: 'Street 1', ...over });
 const inCalendar = (email: string): MeResult => ({
   status: 'success',
-  me: personOf(email.split('@')[0]!, { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: email.startsWith('admin') ? 'admin' : 'user', assistant: true }] }),
+  me: personOf(email.split('@')[0]!, { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: email.startsWith('admin') ? 'admin' : 'user', assistant: true, assistantOwnKey: false }] }),
 });
 
 const ALICE = session();
@@ -504,7 +504,7 @@ describe('runShell', () => {
   // Administrator or a User of one calendar.
   const tokensFor = (name: string, role: 'admin' | 'user', exp = EXP) => {
     const accessToken = jwt({ sub: `id-${name}`, username: `id-${name}`, exp });
-    arrivals.set(`Bearer ${accessToken}`, personOf(name, { calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role, assistant: true }] }));
+    arrivals.set(`Bearer ${accessToken}`, personOf(name, { calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role, assistant: true, assistantOwnKey: false }] }));
     return cognitoTokens({ AccessToken: accessToken, IdToken: 'id-token', RefreshToken: 'refresh-token' });
   };
 
@@ -2042,11 +2042,12 @@ describe('the navigation', () => {
     });
     const MAIL_SETTINGS_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/mail/settings';
     const PRIVACY_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/privacy';
+    const ASSISTANT_URL = 'http://api.test/calendars/01M6DMBE00CA1ENDAR00000001/assistant';
     // The requests of the calendar's settings and the screens around them: the daily e-mail's
-    // part and the part of the calendar's privacy notice each read beside them, said in their
-    // own tests.
+    // part, the part of the calendar's privacy notice and the part of its assistant each read
+    // beside them, said in their own tests.
     const ofMail = (url: string) => url === MAIL_SETTINGS_URL;
-    const beside = (url: string) => ofMail(url) || url === PRIVACY_URL;
+    const beside = (url: string) => ofMail(url) || url === PRIVACY_URL || url.startsWith(ASSISTANT_URL);
     const calls = () => (fetchMock.mock.calls as [string, RequestInit][]).filter(([url]) => url.startsWith(CONFIG.apiUrl) && !beside(url));
     const settingsCalls = () => apiCalls().filter(([url]) => !beside(url!));
     const at = (hash: string) => window.history.replaceState(null, '', `${window.location.pathname}${hash}`);
@@ -2063,7 +2064,7 @@ describe('the navigation', () => {
       return made;
     };
 
-    it('the Administrator on #/settings: the address stays, its link is the one marked, the three requests are the settings, the daily e-mail\'s and the privacy notice\'s with the person\'s token, and the form holds them', async () => {
+    it('the Administrator on #/settings: the address stays, its link is the one marked, the four requests are the settings, the daily e-mail\'s, the privacy notice\'s and the assistant\'s with the person\'s token, and the form holds them', async () => {
       at('#/calendars/01M6DMBE00CA1ENDAR00000001/settings');
       fetchMock.mockResolvedValueOnce(json(200, stored()));
       mounted(ADMIN);
@@ -2075,7 +2076,7 @@ describe('the navigation', () => {
       expect(form().hidden).toBe(true);
 
       await shown();
-      expect(apiCalls()).toEqual([[SETTINGS_URL, BEARER], [MAIL_SETTINGS_URL, BEARER], [PRIVACY_URL, BEARER]]);
+      expect(apiCalls()).toEqual([[SETTINGS_URL, BEARER], [MAIL_SETTINGS_URL, BEARER], [PRIVACY_URL, BEARER], [ASSISTANT_URL, BEARER]]);
       expect(calls()[0]![1].method).toBe('GET');
       expect(['cancellationNoticeHours', 'minBookingNoticeHours', 'bookingHorizonDays', 'maxFutureAppointmentsPerUser'].map((name) => field(name).value)).toEqual(['24', '0', '56', '']);
       expect([field('noLimit').checked, field('maxFutureAppointmentsPerUser').disabled]).toEqual([true, true]);
@@ -3934,6 +3935,7 @@ describe('the person\'s language', () => {
 
 // The calendar on screen (docs/MULTI_CALENDAR_ARCHITECTURE.md section 13): the address names it,
 // GET /me says whether it is the person's and with which role.
+// Test names: section numbers are those of docs/CALENDAR_KEYS_ARCHITECTURE.md.
 describe('the calendar on screen', () => {
   useRealPage();
 
@@ -3949,8 +3951,8 @@ describe('the calendar on screen', () => {
     me: personOf('alice', {
       email,
       calendars: [
-        { calendarId: BRUNO, name: 'Studio Bruno', role: 'admin', assistant: true },
-        { calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true },
+        { calendarId: BRUNO, name: 'Studio Bruno', role: 'admin', assistant: true, assistantOwnKey: false },
+        { calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true, assistantOwnKey: false },
       ],
     }),
   });
@@ -3994,7 +3996,7 @@ describe('the calendar on screen', () => {
   it('a name with markup is shown as text', () => {
     const { calendarName } = mounted(ALICE, undefined, undefined, (email) => ({
       status: 'success',
-      me: personOf('alice', { email, calendars: [{ calendarId: CALENDAR, name: '<script>window.hacked = true</script>', role: 'user', assistant: true }] }),
+      me: personOf('alice', { email, calendars: [{ calendarId: CALENDAR, name: '<script>window.hacked = true</script>', role: 'user', assistant: true, assistantOwnKey: false }] }),
     }));
     expect([calendarName.textContent, calendarName.children.length]).toEqual(['<script>window.hacked = true</script>', 0]);
   });
@@ -4004,7 +4006,7 @@ describe('the calendar on screen', () => {
     const { calendarName, role } = mounted(ALICE, undefined, undefined, inTwo);
     expect([calendarName.textContent, role.textContent, window.location.hash, find('#settings').hidden]).toEqual(['Studio Bruno', 'Administrator', `#/calendars/${BRUNO}/settings`, false]);
     expect(links().map((a) => a.textContent)).toEqual(['Week', 'Settings', 'Users', 'Availability', 'My details', 'Password']);
-    expect(viewsAsked()).toEqual([`/calendars/${BRUNO}/settings`, `/calendars/${BRUNO}/mail/settings`, `/calendars/${BRUNO}/privacy`]);
+    expect(viewsAsked()).toEqual([`/calendars/${BRUNO}/settings`, `/calendars/${BRUNO}/mail/settings`, `/calendars/${BRUNO}/privacy`, `/calendars/${BRUNO}/assistant`]);
   });
 
   it('a screen of the other role in the address of a calendar: the first screen of the person\'s role there', () => {
@@ -4234,17 +4236,17 @@ describe('the calendar on screen', () => {
   });
 
   it('one calendar and an invitation waiting: "Calendars", not the calendar', () => {
-    mounted(ALICE, undefined, undefined, (email) => ({ status: 'success', me: personOf('alice', { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true }], invitations: [INVITATION] }) }));
+    mounted(ALICE, undefined, undefined, (email) => ({ status: 'success', me: personOf('alice', { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true, assistantOwnKey: false }], invitations: [INVITATION] }) }));
     expect(window.location.hash).toBe('#/calendars');
     expect(standIn()).toEqual([false, '', '', ['Studio Ada'], ['Studio Bruno']]);
   });
 
-  it('a person in no calendar, with an invitation waiting: "Calendars" with their address and "Sign out", the invitation, the sentence that they are in none, the panel, no request of a calendar', () => {
+  it('a person in no calendar, with an invitation waiting: "Calendars" with their address and "Sign out", the invitation, the sentence that they are in none, no panel, since no calendar would pay their messages, no request of a calendar', () => {
     at(`#/calendars/${BRUNO}/week`);
     const { frame, username, calendarName, role, signOut, store, loginRoot } = mounted(ALICE, undefined, undefined, (email) => (email.startsWith('admin') ? inCalendar(email) : inNone(email)));
     expect([frame.hidden, username.textContent, calendarName.textContent, role.textContent, window.location.hash]).toEqual([false, 'alice@example.com', '', '', '#/calendars']);
     expect(standIn()).toEqual([false, '', PAGE_TEXTS_EN.calendars.none, [], ['Studio Bruno']]);
-    expect([outsideLinks(), find('#assistant').hidden, find('#week').hidden, apiCalls()]).toEqual([marked('#/calendars'), false, true, []]);
+    expect([outsideLinks(), find('#assistant').hidden, find('#week').hidden, apiCalls()]).toEqual([marked('#/calendars'), true, true, []]);
     signOut.click();
     expect([loginRoot.hidden, frame.hidden]).toEqual([false, true]);
     expect(standIn()).toEqual([true, '', '', [], []]);
@@ -4296,7 +4298,7 @@ describe('the calendar on screen', () => {
     mounted(ALICE, undefined, undefined, inNone);
     find('#calendars .invitations .accept').click();
     expect(desk.answerInvitation.mock.calls).toEqual([[BRUNO, 'accept']]);
-    const joined = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: true }] });
+    const joined = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: true, assistantOwnKey: false }] });
     desk.answer = joined;
     desk.answered$.next({ status: 'success', calendarId: BRUNO, answer: 'accept', me: joined });
     // The person stays on "Calendars", which shows what is theirs from then on.
@@ -4327,7 +4329,7 @@ describe('the calendar on screen', () => {
     ask().click();
     find('#calendars dialog.leave .submit').click();
     expect(desk.leaveCalendar.mock.calls).toEqual([[CALENDAR]]);
-    const left = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'admin', assistant: true }] });
+    const left = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'admin', assistant: true, assistantOwnKey: false }] });
     desk.answer = left;
     desk.left$.next({ status: 'success', calendarId: CALENDAR, me: left });
     expect(dialog.open).toBe(false);
@@ -4379,7 +4381,7 @@ describe('the calendar on screen', () => {
     expect(html()).not.toContain('for a developer');
     // The arrival's read, then the screen's own.
     expect(reads()).toBe(2);
-    desk.answer = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true }] });
+    desk.answer = personOf('alice', { email: 'alice@example.com', calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true, assistantOwnKey: false }] });
     find('#calendars .retry').click();
     expect(standIn()).toEqual([false, '', '', ['Studio Ada'], []]);
     // What the read said is known from then on: the calendar can be entered.
@@ -4465,7 +4467,7 @@ describe('the calendar on screen', () => {
   });
 
   describe('"Your details", before anything else', () => {
-    const lacking = (over: Partial<PersonResponse> = {}) => (email: string): MeResult => ({ status: 'success', me: bare('alice', { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true }], ...over }) });
+    const lacking = (over: Partial<PersonResponse> = {}) => (email: string): MeResult => ({ status: 'success', me: bare('alice', { email, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true, assistantOwnKey: false }], ...over }) });
     const TYPED = { givenName: 'Alice', familyName: 'Liddell', address: 'Piazza 7' };
     const typeIn = () => {
       for (const [name, value] of Object.entries(TYPED)) find<HTMLInputElement>(`#details [name="${name}"]`).value = value;
@@ -4518,7 +4520,7 @@ describe('the calendar on screen', () => {
       expect([find('#details .failure').textContent, find('#details').hidden]).toEqual([PAGE_TEXTS_EN.failures.reasons.network, false]);
 
       submit(find<HTMLFormElement>('#details form'));
-      desk.saved$.next({ status: 'success', me: personOf('alice', { email: 'alice@example.com', ...TYPED, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true }] }) });
+      desk.saved$.next({ status: 'success', me: personOf('alice', { email: 'alice@example.com', ...TYPED, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'user', assistant: true, assistantOwnKey: false }] }) });
       expect([find('#details').hidden, find('#week').hidden, find('#app .calendar-name').textContent, window.location.hash]).toEqual([true, false, 'Studio Ada', `#/calendars/${CALENDAR}/week`]);
       expect(['givenName', 'familyName', 'address'].map((name) => find<HTMLInputElement>(`#details [name="${name}"]`).value)).toEqual(['', '', '']);
       expect(html()).not.toContain('Piazza 7');
@@ -4546,11 +4548,98 @@ describe('the calendar on screen', () => {
   it('the real MeService unless a test brings its own: one GET /me with the person\'s token, then the calendar it names', async () => {
     const store = new SessionStore();
     store.set(ALICE);
-    arrivals.set('Bearer access-token-alice', personOf('alice', { calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: true }] }));
+    arrivals.set('Bearer access-token-alice', personOf('alice', { calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: true, assistantOwnKey: false }] }));
     const login: LoginDeps = { loginState$: new BehaviorSubject<LoginState>({ status: 'idle' }), login: vi.fn<LoginDeps['login']>() };
     shell = mountShell(document.body, { config: CONFIG, language: english(), store, login, logout: { logout: vi.fn<() => void>() }, accountLanguage: () => fakeAccount() });
     expect(find('#app').hidden).toBe(true);
     await vi.waitFor(() => expect(find('#app').hidden).toBe(false));
     expect([find('#app .calendar-name').textContent, window.location.hash]).toEqual(['Studio Bruno', `#/calendars/${BRUNO}/week`]);
+  });
+  describe('the assistant\'s panel, by the calendar that pays (4.1, 11)', () => {
+    const KEY = `sk-ant-${'a1B2_c3-'.repeat(4)}abcd`;
+    const panel = () => find('#assistant');
+    // Which line stands under the panel's heading: the plain one, or the one of an own key.
+    const line = () => (find('#assistant .processed').hidden ? '' : 'plain') + (find('#assistant .processed-own').hidden ? '' : 'own');
+    const mine = (calendarId: string, name: string, role: 'admin' | 'user', assistant: boolean, assistantOwnKey: boolean) => ({ calendarId, name, role, assistant, assistantOwnKey });
+    const having = (calendars: ReturnType<typeof mine>[], over: Partial<PersonResponse> = {}) => personOf('alice', { email: 'alice@example.com', calendars, ...over });
+    const arriving = (person: PersonResponse) => (): MeResult => ({ status: 'success', me: person });
+    const part = <T extends HTMLElement = HTMLElement>(selector: string) => find<T>(`#settings .assistant-part ${selector}`);
+
+    it('a calendar without the assistant has no panel on its screens; outside a calendar the panel is there, with the line of the calendar that pays; in a calendar, the line of that calendar', () => {
+      at(`#/calendars/${BRUNO}/week`);
+      mounted(ALICE, undefined, undefined, arriving(having([mine(BRUNO, 'Studio Bruno', 'user', false, false), mine(CALENDAR, 'Studio Ada', 'user', true, true), mine(OTHERS, 'Studio Altrui', 'user', true, false)])));
+      expect([find('#week').hidden, panel().hidden]).toEqual([false, true]);
+      go('#/calendars');
+      expect([panel().hidden, line()]).toEqual([false, 'own']);
+      go(`#/calendars/${OTHERS}/week`);
+      expect([panel().hidden, line()]).toEqual([false, 'plain']);
+      go(`#/calendars/${CALENDAR}/week`);
+      expect([panel().hidden, line()]).toEqual([false, 'own']);
+      go(`#/calendars/${BRUNO}/week`);
+      expect(panel().hidden).toBe(true);
+    });
+
+    it('outside a calendar: no panel when none of the person\'s calendars has the assistant; the plain line when the one that pays has no key of its own', () => {
+      at('#/calendars');
+      mounted(ALICE, undefined, undefined, arriving(having([mine(BRUNO, 'Studio Bruno', 'user', false, false)])));
+      expect([find('#calendars').hidden, panel().hidden]).toEqual([false, true]);
+      // A later answer of GET /me: an invitation accepted, to a calendar that has the assistant.
+      desk.me$.next({ status: 'success', me: having([mine(BRUNO, 'Studio Bruno', 'user', false, false), mine(CALENDAR, 'Studio Ada', 'user', true, false)]) });
+      expect([panel().hidden, line()]).toEqual([false, 'plain']);
+    });
+
+    it('a super-user always has the panel, with the plain line: in a calendar with a key of its own, in one without the assistant, and outside', () => {
+      everyCalendar = [summary(OTHERS, 'Studio Altrui', { assistant: { ownKey: true, globalKeyAllowed: false } }), summary(BRUNO, 'Studio Bruno', { assistant: { ownKey: false, globalKeyAllowed: false } })];
+      at(`#/calendars/${OTHERS}/week`);
+      mounted(ALICE, undefined, undefined, superuser);
+      expect([panel().hidden, line()]).toEqual([false, 'plain']);
+      go(`#/calendars/${BRUNO}/week`);
+      expect([panel().hidden, line()]).toEqual([false, 'plain']);
+      go('#/calendars');
+      expect([panel().hidden, line()]).toEqual([false, 'plain']);
+    });
+
+    it('a person of whom nothing could be read is offered the panel, with the plain line: the server answers them', () => {
+      mounted(ALICE, undefined, undefined, unread);
+      expect([find('#calendars').hidden, panel().hidden, line()]).toEqual([false, false, 'plain']);
+    });
+
+    it('the settings\' "Assistant": a key saved reads the person again and the panel\'s line follows; the key removed from a calendar that may not use the platform\'s, the panel goes, and its conversation with it', async () => {
+      const assistantOf = (ownKey: boolean, globalKeyAllowed: boolean) => ({ calendarId: BRUNO, globalKeyAllowed, ownKey: ownKey ? { endsWith: 'abcd', setAt: '2026-12-03T09:00:00.000Z' } : null, available: ownKey || globalKeyAllowed });
+      let stored = assistantOf(false, false);
+      fetchMock.mockImplementation((url: string, init: RequestInit) => {
+        const method = init.method ?? 'GET';
+        if (url.endsWith('/assistant/conversation')) return Promise.resolve(json(200, { conversationId: null, language: null, status: 'idle', messages: [], activity: null, proposal: null, remainingToday: 5 }));
+        if (url.endsWith('/assistant/key/check')) return Promise.resolve(json(200, { state: 'accepted' }));
+        if (url.endsWith('/assistant/key') && method === 'PUT') stored = assistantOf(true, false);
+        if (url.endsWith('/assistant/key') && method === 'DELETE') stored = assistantOf(false, false);
+        return url.includes(`/calendars/${BRUNO}/assistant`) ? Promise.resolve(json(200, stored)) : unanswered();
+      });
+      at(`#/calendars/${BRUNO}/settings`);
+      // The calendar has the assistant by the platform's key when the person arrives, as GET /me says.
+      const { reads } = mounted(ALICE, undefined, undefined, arriving(having([mine(BRUNO, 'Studio Bruno', 'admin', true, false)])));
+      expect([panel().hidden, line()]).toEqual([false, 'plain']);
+      await vi.waitFor(() => expect(part('form.keying').hidden).toBe(false));
+
+      part<HTMLInputElement>('[name="assistantKey"]').value = KEY;
+      part<HTMLInputElement>('[name="responsible"]').click();
+      desk.answer = having([mine(BRUNO, 'Studio Bruno', 'admin', true, true)]);
+      const before = reads();
+      submit(part<HTMLFormElement>('form.keying'));
+      await vi.waitFor(() => expect(part('.saved').textContent).toBe('Key saved.'));
+      expect([reads() - before, panel().hidden, line(), part('.which').textContent]).toEqual([1, false, 'own', 'A key is set, ending in …abcd, since 3 December 2026.']);
+      const put = (fetchMock.mock.calls as [string, RequestInit][]).find(([, init]) => init.method === 'PUT')!;
+      expect([put[0], JSON.parse(put[1].body as string)]).toEqual([`http://api.test/calendars/${BRUNO}/assistant/key`, { key: KEY, responsible: true }]);
+      expect(document.documentElement.outerHTML).not.toContain(KEY);
+
+      find<HTMLButtonElement>('#assistant .toggle').click();
+      await vi.waitFor(() => expect(find('#assistant .talk').hidden).toBe(false));
+      desk.answer = having([mine(BRUNO, 'Studio Bruno', 'admin', false, false)]);
+      part('.ask-remove').click();
+      part('.remove').click();
+      await vi.waitFor(() => expect(part('.saved').textContent).toBe('Key removed.'));
+      expect([reads() - before, panel().hidden, find('#assistant .talk').hidden, find('#settings').hidden]).toEqual([2, true, true, false]);
+      expect(part('.meaning').textContent).toBe(PAGE_TEXTS_EN.settings.assistant.states.off);
+    });
   });
 });

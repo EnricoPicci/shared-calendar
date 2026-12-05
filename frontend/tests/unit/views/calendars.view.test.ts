@@ -14,8 +14,8 @@ const SCRIPT = '<script>window.hacked = true</script><b>bold</b>';
 const FAILURE = 'The server cannot be reached. Check the connection and try again.';
 const ME = personOf('alice', {
   calendars: [
-    { calendarId: 'calendar-1', name: 'Studio', role: 'user', assistant: true },
-    { calendarId: 'calendar-2', name: 'Palestra', role: 'admin', assistant: true },
+    { calendarId: 'calendar-1', name: 'Studio', role: 'user', assistant: true, assistantOwnKey: false },
+    { calendarId: 'calendar-2', name: 'Palestra', role: 'admin', assistant: true, assistantOwnKey: false },
   ],
   invitations: [{ calendarId: 'calendar-3', name: 'Sala', role: 'user', invitedAt: '2026-11-01T10:00:00.000Z' }],
 });

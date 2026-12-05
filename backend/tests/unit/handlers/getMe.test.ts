@@ -37,14 +37,14 @@ describe('getMe handler', () => {
   it('answers a person with no link: the address, the three details, no calendar and no invitation', async () => {
     const response = await handler(ada);
     expect(response.statusCode).toBe(200);
-    expect(body(response)).toEqual({ id: ADA, email: 'ada@example.com', ...DETAILS, superuser: false, calendars: [], invitations: [] });
+    expect(body(response)).toEqual({ id: ADA, email: 'ada@example.com', ...DETAILS, superuser: false, calendars: [], invitations: [], assistantPayer: null });
     expect(people.cognito.commandCalls(AdminGetUserCommand)[0]!.args[0].input).toEqual({ UserPoolId: USER_POOL, Username: ADA });
   });
 
   it('answers null for each detail not typed yet, and no language, username or role', async () => {
     people.add(ADA, 'ada@example.com', { locale: 'it' });
     const me = body(await handler(ada));
-    expect(me).toEqual({ id: ADA, email: 'ada@example.com', givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [] });
+    expect(me).toEqual({ id: ADA, email: 'ada@example.com', givenName: null, familyName: null, address: null, superuser: false, calendars: [], invitations: [], assistantPayer: null });
   });
 
   it('answers the accepted links as calendars and the pending ones as invitations', async () => {
@@ -55,7 +55,7 @@ describe('getMe handler', () => {
       ...linkItems(BOTTEGA, ADA, 'user', 'pending'),
     );
     const me = body(await handler(ada));
-    expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true }]);
+    expect(me.calendars).toEqual([{ calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true, assistantOwnKey: false }]);
     expect(me.invitations).toEqual([{ calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt }]);
   });
 
@@ -63,7 +63,7 @@ describe('getMe handler', () => {
     people.add(ROOT, 'root@example.com');
     seed(calendarItem(STUDIO, 'Studio', BOB), ...linkItems(STUDIO, ROOT, 'user', 'accepted'));
     const me = body(await handler(eventOf(ROUTE, { sub: ROOT, groups: ['superuser'] })));
-    expect(me).toMatchObject({ id: ROOT, email: 'root@example.com', superuser: true, calendars: [], invitations: [] });
+    expect(me).toMatchObject({ id: ROOT, email: 'root@example.com', superuser: true, calendars: [], invitations: [], assistantPayer: null });
     expect(table.ddb.calls()).toHaveLength(0);
   });
 

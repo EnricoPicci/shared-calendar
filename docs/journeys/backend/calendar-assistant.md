@@ -77,9 +77,10 @@ answer as in test 1. In the table, the test checks that the calendar's item stil
    globalKeyAllowed: false, ownKey: null, available: false }`: with no key of its own either, the
    calendar no longer has the assistant. bruno's read answers the same.
 2. `GET /me` of bruno: the test checks that `calendars` is exactly "Studio Bruno" with the role
-   `admin` and `assistant: false`.
+   `admin`, `assistant: false` and `assistantOwnKey: false`.
 3. `GET /me` of alice: exactly "Studio Ada" with `assistant: true`, then "Studio Bruno" with
-   `assistant: false`. The answer says whether a calendar has the assistant and nothing of a key.
+   `assistant: false`, both with `assistantOwnKey: false`. The answer says whether a calendar has
+   the assistant and whether it has a key of its own, a yes or a no: nothing of the key itself.
 4. `GET /calendars` of the super-user: the test checks that the calendar's `assistant` is
    exactly `{ ownKey: false, globalKeyAllowed: false }`.
 5. The first calendar's Administrator reads their own calendar's assistant: still the platform's
@@ -90,7 +91,7 @@ In the table, the test checks that the calendar's item holds `globalKeyAllowed: 
 ### Test 4: turned on again
 
 The super-user sends `{ allowed: true }`. The test checks the answer of test 1 from the write
-and from bruno's read, `assistant: true` in bruno's `GET /me`, and `{ ownKey: false,
+and from bruno's read, `assistant: true` and `assistantOwnKey: false` in bruno's `GET /me`, and `{ ownKey: false,
 globalKeyAllowed: true }` in the super-user's list. In the table, the item holds
 `globalKeyAllowed: true` again.
 
@@ -158,7 +159,7 @@ calendar's `assistant` as `{ ownKey: true, globalKeyAllowed: true }`.
 
 The super-user turns the platform's key off. The test checks the answer still says `available:
 true`, with the key's last characters; bruno's `GET /me` shows the calendar with `assistant:
-true`; the super-user's list shows `{ ownKey: true, globalKeyAllowed: false }`.
+true` and `assistantOwnKey: true`; the super-user's list shows `{ ownKey: true, globalKeyAllowed: false }`.
 
 ### Test 6: another key in its place
 
@@ -179,7 +180,7 @@ save a key again. bruno saves the `Cd34` key again (`200`) and the check answers
 bruno sends the `DELETE`. The test checks `200` with exactly `{ calendarId, globalKeyAllowed:
 false, ownKey: null, available: false }`: with the platform's key off too, the calendar has the
 assistant no more. The fake Parameter Store holds no key for it; in the table the item holds no
-`assistantKey`; the check answers `none`; bruno's `GET /me` shows `assistant: false`. The
+`assistantKey`; the check answers `none`; bruno's `GET /me` shows `assistant: false` and `assistantOwnKey: false`. The
 super-user sends the `DELETE` once more and is answered the same `200`: removing a key that is
 not there is no error.
 

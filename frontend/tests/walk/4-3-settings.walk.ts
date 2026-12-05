@@ -63,7 +63,7 @@ describe('4.3 "Settings": the calendar\'s settings, the daily e-mail, the calend
     await says(settings.zone, `${html.zoneBefore} ${ZONE}${html.zoneAfter}`);
     // Nobody has saved them on a stack as seeded.
     await says(settings.lastSaved, words.settings.defaults);
-    await becomes(() => settings.parts.allInnerTexts(), [words.html.daily.heading, words.html.all.name, words.html.settings.privacyHeading]);
+    await becomes(() => settings.parts.allInnerTexts(), [words.html.daily.heading, words.html.settings.assistantHeading, words.html.all.name, words.html.settings.privacyHeading]);
     found = await readSettings(admin);
   });
 

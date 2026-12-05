@@ -61,8 +61,10 @@ The two seeded calendars are `Studio Ada` (`FIRST_CALENDAR`) and `Studio Bruno`
 exactly: `id`, the `sub` of the token (`subOf()`); `email` `alice@example.com`; the three details
 the seed gives (`backend/scripts/local-seed.sh`): Alice, Liddell, a postal address on two lines;
 `superuser: false`; `calendars` the first calendar then the second, each with the role `user`
-and `assistant: true`, since both seeded calendars have the assistant;
-`invitations` empty. `Studio Ada` comes before `Studio Bruno`: the handler sorts by the
+`assistant: true`, since both seeded calendars have the assistant, and `assistantOwnKey: false`,
+since neither has a key of its own; `invitations` empty; `assistantPayer` the first calendar, the
+one that pays a message she sends with no calendar on her screen (the first she joined that has
+the assistant; the seed links her to both at the same instant, so the identifier decides). `Studio Ada` comes before `Studio Bruno`: the handler sorts by the
 calendar's name without case, then by its identifier.
 
 ## Test 2: an Administrator
@@ -70,8 +72,8 @@ calendar's name without case, then by its identifier.
 `GET /me` with the token of `admin@example.com`. The test checks that the answer is `200` and
 exactly the identifier, the address, Ada, Lovelace and the seed's postal address,
 `superuser: false`, `calendars` the first calendar alone with the role `admin` and
-`assistant: true`, and no
-invitation. Then `bruno@example.com` signs in and asks; the test checks that the answer holds
+`assistant: true` and `assistantOwnKey: false`, no
+invitation, and `assistantPayer` that calendar. Then `bruno@example.com` signs in and asks; the test checks that the answer holds
 their address, `superuser: false`, `calendars` the second calendar alone with the role `admin`,
 and no invitation. Each Administrator is answered their own calendar and nothing of the other.
 

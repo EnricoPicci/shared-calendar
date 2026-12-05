@@ -5,6 +5,15 @@ import type { AssistantScreen } from '../logic/assistant.screen';
 // What the view uses of the AssistantScreen: its stream of state and its seven actions.
 export type AssistantDeps = Pick<AssistantScreen, 'assistant$' | 'open' | 'close' | 'toggle' | 'send' | 'confirm' | 'decline' | 'end'>;
 
+// The line under the panel's heading, which says whose Anthropic account processes the conversation
+// (docs/CALENDAR_KEYS_ARCHITECTURE.md section 11): with `own`, the line of a conversation paid with
+// a calendar's own key, the account of that calendar's Administrator; without, the plain line.
+// Called by the shell, which knows the calendar that pays where the person stands.
+export function showPayer(root: HTMLElement, own: boolean): void {
+  root.querySelector<HTMLElement>('.processed')!.hidden = own;
+  root.querySelector<HTMLElement>('.processed-own')!.hidden = !own;
+}
+
 // The view of the assistant's panel (docs/FRONTEND_ARCHITECTURE.md sections 3 and 6.1): wires the
 // element #assistant of index.html, which belongs to no screen and stays mounted for a person's
 // whole session, beside whichever screen is on show. It draws what the logic layer hands over

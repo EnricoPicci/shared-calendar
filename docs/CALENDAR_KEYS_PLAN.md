@@ -1,8 +1,8 @@
 # Shared Calendar: an Anthropic API key per calendar (plan)
 
-**Version:** v15 (2026-12-04): ck8, the page's services (its note). v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Version:** v16 (2026-12-04): ck9, the page's screens (its note). v15 (2026-12-04): ck8, the page's services (its note). v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
-**Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v7), the design this plan builds, and
+**Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v8), the design this plan builds, and
 through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
 win and this plan is fixed. Each step writes what it built into the documents the design's
 section 15 names.
@@ -445,6 +445,57 @@ As the pictures of ck1 were agreed.
 
 **Looks at the end:** the three places on the local page, on a desktop and on the iPhone
 (`npm run dev -w frontend -- --lan`).
+
+**As done (2026-12-04).** Built as the pictures of ck1 show, with these points to know:
+
+- **`GET /me` says two things more**, a change of the design (its v8, sections 8.2 and 11),
+  chosen by the Product Owner on the day. The design gave the page `assistant` per calendar and
+  "nothing about a key", from which the panel's line of the pictures cannot be worded. Each
+  calendar now also says `assistantOwnKey`, a yes or a no; and the person says `assistantPayer`,
+  the calendar that pays outside a calendar (the design's section 4.1, row 3), so that the line
+  on "Calendars" follows the same payer the server uses. `shared/src/person.ts`,
+  `backend/src/lib/me.ts`, `frontend/src/services/me.service.ts`; `docs/ARCHITECTURE.md` section
+  4, `docs/FRONTEND_SERVICES.md` v27.
+- **The line names the Administrator's account whenever the calendar that pays has a key of its
+  own**, also while that key fails and the platform's answers: the page cannot know.
+- **Settings, the part "Assistant"**: a view of its own
+  (`frontend/src/views/assistant-settings.view.ts`), its logic object and model
+  (`frontend/src/logic/assistant-settings.screen.ts`, `.model.ts`), between "Daily e-mail" and
+  "Calendar name". The key is in no state; the check is asked each time the part is opened and
+  not after a save, which asked already. "Remove" asks in the part itself, with "Keep the key".
+- **Words that were in no picture**, to read: the sentence of a calendar with its own key
+  alone ("The assistant answers with this calendar's own key."), the two other results of the
+  check ("Anthropic refuses this key: replace it.", "The key could not be checked now."), the
+  two refusals before a request, the question of "Remove", "Key saved.", "Key removed.",
+  "Saved.", and the eye's "Show key" and "Hide key"; each with its Italian.
+- **The panel** is mounted by a place when it is offered and unmounted when it is not
+  (`offer` and `know` in `frontend/src/views/shell.ts`). A person in no calendar no longer has
+  it: no calendar would pay. After a change in the part the page reads `GET /me` again.
+- **A change refused with `assistant_off`** in a settled proposal reads "Not done. The
+  assistant is not available for this calendar.", the sentence ck8 left to this step.
+- **The walk**: section 4.11 of `docs/FRONTEND_WALK.md` (v41), checks 284 to 293, in
+  `frontend/tests/walk/4-11-assistant-key.walk.ts`, at both widths and in Italian. **Written,
+  not walked**: see the checks below.
+
+Unit tests of the model, the logic object, the view, the shell's rules of the panel, the list's
+row and the two fields. `docs/FRONTEND_ARCHITECTURE.md` v49 (sections 6 and 6.1),
+`docs/FRONTEND_WALK.md` v41, `frontend/CLAUDE.md`, `backend/CLAUDE.md`, `shared/CLAUDE.md`,
+`docs/FOLDER_STRUCTURE.md`; the journey pages `docs/journeys/backend/profiles.md`,
+`docs/journeys/backend/calendar-assistant.md`, `docs/journeys/frontend/profiles.md` and
+`docs/journeys/frontend/invitation.md`, for the new fields of `GET /me`.
+
+**The checks.** The lint, the typecheck, the unit tests and the journeys of both packages
+passed. In one of three runs a set-up of the back end's journeys was answered 409 for a window
+("a User leaving a calendar"); the file passed alone and in the two other runs, and nothing of
+this step touches a window: not explained. The walk did not run, the new section included: its
+reset fails before any screen on a Friday afternoon, as with ck6 and ck8. It is owed before the
+release, and the new file `4-11-assistant-key` has never been walked: expect to mend it at its
+first run. 
+**The looks (2026-12-05).** The Product Owner looked at the three places on the local page:
+all as agreed. One detail seen and kept: a page already open goes on showing the panel after
+another person took the assistant away from the calendar, until it next reads who the person
+is ("Calendars", "My details", a sign-in); a message sent meanwhile is refused with its
+sentence, which is kinder than a panel that vanishes at the moment of sending.
 
 ### ck10. Privacy
 

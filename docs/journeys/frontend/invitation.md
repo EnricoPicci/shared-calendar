@@ -175,6 +175,7 @@ builds a `CalendarService` for the first calendar on the same store and calls
   | `superuser` | `false` |
   | `calendars` | empty: the person has accepted nothing |
   | `invitations` | one: `{ calendarId, name: 'Studio Ada', role: 'user', invitedAt }`, the first calendar's identifier and name, and `invitedAt` any text |
+  | `assistantPayer` | `null`: no calendar would pay a message of theirs to the assistant, they have none yet |
 
 - the read of the week is a `failure` with the reason `calendar_not_found`;
 - the store `invited` still holds a session.

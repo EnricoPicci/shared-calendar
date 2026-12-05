@@ -212,7 +212,8 @@ Paths in this file are relative to `backend/`.
   calendar was then not written; declining an invitation leaves a declined link and ends
   nothing.
 - `me.ts`: `readMe(claims)`, the `PersonResponse` every route under `/me` answers: the caller's
-  own account and links, each with its calendar's name. `widestRole(claims)`: `admin` for a
+  own account and links, each with its calendar's name, whether it has the assistant and whether
+  it has a key of its own, and `assistantPayer`, the calendar that pays outside a calendar. `widestRole(claims)`: `admin` for a
   super-user and for the Administrator of at least one calendar that is not being deleted,
   `user` for anyone else, a person with no calendar included; the assistant's handlers ask it
   for the tools to offer, and it says nothing of any one calendar. `assistantPerson(claims)`

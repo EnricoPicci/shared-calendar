@@ -35,6 +35,7 @@ describe('allCalendarRows', () => {
         deleting: false,
         administratorText: 'Administrator: ada@example.com (accepted)',
         usersText: '2 users',
+        keysText: "Assistant: the platform's key",
         statusText: '',
         openLabel: 'Open Studio Ada',
         resendLabel: null,
@@ -72,6 +73,18 @@ describe('allCalendarRows', () => {
       ['Studio Ada', 'Amministratore: ada@example.com (ha accettato)', '2 utenti'],
     ]);
     expect(PAGE_TEXTS_IT.all.users(1)).toBe('1 utente');
+  });
+
+  it('which keys the assistant answers with, one of four, in the words of the language', () => {
+    const keyed = (ownKey: boolean, globalKeyAllowed: boolean) => calendar('calendar-6', 'Studio Chiavi', { assistant: { ownKey, globalKeyAllowed } });
+    const four = [keyed(true, false), keyed(true, true), keyed(false, true), keyed(false, false)];
+    expect(allCalendarRows(PAGE_TEXTS_EN, four).map((row) => row.keysText)).toEqual(['Assistant: own key', "Assistant: own key, then the platform's", "Assistant: the platform's key", 'Assistant: off']);
+    expect(allCalendarRows(PAGE_TEXTS_IT, four).map((row) => row.keysText)).toEqual([
+      'Assistente: chiave propria',
+      'Assistente: chiave propria, poi della piattaforma',
+      'Assistente: chiave della piattaforma',
+      'Assistente: spento',
+    ]);
   });
 });
 
