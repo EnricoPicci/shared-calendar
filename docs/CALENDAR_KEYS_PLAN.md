@@ -1,6 +1,6 @@
 # Shared Calendar: an Anthropic API key per calendar (plan)
 
-**Version:** v18 (2026-12-05): `main` merged in with the walk on any day (`docs/FRONTEND_WALK.md` v41, brief `prompts/16-walk-efficiency/walk-k03-walk-on-any-day.md`): the walk's reset no longer fails late in the week, so the walk owed for ck6, ck8 and ck9 can run on any day; section 4.11 is the walk's v42. v17 (2026-12-05): ck10, privacy, written before the lawyer's answer (its note). v16 (2026-12-04): ck9, the page's screens (its note). v15 (2026-12-04): ck8, the page's services (its note). v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Version:** v19 (2026-12-05): the walk owed for ck6, ck8, ck9 and ck10 ran, green (the notes of the four steps). v18 (2026-12-05): `main` merged in with the walk on any day (`docs/FRONTEND_WALK.md` v41, brief `prompts/16-walk-efficiency/walk-k03-walk-on-any-day.md`): the walk's reset no longer fails late in the week, so the walk owed for ck6, ck8 and ck9 can run on any day; section 4.11 is the walk's v42. v17 (2026-12-05): ck10, privacy, written before the lawyer's answer (its note). v16 (2026-12-04): ck9, the page's screens (its note). v15 (2026-12-04): ck8, the page's services (its note). v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
 **Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v8), the design this plan builds, and
 through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
@@ -336,6 +336,9 @@ and books alice four appointments where `frontend/scripts/walk-state.mjs` wants 
 this step is in it, and no text of an existing mail changed; the walk is owed, on a day from
 Monday to Thursday, before the release.
 
+**The walk (2026-12-05).** Walked with ck8, ck9 and ck10, on a Saturday: green, as said under
+ck9.
+
 ### ck7. Which calendars the assistant works on
 
 - `backend/src/assistant/tools/run.ts` (`checkRequest`): a calendar without the assistant is
@@ -430,6 +433,9 @@ passed. The walk the change asks for did not run, as with ck6 and for the same r
 reset fails before any screen on a Friday afternoon, when the seed can book alice four
 appointments and not five. It is owed before the release, on a day when the seed holds.
 
+**The walk (2026-12-05).** Walked with ck6, ck9 and ck10, on a Saturday: green, as said under
+ck9.
+
 ### ck9. The page's screens
 
 As the pictures of ck1 were agreed.
@@ -490,7 +496,22 @@ passed. In one of three runs a set-up of the back end's journeys was answered 40
 this step touches a window: not explained. The walk did not run, the new section included: its
 reset fails before any screen on a Friday afternoon, as with ck6 and ck8. It is owed before the
 release, and the new file `4-11-assistant-key` has never been walked: expect to mend it at its
-first run. 
+first run.
+
+**The walk (2026-12-05).** The walk of everything changed since ck5 (`npm run walk -w frontend
+-- --changed bd8ad4e..HEAD`: the whole English walk, the texts' walk, and `4-11-assistant-key`
+at 1280 in English and in Italian and at 390 in English), on Saturday 5 December, against a back
+end built from this branch: **green, 571 yes**, brief
+`prompts/23-calendar-api-keys/key-k03-run-the-owed-walk.md`. The file `4-11-assistant-key`
+walked as written, at its first run, with nothing mended. Not walked: section 6.6 (checks 257 to
+260), which restarts the API twice and is walked with the release; checks 230 and 230a, the
+deployed page's. Two faults of the local stack were found on the way, neither of the page nor of
+the walk: emulators started by `main`'s `local:up` lacked the fake Parameter Store (the reset
+failed, mended by this branch's `local:up` and a restart of `local:api` and `local:lambda`); and
+the fake Claude's container still ran its script as it was before the merge, which answers no
+list of models, so a key's check came back 503 and check 286 said no (mended by `docker compose
+restart fake-claude`, then the walk of the change once more, whole).
+
 **The looks (2026-12-05).** The Product Owner looked at the three places on the local page:
 all as agreed. One detail seen and kept: a page already open goes on showing the panel after
 another person took the assistant away from the calendar, until it next reads who the person
@@ -535,6 +556,9 @@ a "no" to D9 still reopens ck5 and ck7.
 
 **The checks.** The lint, the typecheck and the unit tests passed. The walk of the texts, which
 the notice's words ask for, did not run: its reset fails late in the week, as said under ck9.
+
+**The walk (2026-12-05).** Walked with ck6, ck8 and ck9, on a Saturday, the texts' walk
+included: green, as said under ck9.
 
 **Still owed:** the lawyer's answer, before real customers' data goes under an own key.
 
