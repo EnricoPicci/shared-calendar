@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | v11 (2026-12-01, `docs/GDPR_PLAN.md` step y3): a calendar's own privacy notice, which a person whose invitation waits may read (sections 9.1, 12.1 and 12.3, check 8). v10 (2026-12-01, `docs/GDPR_PLAN.md` steps y1 and y2): the postal address is optional and accepting an invitation needs the two names only (sections 4.2 and 5.2); no consent step, and both invitations link the privacy notice (sections 4.2 and 5.5). v9, built and deployed as `v4.0.0` on 2026-11-30 (`docs/RUNBOOK.md` section 5.13); agreed in its decisions; its facts tried (v9, 2026-11-30: the release, the facts of section 14.1 read on the real pool and the old items deleted, section 10.7. v8, 2026-11-29: no migration, decided by the Product Owner while step cal16 of `docs/MULTI_CALENDAR_PLAN.md` was built: the release starts clean, section 10.7 and decision K11. v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
+| Status | v12 (2026-12-03, `docs/EMAIL_PLAN.md` step m10, part B): the account is out of SES's sandbox and the mailer's right is on the domain's identity alone again (sections 5.7, 12.2 and 18). v11 (2026-12-01, `docs/GDPR_PLAN.md` step y3): a calendar's own privacy notice, which a person whose invitation waits may read (sections 9.1, 12.1 and 12.3, check 8). v10 (2026-12-01, `docs/GDPR_PLAN.md` steps y1 and y2): the postal address is optional and accepting an invitation needs the two names only (sections 4.2 and 5.2); no consent step, and both invitations link the privacy notice (sections 4.2 and 5.5). v9, built and deployed as `v4.0.0` on 2026-11-30 (`docs/RUNBOOK.md` section 5.13); agreed in its decisions; its facts tried (v9, 2026-11-30: the release, the facts of section 14.1 read on the real pool and the old items deleted, section 10.7. v8, 2026-11-29: no migration, decided by the Product Owner while step cal16 of `docs/MULTI_CALENDAR_PLAN.md` was built: the release starts clean, section 10.7 and decision K11. v7, 2026-11-29: corrections found by the build of part C of `docs/MULTI_CALENDAR_PLAN.md` and decided by the Product Owner at its Stop 3: a calendar being deleted answers `404` to a super-user too, what the eraser deletes, the closing mail remembered per recipient, sections 7.1 and 7.2; a super-user is never a calendar's Administrator, sections 7.1 and 9.1; the daily mail started once per calendar, section 11.2; the roles as built, section 12.2. v6, 2026-11-29: four corrections found by the build of part B of `docs/MULTI_CALENDAR_PLAN.md` and confirmed by the Product Owner at its Stop 2: declining ends no account, section 4.4; leaving answers `204` when the account was ended, section 9.2; a declined person may be invited again, section 5.1; the first chunk of a removal is 94 items, section 10.3. v5, 2026-11-29: the facts of section 14.1 tried in AWS and on the local stack, step cal1 of `docs/MULTI_CALENDAR_PLAN.md`; every one holds and no decision changes; the invitation's wording settled by what Cognito's placeholder prints, section 5.5; the appointments still to come counted, section 10.7. v4, 2026-11-28: corrected against `main` at `491ca3c`, which holds e-mail at the stage `on` and the two languages; the decisions K1 to K25 and Q1 to Q6 stand, and the points this version adds, K26 to K32 of section 2.4, are confirmed. v3, 2026-11-27: the open points Q1 to Q6 decided as proposed, the proposals of section 2.3 confirmed, the reasons for one table written out in section 19. v2, 2026-11-27: the assistant sees every calendar of the person, decision K21, where v1 kept it to one calendar). Nothing is built. The plan is `docs/MULTI_CALENDAR_PLAN.md` |
 | Date | 2026-11-27, corrected on 2026-11-28, its facts tried on 2026-11-29 |
 | Brief | `prompts/15-multi-calendar/cal-c01-plan-multiple-calendars.md`, with the answers of the clarification round (section 2.2); `prompts/15-multi-calendar/cal-c02-revise-design-and-plan.md` for v4 |
 | Designed against | `main` at commit `491ca3c`, tag `v3.1.0`: e-mail at the stage `on` in SES's sandbox (part A of step m10 of `docs/EMAIL_PLAN.md`, released as `v3.0.0`) and the two languages (`docs/MULTILANGUAGE_PLAN.md`, released as `v3.1.0`), both deployed. Part B of step m10 is still to come |
@@ -86,9 +86,9 @@ in two calendars cannot both pass.
 - **Several decisions of the e-mail work are reversed** (section 17.1): the Administrator no
   longer types or edits a person's details, the e-mail address becomes unique, the routes under
   `/users` go.
-- **While SES keeps the account in its sandbox, an invitation reaches only an address verified
-  at SES** (section 5.7). It is enough to build, test and release; the real Users are invited
-  when AWS grants production access (section 18).
+- **While SES kept the account in its sandbox, an invitation reached only an address verified
+  at SES** (section 5.7). It was enough to build, test and release; the real Users are invited
+  since AWS granted production access (section 18).
 - **People and appointments are not carried over** (decision K11): the first calendar keeps its
   set-up, its Users are invited again and their future appointments are booked again by hand.
 
@@ -489,9 +489,11 @@ with a temporary password the operator types, sets three placeholder details, an
 person without their Accept (decision K3's exception), run with the operator's AWS credentials
 and never reachable through the API. It refuses an address that already has an account.
 
-### 5.7 While SES keeps the account in its sandbox
+### 5.7 While SES kept the account in its sandbox
 
-Until AWS grants production access, SES delivers only to addresses verified at SES and to its
+AWS granted production access on 2026-12-02: SES delivers to any address, a recipient needs no
+identity, every point below is over, and the rule "the same answer" (section 5.4) holds fully.
+What held until then: SES delivered only to addresses verified at SES and to its
 mailbox simulator, Cognito's invitations included (`docs/EMAIL_ARCHITECTURE.md` section 22.2).
 For this design:
 
@@ -502,8 +504,9 @@ For this design:
   as `POST /users` does today. In the sandbox this answer differs from the `202` of an address
   that has an account, so the rule "the same answer" (section 5.4) holds fully only out of the
   sandbox. Accepted: in the sandbox every Administrator is the operator or a tester.
-- **The mailer's two new kinds** send under the mailer's role as it is, with its right on every
-  identity of the account while the sandbox lasts (section 12.2).
+- **The mailer's two new kinds** sent under the mailer's role as it was, with its right on every
+  identity of the account while the sandbox lasted; out of it the right names the domain's
+  identity alone (section 12.2).
 - The sandbox's 200 mails a day are the account's: the 20 invitations a calendar and day
   (decision K24) stay well inside them for a build and its tests, not for many calendars.
 
@@ -1105,7 +1108,7 @@ the calendars are data, not resources of the template: it would need a role per 
 at run time. So a mistake in a handler could read another calendar, and section 12.3 exists to
 catch it.
 
-### 12.2 Permissions (one role per function, nothing wildcard but the mailer's in the sandbox)
+### 12.2 Permissions (one role per function, nothing wildcard)
 
 | Function | Holds |
 |---|---|
@@ -1124,11 +1127,11 @@ catch it.
 | The authorizer | none, as today; it verifies against the new pool |
 | No function | may add a member to the group `superuser`, set a password, or create a pool's group |
 
-Every resource is named by its ARN; no action and no resource is a wildcard, with the one
-exception `main` has: while SES keeps the account in its sandbox the mailer's `ses:SendEmail`
-is on every identity of the account, the sender held to the stack's address
-(`docs/EMAIL_ARCHITECTURE.md` section 12.2). This design neither widens nor needs it; part B of
-step m10 of `docs/EMAIL_PLAN.md` takes it back (section 18). `AdminCreateUser`
+Every resource is named by its ARN; no action and no resource is a wildcard. The mailer's
+`ses:SendEmail` names the domain's identity and the configuration set, the sender held to the
+stack's address (`docs/ARCHITECTURE.md` section 7.1); while SES kept the account in its sandbox
+it was on every identity of the account, and part B of step m10 of `docs/EMAIL_PLAN.md` took
+that back (section 18). `AdminCreateUser`
 in a route's role is what `createUser` holds today; it cannot make a super-user, since no role
 holds `AdminAddUserToGroup` any more.
 
@@ -1459,7 +1462,7 @@ Everything this design needs from the earlier work is on `main`:
 
 | Point of this design | What it uses, as built |
 |---|---|
-| Every invitation (sections 5 and 7.1) | the stage `on`: the domain verified, the pool sending through SES. In the sandbox, to verified addresses only (section 5.7) |
+| Every invitation (sections 5 and 7.1) | the stage `on`: the domain verified, the pool sending through SES, to any address since production access (in the sandbox, to verified addresses only: section 5.7) |
 | The first sign-in (section 4.2) | the page's "Choose your password", and the language the page stores at a first sign-in |
 | The mailer's new kinds and the closing backup (sections 5.1 and 7.2) | the mailer, its Excel module, the fake mail, `local:lambda` |
 | The details kept in Cognito's standard attributes (section 4.2) | the four facts, and `locale` beside them |
@@ -1470,19 +1473,20 @@ Everything this design needs from the earlier work is on `main`:
 
 **E-mail as it runs today, and what follows:**
 
-- **The sandbox is enough to build, test and release.** The local stack sends nothing real.
-  In the cloud, the smoke test mails SES's simulator and the operator's own address, and the
-  operator's look uses verified addresses. v4.0.0 does not wait for production access.
-- **The real Users are invited when AWS grants production access** (point Q2 of section 21),
-  and it decides how:
+- **The sandbox was enough to build, test and release.** The local stack sends nothing real.
+  In the cloud, the smoke test mails SES's simulator and the super-users' addresses, and the
+  operator's look used verified addresses. v4.0.0 did not wait for production access.
+- **The real Users are invited when AWS grants production access** (point Q2 of section 21).
+  It was granted after v4.0.0, on 2026-12-02, so the second case below held: part B of step
+  m10 ran from the merged `main` and released `v4.3.2` (`docs/RUNBOOK.md` section 5.11). How
+  each case went:
   - *granted before v4.0.0 is deployed*: part B of step m10 runs from `main`. Its Users are
     invited in today's pool and again, weeks later, in the new one, so it invites only those
     who cannot wait;
   - *granted after*: the real Users are invited once, in the new pool, by their calendar's
     Administrator. What is left of part B is its other items, the mailer's role first.
-- **The mailer's right on every identity of the account** is `main`'s exception for the
-  sandbox. This design leaves it as it is. Part B takes it back: from `main` before the merge,
-  or from the merged `main` after it. The plan's release names it among what is still owed.
+- **The mailer's right on every identity of the account** was `main`'s exception for the
+  sandbox. This design left it as it was; part B took it back, from the merged `main`.
 - **Still owed on `main`, not by this work**: the look at the daily mail in Italian
   (`docs/RUNBOOK.md` section 5.12).
 - **The Reply-To and the alarm address** stay the operator's (`AlertEmail`). With several

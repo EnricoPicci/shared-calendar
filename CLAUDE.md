@@ -29,9 +29,8 @@ part you touch.
 - `docs/FOLDER_STRUCTURE.md`: the layout and where a new file goes (the annotated tree: sections 2 and 3).
 - `docs/CONVERSATIONAL_ARCHITECTURE.md`: the assistant's design, its instructions, tools and
   evaluation. Where it is merged into the architecture, the architecture wins as usual.
-- `docs/EMAIL_ARCHITECTURE.md`: e-mail and the four facts of a person, built step by step in
-  `docs/EMAIL_PLAN.md`; each step merges what it built into the documents above.
-- `docs/MULTILANGUAGE_ARCHITECTURE.md` (the languages) and `docs/MULTI_CALENDAR_ARCHITECTURE.md`
+- `docs/EMAIL_ARCHITECTURE.md` (e-mail and the four facts of a person),
+  `docs/MULTILANGUAGE_ARCHITECTURE.md` (the languages) and `docs/MULTI_CALENDAR_ARCHITECTURE.md`
   (several calendars, the super-user, the pool of people): merged into the documents above, which win.
 - `prompts/`: the briefs behind the documents and the code, a numbered folder per theme (`docs/FOLDER_STRUCTURE.md` section 8). A brief is short and in simple words: `.claude/rules/briefs.md`.
 
@@ -45,7 +44,7 @@ one that is fixed:
   written and checked with the project skill `explain-journey`. When a journey changes, its
   page changes in the same commit.
 - `docs/GDPR_ANALYSIS.md`: what the GDPR asks and how it is met; its register: `docs/GDPR_REGISTER.md`.
-- `docs/FRONTEND_VIEW_PLAN.md`, `docs/FRONTEND_VIEW_OPTIONS.md`, `docs/FRONTEND_DEPLOY_PLAN.md`, `docs/CONVERSATIONAL_PLAN.md`: finished work.
+- `docs/FRONTEND_VIEW_PLAN.md`, `docs/FRONTEND_VIEW_OPTIONS.md`, `docs/FRONTEND_DEPLOY_PLAN.md`, `docs/CONVERSATIONAL_PLAN.md`, `docs/EMAIL_PLAN.md`: finished work.
 
 ## Working rhythm
 

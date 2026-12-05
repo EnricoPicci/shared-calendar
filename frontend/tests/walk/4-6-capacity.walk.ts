@@ -284,7 +284,7 @@ describe('4.6 The capacity of a type', () => {
 
   check(172, async () => {
     const week = weekScreen(admin.page);
-    // The seed's appointments of `alice` in this week: the Studio hour under each is a tab "Full".
+    // The seed's appointments of `alice` in next week: the Studio hour under each is a tab "Full".
     const monday = week.tabsOf(DATES.nextMonday);
     await becomes(async () => (await monday.count()) >= 1, true);
     const others = (await week.fullTabs.count()) - 1;

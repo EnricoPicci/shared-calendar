@@ -1025,13 +1025,14 @@ other route.
 A key that leaked is deleted in the Console at once, without waiting: the assistant then
 answers `503` (`key_refused`) until step 2 is done and ten minutes have passed.
 
-### 3.3 E-mail: the stages (`domain` run in `docs/EMAIL_PLAN.md` step m9, `on` part A in its step m10 part A; `on` part B is a draft)
+### 3.3 E-mail: the stages (`domain` run in `docs/EMAIL_PLAN.md` step m9, `on` part A in its step m10 part A, `on` part B in its part B)
 
 E-mail is switched on in two deploys, because SES must first prove the domain, which waits for
 DNS (`docs/ARCHITECTURE.md` section 9.2, `docs/EMAIL_ARCHITECTURE.md` section 13.2). The stage
 `on` does not wait for SES's sandbox to be lifted, which waits for AWS: in the sandbox it mails
 only addresses verified in SES, so it is deployed and tried first with those (part A), and the
-people are invited once AWS grants production access (part B), with no deploy. The split lets
+people are invited once AWS grants production access (part B), with one deploy that narrows the
+mailer's role. The split lets
 the work go on while AWS answers, which can take days. Each deploy is section 2's steps 1 to 6, with the one
 line of `backend/samconfig.toml` changed: `MailStage=off` → `domain` → `on`. `MailDomain`,
 `MailFromLocalPart`, `MailFromName` and `PageAddress` are already in that line; `MailReplyTo` is
@@ -1163,13 +1164,20 @@ does not say what `AdminCreateUser` does then, and a mail the mailer sends there
 `production` true; the query keeps the contact addresses out of the answer. Write the new quota
 in section 5.11.
 
-1. The mailer's role back to the domain's identity alone, in `backend/template.yaml`, and the
-   root `CLAUDE.md`'s wildcard rule without its exception; committed, then section 2's steps:
-   the change set is the mailer's role alone, Modify. The smoke test again: every line PASS, its
-   mail on demand `sent`, its closing mails received. Checked: `grep -rn 'identity/\*' backend/template.yaml CLAUDE.md
-   docs/ARCHITECTURE.md` finds nothing. AWS does not say whether SES, out of the sandbox, still checks the role against
-   a recipient that is a verified identity: if the mail line fails with `AccessDeniedException`,
-   delete the address identity of that recipient (step 4) and ask the mail again.
+1. The mailer's role back to the domain's identity alone, in `backend/template.yaml`, the
+   condition `ses:FromAddress` kept; `backend/tests/unit/lint/iam.test.ts` refusing
+   `identity/*` for every role; the root `CLAUDE.md`'s wildcard rule without its exception;
+   committed, then section 2's steps. The change set: 15 Modify, no Add, no Remove, no
+   Replacement; only `MailerRole` is `Static` (`DirectModification`, its `Policies`); the other
+   14, the roles and functions that name the mailer's ARN or their own role's, the schedule and
+   `HttpApi`, are `Dynamic` and nothing in them changes (CloudFormation updated `MailerRole`
+   alone). Read the details with `aws cloudformation describe-change-set` and a `--query` of
+   `LogicalResourceId`, `Evaluation` and `CausingEntity` before "y". Checked read-only: `aws iam
+   get-role-policy` on the mailer's role, policy `send-mail`, names the domain's identity and the
+   configuration set alone. Then the smoke test again: every line PASS, its mail on demand
+   `sent`, its closing mails received, each Excel file opening. Out of the sandbox SES does not
+   check the role against a recipient that is a verified identity: the mail line passed with the
+   address identities kept.
 2. **"Creating the Users again" is, with several calendars, each calendar's Administrator
    inviting their people** in "Users", by e-mail address: nobody types a username or a name
    for them any more. A person with no account receives Cognito's invitation and signs in;
@@ -1178,7 +1186,9 @@ in section 5.11.
    hand if wanted. Mind the 20 invitations a calendar and day (below). A bounce report, should
    one come, reaches the Reply-To mailbox: the address cannot be corrected, so the
    Administrator removes that person in "Users" and invites the right address.
-3. The test people: each removed in "Users" by their calendar's Administrator.
+3. The test people: each removed in "Users" by their calendar's Administrator, or kept, as the
+   operator prefers (two kept at part B). An account removed from one calendar stays while it
+   has another.
 4. The address identities verified in part A: keep them, or delete those no longer wanted (SES
    console, Identities, the address, "Delete"). A recipient needs no identity out of the sandbox,
    so nothing depends on them; kept, they spare a new verification should mail be tried in a
@@ -1403,12 +1413,10 @@ release is section 2.5, run on 2026-11-30, its record section 5.13):
       test green after them (section 5.13).
 - [x] **The daily mail in Italian**, owed since `v3.1.0` (section 5.12): received at section
       2.5, step R10, with its two files.
-- [ ] **Part B of step m10 of `docs/EMAIL_PLAN.md`** (section 3.3): production access, the
-      mailer's role back to the domain's identity alone and the root `CLAUDE.md`'s rule
-      without its exception, the real people invited, by their Administrators.
-- [ ] **An invitation typed for an address that is not verified, in the sandbox**: what
-      Cognito does, and whether the account is kept, is not known
-      (`docs/MULTI_CALENDAR_ARCHITECTURE.md` sections 5.7 and 14.1).
+- [x] **Part B of step m10 of `docs/EMAIL_PLAN.md`** (section 3.3): done 2026-12-03, section
+      5.11.
+- [x] **An invitation typed for an address that is not verified, in the sandbox**: never
+      tried, and moot out of the sandbox (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 5.7).
 - [ ] **The eraser's retries by Lambda and its stop when out of time**: unit tests only
       (`docs/MULTI_CALENDAR_PLAN.md` step cal11); section 7.2 is written from the code.
 - [ ] **Very many calendars at one hour of the daily mail**: the bounds (the account's
@@ -2090,6 +2098,41 @@ read-only `aws` commands, and printed no address.
   the smoke test again; `simtest`, `miri` and `enri` deleted.
 - **Cost:** a few dozen mails through SES, a fraction of a US cent; the smoke tests' exchanges at
   Anthropic, about three US cents.
+
+**Out of the sandbox (step m10, part B), `v4.3.2`, 2026-12-03.** The API at `8d47678`, on `main`,
+pushed before the deploy; the page unchanged. Who did what: the operator ran the deploy and the
+smoke test inside `script -q`, invited the people and looked at the mails; the session ran
+`npm run check`, read the recordings and ran read-only `aws` commands, and printed no address.
+
+- **Before, read-only:** production access `true` (granted 2026-12-02, the support case); the new
+  quota 50,000 mails in 24 hours at 14 a second; the domain and DKIM `SUCCESS`; eight address
+  identities, each `SUCCESS`; the pool 3 accounts, 1 in `superuser`, all `CONFIRMED`.
+- **The commit** `8d47678`: the mailer's `ses:SendEmail` on the domain's identity and the
+  configuration set, the condition `ses:FromAddress` kept; `iam.test.ts` without the mailer's
+  exception; the root `CLAUDE.md`'s IAM rule without it. `npm run check` PASSED.
+- **The deploy**, after `verify` PASSED on `8d47678` (15 journey files, 144 tests in the last):
+  15 changes, all Modify, no Add, no Remove, no Replacement; `MailerRole`'s `Policies` the one
+  `Static` change, the other 14 `Dynamic` on ARNs that stay (section 3.3, part B, step 1);
+  CloudFormation updated `MailerRole` alone, `UPDATE_COMPLETE` at 09:51 UTC. `aws iam
+  get-role-policy` on it: the domain's identity and the configuration set, the condition.
+- **The smoke test:** every line PASS (86), no FAIL; the mail on demand `sent` after 5 s with
+  the address identities still there, so no `AccessDeniedException` out of the sandbox; the two
+  closing mails in the super-user's mailbox, not in spam, each Excel file opening.
+- **The people**, as counts: one person invited to two calendars, two mails received (Cognito's
+  invitation, then "An invitation is waiting for you"), signed in; one test person removed from
+  a calendar, the account kept for another; both test people's accounts kept, by the
+  operator's choice. The
+  pool after: 4 accounts, 1 in `superuser`, all `CONFIRMED`. The mailer's invitations since the
+  deploy: 3, the smoke test's included, all `sent`.
+- **The address identities:** all eight kept; the domain's untouched.
+- **The privacy notice:** updated by the operator on 2026-12-01, outside the system.
+- **The logs**, from the deploy on, by field: no line of level `error` or `warn` in any of the
+  14 function log groups; the access log without a 5xx.
+- **The alarms:** all six `OK`, none changed since 2026-12-01.
+- **Cost:** a handful of mails through SES, a fraction of a US cent; the smoke test's exchange
+  at Anthropic, about a US cent.
+- Released as `v4.3.2`: the tag on this record's commit (`README.md` "Versions"). This closes
+  section 5.11: e-mail is finished (`docs/EMAIL_PLAN.md`).
 
 ### 5.12 The languages, `v3.1.0` (`docs/MULTILANGUAGE_PLAN.md` phase B, items 8 and 9, 2026-11-28)
 
