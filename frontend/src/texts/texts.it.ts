@@ -47,7 +47,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
       seen: 'Lei vede i suoi dati e i suoi appuntamenti. Dopo che ha accettato un invito, l’Amministratore di quel calendario vede il suo nome, il suo indirizzo e-mail, il suo indirizzo postale se lo ha dato e i suoi appuntamenti in quel calendario, e li riceve per e-mail in un file. Le altre persone di un calendario vedono solo che un orario è occupato, mai da chi. Chi gestisce la piattaforma può raggiungere i dati per far funzionare il servizio.',
       suppliersHeading: 'Fornitori, e dati fuori dall’Unione europea',
       suppliers: 'I dati sono conservati, e le e-mail sono inviate, con Amazon Web Services a Stoccolma, nell’Unione europea.',
-      assistant: 'L’assistente in fondo alla pagina è Claude, un servizio di Anthropic, negli Stati Uniti. Solo quando lei gli scrive, il suo messaggio e ciò che l’assistente legge per risponderle (i suoi appuntamenti e, per un Amministratore, i nomi e gli appuntamenti del calendario) sono inviati ad Anthropic, con le garanzie che il GDPR chiede per un tale trasferimento. Se non scrive mai all’assistente, nulla viene inviato.',
+      assistant: 'L’assistente in fondo alla pagina è Claude, un servizio di Anthropic, negli Stati Uniti. Solo quando lei gli scrive, il suo messaggio e ciò che l’assistente legge per risponderle (i suoi appuntamenti e, per un Amministratore, i nomi e gli appuntamenti del calendario) sono inviati ad Anthropic, con le garanzie che il GDPR chiede per un tale trasferimento. Se non scrive mai all’assistente, nulla viene inviato. L’Amministratore di un calendario può far usare all’assistente un proprio account Anthropic: la sua conversazione è allora inviata ad Anthropic con quell’account, le cui condizioni sui dati sono scelte dall’Amministratore, e può comprendere ciò che l’assistente legge nei suoi altri calendari. La riga sotto il titolo dell’assistente dice quando è così.',
       keptHeading: 'Per quanto tempo',
       kept: `Il suo account dura finché lei non lascia il suo ultimo calendario, o finché l’Amministratore non la toglie dall’ultimo: allora è eliminato. Un appuntamento è eliminato ${RETENTION.appointmentMonths} mesi dopo il suo giorno, e la registrazione delle sue modifiche dopo ${RETENTION.eventDays} giorni. Una conversazione con l’assistente è eliminata dopo 48 ore, i registri tecnici dopo 14 giorni. Un’e-mail inviata resta nella casella di chi l’ha ricevuta.`,
       rightsHeading: 'I suoi diritti',
@@ -55,7 +55,7 @@ export const PAGE_TEXTS_IT: PageTexts = {
       asking: 'Può anche chiedere una copia dei suoi dati, la loro correzione o eliminazione, o che il loro uso sia limitato, e può opporsi: scriva all’indirizzo qui sopra o, per gli appuntamenti di un calendario, al suo Amministratore. Avrà una risposta entro un mese.',
       complaintHeading: 'Reclami',
       complaint: 'Se ritiene che i suoi dati siano trattati in modo scorretto, può presentare un reclamo all’autorità per la protezione dei dati del suo paese. In Italia è il Garante per la protezione dei dati personali (www.garanteprivacy.it).',
-      updated: 'Ultimo aggiornamento: 1 dicembre 2026.',
+      updated: 'Ultimo aggiornamento: 5 dicembre 2026.',
     },
     login: { email: 'Indirizzo e-mail', password: 'Password', signIn: 'Accedi', language: 'Lingua' },
     choose: {

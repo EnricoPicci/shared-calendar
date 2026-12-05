@@ -5,7 +5,7 @@ start, updating the API's stack, releasing the page, deploying from scratch, the
 key and alarm, the one-time
 setup done during plan step 11 that is easy to forget, what to tell a person about their
 password (section 6), and the day-to-day of several calendars: a super-user made and removed, a
-deletion that is stuck, an account left over, a daily mail that did not start, the daily deletion of old appointments (section 7). What to do when personal data may have been exposed is section 8. The
+deletion that is stuck, an account left over, a daily mail that did not start, the daily deletion of old appointments, an Administrator who asks for a key of their own or for the platform's (section 7). What to do when personal data may have been exposed is section 8. The
 release of several calendars, `v4.0.0`, is section 2.5, that of the GDPR changes, `v4.2.0`, section 2.6; the record of each release is in section 5, the latest, `v4.3.1`, in section 5.16. The tools a machine needs, with their
 versions, are in `README.md`, "Prerequisites". The why behind each rule is in `docs/ARCHITECTURE.md` and `CLAUDE.md`. Which AWS
 identity to sign in with (Identity Center user, root, Builder ID) is in `docs/AWS_ACCOUNTS.md`.
@@ -2748,6 +2748,50 @@ found.
 
 **On the local stack** (`docs/COMMANDS.md` section 3.5): `DYNAMODB_PORT=8002 npm run
 retention:run -w backend` runs it once and prints its answer.
+
+### 7.7 An Administrator asks for a key of their own, or for the platform's key
+
+Who pays a calendar's assistant is two things of the calendar
+(`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 3.2): **a key of its own**, which its
+Administrator saves, and **whether it may use the platform's key**, which only a super-user
+changes. Both are in the calendar's "Settings", part "Assistant". With neither, the calendar has
+no assistant and its people see no panel there.
+
+**"I want to use my own Anthropic account."** Tell the Administrator:
+
+1. Make the key yourself, in the Anthropic Console (`console.anthropic.com`), in an account of
+   your business: a workspace for the calendar, a key in it, and a monthly spend limit you
+   choose. The bill is yours, from Anthropic.
+2. **Read that account's data terms first**: how long Anthropic keeps requests, and whether the
+   account shares them to improve models. Conversations of your calendar's people go to
+   Anthropic under your account, and they can include what a person reads in their other
+   calendars on the platform. The box you tick when saving says exactly this; write the date in
+   your page of the register (`docs/GDPR_REGISTER.md` section 4).
+3. In "Settings", part "Assistant": paste the key, tick the box, "Save the key". The page asks
+   Anthropic at once: a key it refuses is not saved.
+4. **Never send the key to anybody, the operator included.** The operator never asks for it and
+   cannot read it back: the page shows its last four characters and the day it was saved.
+5. If the key stops working (revoked, out of credit, at its spend limit), you receive a mail the
+   same day, and so does the operator. "Replace" saves another; "Remove" deletes it.
+
+**"May my calendar use the platform's key?"**, or the contrary. The operator decides: it is the
+operator's money and the operator's Anthropic account. As a super-user: "All calendars", the
+calendar, "Settings", part "Assistant", the box "May use the platform's key", "Save". "All
+calendars" then says the calendar's state in its row. What to tell the Administrator:
+
+| The calendar has | Its assistant |
+|---|---|
+| its own key, and may use the platform's | answers with its own key; if that key fails, with the platform's meanwhile |
+| its own key only | answers with its own key; if it fails, the assistant stops until the key is mended |
+| no key, and may use the platform's | answers with the platform's key, as every calendar did before |
+| neither | is off: no panel on the calendar's screens |
+
+Before turning the platform's key off for a calendar without a key of its own, tell its
+Administrator: the assistant leaves that calendar at once, for all its people.
+
+**What the operator never does**: type an Administrator's key anywhere, read it in Parameter
+Store to "check" it, or run `npm run assistant-key`, which is the platform's key alone (section
+3.2).
 
 ## 8. A data breach
 

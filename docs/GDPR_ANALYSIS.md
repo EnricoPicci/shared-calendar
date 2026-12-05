@@ -8,7 +8,7 @@ and from the application as it stands in `docs/ARCHITECTURE.md`,
 
 | | |
 |---|---|
-| Version | v9, 2026-12-01 |
+| Version | v10, 2026-12-05 |
 | Status | An analysis with the Product Owner's decisions (section 9). The four changes to the application (section 6) are built, in the steps y1 to y4 of `docs/GDPR_PLAN.md`, and not yet released; of the four things outside it (section 8), the notice's text, the register and the breach page are written and wait for the lawyer's reading, the contract is owed before the first Administrator who is not the operator |
 | Not legal advice | A consultant's reading of the law applied to the code. The points marked **(lawyer)** are confirmed by a privacy lawyer before real customers' data is entered |
 
@@ -21,6 +21,7 @@ and from the application as it stands in `docs/ARCHITECTURE.md`,
 | v7 | 2026-12-01 | The three points v6 left open, decided: one notice of the platform, and a calendar may add its own (G1); 24 months as one value for the platform; the appointments of a person who left wait for the 24 months like the others, so removing and leaving change nothing (G2) |
 | v8 | 2026-12-01 | A calendar's own notice is a text typed in the application, not a web address (G1; `docs/GDPR_PLAN.md` decision P1) |
 | v9 | 2026-12-01 | `docs/GDPR_PLAN.md` step y5. Section 4 says how long each thing is kept as built: appointments 24 months, calendar events 60 days, Hello World messages a week. Section 8: O2, O3 and O4 point at what was written (the notice's texts, `docs/GDPR_REGISTER.md`, `docs/RUNBOOK.md` section 8), and section 8.1 is new: what the lawyer is asked, as a list to send |
+| v10 | 2026-12-05 | `docs/CALENDAR_KEYS_PLAN.md` step ck10: **a calendar may use an Anthropic account of its own**. Section 3: Anthropic is then the Administrator's supplier. Section 5: the two conditions, and the case of one calendar's data sent under another calendar's account. Section 8: what the contract (O1) and the notice (O2) say of it. Section 9: a sixth question for the lawyer, in point 5. Written before the lawyer's answer |
 
 ---
 
@@ -83,7 +84,11 @@ The application has one kind of account, a person, who may be in several calenda
 | **A calendar**: its people, their appointments and notes, the mails about them | **Its Administrator**, the business | You are its *processor*: you handle the data for it, under the contract of article 28 (O1) |
 
 Your suppliers, the *sub-processors*: Amazon Web Services for everything; Anthropic for the
-assistant.
+assistant. **One exception**: an Administrator may save, in "Settings", a key of an Anthropic
+account of their own (`docs/CALENDAR_KEYS_ARCHITECTURE.md`). For the conversations that calendar
+pays, Anthropic is then the Administrator's own supplier, under a contract and data terms the
+Administrator chose and you have not seen; you carry the conversation there on their
+instruction.
 
 **The legal ground** is the contract: with you, the use of the platform; with the
 Administrator, the appointments (article 6(1)(b)). **No consent is needed, and none is
@@ -143,6 +148,16 @@ holds no personal data. **So no cookie banner is needed.**
   the conversation goes to Anthropic is allowed for ordinary data, on two conditions outside
   the code: Anthropic is named in the notice (O2) and in the contract (O1), and its terms for
   the transfer to the United States are checked once **(lawyer)**.
+- **The assistant under an Administrator's own Anthropic account.** The Administrator ticks a
+  box when saving the key: the account is theirs, they read its data terms, and the
+  conversations of the calendar's people, which can include what those people read in their
+  other calendars, are sent under it. Who ticked and when is kept. The panel says, under its
+  heading, when a conversation is processed under an Administrator's account, and the notice
+  says that it can happen. **What is not settled**: a person in calendars A and B, with A
+  paying, may ask about B; B's data then goes to Anthropic under A's account, on terms neither
+  B's Administrator nor you chose, though A's Administrator reads nothing of it **(lawyer)**.
+  If the lawyer refuses it, the way back is in the code's design: the assistant then reads only
+  the calendar that pays (`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 16).
 
 ---
 
@@ -233,7 +248,7 @@ one I would take with G2.
 
 | | What | Who | Notes |
 |---|---|---|---|
-| O1 | **The contract of article 28** between you and each Administrator | You draft; accepted with the calendar | What data, for what, how it is protected, the suppliers (AWS, Anthropic), help with requests and breaches, the deletion of the calendar at the end. It **lists the kinds of data the calendars hold** (section 4), as the article asks. One template, reviewed once by a lawyer, who also confirms section 3's split and Anthropic's guarantee for the transfer **(lawyer)** |
+| O1 | **The contract of article 28** between you and each Administrator | You draft; accepted with the calendar | What data, for what, how it is protected, the suppliers (AWS, Anthropic), help with requests and breaches, the deletion of the calendar at the end. It **lists the kinds of data the calendars hold** (section 4), as the article asks. One template, reviewed once by a lawyer, who also confirms section 3's split and Anthropic's guarantee for the transfer **(lawyer)** **With an own Anthropic account**: the contract says that the Administrator may use one, that Anthropic is then their supplier and not the operator's, and that conversations of their people, which can include what those read in other calendars, go under it |
 | O2 | **The notice's text**, English and Italian | You | Written: `html.privacy` in `frontend/src/texts/texts.en.ts` and `texts.it.ts`, read at `#/privacy`; the operator's name and address in `frontend/src/texts/operator.ts`. Who runs the platform and how to reach you; the data of section 4 and what each is for (the language: "to write to you in your language"); the ground (the contract); that a calendar's Administrator sees your name, address and appointments once you accept, and answers for them; the suppliers and the transfer to Anthropic when the assistant is used; 24 months; the rights and whom to ask; the right to complain to the Garante |
 | O3 | **The register of processing** (article 30) | One page of yours, one per Administrator | Written: `docs/GDPR_REGISTER.md`, your two pages filled in, an Administrator's to fill in, with the log of breaches |
 | O4 | **The breach page** in `docs/RUNBOOK.md` | You | Written: `docs/RUNBOOK.md` section 8. How to tell that data was exposed, what to collect, whom to tell: you tell the Administrators concerned at once; the Garante is told within 72 hours when people are at risk (article 33), by you for the accounts, by the Administrator for a calendar |
@@ -263,6 +278,12 @@ or in `docs/GDPR_REGISTER.md`.
    certified company, or standard contractual clauses in Anthropic's terms), and is naming
    Anthropic in the notice and in the contract enough? To send: Anthropic's commercial terms
    and data processing addendum, as accepted with the API account.
+   **And with an Administrator's own Anthropic account**: is the Administrator then the one
+   who answers for that transfer, and the operator only its carrier? When calendar A's account
+   pays and a person asks about their calendar B, who is controller and who processor of B's
+   data sent under A's account; is the box A's Administrator ticks enough; must B's
+   Administrator be told, or asked? To send: `docs/CALENDAR_KEYS_ARCHITECTURE.md` section 12,
+   the box's sentence and the notice's paragraph on the assistant, in both languages.
 6. **Amazon Web Services**: is its data processing addendum, accepted with the account,
    enough for everything else, held in one EU region?
 7. **The lengths of keeping** (section 4): 24 months for an appointment after its day, 60 days

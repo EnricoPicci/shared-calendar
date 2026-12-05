@@ -1,6 +1,6 @@
 # Shared Calendar: an Anthropic API key per calendar (plan)
 
-**Version:** v16 (2026-12-04): ck9, the page's screens (its note). v15 (2026-12-04): ck8, the page's services (its note). v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Version:** v17 (2026-12-05): ck10, privacy, written before the lawyer's answer (its note). v16 (2026-12-04): ck9, the page's screens (its note). v15 (2026-12-04): ck8, the page's services (its note). v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
 **Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v8), the design this plan builds, and
 through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
@@ -508,6 +508,35 @@ sentence, which is kinder than a panel that vanishes at the moment of sending.
 
 **The Product Owner does:** gives the lawyer the design's section 12, as early as ck0, and
 brings the answer here. A "no" to D9 reopens ck5 and ck7 (section 2).
+
+**As done (2026-12-05), before the lawyer's answer.** The Product Owner had no answer yet and
+chose to have the step written now, as the design's section 12 says, with the open points marked
+**(lawyer)** as the GDPR documents mark theirs. The answer, when it comes, corrects these texts;
+a "no" to D9 still reopens ck5 and ck7.
+
+- **The notice** (`html.privacy.assistant` in `frontend/src/texts/texts.en.ts` and
+  `texts.it.ts`): the paragraph on the assistant gains that a calendar's Administrator may use an
+  Anthropic account of their own, that the conversation is then sent under it, on data terms
+  the Administrator chose, that it can include what the assistant reads in the person's other
+  calendars, and that the line under the assistant's heading says when. Its date is 5 December
+  2026. **The box's sentence** stays as ck1 agreed it and ck9 built it.
+- **`docs/GDPR_REGISTER.md` v2.** Section 4, the calendar's page: two lines, the calendar's own
+  Anthropic account (whether, since when, the terms read, who ticked the box) and other
+  calendars' data under it. Section 5: Anthropic as the Administrator's supplier in that case,
+  and the case of one calendar's data under another's account, for the lawyer.
+- **`docs/GDPR_ANALYSIS.md` v10.** Section 3 (the exception among the suppliers), section 5
+  (what the code does about it, what is not settled, the way back), section 8 (what the contract
+  of article 28 must say), section 9 (the questions for the lawyer, in its point on Anthropic,
+  with what to send).
+- **`docs/RUNBOOK.md` section 7.7**: what the operator tells an Administrator who asks for a key
+  of their own (where to make it, the data terms to read first, never to send it to anybody,
+  the mail of a failing key), and how a super-user turns the platform's key on or off for a
+  calendar, with the four states.
+
+**The checks.** The lint, the typecheck and the unit tests passed. The walk of the texts, which
+the notice's words ask for, did not run: its reset fails late in the week, as said under ck9.
+
+**Still owed:** the lawyer's answer, before real customers' data goes under an own key.
 
 ### ck11. The release, `v4.4.0`
 
