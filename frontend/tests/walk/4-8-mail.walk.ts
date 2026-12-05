@@ -3,12 +3,12 @@ import { assistantTexts } from '@shared-calendar/shared';
 import { assistantPanel } from './page/assistant';
 import { weekScreen } from './page/week';
 import { check, consoleIsClean } from './support/check';
-import { TODAY, addDays, useOneDay } from './support/days';
+import { DATES, TODAY, addDays, useOneDay } from './support/days';
 import { press, tabTo, typeIn } from './support/keyboard';
 import { inside, pageScrollsSideways, withinWidth } from './support/layout';
 import { calendarSubject, mailsTo, mailWords, sheetOf } from './support/mail';
 import { MODE } from './support/mode';
-import { becomes, gone, says, saysLike, shown } from './support/see';
+import { becomes, gone, holds, says, saysLike, shown } from './support/see';
 import { windowOf } from './support/session';
 import { addressOf as mailOf, useReset } from './support/stack';
 import { hold, inWords, mark, since, useBrowser, type Window } from './support/window';
@@ -31,7 +31,8 @@ describe('4.8 The mail, from the week and through the assistant', () => {
   const proposed = said.inCalendar('Studio Ada', said.changes.sendCalendarMail({ from, to, kind: 'calendar', address: MASKED }));
 
   let admin: Window;
-  // The two dates of the dialog, and how many appointments the week of today shows.
+  // The two dates of the dialog, and how many appointments next week shows: the seed's five of
+  // `alice` are there whatever the day of the walk.
   let week: { from: string; to: string; appointments: number };
   beforeAll(async () => {
     admin = await windowOf('admin');
@@ -51,9 +52,13 @@ describe('4.8 The mail, from the week and through the assistant', () => {
     const { page } = admin;
     const screen = weekScreen(page);
     const { mail } = screen;
+    await press(page, screen.next);
+    await screen.shows(DATES.nextMonday);
     await press(page, screen.mailOpen);
     await shown(mail.dialog);
     await says(mail.what, words.mail.what.admin);
+    await holds(mail.from, DATES.nextMonday);
+    await holds(mail.to, DATES.nextSunday);
     week = { from: await mail.from.inputValue(), to: await mail.to.inputValue(), appointments: await screen.appointments.count() };
     await press(page, mail.send);
     await says(mail.sent, words.mail.sentTo(MASKED));
@@ -72,8 +77,11 @@ describe('4.8 The mail, from the week and through the assistant', () => {
     const { date, start, end, type, email, givenName, familyName, status, cancelReason, note, bookedAt } = mailWords.headings;
     // The three columns of a person stand after the type.
     expect(headings).toEqual([date, start, end, type, email, givenName, familyName, status, cancelReason, note, bookedAt]);
-    // Every person's appointments of the week in this calendar, each with its address and names.
+    // Every person's appointments of the week in this calendar, each with its address and names:
+    // among them the seed's of `alice`, by their notes.
     expect(rows).toHaveLength(week.appointments);
+    const notes = rows.map((row) => row[headings!.indexOf(note)]);
+    for (const seeded of ['Bring the forms', 'Second lesson', 'First lesson']) expect(notes).toContain(seeded);
     for (const row of rows) {
       expect(row[4]).toMatch(/^[a-z]+@example\.com$/);
       expect(row[5]).not.toBe('');

@@ -30,9 +30,8 @@ describe('3.4 "My appointments"', () => {
   const thursday = addDays(next, 3);
   const note = { list: `walk-${TAG} list`, listed: `walk-${TAG} listed`, gone: `walk-${TAG} gone`, moved: `walk-${TAG} moved`, ended: `walk-${TAG} ended` };
   const yesterday = addDays(TODAY, -1);
-  // The appointments the seed gives `alice` in "Studio Ada": five, two of them without a note.
-  // One may be today's, and so past by the hour of the walk: `seeded` is the notes of those
-  // still to come, read from the list before she books.
+  // The appointments the seed gives `alice` in "Studio Ada": five in next week, two of them
+  // without a note. `seeded` is their notes, read from the list before she books.
   const SEEDED = 5;
   let seeded: string[];
 
@@ -62,6 +61,7 @@ describe('3.4 "My appointments"', () => {
     await shown(list.root);
     await becomes(list.chosen, 'upcoming');
     // Hers of this calendar, the seed's and the two just booked; not the one of "Studio Bruno".
+    expect(seeded).toHaveLength(SEEDED);
     expect(seeded).toContain('Bring the forms');
     await becomes(async () => (await list.notes.allInnerTexts()).sort(), [...seeded, note.list, note.gone].sort());
     await becomes(async () => new Set(await list.statuses.allInnerTexts()), new Set([words.list.status.booked]));
@@ -88,11 +88,11 @@ describe('3.4 "My appointments"', () => {
     await holds(list.period.from, addDays(TODAY, -29));
     await holds(list.period.to, TODAY);
     await gone(list.loading);
-    // Only what lies in the 30 days that end today: the appointment that ended yesterday, the
-    // seed's appointment of today when it gives one, and nothing booked for a later day.
+    // Only what lies in the 30 days that end today: the appointment that ended yesterday, and
+    // nothing booked for a later day.
     await says(list.rowWithNote(note.ended).date, words.dates.shortDate(yesterday));
     const dates = (await list.dates.allInnerTexts()).map((text) => dateWritten(text, words.dates.shortDate));
-    expect([[yesterday], [yesterday, TODAY]]).toContainEqual(dates);
+    expect(dates).toEqual([yesterday]);
   });
 
   check(35, async () => {
@@ -111,9 +111,9 @@ describe('3.4 "My appointments"', () => {
     await becomes(() => changed.count(), 1);
     await says(changed.date, words.dates.shortDate(tuesday));
     await says(changed.time, '10:00–11:00');
-    // The seed's five and the two just booked: booked, or ended when today's is already past.
-    // With them the one that ended yesterday.
-    await becomes(async () => (await list.rowsThatSay(words.list.status.booked).count()) + (await list.rowsThatSay(words.list.status.ended).count()), SEEDED + 3);
+    // The seed's five and the two just booked say "Booked"; the one that ended yesterday "Ended".
+    await becomes(() => list.rowsThatSay(words.list.status.booked).count(), SEEDED + 2);
+    await becomes(() => list.rowsThatSay(words.list.status.ended).count(), 1);
   });
 
   check(36, async () => {

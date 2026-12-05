@@ -578,8 +578,10 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   - In "Studio Ada", as `admin@example.com`: the types "Studio" and "Piscina" and 8 weekly
     patterns, valid for 60 days from today (today in the calendar's zone, read from the
     settings), so the dates the front end's integration journeys use (from today + 330 days)
-    stay free. Then, as `alice@example.com`, for herself: up to 5 appointments on free slots of
-    the week of today and of the next one, some with a note.
+    stay free. Then, as `alice@example.com`, for herself: 5 appointments at fixed times of next
+    week, the week after the one of today, some with a note (`docs/FRONTEND_WALK.md` section 1
+    names them). Next week is wholly to come whatever the day and the hour, so the seed gives
+    the same on every day; a time the calendar does not offer her is reported and left out.
   - In "Studio Bruno", as `bruno@example.com`: the type "Sala" with 5 weekly patterns, the
     mornings of Monday to Friday, and one appointment of `alice`, a User of both calendars, in
     the next week at a time she is free in the first: in "Studio Ada" that time then shows as
@@ -598,6 +600,10 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
     it by itself, so the root `verify` and a walk can follow each other.
   - Its date arithmetic imports `shared/src/calendar/time.ts` in node (Node ≥ 22.18, type
     stripping), like the smoke test's.
+  - `SEED_TODAY=YYYY-MM-DD` makes it take that date as today, to try the seed, or the walk's
+    reset that runs it, as on another day of the week. The date may not be before the real
+    today (the server keeps its own clock, and next week's slots must still be to come):
+    `SEED_TODAY=<a date> DYNAMODB_PORT=8002 npm run walk:reset -w frontend`.
 - `npm run walk -w frontend` (`frontend/tests/walk/run.mjs`): walks `docs/FRONTEND_WALK.md` in
   a browser without a window, by the files of `frontend/tests/walk/`, and reports each check.
   - A green `-- release`, or `-- --changed <one commit>`, on a tree clean at its start and its

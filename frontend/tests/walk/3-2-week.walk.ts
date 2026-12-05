@@ -46,8 +46,11 @@ describe('3.2 The week', () => {
     const week = weekScreen(alice.page);
     await week.shows(DATES.monday);
     await saysInOneLine(week.zone, `${words.html.week.zoneBefore} Europe/Rome${words.html.week.zoneAfter}`);
-    // On a Sunday the seed's patterns, which start today, give the week of today no window.
-    await becomes(() => week.legend.allInnerTexts(), DATES.todayIndex === 6 ? [] : ['Piscina', 'Studio']);
+    // The seed's patterns start today, so the legend has the types whose days are still to come
+    // in the week of today: Studio, Monday to Friday, until Friday; Piscina, up to Saturday, until
+    // Saturday. On a Sunday it is empty.
+    const legendOfToday = [...(DATES.todayIndex <= 5 ? ['Piscina'] : []), ...(DATES.todayIndex <= 4 ? ['Studio'] : [])];
+    await becomes(() => week.legend.allInnerTexts(), legendOfToday);
     await becomes(() => week.days.count(), 7);
     await becomes(() => week.todayColumns.count(), 1);
     await becomes(() => week.todayColumn(TODAY).count(), 1);

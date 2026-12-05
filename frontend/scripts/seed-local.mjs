@@ -5,8 +5,10 @@
 // In the first local calendar, as its seeded Administrator (admin@example.com): two availability
 // types, "Studio" and "Piscina", and a few weekly patterns of each, valid for 60 days from today,
 // so that the dates the front end's integration journeys use (from today + 330 days) stay free.
-// Then, as the seeded User alice@example.com: a few appointments on free slots of the week of
-// today and of the next one, some with a note. In the second local calendar, as its Administrator
+// Then, as the seeded User alice@example.com: five appointments at fixed times of next week, the
+// week after the one of today, some with a note. Next week is wholly to come whatever the day
+// and the hour, so the seed leaves the same appointments on every day; the week of today, late
+// in the week, has too few slots left. In the second local calendar, as its Administrator
 // (bruno@example.com): one type, "Sala", with its patterns, and one appointment of alice, who is
 // a User of both, at a time she is free in the first: that time then shows in the first calendar
 // as busy elsewhere. alice books for herself, so the server offers and accepts only what the
@@ -21,11 +23,15 @@
 //
 // The date arithmetic is shared/src/calendar/time.ts itself (Node runs it, stripping its
 // types), so "today" and the weeks are those of the calendar's time zone, not the machine's.
+// SEED_TODAY=YYYY-MM-DD makes the seed take that date as today, to try it as on another day of
+// the week: a date not earlier than the real today, since the server keeps its own clock and
+// would refuse a slot already past.
 import { readFile } from 'node:fs/promises';
 import { addDays, localDateOf, localTimeOf, weekdayOf } from '../../shared/src/calendar/time.ts';
 
 const API = process.env.SEED_API_URL ?? 'http://127.0.0.1:3000';
 const COGNITO = process.env.SEED_COGNITO_URL ?? 'http://localhost:9229/';
+const SEED_TODAY = process.env.SEED_TODAY;
 
 function stop(message) {
   console.error(`seed: ${message}`);
@@ -41,6 +47,7 @@ for (const address of [API, COGNITO]) {
   }
   if (host !== 'localhost' && host !== '127.0.0.1') stop(`refused: ${address} is not on this machine. The seed is for the local stack only.`);
 }
+if (SEED_TODAY !== undefined && !/^\d{4}-\d\d-\d\d$/.test(SEED_TODAY)) stop(`SEED_TODAY "${SEED_TODAY}" is not a date written YYYY-MM-DD.`);
 
 // The app client and the accounts that backend/scripts/local-seed.sh creates in cognito-local.
 // Their passwords are the local stack's fixed ones, written in that script and in
@@ -130,32 +137,33 @@ async function patternsOf(administrator, base, patterns, today, timeZone) {
   console.log(`Created ${created} of ${patterns.length} weekly patterns, valid ${today} to ${validUntil} (${timeZone})${left}.`);
 }
 
-// Books for alice the slots wanted in the two weeks from `monday`, while she has no appointment to
-// come in the calendar: [week, the n-th day of that week that has a free slot, the n-th slot of
-// that day, the note]. A week with fewer days or a day with fewer slots gives fewer appointments,
-// and so does a time at which she is busy in the other calendar.
-async function book(alice, base, wanted, monday, timeZone, names) {
+// Books for alice the times wanted in next week, from `nextMonday`, while she has no appointment
+// to come in the calendar: [the day of the week, 0 for Monday, the slot's start, the note]. A time
+// the calendar does not offer her is reported and left out, and the walk's reset then finds the
+// state is not the one it needs.
+async function book(alice, base, wanted, nextMonday, timeZone, names) {
   const { appointments } = await alice('GET', `${base}/appointments?upcoming=true`);
   if (appointments.length > 0) {
     console.log(`alice has ${appointments.length} appointment${appointments.length === 1 ? '' : 's'} to come here already: none booked.`);
     return;
   }
-  const calendar = await alice('GET', `${base}/view?from=${monday}&to=${addDays(monday, 13)}`);
-  let booked = 0;
-  for (const [week, day, nth, note] of wanted) {
-    const days = calendar.days.slice(week * 7, week * 7 + 7).filter((candidate) => candidate.slots.length > 0);
-    const slot = days[day]?.slots[nth];
-    if (!slot) continue;
-    const when = `${localDateOf(slot.start, timeZone)} ${localTimeOf(slot.start, timeZone)}`;
+  const calendar = await alice('GET', `${base}/view?from=${nextMonday}&to=${addDays(nextMonday, 6)}`);
+  const slots = calendar.days.flatMap((day) => day.slots);
+  for (const [weekday, time, note] of wanted) {
+    const date = addDays(nextMonday, weekday);
+    const when = `${date} ${time}`;
+    const slot = slots.find((candidate) => localDateOf(candidate.start, timeZone) === date && localTimeOf(candidate.start, timeZone) === time);
+    if (!slot) {
+      console.log(`Not booked (${when}): no free slot there for alice.`);
+      continue;
+    }
     try {
       await alice('POST', `${base}/appointments`, { start: slot.start, ...(note ? { note } : {}) });
-      booked++;
       console.log(`Booked for alice: ${when}, ${names.get(slot.typeId)}${note ? `, note "${note}"` : ''}.`);
     } catch (error) {
       console.log(`Not booked (${when}): ${error.message}`);
     }
   }
-  if (booked === 0) console.log('No appointment was booked: the current settings leave alice no free slot in these two weeks, or she could not book. The types and the patterns are there.');
 }
 
 // One calendar: its types and patterns as its Administrator, then alice's appointments. `patterns`
@@ -165,17 +173,19 @@ async function seed(administratorName, typeNames, patterns, wanted, alice) {
   const { calendarId, name } = await calendarOf(administrator, administratorName);
   const base = `/calendars/${calendarId}`;
   console.log(`\n${name}, as ${administratorName}@example.com:`);
-  // "Today" in the calendar's own time zone, which the settings name.
+  // "Today" in the calendar's own time zone, which the settings name, or the date SEED_TODAY gives.
   const { timeZone } = await administrator('GET', `${base}/settings`);
-  const today = localDateOf(new Date().toISOString(), timeZone);
+  const realToday = localDateOf(new Date().toISOString(), timeZone);
+  if (SEED_TODAY !== undefined && SEED_TODAY < realToday) throw new Error(`SEED_TODAY ${SEED_TODAY} is before today, ${realToday}: its next week could be past.`);
+  const today = SEED_TODAY ?? realToday;
   const types = await typesOf(administrator, base, typeNames);
   await patternsOf(administrator, base, patterns((typeName) => types.get(typeName).typeId), today, timeZone);
-  const monday = addDays(today, 1 - weekdayOf(today));
+  const nextMonday = addDays(today, 8 - weekdayOf(today));
   try {
     // Every type of the calendar by its identifier, to name the type of a slot booked: a calendar
     // that held types before has slots of them too.
     const all = (await administrator('GET', `${base}/types`)).types;
-    await book(alice, base, wanted, monday, timeZone, new Map(all.map((type) => [type.typeId, type.name])));
+    await book(alice, base, wanted, nextMonday, timeZone, new Map(all.map((type) => [type.typeId, type.name])));
   } catch (error) {
     console.log(`No appointment could be booked for alice: ${error.message}`);
   }
@@ -194,12 +204,14 @@ try {
       ...[2, 4].map((weekday) => ({ weekday, start: '15:00', end: '18:00', typeId: typeId('Piscina') })),
       { weekday: 6, start: '10:00', end: '12:00', typeId: typeId('Piscina') },
     ],
+    // alice's five, all in Studio's hours, at times the walk's files leave alone
+    // (docs/FRONTEND_WALK.md section 1).
     [
-      [0, 0, 0, 'First lesson'],
-      [0, 1, 1, null],
-      [1, 0, 2, 'Bring the forms'],
-      [1, 2, 0, null],
-      [1, 3, 1, 'Second lesson'],
+      [0, '11:00', 'Bring the forms'],
+      [1, '12:00', null],
+      [2, '09:00', null],
+      [3, '10:00', 'Second lesson'],
+      [4, '09:00', 'First lesson'],
     ],
     alice,
   );
@@ -211,7 +223,7 @@ try {
     'bruno',
     ['Sala'],
     (typeId) => [1, 2, 3, 4, 5].map((weekday) => ({ weekday, start: '09:00', end: '13:00', typeId: typeId('Sala') })),
-    [[1, 1, 0, 'In the other calendar']],
+    [[1, '09:00', 'In the other calendar']],
     alice,
   );
 } catch (error) {

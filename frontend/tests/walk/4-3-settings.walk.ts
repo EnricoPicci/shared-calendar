@@ -35,6 +35,8 @@ describe('4.3 "Settings": the calendar\'s settings, the daily e-mail, the calend
   let admin: Window;
   let alice: Window | undefined;
   let found: Settings;
+  // The daily mail's hour check 108 saves: the hour of the clock when it is walked.
+  let dailyHour: string;
   beforeAll(async () => {
     admin = await windowOf('admin');
     await weekScreen(admin.page).loaded();
@@ -230,6 +232,7 @@ describe('4.3 "Settings": the calendar\'s settings, the daily e-mail, the calend
     const settings = settingsScreen(page);
     const { daily } = settings;
     const hour = clock().slice(0, 2);
+    dailyHour = hour;
     const from = mark(admin);
     await typeIn(page, daily.hour, hour);
     await press(page, daily.save);
@@ -250,6 +253,9 @@ describe('4.3 "Settings": the calendar\'s settings, the daily e-mail, the calend
 
   check(109, async () => {
     const printed = startDailyMail();
+    // The starter sends at the hour it runs in: when the clock has left the hour check 108 saved,
+    // "Studio Ada" is not due, and the result is "run again", not "no".
+    if (clock().slice(0, 2) !== dailyHour) throw new Error(`The hour turned after check 108 saved ${dailyHour}:00: run this file again.`);
     // The starter goes over every calendar.
     expect(printed).toMatch(/"outcome":\s*"started"/);
     expect(printed).toMatch(/"calendarCount":\s*2/);

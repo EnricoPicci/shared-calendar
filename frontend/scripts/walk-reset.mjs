@@ -47,11 +47,22 @@ try {
   stop('cannot read the user pool from backend/env.local.json. Start the local stack first: npm run local:up -w backend');
 }
 
+// A request, tried once more when it fails before any answer: after a pause (the seed of the
+// week can take half a minute) the connection kept open to an emulator may have been closed by
+// the other side, and the first request on it fails at once.
+async function send(url, init) {
+  try {
+    return await fetch(url, init);
+  } catch {
+    return fetch(url, init);
+  }
+}
+
 // One call of DynamoDB Local, which checks no signature but wants the header in the shape of one.
 async function dynamo(action, body) {
   let response;
   try {
-    response = await fetch(DYNAMODB, {
+    response = await send(DYNAMODB, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-amz-json-1.0',
@@ -101,7 +112,7 @@ async function empty(table) {
 async function cognito(action, body) {
   let response;
   try {
-    response = await fetch(COGNITO, {
+    response = await send(COGNITO, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-amz-json-1.1', 'X-Amz-Target': `AWSCognitoIdentityProviderService.${action}` },
       body: JSON.stringify({ UserPoolId: poolId, ...body }),
@@ -158,13 +169,13 @@ const ended = accountsToEnd(await accounts());
 for (const Username of ended) await cognito('AdminDeleteUser', { Username });
 if (BY_THE_SEED) run('backend/scripts/local-seed.sh', 'bash', [resolve(REPO, 'backend', 'scripts', 'local-seed.sh')]);
 else await seedPeopleAndCalendars();
-const forgotten = await fetch(MAIL, { method: 'DELETE' }).then((r) => r.json(), () => stop(`the fake mail is not reachable at ${MAIL} (npm run local:up -w backend)`));
+const forgotten = await send(MAIL, { method: 'DELETE' }).then((r) => r.json(), () => stop(`the fake mail is not reachable at ${MAIL} (npm run local:up -w backend)`));
 run('frontend/scripts/seed-local.mjs', process.execPath, [resolve(REPO, 'frontend', 'scripts', 'seed-local.mjs')]);
 
 const after = {
   accounts: await accounts(),
   tables: { calendar: await itemsOf('calendar', false), assistant: await itemsOf('assistant', false), mail: await itemsOf('mail', false) },
-  mails: (await fetch(MAIL).then((r) => r.json())).mails.length,
+  mails: (await send(MAIL).then((r) => r.json())).mails.length,
 };
 if (WRITE_TO) writeFileSync(WRITE_TO, `${comparable({ tables: after.tables, accounts: after.accounts.map((account) => account.whole), mails: after.mails }).join('\n')}\n`);
 const state = stateOf({
