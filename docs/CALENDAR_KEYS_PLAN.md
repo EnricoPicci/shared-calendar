@@ -1,6 +1,6 @@
 # Shared Calendar: an Anthropic API key per calendar (plan)
 
-**Version:** v19 (2026-12-05): the walk owed for ck6, ck8, ck9 and ck10 ran, green (the notes of the four steps). v18 (2026-12-05): `main` merged in with the walk on any day (`docs/FRONTEND_WALK.md` v41, brief `prompts/16-walk-efficiency/walk-k03-walk-on-any-day.md`): the walk's reset no longer fails late in the week, so the walk owed for ck6, ck8 and ck9 can run on any day; section 4.11 is the walk's v42. v17 (2026-12-05): ck10, privacy, written before the lawyer's answer (its note). v16 (2026-12-04): ck9, the page's screens (its note). v15 (2026-12-04): ck8, the page's services (its note). v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
+**Version:** v20 (2026-12-06): ck11 under way: the evaluation, the whole set and the API's deploy; the smoke test given the checks of the keys (its note). v19 (2026-12-05): the walk owed for ck6, ck8, ck9 and ck10 ran, green (the notes of the four steps). v18 (2026-12-05): `main` merged in with the walk on any day (`docs/FRONTEND_WALK.md` v41, brief `prompts/16-walk-efficiency/walk-k03-walk-on-any-day.md`): the walk's reset no longer fails late in the week, so the walk owed for ck6, ck8 and ck9 can run on any day; section 4.11 is the walk's v42. v17 (2026-12-05): ck10, privacy, written before the lawyer's answer (its note). v16 (2026-12-04): ck9, the page's screens (its note). v15 (2026-12-04): ck8, the page's services (its note). v14 (2026-12-04): ck7, which calendars the assistant works on (its note). v13 (2026-12-04): ck6, the mail of a failing key (its note). v12 (2026-12-03): ck5, who pays (its note). v11 (2026-12-03): ck4, the key (its note). v10 (2026-12-03): ck2 and ck3, the contract and the switch, built and checked together (their notes). v9 (2026-12-03): ck1, the pictures drawn and agreed by the Product Owner (its note). v8 (2026-12-03): ck0, T1 tried in AWS on the Product Owner's word, and it holds (its note). v7 (2026-12-03): ck0, the trials two keys of one account allow (its note). v6 (2026-12-03): the Product Owner's word: the trials ck0 put off do not block the release; they are made when the keys exist (sections 3 and 4). v5 (2026-12-03): ck0 done in part, its trials put off to before the release (the Product Owner has one Anthropic key); the run of ck2 to ck8 no longer waits for it (sections 2, 3 and 4). v4 (2026-12-03): the Product Owner's word on the rhythm, for this plan only: ck2 to ck8 run in a row, each its own commit, with one stop after ck5; ck1 may go before ck0 (sections 1 and 4). v3 (2026-12-03): the Product Owner's answers on the mail (the design, v4): a refused key sends it too, and it leaves at once, through a new function `keyAlert`; ck6 rewritten, one more risk (section 5). v2 (2026-12-03): the mail of a spending limit, asked by the Product Owner (decision D12 of the design, v3): a new step ck6, the steps after it renumbered, twelve in all. v1 (2026-12-03): the plan, for the Product Owner's review. Nothing built.
 **Brief:** `prompts/23-calendar-api-keys/key-k01-design-calendar-api-keys.md`.
 **Governed by:** `docs/CALENDAR_KEYS_ARCHITECTURE.md` (v8), the design this plan builds, and
 through it `docs/ARCHITECTURE.md` and `docs/CONVERSATIONAL_ARCHITECTURE.md`. On any conflict they
@@ -580,6 +580,27 @@ On the Product Owner's word, each deploy named in the request that starts it.
    failing key, at once.
 7. The record: `docs/RUNBOOK.md`, the README's row, the tag `v4.4.0` on the record's commit,
    the branch merged into `main`.
+
+**As done so far.** Steps 1 and 2 on 5 December, on the commit `5660313`:
+
+- **The evaluation**: 94 of 94 passed on `claude-sonnet-5-5` at effort low, the wrong calendar
+  chosen in none, 222 steps, **97.32 US cents** (the estimate said about 72). Its 58 answers to
+  read by hand were handed to the Product Owner.
+- **The whole set**: `npm run verify` of both packages passed, the journeys included; the
+  release's walk green, 576 yes, section 6.6 included (its two restarts of the API did not
+  stall). Checks 230 and 230a are the deployed page's.
+- **Step 3** (6 December): the API deployed, its change set read first (no Remove, no
+  Replace of the pool, its client or a table). The smoke test then failed one check:
+  `POST /assistant/messages -> 403 assistant_off` in its own throw-away calendar. Not a fault
+  of the API: a calendar is created without the platform's key (the design's section 8), and
+  the smoke test had not been given the checks of its section 13, which no step from ck2 to
+  ck10 wrote. Added, on the Product Owner's word, to `backend/scripts/smoke.sh`: a made-up
+  key of A's own refused (`400 assistant_key_refused`, A still with no key), the platform's
+  key turned on for A by the super-user before the exchange, off after it, and a message then
+  refused with `403 assistant_off`; `docs/RUNBOOK.md` section 2.4 says the new lines. The
+  smoke test passed locally. On the way, the local API answered 500 to the key and the
+  deletions: the deploy's build had replaced `backend/.aws-sam/build` under its warm
+  containers (`ENOENT … uv_cwd`); a restart of `local:api` and `local:lambda` mended it.
 
 ---
 

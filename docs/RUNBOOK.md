@@ -384,6 +384,16 @@ link`: an Administrator removes a User, and the account, left with no calendar, 
 
 ### 2.4 The smoke test's assistant, mail, deletion and clean-up
 
+**Calendar A's keys**, before and after the exchange (`docs/CALENDAR_KEYS_ARCHITECTURE.md`
+section 13). A calendar is created without the platform's key, so A has no assistant at first.
+Its lines start with `keys:`. A's Administrator saves a made-up key, which Anthropic refuses:
+`-> 400 assistant_key_refused, A with no key and no assistant`. Against a stack the real
+Anthropic answers, which proves that the function of the keys reaches it; the check costs
+nothing. Then the super-user turns the platform's key on for A (`-> 200, A has the
+assistant`); after the exchange, off again (`-> 200, A has no assistant`), and A's
+Administrator's message is refused with `403 assistant_off`. No key of a calendar's own is
+ever stored by the smoke test: that a real key is kept and used is the release's look by hand.
+
 **The assistant**, one exchange as A's Administrator, with A as the calendar on the screen. Its
 lines start with `assistant:`: the conversation ended and read (`-> 204`, `-> 200 (<n> messages
 left today)`), the message "What are the calendar's settings right now?" sent (`-> 200, status
