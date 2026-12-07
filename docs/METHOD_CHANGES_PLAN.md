@@ -261,6 +261,14 @@ Three parts, with a stop at the end of each (Q8). One key step: mt4.
 - **Files:** `.claude/agents/test-writer.md`, `.claude/rules/plan-steps.md`.
 - **Tests:** none: no new behaviour.
 - **A person looks at:** the instructions, line by line.
+- **As done** (2026-12-07): `.claude/agents/test-writer.md` (model `opus`; tools `Read`,
+  `Grep`, `Glob`, `Bash`, `Edit`, `Write`): its two phases, the break on a key step with the
+  file's hash put back, the coverage of a root script by `--coverage.include` (tried on
+  `scripts/change-kinds.mjs`). `.claude/rules/plan-steps.md` gains the test writer in the order
+  of a step and the two agents' common part, with one lesson of step mt1: a report is copied
+  from the agent's output by a script, since a report typed again drifted twice. The reader's
+  last bullet split in two, so that "start another agent" reads as forbidden. The step ends part A:
+  the reader's report is `docs/checks/METHOD_CHANGES_PLAN/mt2.reader.md`.
 
 ### Step mt3 — the record (change 4)
 

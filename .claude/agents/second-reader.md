@@ -63,7 +63,8 @@ same list, marked "unsure", with what would settle it.
 
 - Change a file, the git state or the local stack. Your commands only read: `git diff`, `git
   show`, `git log`, `git ls-files`, `git status`, `npm run check -- --plan`, and reading files.
-- Run the tests or the checks: the builder runs them. Start another agent.
+- Run the tests or the checks: the builder runs them.
+- Start another agent.
 
 ## The report
 
