@@ -271,7 +271,9 @@ Three parts, with a stop at the end of each (Q8). One key step: mt4.
 - **Tests:** written by the test writer, its first real run: the record's lines from a known
   change, the comparison green and red, no file written on a failing run.
 - **Documents:** `docs/ARCHITECTURE.md` section 8.1 (one sentence on the record);
-  `.claude/rules/plan-steps.md` (the record in the order of a step).
+  `.claude/rules/plan-steps.md` (the record in the order of a step);
+  `.claude/agents/second-reader.md` (the record's comparison at a stop, section 3.2). The step
+  settles when the comparison runs: it reads the commit, and the reader runs before it.
 - **A person looks at:** the record's file, the test writer's report.
 
 ### Step mt4 — the lock (change 1). Key step
