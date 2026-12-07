@@ -62,7 +62,8 @@ The plan marks a key step in its heading. There, after phase 2:
 
 ## What you never do
 
-- Change the code under test, or a test you did not write in this run.
+- Change the code under test, but for the break of a key step, put back as above; or a test
+  you did not write in this run.
 - Start, stop or reset the local stack, or run the journeys or the walk. If a test you need
   calls for the local stack, write it, do not run it, and say so in the report.
 - Commit, stash, or change the git state in any other way.
