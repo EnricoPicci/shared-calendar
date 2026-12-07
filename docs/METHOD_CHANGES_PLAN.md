@@ -1,6 +1,6 @@
 # The method's changes 1 to 4: a lock, a second reader, a test writer, a record (implementation plan)
 
-**Version:** v2 (2026-12-07): the steps grouped in three parts, with a stop at the end of each
+**Version:** v3 (2026-12-07): the person judges every failing test of the test writer (section 3.2). v2 (2026-12-07): the steps grouped in three parts, with a stop at the end of each
 and two permissions for this plan only (sections 4 and 5.2). v1 (2026-12-07): the plan, after the Product Owner's seven decisions of the brief
 and the answers to seven questions of planning (section 2). Nothing is built.
 **Brief:** `prompts/24-development-method/method-d04-implement-the-review-changes-1-to-4.md`.
@@ -184,8 +184,11 @@ and puts the code back.
 Two things are instructions and not locks: the order of the two phases, and that the builder
 writes no test. The guide will say so.
 
-**After a finding.** The builder fixes the code when it agrees, and the test writer runs its
-tests again. When the builder does not agree, the work stops for the person. No failing run is
+**After a finding.** The person judges every failing test of the test writer, never the
+builder, which built the code: the work stops, inside a part too. The test right, the builder
+mends the code and the test writer runs its tests again; the test wrong, the test writer changes
+it; the document unclear, the person settles it first (the Product Owner, 2026-12-07,
+`docs/METHOD_AGENTS_QUESTIONS.md` question 3). No failing run is
 recorded (decision 5); the findings stand in the test writer's report, which the "As done"
 note quotes.
 

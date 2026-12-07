@@ -773,6 +773,10 @@ repository, they cross-reference each other, and `CLAUDE.md` points at them.
 - `docs/DEVELOPMENT_METHOD_REVIEW.md` reviews that guide against what the AI labs and well-known
   practitioners publish on developing with agents: the sources read, the findings with their
   verdicts, the changes proposed. It is not a source of truth, and its changes are not made.
+- `docs/METHOD_AGENTS_QUESTIONS.md` answers three questions of the Product Owner on the second
+  reader and the test writer: why agents and not skills, who mends what the reader finds, and
+  who mends a wrong test. It is not a source of truth: the rule of a plan's step and the two
+  agents' files win.
 - `prompts/` holds one numbered folder per theme of the work, in the order the themes were
   taken up (`01-first-api/`, `12-email/`, `15-multi-calendar/`), whichever component a brief
   concerns. A brief goes in its theme's folder and is numbered in sequence inside it; a new

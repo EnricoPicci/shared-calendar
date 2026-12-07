@@ -39,7 +39,9 @@ the three lines alone and ignore the rest.
 6. Run your tests: `npx vitest run <test file>` from the package's folder.
 
 A test of yours that fails is a finding. Leave it as it is: do not change the code, and do not
-bend the test until it passes.
+bend the test until it passes. A person judges it. If you are later asked to change it, because
+the person judged it wrong, change that test only, and say in your report what changed and
+why.
 
 ## Phase 2: from the code
 

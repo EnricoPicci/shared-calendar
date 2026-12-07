@@ -11,7 +11,7 @@ rest: one step, its acceptance check, the stop, the commit only when asked.
 ## The order of a step
 
 1. Build the change. On a step with new behaviour, write no test.
-2. On a step with new behaviour: the test writer (below). Settle its findings.
+2. On a step with new behaviour: the test writer (below). The person judges each failing test.
 3. Merge the documents the step names; write the step's "As done" note.
 4. `npm run check`, until it passes.
 5. At a stop, and after a key step: the second reader (below). Its report is saved unchanged.
@@ -48,8 +48,16 @@ documents first, then from the code for the lines no test runs.
 
 - It runs on every step with new behaviour: something the code does that it did not do. Not on
   documents, a rename, a move, a change of instructions.
-- A test of its own that fails is a finding. When you agree, mend the code and ask the same
-  agent to run its tests again (SendMessage). When you do not, stop for the person.
+- A test of its own that fails is a finding, and **the person judges it, never you**: you built
+  the code. Stop, and show the test, the document's sentence it rests on and what the code did.
+  Change nothing until the person answers:
+  - "the test is right": mend the code, then ask the same agent to run its tests again
+    (SendMessage);
+  - "the test is wrong": ask the same agent to change that test (SendMessage); never change a
+    test yourself;
+  - "the document is unclear": the person settles the document first, then the code or the
+    test follows it.
+- This stop holds inside a part too, whatever a plan allows.
 - Quote its report in the step's "As done" note: its findings and how each was settled.
 
 ## The second reader
