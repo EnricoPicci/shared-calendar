@@ -48,10 +48,10 @@ one that is fixed:
 
 ## Working rhythm
 
-- One plan step at a time. Its acceptance check is its level (`docs/ARCHITECTURE.md` section
-  8.1): `npm run check` runs it from the files changed (`-- --plan` says what and why), plus what
-  only a person sees. A brief or a plan names no checks. Report honestly (failures too), stop
-  for review before the next step. Commit only when asked.
+- One plan step at a time, in the order of `.claude/rules/plan-steps.md`. Its check is its level
+  (`docs/ARCHITECTURE.md` section 8.1): `npm run check` runs it from the files changed (`-- --plan`
+  says what and why), plus what only a person sees. A brief or a plan names no checks. Report
+  honestly (failures too), stop for review before the next step. Commit only when asked.
 - A commit message opens with one or two short sentences that say what the commit does, on
   their own, then a blank line, then the longer description (files, reasons, the proof). The
   hook `.githooks/commit-msg` refuses any other shape; `npm ci` turns it on.

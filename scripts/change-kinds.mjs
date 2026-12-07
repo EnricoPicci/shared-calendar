@@ -25,6 +25,9 @@ export const KINDS = {
 // The rows, first match wins: a path's kind.
 const ROWS = [
   ['tooling', /^frontend\/tests\/walk\/[^/]+\.mjs$/],
+  // Claude Code's hooks are code that runs before the agent's commands: never a document. Its
+  // rules, skills and agents are instructions in words: documents.
+  ['tooling', /^\.claude\/hooks\//],
   ['documents', /^(docs|prompts|\.claude)\//],
   ['documents', /\.md$/],
   ['tests', /^(backend|frontend|shared)\/tests\//],

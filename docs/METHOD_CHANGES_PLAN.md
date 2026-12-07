@@ -247,6 +247,13 @@ Three parts, with a stop at the end of each (Q8). One key step: mt4.
 - **Documents:** `docs/ARCHITECTURE.md` section 8.1, if the table's rows are listed there.
 - **A person looks at:** the reader's instructions, line by line. A first run on this step's
   own change, to see the shape of a report.
+- **As done** (2026-12-07): `.claude/agents/second-reader.md` (model `opus`; tools `Read`,
+  `Grep`, `Glob`, `Bash`) and `.claude/rules/plan-steps.md` (the order of a step, the key
+  steps, the reader's part); the root `CLAUDE.md` points at the rule in its first line of
+  "Working rhythm", still 198 lines. The plan was wrong on one point: `.claude/` was already in
+  the documents' row, so `.claude/agents/` needed no row; `.claude/hooks/` now goes to tooling,
+  since a hook is code (`docs/ARCHITECTURE.md` section 8.1, v25). The reader's first run is
+  `docs/checks/METHOD_CHANGES_PLAN/mt1.reader.md`.
 
 ### Step mt2 — the test writer (change 3)
 
