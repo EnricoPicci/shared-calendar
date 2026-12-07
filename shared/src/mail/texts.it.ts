@@ -61,6 +61,47 @@ export const MAIL_TEXTS_IT: MailTexts = {
       `In allegato: ${file}, l'ultima copia di sicurezza: ${count === 1 ? 'il suo appuntamento, prenotato o annullato' : `i suoi ${appointments(count)}, prenotati e annullati`}.`,
     ],
   }),
+  keyAlert: (facts) => {
+    if (facts.key === 'platform') {
+      return facts.reason === 'spend_limit'
+        ? {
+            subject: "L'assistente è fermo: la chiave Anthropic della piattaforma non ha più denaro da spendere",
+            paragraphs: [
+              'La chiave API Anthropic della piattaforma ha raggiunto il suo limite di spesa, oppure il suo account ha esaurito il credito.',
+              "L'assistente è fermo per tutti i calendari che usano questa chiave.",
+              'Risponderà di nuovo quando il limite sarà stato alzato, o il credito acquistato, nella Console di Anthropic.',
+            ],
+          }
+        : {
+            subject: "L'assistente è fermo: Anthropic rifiuta la chiave della piattaforma",
+            paragraphs: [
+              'Anthropic rifiuta la chiave API della piattaforma: è stata revocata, è scaduta, oppure non può usare il modello.',
+              "L'assistente è fermo per tutti i calendari che usano questa chiave.",
+              'Risponderà di nuovo quando una nuova chiave sarà stata salvata per la piattaforma.',
+            ],
+          };
+    }
+    const goesOn = facts.goesOn
+      ? "Nel frattempo l'assistente continua a rispondere in questo calendario con la chiave della piattaforma."
+      : "Fino ad allora l'assistente non risponde in questo calendario.";
+    return facts.reason === 'spend_limit'
+      ? {
+          subject: `Calendario «${facts.name}»: la sua chiave Anthropic non ha più denaro da spendere`,
+          paragraphs: [
+            `La chiave API Anthropic del calendario «${facts.name}» ha raggiunto il suo limite di spesa, oppure il suo account ha esaurito il credito.`,
+            goesOn,
+            "Il limite si alza, o il credito si acquista, nella Console di Anthropic dell'account a cui la chiave appartiene.",
+          ],
+        }
+      : {
+          subject: `Calendario «${facts.name}»: Anthropic rifiuta la sua chiave`,
+          paragraphs: [
+            `Anthropic rifiuta la chiave API del calendario «${facts.name}»: è stata revocata, è scaduta, oppure non può usare il modello.`,
+            goesOn,
+            "Una nuova chiave si salva nelle Impostazioni del calendario, alla voce Assistente.",
+          ],
+        };
+  },
   statuses: STATUSES,
   reasons: { cancelled: 'annullato', changed: 'spostato', user_removed: 'utente rimosso' },
   headings: {

@@ -31,6 +31,8 @@ export const FILES = [
   { file: '4-8-mail', modes: BOTH_WIDTHS },
   { file: '4-9-assistant-tools', modes: DESK },
   { file: '4-10-details-password', modes: DESK },
+  // At both widths, and in Italian: the part's sentences are long.
+  { file: '4-11-assistant-key', modes: ['1280 en', '1280 it', '390 en'] },
   { file: '5-super-user', modes: BOTH_WIDTHS },
   { file: '6-1-choose-password', modes: BOTH_WIDTHS },
   { file: '6-2-your-details', modes: BOTH_WIDTHS },
@@ -67,17 +69,17 @@ export const SCREENS = {
   // Sections 3.6 and 6.2, and check 201.
   me: ['3-6-my-details', '4-10-details-password', '6-2-your-details'],
   // Sections 3.7, 4.8 and 4.9, and checks 218, 278 and 279.
-  assistant: ['3-7-assistant', '4-8-mail', '4-9-assistant-tools', '5-super-user', '6-7-languages'],
+  assistant: ['3-7-assistant', '4-8-mail', '4-9-assistant-tools', '4-11-assistant-key', '5-super-user', '6-7-languages'],
   // Sections 3.8 and 6.1, and check 202.
   password: ['3-8-password', '4-10-details-password', '6-1-choose-password'],
   // Sections 4.3 and 6.6, and check 211.
-  settings: ['4-3-settings', '5-super-user', '6-6-mail-off'],
+  settings: ['4-3-settings', '4-11-assistant-key', '5-super-user', '6-6-mail-off'],
   // Sections 4.4, 6.3 and 6.6.
   users: ['4-4-users', '6-3-invitations', '6-6-mail-off'],
   // Section 4.5, and checks 156 to 159 and 179 to 184.
   availability: ['4-5-availability', '4-6-capacity', '4-7-five-minutes'],
   // Section 5.
-  'all-calendars': ['5-super-user'],
+  'all-calendars': ['4-11-assistant-key', '5-super-user'],
   // Section 6.7, and check 59.
   language: ['3-6-my-details', '6-7-languages', '6-7-every-screen'],
 };
@@ -108,6 +110,7 @@ export const SOURCES = {
   'views/password.view.ts': ['password'],
   'views/profile.parts.ts': ['me'],
   'views/settings.view.ts': ['settings'],
+  'views/assistant-settings.view.ts': ['settings'],
   'views/shell.ts': ENGLISH,
   'views/reveal.parts.ts': ['login', 'password'],
   'views/time.parts.ts': ['week', 'availability'],
@@ -142,6 +145,9 @@ export const SOURCES = {
   'logic/password.model.ts': ['password'],
   'logic/password.screen.ts': ['password'],
   'logic/privacy-notice.screen.ts': ['settings'],
+  // The model also says the keys of a calendar's assistant in a row of "All calendars".
+  'logic/assistant-settings.model.ts': ['settings', 'all-calendars'],
+  'logic/assistant-settings.screen.ts': ['settings'],
   'logic/profile.model.ts': ['me'],
   'logic/settings.model.ts': ['settings'],
   'logic/settings.screen.ts': ['settings'],
@@ -184,6 +190,9 @@ export const SOURCES = {
   // Signing out and the session kept alive are every screen's.
   'services/logout.service.ts': ENGLISH,
   'services/logout.types.ts': ENGLISH,
+  // A calendar's assistant and its keys: the settings' part "Assistant".
+  'services/assistant-settings.service.ts': ['settings'],
+  'services/assistant-settings.types.ts': ['settings'],
   'services/calendar-privacy.service.ts': ['calendars', 'settings'],
   'services/calendar-privacy.types.ts': ['calendars', 'settings'],
   'services/mail-settings.service.ts': ['settings'],

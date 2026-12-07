@@ -52,8 +52,9 @@ describe('leaveCalendar handler', () => {
       email: 'alice@example.com',
       ...ALICE_DETAILS,
       superuser: false,
-      calendars: [{ calendarId: B, name: 'Piscina', role: 'user' }],
+      calendars: [{ calendarId: B, name: 'Piscina', role: 'user', assistant: false, assistantOwnKey: false }],
       invitations: [],
+      assistantPayer: null,
     });
     expect(linkOf(A, ALICE)).toEqual([undefined, undefined]);
     const cancelled = appointmentsIn(A, ALICE);
@@ -232,7 +233,7 @@ describe('leaveCalendar handler, failures', () => {
     people.cognito.on(AdminListGroupsForUserCommand).rejects(failure);
     const response = await leave({ sub: CARL });
     expect(response.statusCode).toBe(200);
-    expect(body(response)).toMatchObject({ id: CARL, calendars: [], invitations: [] });
+    expect(body(response)).toMatchObject({ id: CARL, calendars: [], invitations: [], assistantPayer: null });
     expect(linkOf(A, CARL)).toEqual([undefined, undefined]);
     expect(log.lines()).toEqual([
       {

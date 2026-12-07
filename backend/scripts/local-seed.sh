@@ -23,6 +23,7 @@ DYNAMODB_URL="http://localhost:${DYNAMODB_PORT:-8000}"
 COGNITO_URL="http://localhost:9229"
 FAKE_CLAUDE_URL="http://localhost:9230"
 FAKE_MAIL_URL="http://localhost:8025"
+FAKE_PARAMETERS_URL="http://localhost:9231"
 # What env.local.json holds when the fake Claude is wired: its address as the Lambda containers
 # reach it, and a key that is plainly not one (the fake checks none). The journeys' set-up
 # (tests/integration/setup.ts) looks for exactly these two values.
@@ -100,6 +101,7 @@ check_service dynamodb 8000 "${DYNAMODB_PORT:-8000}"
 check_service cognito 9229 9229
 check_service fake-claude 9230 9230
 check_service fake-mail 8025 8025
+check_service fake-parameters 9231 9231
 
 wait_for "DynamoDB Local ($DYNAMODB_URL)" ddb list-tables
 wait_for "cognito-local ($COGNITO_URL)" idp list-user-pools --max-results 1
@@ -107,6 +109,7 @@ wait_for "cognito-local ($COGNITO_URL)" idp list-user-pools --max-results 1
 wait_for "the fake Claude ($FAKE_CLAUDE_URL)" curl -sf -o /dev/null -X POST "$FAKE_CLAUDE_URL/v1/messages" \
   -H 'content-type: application/json' -d '{}'
 wait_for "the fake mail ($FAKE_MAIL_URL)" curl -sf -o /dev/null "$FAKE_MAIL_URL/mails"
+wait_for "the fake Parameter Store ($FAKE_PARAMETERS_URL)" curl -sf -o /dev/null "$FAKE_PARAMETERS_URL/names"
 
 # 1. Tables. The calendar table holds the two calendars and their links, written below, and
 # nothing of a calendar's own: until its Administrator saves settings, the defaults apply
@@ -267,7 +270,7 @@ put_calendar() {
   local id=$1 name=$2 administrator=$3 key
   key=$(printf '%s' "$name" | tr '[:upper:]' '[:lower:]')
   put_item "{\"PK\":{\"S\":\"CALNAME#$key\"},\"SK\":{\"S\":\"CALNAME\"},\"calendarId\":{\"S\":\"$id\"}}"
-  put_item "{\"PK\":{\"S\":\"CALENDARS\"},\"SK\":{\"S\":\"$id\"},\"name\":{\"S\":\"$name\"},\"nameKey\":{\"S\":\"$key\"},\"state\":{\"S\":\"active\"},\"administratorId\":{\"S\":\"$administrator\"},\"createdAt\":{\"S\":\"$SEEDED_AT\"},\"createdBy\":$(actor)}"
+  put_item "{\"PK\":{\"S\":\"CALENDARS\"},\"SK\":{\"S\":\"$id\"},\"name\":{\"S\":\"$name\"},\"nameKey\":{\"S\":\"$key\"},\"state\":{\"S\":\"active\"},\"administratorId\":{\"S\":\"$administrator\"},\"createdAt\":{\"S\":\"$SEEDED_AT\"},\"createdBy\":$(actor),\"globalKeyAllowed\":{\"BOOL\":true}}"
   put_link "$id" "$administrator" admin
 }
 put_link() {
@@ -324,7 +327,9 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # `npm run local:lambda`, which serves the functions' invoke on the host's port 3001, reached from
 # a Lambda container at host.docker.internal (docs/EMAIL_PLAN.md finding F3), under the function's
 # name in template.yaml. The mailer starts the eraser of a calendar being deleted the same way,
-# under the name in ERASER_FUNCTION. The mailer and MailStartFunction read Cognito too, each with
+# under the name in ERASER_FUNCTION, and the functions that ask Claude start KeyAlertFunction,
+# under the name in KEY_ALERT_FUNCTION, which starts the mailer for the mail of a failing key
+# (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4). The mailer and MailStartFunction read Cognito too, each with
 # a section of its own below. The mailer's section also sets MAIL_ALLOW_NOW: the daily mail takes its "now" from the
 # event, so that the journeys and npm run mail:daily can run it at any hour; the template declares it
 # empty, and in the cloud the run reads the clock. DailyStarterFunction, which starts the mailer
@@ -332,6 +337,11 @@ echo "calendars: $FIRST_CALENDAR_NAME (admin; alice, carla) and $SECOND_CALENDAR
 # the tables, MAILER_FUNCTION and LAMBDA_ENDPOINT reach it from "Parameters". The routes of the mail settings need nothing
 # but "Parameters" and their function's section. Nothing seeds the daily mail's settings: until the
 # Administrator saves them, the defaults apply.
+#
+# A calendar's own Anthropic API key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 13), for the
+# functions that declare these variables: the Parameter Store client talks to the fake Parameter
+# Store of the Docker stack, and the keys are kept under a path named after the local stack.
+# AssistantKeyFunction, which reads no account, gets the dummy credentials in a section of its own.
 #
 # The key is written by printf, a builtin of bash, and never through a here-document or a
 # command's argument: bash 3.2 keeps a here-document in a temporary file, and an argument shows in
@@ -377,9 +387,12 @@ rm -f env.local.json
     "MAIL_STAGE": "on",
     "MAIL_TABLE": "$MAIL_TABLE",
     "SES_ENDPOINT": "http://fake-mail:8025",
+    "SSM_ENDPOINT": "http://fake-parameters:9231",
+    "CALENDAR_KEYS_PATH": "/shared-calendar-local/calendar-anthropic-keys",
     "LAMBDA_ENDPOINT": "http://host.docker.internal:3001",
     "MAILER_FUNCTION": "MailerFunction",
     "ERASER_FUNCTION": "EraserFunction",
+    "KEY_ALERT_FUNCTION": "KeyAlertFunction",
 EOF
   if [[ -n "$REAL_CLAUDE_KEY" ]]; then
     printf '    "ANTHROPIC_API_KEY": "%s",\n' "$REAL_CLAUDE_KEY"
@@ -440,6 +453,10 @@ EOF
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },
+  "AssistantKeyFunction": {
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
   "AssistantFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
@@ -449,6 +466,10 @@ EOF
   "ConfirmProposalFunction": {
     "USER_POOL_ID": "$POOL_ID",
     "COGNITO_ENDPOINT": "http://cognito:9229",
+    "AWS_ACCESS_KEY_ID": "local",
+    "AWS_SECRET_ACCESS_KEY": "local"
+  },
+  "KeyAlertFunction": {
     "AWS_ACCESS_KEY_ID": "local",
     "AWS_SECRET_ACCESS_KEY": "local"
   },

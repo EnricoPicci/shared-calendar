@@ -81,6 +81,8 @@ describe('profiles', () => {
         superuser: false,
         calendars: [],
         invitations: [{ calendarId: CALENDAR.id, name: CALENDAR.name, role: 'user', invitedAt: expect.any(String) }],
+        // No calendar would pay a message of theirs to the assistant: they have none yet.
+        assistantPayer: null,
       },
     });
   });

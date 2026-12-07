@@ -17,6 +17,8 @@ export function assistantPanel(page: Page) {
     // What the open panel shows above the field.
     talk,
     processed: talk.locator('p.processed'),
+    // The line in its place when the conversation is paid with a calendar's own key.
+    processedOwn: talk.locator('p.processed-own'),
     // The conversation: the list, its messages, and who says each and what.
     conversation: talk.locator('ol.messages'),
     messages: talk.locator('ol.messages li.message'),

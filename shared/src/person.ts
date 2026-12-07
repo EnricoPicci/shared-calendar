@@ -19,8 +19,13 @@ export type PersonId = z.infer<typeof PersonId>;
 export const UpdateMeBody = z.object({ givenName: PersonName, familyName: PersonName, address: PostalAddress.nullable() }).strict();
 export type UpdateMeBody = z.infer<typeof UpdateMeBody>;
 
-/** A calendar the person holds an accepted link to, with their role in it. */
-export type MyCalendar = { calendarId: CalendarId; name: string; role: LinkRole };
+/**
+ * A calendar the person holds an accepted link to, with their role in it. `assistant` says whether
+ * the calendar has the assistant, and `assistantOwnKey` whether it has an Anthropic API key of its
+ * own, under whose account its people's conversations are then processed; nothing else of a key
+ * (docs/CALENDAR_KEYS_ARCHITECTURE.md section 8.2).
+ */
+export type MyCalendar = { calendarId: CalendarId; name: string; role: LinkRole; assistant: boolean; assistantOwnKey: boolean };
 /** An invitation waiting for the person's Accept or Decline: a pending link. */
 export type MyInvitation = { calendarId: CalendarId; name: string; role: LinkRole; invitedAt: string };
 
@@ -29,7 +34,9 @@ export type MyInvitation = { calendarId: CalendarId; name: string; role: LinkRol
  * declining an invitation and of leaving a calendar. A detail not typed yet is null, and the
  * postal address of a person who gave none stays null. `superuser`
  * says whether the account is in the group of that name; a super-user is linked to no calendar, so
- * both lists are empty for one.
+ * both lists are empty for one. `assistantPayer` is the calendar that pays a message the person
+ * writes to the assistant with no calendar on the screen: the first they joined among those that
+ * have the assistant, or null when none has it, and for a super-user, whom the platform pays for.
  */
 export type PersonResponse = {
   id: PersonId;
@@ -40,4 +47,5 @@ export type PersonResponse = {
   superuser: boolean;
   calendars: MyCalendar[];
   invitations: MyInvitation[];
+  assistantPayer: CalendarId | null;
 };

@@ -1,4 +1,4 @@
-import { ClosingEvent, DailyEvent, DailyStartEvent, EraserEvent, InvitationEvent, isClosingEvent, isDailyEvent, isInvitationEvent, kindFor, MailerEvent } from '../../../src/lib/mailerEvent';
+import { ClosingEvent, DailyEvent, DailyStartEvent, EraserEvent, InvitationEvent, isClosingEvent, isDailyEvent, isInvitationEvent, isKeyAlertMailEvent, KeyAlertEvent, KeyAlertMailEvent, kindFor, MailerEvent } from '../../../src/lib/mailerEvent';
 
 // The mailer's event (docs/EMAIL_ARCHITECTURE.md section 6.1).
 const CALENDAR_ID = '01M6DMMJZ04FZ6M1H8QJ0C3BNA';
@@ -138,5 +138,44 @@ describe('ClosingEvent and EraserEvent', () => {
   it("the eraser's event: the calendar and the request id, and nothing else", () => {
     expect(EraserEvent.safeParse(ERASE).success).toBe(true);
     for (const wrong of [{ ...ERASE, calendarId: CALENDAR_ID.toLowerCase() }, { calendarId: CALENDAR_ID }, { ...ERASE, kind: 'closing' }, null]) expect(EraserEvent.safeParse(wrong).success).toBe(false);
+  });
+});
+
+// The mail of a failing key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4).
+describe('KeyAlertEvent and KeyAlertMailEvent', () => {
+  it('accept a calendar or none, and one of the two reasons', () => {
+    for (const reason of ['spend_limit', 'refused']) {
+      expect(KeyAlertEvent.safeParse({ calendarId: CALENDAR_ID, reason }).success).toBe(true);
+      expect(KeyAlertEvent.safeParse({ calendarId: null, reason }).success).toBe(true);
+      expect(KeyAlertMailEvent.safeParse({ kind: 'key_alert', calendarId: CALENDAR_ID, reason }).success).toBe(true);
+      expect(KeyAlertMailEvent.safeParse({ kind: 'key_alert', calendarId: null, reason }).success).toBe(true);
+    }
+  });
+
+  it('refuse anything else: no calendar field, what is no identifier, another reason, a person, a text, a kind of another mail', () => {
+    for (const wrong of [
+      { reason: 'refused' },
+      { calendarId: 'studio', reason: 'refused' },
+      { calendarId: CALENDAR_ID, reason: 'rate_limit' },
+      { calendarId: CALENDAR_ID },
+      { calendarId: CALENDAR_ID, reason: 'refused', sub: 'sub-alice' },
+      { calendarId: CALENDAR_ID, reason: 'refused', text: 'hello' },
+      { calendarId: CALENDAR_ID, reason: 'refused', kind: 'closing' },
+      null,
+      'refused',
+    ]) {
+      expect(KeyAlertEvent.safeParse(wrong).success).toBe(false);
+      expect(KeyAlertMailEvent.safeParse(typeof wrong === 'object' && wrong !== null ? { kind: 'key_alert', ...wrong } : wrong).success).toBe(false);
+    }
+    // The function in between is started without a kind, the mailer with it.
+    expect(KeyAlertEvent.safeParse({ kind: 'key_alert', calendarId: null, reason: 'refused' }).success).toBe(false);
+    expect(KeyAlertMailEvent.safeParse({ calendarId: null, reason: 'refused' }).success).toBe(false);
+  });
+
+  it('isKeyAlertMailEvent goes by the kind alone', () => {
+    expect(isKeyAlertMailEvent({ kind: 'key_alert' })).toBe(true);
+    expect(isKeyAlertMailEvent({ kind: 'closing' })).toBe(false);
+    expect(isKeyAlertMailEvent(null)).toBe(false);
+    expect(isKeyAlertMailEvent('key_alert')).toBe(false);
   });
 });

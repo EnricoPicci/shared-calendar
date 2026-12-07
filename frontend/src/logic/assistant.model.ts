@@ -167,6 +167,10 @@ export function sendTrouble(texts: PageTexts, reason: AssistantSendFailureReason
     case 'assistant_budget_reached':
     case 'assistant_unavailable':
       return { ...plain(cannotAnswer(reason, language)), then: 'read' };
+    // No calendar can pay the message, and nothing of it was saved
+    // (docs/ARCHITECTURE.md section 4, "Who pays"): one plain sentence.
+    case 'assistant_off':
+      return plain(assistantTexts(language).assistantOff);
     case 'conversation_full':
       return { ...plain(assistantTexts(language).conversationFull), stop: 'full' };
     // A step of the conversation waits, or a confirmation is under way: the conversation is
@@ -192,6 +196,11 @@ export function continueTrouble(texts: PageTexts, reason: AssistantContinueFailu
     case 'assistant_budget_reached':
     case 'assistant_unavailable':
       return plain(cannotAnswer(reason, language));
+    // The calendar that paid the conversation can no longer, and the server ended the
+    // conversation (docs/ARCHITECTURE.md section 4, "Who pays"): the sentence, and the
+    // conversation read again, which is then a new one.
+    case 'assistant_off':
+      return { ...plain(assistantTexts(language).assistantOff), then: 'read' };
     case 'nothing_to_continue':
     case 'assistant_busy':
       return { ...plain(failureText(texts.failures, reason)), then: 'read-on' };

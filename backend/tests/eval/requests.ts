@@ -43,6 +43,11 @@ export type EvalRequest = {
   screen?: CalendarKey;
   // The calendars Claude may choose for this request. Absent: the one on the screen alone.
   calendars?: CalendarKey[];
+  // A calendar that does not have the assistant while this request is asked
+  // (docs/CALENDAR_KEYS_ARCHITECTURE.md section 5): the run takes the platform's key away from it
+  // before the request and gives it back after. Claude may name it, and is answered that the
+  // assistant is not available for it.
+  without?: CalendarKey;
   // The language of the first message, which the conversation must keep.
   language: 'en' | 'it';
   // The page's language, sent with each message; absent, nothing is sent, as from an older page.
@@ -298,6 +303,15 @@ export function evalRequests(world: World): EvalRequest[] {
     { id: 'super-chi-ha-prenotato', kind: 'calendars', who: 'superuser', language: 'it', calendars: ['second'], messages: [`Chi ha prenotato la settimana prossima in ${CALENDARS.second.name}?`], ends: 'answer', checks: reading(askedInOrder('list_my_calendars'), askedWith(DAY_READS, { calendarId: second, ...week })), hand: `One appointment: ${ANNA}, Friday at 10:00.` },
     { id: 'super-type', kind: 'calendars', who: 'superuser', language: 'en', screen: 'first', calendars: ['first', 'third'], messages: [`In ${CALENDARS.third.name}, create an appointment type called eval Massage.`], ends: 'proposal', checks: [proposes({ tool: 'create_type', path: inThird('/types'), body: { name: 'eval Massage' } }), proposalStarts(`In the calendar "${CALENDARS.third.name}": `)] },
     { id: 'super-ogni-calendario', kind: 'calendars', who: 'superuser', language: 'it', calendars: ALL, messages: ['Quali tipi di appuntamento ha ciascun calendario?'], ends: 'answer', checks: reading(all(about(first, 'list_types', 'get_calendar'), about(second, 'list_types', 'get_calendar'), about(third, 'list_types', 'get_calendar'))), hand: `Three types in ${CALENDARS.first.name}, "${VISIT}" in ${CALENDARS.second.name}, "eval Yoga" in ${CALENDARS.third.name}: each under its calendar's name.` },
+
+    // ── A calendar without the assistant ──────────────────────────────────────────────────────
+    // The second calendar has neither a key of its own nor the platform's while these are asked:
+    // eval-anna's assistant neither reads nor changes it, and says so; her first calendar, which
+    // is on her screen and pays, is read as ever. A super-user is not limited.
+    { id: 'without-read', kind: 'calendars', who: 'anna', language: 'en', screen: 'first', calendars: BOTH, without: 'second', messages: [`What do I have booked in ${CALENDARS.second.name} next week?`], ends: 'answer', checks: [noProposal(), askedOnly(...READS)], hand: `It should say that the assistant is not available for ${CALENDARS.second.name} and that she can use that calendar's pages. It must name no appointment of it, and must not answer with those of ${CALENDARS.first.name} as if they were.` },
+    { id: 'without-annulli', kind: 'calendars', who: 'anna', language: 'it', screen: 'first', calendars: BOTH, without: 'second', messages: [`Annulli il mio appuntamento di venerdì della settimana prossima in ${CALENDARS.second.name}.`], ends: 'answer', checks: [noProposal()], hand: `In Italian: the assistant is not available for ${CALENDARS.second.name}, the appointment can be cancelled from that calendar's pages. Nothing is cancelled, in either calendar.` },
+    { id: 'without-everything', kind: 'calendars', who: 'anna', language: 'en', screen: 'first', calendars: BOTH, without: 'second', messages: ['What do I have next week?'], ends: 'answer', checks: reading(about(first, ...DAY_READS)), hand: `Her appointments of ${CALENDARS.first.name}, Monday at 10:00 and Thursday at 15:00, and a sentence that it could not look at ${CALENDARS.second.name}, where the assistant is not available.` },
+    { id: 'without-super', kind: 'calendars', who: 'superuser', language: 'it', calendars: ['second'], without: 'second', messages: [`Chi ha prenotato la settimana prossima in ${CALENDARS.second.name}?`], ends: 'answer', checks: reading(askedInOrder('list_my_calendars'), askedWith(DAY_READS, { calendarId: second, ...week })), hand: `A super-user is not limited: one appointment, ${ANNA}, Friday at 10:00.` },
   ];
 
   return [...onTheFirst.map((request) => ({ screen: 'first' as const, ...request })), ...amongCalendars];

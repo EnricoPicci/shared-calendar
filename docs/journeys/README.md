@@ -107,6 +107,7 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`frontend/mail.md`](frontend/mail.md) | `frontend/tests/integration/mail.test.ts`, `the mail of the calendar` |
 | [`frontend/mail-settings.md`](frontend/mail-settings.md) | `frontend/tests/integration/mail-settings.test.ts`, `the daily mail settings` |
 | [`frontend/calendar-privacy.md`](frontend/calendar-privacy.md) | `frontend/tests/integration/calendar-privacy.test.ts`, `the privacy notice of a calendar` |
+| [`frontend/calendar-assistant.md`](frontend/calendar-assistant.md) | `frontend/tests/integration/calendar-assistant.test.ts`, `the assistant of a calendar` |
 | [`frontend/forgot-password.md`](frontend/forgot-password.md) | `frontend/tests/integration/forgot-password.test.ts`, `forgotten password` |
 | [`frontend/first-sign-in.md`](frontend/first-sign-in.md) | `frontend/tests/integration/login.service.test.ts`, `first sign-in with a temporary password` |
 | [`frontend/invitation.md`](frontend/invitation.md) | `frontend/tests/integration/login.service.test.ts`, `the invitation` |
@@ -136,6 +137,7 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`backend/calendar-two-calendars.md`](backend/calendar-two-calendars.md) | `backend/tests/integration/calendar.test.ts`, `two calendars, each with its own data (the calendar in the path)` |
 | [`backend/two-administrators.md`](backend/two-administrators.md) | `backend/tests/integration/two-administrators.test.ts`, `two Administrators who must not see each other` |
 | [`backend/calendar-life.md`](backend/calendar-life.md) | `backend/tests/integration/calendar-life.test.ts`, `the life of a calendar: created, renamed, deleted, and nothing of it left` |
+| [`backend/calendar-assistant.md`](backend/calendar-assistant.md) | `backend/tests/integration/calendar-assistant.test.ts`, the whole file: `the assistant of a calendar: who reads it, who sets the platform’s key` and `a key of the calendar’s own: saved, refused by Anthropic, replaced, checked, removed` and `who pays a conversation: the calendar on the screen, its own key first, the platform’s when that key fails` and `which calendars the assistant works on: a calendar without the assistant is neither read nor changed` |
 | [`backend/retention.md`](backend/retention.md) | `backend/tests/integration/retention.test.ts`, `the retention: what is old enough is deleted, the rest stays` |
 | [`backend/assistant-text.md`](backend/assistant-text.md) | `backend/tests/integration/assistant.test.ts`, `a conversation in text (5.6, 6)` |
 | [`backend/assistant-language.md`](backend/assistant-language.md) | `backend/tests/integration/assistant.test.ts`, `the language of a conversation (4.2)` |
@@ -170,3 +172,4 @@ The pages written so far. Which pages are still to come, and in which order, is 
 | [`backend/mail-route.md`](backend/mail-route.md) | `backend/tests/integration/mail.test.ts`, `POST /calendars/{calendarId}/mail (6.5, 9.1)` |
 | [`backend/mail-two-calendars.md`](backend/mail-two-calendars.md) | `backend/tests/integration/mail.test.ts`, `two calendars: a mail, the daily settings and the daily mail are each calendar's own` |
 | [`backend/mail-daily.md`](backend/mail-daily.md) | `backend/tests/integration/mail.test.ts`, `the daily mail (6.2, 6.3, 9.1)` |
+| [`backend/mail-failing-key.md`](backend/mail-failing-key.md) | `backend/tests/integration/mail.test.ts`, `the mail of a failing key (6.4)` |

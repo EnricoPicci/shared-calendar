@@ -5,7 +5,7 @@ start, updating the API's stack, releasing the page, deploying from scratch, the
 key and alarm, the one-time
 setup done during plan step 11 that is easy to forget, what to tell a person about their
 password (section 6), and the day-to-day of several calendars: a super-user made and removed, a
-deletion that is stuck, an account left over, a daily mail that did not start, the daily deletion of old appointments (section 7). What to do when personal data may have been exposed is section 8. The
+deletion that is stuck, an account left over, a daily mail that did not start, the daily deletion of old appointments, an Administrator who asks for a key of their own or for the platform's (section 7). What to do when personal data may have been exposed is section 8. The
 release of several calendars, `v4.0.0`, is section 2.5, that of the GDPR changes, `v4.2.0`, section 2.6; the record of each release is in section 5, the latest, `v4.3.1`, in section 5.16. The tools a machine needs, with their
 versions, are in `README.md`, "Prerequisites". The why behind each rule is in `docs/ARCHITECTURE.md` and `CLAUDE.md`. Which AWS
 identity to sign in with (Identity Center user, root, Builder ID) is in `docs/AWS_ACCOUNTS.md`.
@@ -383,6 +383,16 @@ link`: an Administrator removes a User, and the account, left with no calendar, 
   takes the appointments, the windows and the types with it.
 
 ### 2.4 The smoke test's assistant, mail, deletion and clean-up
+
+**Calendar A's keys**, before and after the exchange (`docs/CALENDAR_KEYS_ARCHITECTURE.md`
+section 13). A calendar is created without the platform's key, so A has no assistant at first.
+Its lines start with `keys:`. A's Administrator saves a made-up key, which Anthropic refuses:
+`-> 400 assistant_key_refused, A with no key and no assistant`. Against a stack the real
+Anthropic answers, which proves that the function of the keys reaches it; the check costs
+nothing. Then the super-user turns the platform's key on for A (`-> 200, A has the
+assistant`); after the exchange, off again (`-> 200, A has no assistant`), and A's
+Administrator's message is refused with `403 assistant_off`. No key of a calendar's own is
+ever stored by the smoke test: that a real key is kept and used is the release's look by hand.
 
 **The assistant**, one exchange as A's Administrator, with A as the calendar on the screen. Its
 lines start with `assistant:`: the conversation ended and read (`-> 204`, `-> 200 (<n> messages
@@ -2414,6 +2424,42 @@ the deploy, and saw no password, token or address.
 - Released as `v4.3.1`: the tag on this record's commit (`README.md` "Versions"), pushed with
   `main` and with `v4.3.0`, the fast lane's baseline, tagged before and not pushed until then.
 
+### 5.17 An Anthropic API key per calendar, `v4.4.0` (`docs/CALENDAR_KEYS_PLAN.md` step ck11, 2026-12-05 to 2026-12-07)
+
+The API at `5660313` and the page at `8c7f584`, on the branch `calendar-api-keys` (the commit
+between them changed the smoke test and documents alone). A calendar may have the assistant
+answer with an Anthropic key of its own, which its Administrator saves in "Settings"; a
+super-user says whether it may use the platform's key; a failing key mails the calendar's
+Administrator and the super-users at once. Who did what: the Product Owner agreed the cost of
+the evaluation, typed the real Anthropic key into the local stack, ran the smoke test against
+the stack with a super-user's password, set the switch of each calendar and looked at the
+deployed page; the session ran the checks and the deploys, and saw no password, token or key.
+
+- **The evaluation with the real model** (`npm run assistant:eval -w backend`): 94 of 94
+  passed on `claude-sonnet-5-5` at effort low, the wrong calendar chosen in none, 222 steps,
+  **97.32 US cents**; its 58 answers to read by hand went to the Product Owner.
+- **`DYNAMODB_PORT=8002 npm run verify`** of both packages at `5660313`, then of the back end
+  again at `8c7f584`: passed, the journeys included.
+- **The release's walk**: 576 yes, section 6.6 included, at `5660313` and again at `8c7f584`
+  (the first try at `8c7f584` stalled in section 6.6, at `sam local`'s start of the API with
+  warm containers, and was walked again whole). Checks 230 and 230a are the deployed page's.
+- **The API's deploy**, `npm run deploy -w backend -- --no-execute-changeset`, its change set
+  read, then run: two functions added (`AssistantKeyFunction`, `KeyAlertFunction`) with their
+  roles and log groups, the others modified; no Remove, and no Replace of `PeoplePool`,
+  `PeoplePoolClient` or a table.
+- **The smoke test** against `shared-calendar-api`: its first run failed one check,
+  `POST /assistant/messages -> 403 assistant_off`, since a calendar is created without the
+  platform's key and the smoke test had not been given the checks of the keys. They were added
+  (`8c7f584`, section 2.4, "Calendar A's keys"), and the second run passed, 90 lines, the
+  real Anthropic refusing the made-up key.
+- **The page's deploy**, `npm run deploy -w frontend`, full lane: `No changes to deploy` for
+  the hosting, the files uploaded, the page's check passed.
+- **The switch and the look** (steps 5 and 6 of the plan's ck11): the Product Owner set the
+  switch of each calendar and looked at the deployed page, a real key saved, used and removed,
+  and the mail of a failing key: as expected.
+- Released as `v4.4.0`: the tag on this record's commit (`README.md` "Versions"), with the
+  branch merged into `main`.
+
 ## 6. A person's password: what to tell them
 
 Nobody can change another person's password: not an Administrator, not a super-user, not the
@@ -2791,6 +2837,50 @@ found.
 
 **On the local stack** (`docs/COMMANDS.md` section 3.5): `DYNAMODB_PORT=8002 npm run
 retention:run -w backend` runs it once and prints its answer.
+
+### 7.7 An Administrator asks for a key of their own, or for the platform's key
+
+Who pays a calendar's assistant is two things of the calendar
+(`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 3.2): **a key of its own**, which its
+Administrator saves, and **whether it may use the platform's key**, which only a super-user
+changes. Both are in the calendar's "Settings", part "Assistant". With neither, the calendar has
+no assistant and its people see no panel there.
+
+**"I want to use my own Anthropic account."** Tell the Administrator:
+
+1. Make the key yourself, in the Anthropic Console (`console.anthropic.com`), in an account of
+   your business: a workspace for the calendar, a key in it, and a monthly spend limit you
+   choose. The bill is yours, from Anthropic.
+2. **Read that account's data terms first**: how long Anthropic keeps requests, and whether the
+   account shares them to improve models. Conversations of your calendar's people go to
+   Anthropic under your account, and they can include what a person reads in their other
+   calendars on the platform. The box you tick when saving says exactly this; write the date in
+   your page of the register (`docs/GDPR_REGISTER.md` section 4).
+3. In "Settings", part "Assistant": paste the key, tick the box, "Save the key". The page asks
+   Anthropic at once: a key it refuses is not saved.
+4. **Never send the key to anybody, the operator included.** The operator never asks for it and
+   cannot read it back: the page shows its last four characters and the day it was saved.
+5. If the key stops working (revoked, out of credit, at its spend limit), you receive a mail the
+   same day, and so does the operator. "Replace" saves another; "Remove" deletes it.
+
+**"May my calendar use the platform's key?"**, or the contrary. The operator decides: it is the
+operator's money and the operator's Anthropic account. As a super-user: "All calendars", the
+calendar, "Settings", part "Assistant", the box "May use the platform's key", "Save". "All
+calendars" then says the calendar's state in its row. What to tell the Administrator:
+
+| The calendar has | Its assistant |
+|---|---|
+| its own key, and may use the platform's | answers with its own key; if that key fails, with the platform's meanwhile |
+| its own key only | answers with its own key; if it fails, the assistant stops until the key is mended |
+| no key, and may use the platform's | answers with the platform's key, as every calendar did before |
+| neither | is off: no panel on the calendar's screens |
+
+Before turning the platform's key off for a calendar without a key of its own, tell its
+Administrator: the assistant leaves that calendar at once, for all its people.
+
+**What the operator never does**: type an Administrator's key anywhere, read it in Parameter
+Store to "check" it, or run `npm run assistant-key`, which is the platform's key alone (section
+3.2).
 
 ## 8. A data breach
 

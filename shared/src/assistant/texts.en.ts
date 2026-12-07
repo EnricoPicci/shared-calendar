@@ -88,6 +88,7 @@ export const ASSISTANT_TEXTS_EN: AssistantTexts = {
     'The assistant could not complete this request. Please try putting it differently, for example by asking for one thing at a time.',
   refused: 'The assistant cannot answer this request. This conversation has ended: your next message will start a new one.',
   conversationFull: 'This conversation is full. To continue, start a new one.',
+  assistantOff: 'The assistant is not available for this calendar.',
   proposalQuestion: (changes) => (changes === 1 ? 'Make this change?' : `Make these ${changes} changes?`),
   confirmLabel: 'Confirm',
   declineLabel: "Don't",

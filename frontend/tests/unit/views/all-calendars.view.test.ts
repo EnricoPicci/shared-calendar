@@ -19,6 +19,7 @@ const calendar = (calendarId: string, name: string, over: Partial<CalendarSummar
   createdAt: '2026-11-01T09:00:00.000Z',
   administrator: { email: 'ada@example.com', status: 'accepted' },
   userCount: 2,
+  assistant: { ownKey: false, globalKeyAllowed: true },
   ...over,
 });
 const ROWS = allCalendarRows(PAGE_TEXTS_EN, [
@@ -102,12 +103,12 @@ describe('mountAllCalendars', () => {
       expect([one('.empty').hidden, one('.empty').textContent, items().length]).toEqual([false, 'There are no calendars yet.', 0]);
     });
 
-    it('the calendars: one row each, in the order given, with the name, the Administrator, the Users and "being deleted" when it is', () => {
+    it('the calendars: one row each, in the order given, with the name, the Administrator, the Users, the keys of its assistant and "being deleted" when it is', () => {
       mounted(listed());
-      expect(items().map((item) => ['.name', '.keeper', '.users', '.status'].map((selector) => part(item, selector).textContent))).toEqual([
-        ['Studio Ada', 'Administrator: ada@example.com (accepted)', '2 users', ''],
-        ['Studio Nuovo', 'Administrator: nuova@example.com (invited)', '0 users', ''],
-        ['Studio Vecchio', 'No Administrator', '1 user', 'being deleted'],
+      expect(items().map((item) => ['.name', '.keeper', '.users', '.keys', '.status'].map((selector) => part(item, selector).textContent))).toEqual([
+        ['Studio Ada', 'Administrator: ada@example.com (accepted)', '2 users', "Assistant: the platform's key", ''],
+        ['Studio Nuovo', 'Administrator: nuova@example.com (invited)', '0 users', "Assistant: the platform's key", ''],
+        ['Studio Vecchio', 'No Administrator', '1 user', "Assistant: the platform's key", 'being deleted'],
       ]);
     });
 

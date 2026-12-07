@@ -58,6 +58,7 @@ describe('declineInvitation handler', () => {
       superuser: false,
       calendars: [],
       invitations: [{ calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt }],
+      assistantPayer: null,
     });
     for (const item of stored(STUDIO, ADA)) expect(item).toMatchObject({ state: 'declined', declinedAt: NOW, acceptedAt: null, invitedAt: LINK_TIMES.invitedAt, role: 'user' });
   });
@@ -66,7 +67,7 @@ describe('declineInvitation handler', () => {
     people.add(ADA, 'ada@example.com');
     const response = await answer();
     expect(response.statusCode).toBe(200);
-    expect(body(response)).toMatchObject({ givenName: null, familyName: null, address: null, calendars: [], invitations: [] });
+    expect(body(response)).toMatchObject({ givenName: null, familyName: null, address: null, calendars: [], invitations: [], assistantPayer: null });
     expect(people.reads()).toEqual([ADA]);
   });
 

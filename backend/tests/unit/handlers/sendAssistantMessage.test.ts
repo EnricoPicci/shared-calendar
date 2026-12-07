@@ -87,7 +87,10 @@ describe('sendAssistantMessage handler (6)', () => {
     if (link) gate.link('sub-alice', link);
     const response = await handler(caller('alice', [...groups], { text: `  ${TEXT}\n` }));
 
-    expect(core.sendMessage).toHaveBeenCalledWith({ sub: 'sub-alice', role, superuser }, { text: TEXT }, NOW, { requestId: 'req-1', remainingMs: null, screen: null });
+    // The calendars the person joined go to the core, which chooses who pays among them; a
+    // super-user is linked to none.
+    const joined = superuser ? [] : [{ calendarId: CALENDAR_ID, acceptedAt: expect.any(String), ownKey: null, globalKeyAllowed: true }];
+    expect(core.sendMessage).toHaveBeenCalledWith({ sub: 'sub-alice', role, superuser }, { text: TEXT }, NOW, { requestId: 'req-1', remainingMs: null, screen: null, joined });
     expect(response.statusCode).toBe(200);
     expect(response.headers).toEqual({ 'content-type': 'application/json' });
     expect(body(response)).toEqual(REPLY);
@@ -192,7 +195,7 @@ describe('sendAssistantMessage handler (6)', () => {
   it('gives the core the page\'s language with the text', async () => {
     const response = await handler(caller('alice', [], { text: TEXT, language: 'it' }));
 
-    expect(core.sendMessage).toHaveBeenCalledWith({ sub: 'sub-alice', role: 'user', superuser: false }, { text: TEXT, language: 'it' }, NOW, { requestId: 'req-1', remainingMs: null, screen: null });
+    expect(core.sendMessage).toHaveBeenCalledWith({ sub: 'sub-alice', role: 'user', superuser: false }, { text: TEXT, language: 'it' }, NOW, { requestId: 'req-1', remainingMs: null, screen: null, joined: expect.any(Array) });
     expect(response.statusCode).toBe(200);
   });
 
@@ -207,7 +210,7 @@ describe('sendAssistantMessage handler (6)', () => {
     const response = await handler(caller('alice', [...groups], { text: TEXT, calendarId }));
 
     expect(response.statusCode).toBe(200);
-    expect(core.sendMessage.mock.calls[0]?.slice(1)).toEqual([{ text: TEXT }, NOW, { requestId: 'req-1', remainingMs: null, screen: { calendarId, name, role } }]);
+    expect(core.sendMessage.mock.calls[0]?.slice(1)).toEqual([{ text: TEXT }, NOW, { requestId: 'req-1', remainingMs: null, screen: { calendarId, name, role }, joined: expect.any(Array) }]);
     // The calendar is the request's and not the conversation's: the log line says nothing of it.
     expect(output.join('')).not.toContain(calendarId);
     expect(output.join('')).not.toContain(name);
@@ -231,7 +234,7 @@ describe('sendAssistantMessage handler (6)', () => {
 
     expect(withIt).toEqual(without);
     expect(core.sendMessage.mock.calls).toEqual([plainCall]);
-    expect(plainCall?.slice(1)).toEqual([{ text: TEXT }, NOW, { requestId: 'req-1', remainingMs: null, screen: null }]);
+    expect(plainCall?.slice(1)).toEqual([{ text: TEXT }, NOW, { requestId: 'req-1', remainingMs: null, screen: null, joined: expect.any(Array) }]);
     expect(JSON.stringify(core.sendMessage.mock.calls)).not.toContain(OTHER_CALENDAR_ID);
     expect(output).toEqual([plainLine]);
   });

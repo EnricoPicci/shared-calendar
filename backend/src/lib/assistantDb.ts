@@ -69,6 +69,10 @@ export type Conversation = {
   executing: Executing | null;
   version: number;
   expiresAt: number;
+  // Who pays the conversation's requests to Claude (docs/CALENDAR_KEYS_ARCHITECTURE.md section
+  // 4.2): the calendar chosen for the person's last message, or null for the platform's key of a
+  // super-user. Absent on a conversation whose last step named none.
+  payerCalendarId?: string | null;
 };
 
 // `model`: one entry of the conversation exactly as exchanged with Claude. `notice`: a fixed text
@@ -98,6 +102,9 @@ export type Step = {
   timeZone: string;
   inputTokens?: number;
   outputTokens?: number;
+  // Who pays, when the step says it: written on the conversation with the step. A step that says
+  // nothing leaves what the conversation holds.
+  payerCalendarId?: string | null;
 };
 
 export type DailyUse = { messages: number; inputTokens: number; outputTokens: number };
@@ -139,6 +146,7 @@ function toConversation(item: Record<string, unknown>): Conversation {
     executing: (item.executing as Executing | null | undefined) ?? null,
     version: item.version as number,
     expiresAt: item.expiresAt as number,
+    ...(item.payerCalendarId !== undefined && { payerCalendarId: item.payerCalendarId as string | null }),
   };
 }
 
@@ -299,6 +307,7 @@ export async function startConversation(
     executing: null,
     version: version + 1,
     expiresAt,
+    ...(step.payerCalendarId !== undefined && { payerCalendarId: step.payerCalendarId }),
   };
   const meta: TransactItem = {
     Put: {
@@ -332,13 +341,17 @@ export async function saveStep(sub: string, read: Conversation, step: Step, now:
     proposal: step.proposal,
     executing: null,
     version: read.version + 1,
+    ...(step.payerCalendarId !== undefined && { payerCalendarId: step.payerCalendarId }),
   };
+  // The payer is written only by a step that names one.
+  const payer = step.payerCalendarId !== undefined;
   const meta: TransactItem = {
     Update: {
       TableName: table,
       Key: metaKey(sub),
       UpdateExpression:
-        'SET #status = :status, #lastActivityAt = :lastActivityAt, #messageCount = :messageCount, #storedBytes = :storedBytes, #nextSeq = :nextSeq, #proposal = :proposal, #executing = :executing, #version = :next',
+        'SET #status = :status, #lastActivityAt = :lastActivityAt, #messageCount = :messageCount, #storedBytes = :storedBytes, #nextSeq = :nextSeq, #proposal = :proposal, #executing = :executing, #version = :next' +
+        (payer ? ', #payerCalendarId = :payerCalendarId' : ''),
       ConditionExpression: '#version = :read AND #conversationId = :conversationId',
       ExpressionAttributeNames: {
         '#status': 'status',
@@ -350,6 +363,7 @@ export async function saveStep(sub: string, read: Conversation, step: Step, now:
         '#executing': 'executing',
         '#version': 'version',
         '#conversationId': 'conversationId',
+        ...(payer && { '#payerCalendarId': 'payerCalendarId' }),
       },
       ExpressionAttributeValues: {
         ':status': conversation.status,
@@ -362,6 +376,7 @@ export async function saveStep(sub: string, read: Conversation, step: Step, now:
         ':next': conversation.version,
         ':read': read.version,
         ':conversationId': read.conversationId,
+        ...(payer && { ':payerCalendarId': step.payerCalendarId }),
       },
     },
   };

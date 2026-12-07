@@ -1129,3 +1129,154 @@ describe('mailer handler, the closing mail', () => {
     for (const secret of ['example.com', 'Ada', 'Ambulatorio', 'Alice', 'Liddell', 'Root', 'Radice', 'private note', 'Calendar "', 'Calendario «']) expect(all).not.toContain(secret);
   });
 });
+
+// The mail of a failing Anthropic API key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4). The
+// calendar of the fixtures is active, its Administrator has accepted and reads English; the
+// super-users are root-1, who reads English, and root-2, who reads Italian.
+describe('mailer handler, the mail of a failing key', () => {
+  const NOW = '2026-12-01T23:30:00.000Z';
+  const OWN = { kind: 'key_alert', calendarId: FIRST, reason: 'spend_limit' };
+  const PLATFORM = { kind: 'key_alert', calendarId: null, reason: 'refused' };
+  const mails = () => ses.commandCalls(SendEmailCommand).map((c) => c.args[0].input);
+  const recipients = () => mails().map((m) => m.Destination!.ToAddresses![0]);
+  const subjects = () => mails().map((m) => m.Content!.Simple!.Subject!.Data);
+  const texts = () => mails().map((m) => m.Content!.Simple!.Body!.Text!.Data!);
+  const member = (id: string, email: string, locale?: string) => ({ Username: id, UserStatus: 'CONFIRMED' as const, Attributes: account(id, email, { givenName: 'Root', familyName: 'Radice', locale }).UserAttributes });
+  const superusers = (...users: ReturnType<typeof member>[]) => void cognito.on(ListUsersInGroupCommand).resolves({ Users: users });
+  const calendar = (item: Record<string, unknown> | undefined) => void ddb.on(GetCommand, { Key: { PK: 'CALENDARS', SK: FIRST } }).resolves({ Item: item });
+  const marks = () => ddb.commandCalls(PutCommand).map((c) => c.args[0].input);
+  const givenBack = () => ddb.commandCalls(UpdateCommand).map((c) => c.args[0].input);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) });
+    vi.stubEnv('MAIL_TABLE', 'mail-test');
+    ddb.on(PutCommand).resolves({});
+    ddb.on(UpdateCommand).resolves({});
+    superusers(member('root-1', 'root1@example.com'), member('root-2', 'root2@example.com', 'it'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("a calendar's key at its spending limit: the mark of the key, the reason and the local day is taken, then one mail to the Administrator and to every super-user, each in their own language, with no file", async () => {
+    await expect(handler(OWN, { awsRequestId: 'inv-1' })).resolves.toEqual({ outcome: 'sent', mailCount: 3 });
+
+    // 23:30 UTC on 1 December is 2 December in Rome.
+    expect(marks()).toEqual([expect.objectContaining({ TableName: 'mail-test', Item: expect.objectContaining({ PK: `KEYALERT#${FIRST}`, SK: '2026-12-02#spend_limit', sentAt: NOW }), ConditionExpression: 'attribute_not_exists(PK) OR #state = :failed' })]);
+    expect(recipients()).toEqual(['ada@example.com', 'root1@example.com', 'root2@example.com']);
+    expect(subjects()).toEqual([
+      'Calendar "Ambulatorio Ada": its Anthropic key has no money left to spend',
+      'Calendar "Ambulatorio Ada": its Anthropic key has no money left to spend',
+      'Calendario «Ambulatorio Ada»: la sua chiave Anthropic non ha più denaro da spendere',
+    ]);
+    // The fixtures' calendar holds no switch, which reads as on.
+    expect(texts()[0]).toContain("The assistant goes on answering in this calendar with the platform's key meanwhile.");
+    expect(texts()[2]).toContain("Nel frattempo l'assistente continua a rispondere in questo calendario con la chiave della piattaforma.");
+    for (const mail of mails()) expect(mail.Content!.Simple!.Attachments ?? []).toEqual([]);
+  });
+
+  it("with the platform's key not allowed the mail says the assistant does not answer; a refused key has its own words", async () => {
+    calendar({ ...calendarItem(FIRST, 'Ambulatorio Ada', 'sub-admin'), globalKeyAllowed: false });
+    await handler({ ...OWN, reason: 'refused' });
+    expect(marks()[0]!.Item).toMatchObject({ SK: '2026-12-02#refused' });
+    expect(subjects()[0]).toBe('Calendar "Ambulatorio Ada": Anthropic refuses its key');
+    expect(texts()[0]).toContain('The assistant does not answer in this calendar until then.');
+    expect(texts()[0]).toContain("A new key is saved in the calendar's Settings, under Assistant.");
+  });
+
+  it("the platform's key: the super-users alone, no calendar read and none named", async () => {
+    await expect(handler(PLATFORM)).resolves.toEqual({ outcome: 'sent', mailCount: 2 });
+    expect(marks()[0]!.Item).toMatchObject({ PK: 'KEYALERT#GLOBAL', SK: '2026-12-02#refused' });
+    expect(recipients()).toEqual(['root1@example.com', 'root2@example.com']);
+    expect(subjects()).toEqual(["The assistant is stopped: Anthropic refuses the platform's key", "L'assistente è fermo: Anthropic rifiuta la chiave della piattaforma"]);
+    expect(partitionsRead()).toEqual([]);
+    expect(accountReads()).toEqual([]);
+  });
+
+  it('the mark is there: nothing is read of anybody and no mail goes', async () => {
+    ddb.on(PutCommand).rejects(new ConditionalCheckFailedException({ message: 'there', $metadata: {} }));
+    await expect(handler(OWN, { awsRequestId: 'inv-2' })).resolves.toEqual({ outcome: 'already_sent' });
+    expect(mails()).toEqual([]);
+    expect(cognito.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'info', kind: 'key_alert', calendarId: FIRST, reason: 'spend_limit', outcome: 'already_sent' })]);
+  });
+
+  it('a calendar that is gone, or is being deleted, gets none, and no mark', async () => {
+    calendar(undefined);
+    await expect(handler(OWN)).resolves.toEqual({ outcome: 'no_calendar' });
+    calendar(calendarItem(FIRST, 'Ambulatorio Ada', 'sub-admin', 'deleting'));
+    await expect(handler(OWN)).resolves.toEqual({ outcome: 'no_calendar' });
+    expect(marks()).toEqual([]);
+    expect(mails()).toEqual([]);
+  });
+
+  it('an Administrator who has not accepted, or whose account is gone, gets none: the super-users do; an Administrator who is a super-user gets one', async () => {
+    ddb.on(GetCommand, { Key: ADMIN_LINK }).resolves({ Item: linkItems(FIRST, 'sub-admin', 'admin', 'pending')[0] });
+    await expect(handler(OWN)).resolves.toEqual({ outcome: 'sent', mailCount: 2 });
+    expect(recipients()).toEqual(['root1@example.com', 'root2@example.com']);
+
+    ses.resetHistory();
+    ddb.on(GetCommand, { Key: ADMIN_LINK }).resolves({ Item: linkItems(FIRST, 'sub-admin', 'admin', 'accepted')[0] });
+    cognito.on(AdminGetUserCommand, { Username: 'sub-admin' }).rejects(notFound());
+    await handler(OWN);
+    expect(recipients()).toEqual(['root1@example.com', 'root2@example.com']);
+
+    ses.resetHistory();
+    admin();
+    superusers(member('sub-admin', 'ada@example.com'), member('root-1', 'root1@example.com'));
+    await handler(OWN);
+    expect(recipients()).toEqual(['ada@example.com', 'root1@example.com']);
+  });
+
+  it('with nobody to write to, the run ends with the mark kept', async () => {
+    superusers();
+    await expect(handler(PLATFORM)).resolves.toEqual({ outcome: 'no_recipient', mailCount: 0 });
+    expect(marks()).toHaveLength(1);
+    expect(givenBack()).toEqual([]);
+    expect(logLines()[0]).toMatchObject({ level: 'warn', outcome: 'no_recipient' });
+  });
+
+  it('a failure before any mail went gives the mark back and is thrown; once a mail has gone the mark stays', async () => {
+    ses.on(SendEmailCommand).rejects(Object.assign(new Error('refused ada@example.com'), { name: 'MessageRejected' }));
+    await expect(handler(OWN)).rejects.toThrow('The mail of a failing key was not sent: MessageRejected');
+    expect(givenBack()).toEqual([expect.objectContaining({ Key: { PK: `KEYALERT#${FIRST}`, SK: '2026-12-02#spend_limit' }, UpdateExpression: 'SET #state = :failed, failedAt = :now' })]);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', kind: 'key_alert', calendarId: FIRST, outcome: 'error', mailCount: 0, errorName: 'MessageRejected' })]);
+    expect(output.join('')).not.toContain('example.com');
+
+    ddb.resetHistory();
+    ses.reset();
+    ses.on(SendEmailCommand).resolvesOnce({ MessageId: 'ses-1' }).rejects(new Error('throttled'));
+    await expect(handler(OWN)).rejects.toThrow('The mail of a failing key was not sent: Error');
+    expect(givenBack()).toEqual([]);
+
+    // A mark that cannot be given back does not hide the failure.
+    ddb.resetHistory();
+    ses.on(SendEmailCommand).rejects(new Error('throttled'));
+    ddb.on(UpdateCommand).rejects(new Error('throttled too'));
+    await expect(handler(OWN)).rejects.toThrow('The mail of a failing key was not sent: Error');
+
+    // A failure before the mark gives nothing back.
+    ddb.resetHistory();
+    ddb.on(PutCommand).rejects(new Error('throttled'));
+    await expect(handler(OWN)).rejects.toThrow('The mail of a failing key was not sent: Error');
+    expect(givenBack()).toEqual([]);
+  });
+
+  it('an event that is not one sends nothing and logs only the paths of what is wrong', async () => {
+    await expect(handler({ kind: 'key_alert', calendarId: 'studio', reason: 'rate_limit', sub: 'ada@example.com' })).resolves.toEqual({ outcome: 'invalid_event' });
+    expect(mails()).toEqual([]);
+    expect(ddb.calls()).toHaveLength(0);
+    expect(logLines()).toEqual([expect.objectContaining({ level: 'error', kind: 'key_alert', outcome: 'invalid_event', problems: ['calendarId', 'reason', 'sub'] })]);
+    expect(output.join('')).not.toContain('ada@example.com');
+  });
+
+  it("writes one log line with the calendar's identifier, the reason, the count, the languages and the message ids; no name, the calendar's neither, and no address", async () => {
+    await handler(OWN, { awsRequestId: 'inv-1' });
+    expect(logLines()).toEqual([
+      expect.objectContaining({ level: 'info', requestId: 'inv-1', invocationId: 'inv-1', kind: 'key_alert', calendarId: FIRST, reason: 'spend_limit', outcome: 'sent', mailCount: 3, languages: ['en', 'it'], sesMessageIds: ['ses-1', 'ses-1', 'ses-1'] }),
+    ]);
+    const all = output.join('');
+    for (const secret of ['example.com', 'Ada', 'Ambulatorio', 'Root', 'Radice', 'Calendar "', 'Calendario «', 'sk-ant']) expect(all).not.toContain(secret);
+  });
+});

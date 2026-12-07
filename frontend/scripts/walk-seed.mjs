@@ -67,6 +67,7 @@ export function calendarItems(idOf) {
       administratorId: S(idOf(calendar.administrator)),
       createdAt: S(SEEDED_AT),
       createdBy: actor,
+      globalKeyAllowed: { BOOL: true },
     });
     link(calendar.id, calendar.administrator, 'admin');
     for (const user of calendar.users) link(calendar.id, user, 'user');

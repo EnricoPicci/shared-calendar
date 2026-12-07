@@ -156,6 +156,9 @@ const BODIES: Record<string, ((values: PathValues) => unknown) | null> = {
   'PUT /calendars/{calendarId}': () => ({ name: 'Taken over' }),
   'POST /calendars/{calendarId}/administrator/invitation': null,
   'PUT /calendars/{calendarId}/privacy': () => ({ privacyNotice: 'Written from outside' }),
+  'PUT /calendars/{calendarId}/assistant/global-key': () => ({ allowed: false }),
+  'PUT /calendars/{calendarId}/assistant/key': () => ({ key: 'sk-ant-fake-key-typed-from-outside', responsible: true }),
+  'POST /calendars/{calendarId}/assistant/key/check': null,
 };
 // The one route of a calendar that a person with a pending invitation is let into: the calendar's
 // own privacy notice, which they read before they answer (docs/GDPR_ANALYSIS.md section 6, G1).

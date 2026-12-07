@@ -272,7 +272,7 @@
                "Delete again". -->
           <template id="tpl-all-calendar-row">
             <li class="calendar-row">
-              <span class="name"></span> <span class="keeper"></span> <span class="users"></span> <span class="status"></span>
+              <span class="name"></span> <span class="keeper"></span> <span class="users"></span> <span class="keys"></span> <span class="status"></span>
               <span class="row-buttons"><a class="open" data-text="calendars.open" hidden></a>
               <button type="button" class="ask-resend" data-text="users.resend" hidden></button>
               <button type="button" class="ask-rename" data-text="all.rename" hidden></button>
@@ -620,6 +620,71 @@
                 <button class="primary submit" data-text="daily.submit"></button>
               </div>
             </form>
+          </section>
+          <!-- The calendar's assistant (src/views/assistant-settings.view.ts): which keys it
+               answers with, in one sentence; the key that is set, by its last characters, with what
+               Anthropic says of it and its two buttons, which give way to the question of "Remove"
+               or to the form of "Replace"; the form of a key, typed hidden like a password, with
+               the box of who answers for its account; and whether the calendar may use the
+               platform's key, a box with its "Save" for a super-user, a line for anybody else.
+               Hidden until it is read. novalidate: a text that is not shaped like a key is refused
+               by the script, in words, under the field. autocomplete off: a key is no password of
+               this page, and a browser must not offer to keep it. -->
+          <section class="assistant-part">
+            <h3 data-text="settings.assistantHeading"></h3>
+            <span class="loading" role="status" data-text="common.loading" hidden></span>
+            <div class="unread" hidden>
+              <p class="error" role="alert"></p>
+              <button type="button" class="retry" data-label="settings.assistantRetryLabel" data-text="common.retry"></button>
+            </div>
+            <div class="read" hidden>
+              <p class="meaning"></p>
+              <div class="key-set" hidden>
+                <p class="which"></p>
+                <p class="check" role="status"></p>
+                <p class="about" data-text="settings.assistantCheckNote"></p>
+                <div class="actions choices">
+                  <button type="button" class="replace" data-text="settings.replaceKey"></button>
+                  <button type="button" class="danger ask-remove" data-text="settings.removeKey"></button>
+                </div>
+                <div class="asking" hidden>
+                  <p class="question" data-text="settings.removeKeyQuestion"></p>
+                  <div class="actions">
+                    <button type="button" class="keep" data-text="settings.keepKey"></button>
+                    <button type="button" class="danger remove" data-text="settings.removeKey"></button>
+                  </div>
+                </div>
+              </div>
+              <form class="settings keying" novalidate hidden>
+                <div class="field">
+                  <div class="secret">
+                    <label><span data-text="settings.assistantKeyLabel"></span> <input name="assistantKey" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" aria-describedby="assistant-key-hint" /></label>
+                    <button type="button" class="reveal"><span class="shows"><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye"></use></svg><span class="unseen" data-text="reveal.showKey"></span></span><span class="hides" hidden><svg class="eye" aria-hidden="true" focusable="false"><use href="#eye-off"></use></svg><span class="unseen" data-text="reveal.hideKey"></span></span></button>
+                  </div>
+                  <p class="hint" id="assistant-key-hint" data-text="settings.assistantKeyHint"></p>
+                  <p class="error refusal key-refusal" role="alert"></p>
+                </div>
+                <div class="field">
+                  <label class="check"><input type="checkbox" name="responsible" /> <span data-text="settings.assistantResponsible"></span></label>
+                  <p class="error refusal box-refusal" role="alert"></p>
+                </div>
+                <div class="actions">
+                  <button class="primary submit" data-text="settings.saveKey"></button>
+                  <button type="button" class="cancel" data-text="common.cancel" hidden></button>
+                </div>
+              </form>
+              <p class="error failure" role="alert"></p>
+              <p class="saved" role="status" hidden></p>
+              <hr />
+              <p class="global-read" hidden><span data-text="settings.assistantGlobalIs"></span> <strong class="allowed"></strong></p>
+              <p class="about global-only" data-text="settings.assistantGlobalOnly" hidden></p>
+              <form class="settings globalling" novalidate hidden>
+                <label class="check"><input type="checkbox" name="globalKeyAllowed" /> <span data-text="settings.assistantGlobal"></span></label>
+                <div class="actions">
+                  <button class="primary submit" data-text="common.save"></button>
+                </div>
+              </form>
+            </div>
           </section>
           <!-- The calendar's name (src/views/settings.view.ts, mountCalendarName): renamed apart
                from the settings, after them, by the Administrator or a super-user. novalidate: a name that does
@@ -1263,7 +1328,10 @@
           <button type="button" class="end" data-text="assistant.end" hidden></button>
         </div>
         <div id="assistant-talk" class="talk" hidden>
+          <!-- Whose Anthropic account processes the conversation: one of the two lines is on show,
+               the second when the conversation is paid with a calendar's own key. -->
           <p class="processed" data-text="assistant.processed"></p>
+          <p class="processed-own" data-text="assistant.processedOwn" hidden></p>
           <ol class="messages"></ol>
           <!-- One message: who wrote it, in words, and its text -->
           <template id="tpl-message">

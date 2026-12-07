@@ -4,8 +4,8 @@
 |---|---|
 | Test file | `backend/tests/integration/calendar-life.test.ts` |
 | `describe` | `the life of a calendar: created, renamed, deleted, and nothing of it left` |
-| Tests | 1. "1. the super-user lists the calendars: the two seeded, each with its Administrator’s address, the state of that invitation and its count of Users; an Administrator and a User get 403"<br>2. "2. a calendar created for an address that has no account: 201 with the calendar, an account, a pending link of the role admin; a name already taken, typed in another case, is 409 calendar_name_taken and makes no account"<br>3. "3. the Administrator’s invitation sent again, then answered: locally 500 for an account that never signed in, 202 and the mailer’s mail once it has, the person accepts and the calendar’s settings answer them, then 409 not_pending"<br>4. "4. a calendar created for an address that has an account, a User of a seeded calendar: the same 201 with the same fields, the mailer’s invitation, and the invitation sent again is a second mail"<br>5. "5. the first calendar is filled a little: a type, a window, a pattern, its settings, two Users invited who accept, two appointments booked and one cancelled"<br>6. "6. renamed by its Administrator and by the super-user; a User is 403, the Administrator of another calendar 404, a name another calendar holds 409 calendar_name_taken"<br>7. "7. deleted: the Administrator and a User are 403, a stranger 404, a wrong name 409 name_mismatch, then 202 deleting; from then on every route of the calendar answers 404 to its Administrator, to its User and to the super-user"<br>8. "8. the closing mail: one to the Administrator and one to the super-user, the subject with the calendar’s name, one Excel file with the three appointments, booked and cancelled, and the names; nothing of another calendar in it"<br>9. "9. the eraser is done: GET /calendars no longer lists the calendar, neither table holds an item of it, and its name is free"<br>10. "10. the people: the Administrator and the User who had no other calendar have no account; alice keeps hers and her two seeded links; the super-user’s account stands; the seeded calendars hold what they held"<br>11. "11. alice is no longer busy at the hour of her appointment in the deleted calendar: her view of the first seeded calendar holds no such time, and that calendar books her there"<br>12. "12. a calendar whose Administrator never answered is deleted: the closing mail goes to the super-user alone, nothing of the calendar is left, and the invited person keeps the account and the calendar they had"<br>13. "13. a calendar written by hand as deleting, its closing mail marked as sent: every route of it answers 404 to the super-user and to its Administrator, and a second DELETE sends no second mail and starts the eraser, which erases it"<br>14. "14. a calendar asked for with the super-user’s own address as its Administrator: 409 administrator_not_allowed, and no calendar, no name, no link, no invitation counted and no mail"<br>15. "15. a calendar written by hand as deleting, its closing mail marked as sent to the super-user alone: a DELETE sends the closing mail to its Administrator, no second one to the super-user, and the calendar is erased" |
-| Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025 and the functions' invoke on port 3001 (`RUN_INTEGRATION=1`) |
+| Tests | 1. "1. the super-user lists the calendars: the two seeded, each with its Administrator’s address, the state of that invitation and its count of Users; an Administrator and a User get 403"<br>2. "2. a calendar created for an address that has no account: 201 with the calendar, an account, a pending link of the role admin; a name already taken, typed in another case, is 409 calendar_name_taken and makes no account"<br>3. "3. the Administrator’s invitation sent again, then answered: locally 500 for an account that never signed in, 202 and the mailer’s mail once it has, the person accepts and the calendar’s settings answer them, then 409 not_pending"<br>4. "4. a calendar created for an address that has an account, a User of a seeded calendar: the same 201 with the same fields, the mailer’s invitation, and the invitation sent again is a second mail"<br>5. "5. the first calendar is filled a little: a type, a window, a pattern, its settings, a key of its own for the assistant, two Users invited who accept, two appointments booked and one cancelled"<br>6. "6. renamed by its Administrator and by the super-user; a User is 403, the Administrator of another calendar 404, a name another calendar holds 409 calendar_name_taken"<br>7. "7. deleted: the Administrator and a User are 403, a stranger 404, a wrong name 409 name_mismatch, then 202 deleting; from then on every route of the calendar answers 404 to its Administrator, to its User and to the super-user"<br>8. "8. the closing mail: one to the Administrator and one to the super-user, the subject with the calendar’s name, one Excel file with the three appointments, booked and cancelled, and the names; nothing of another calendar in it"<br>9. "9. the eraser is done: GET /calendars no longer lists the calendar, neither table holds an item of it, its key is gone, and its name is free"<br>10. "10. the people: the Administrator and the User who had no other calendar have no account; alice keeps hers and her two seeded links; the super-user’s account stands; the seeded calendars hold what they held"<br>11. "11. alice is no longer busy at the hour of her appointment in the deleted calendar: her view of the first seeded calendar holds no such time, and that calendar books her there"<br>12. "12. a calendar whose Administrator never answered is deleted: the closing mail goes to the super-user alone, nothing of the calendar is left, and the invited person keeps the account and the calendar they had"<br>13. "13. a calendar written by hand as deleting, its closing mail marked as sent: every route of it answers 404 to the super-user and to its Administrator, and a second DELETE sends no second mail and starts the eraser, which erases it"<br>14. "14. a calendar asked for with the super-user’s own address as its Administrator: 409 administrator_not_allowed, and no calendar, no name, no link, no invitation counted and no mail"<br>15. "15. a calendar written by hand as deleting, its closing mail marked as sent to the super-user alone: a DELETE sends the closing mail to its Administrator, no second one to the super-user, and the calendar is erased" |
+| Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake mail on port 8025, the fake Parameter Store on port 9231, the fake Claude on port 9230 and the functions' invoke on port 3001 (`RUN_INTEGRATION=1`) |
 
 The number at the start of a test's name is its place in the block: "test N" on this page is
 the N-th test of the table.
@@ -94,10 +94,11 @@ The super-user calls `GET /calendars`. The test checks:
 
 - `200`, a body with the one field `calendars`, sorted by name without case;
 - the two seeded calendars, each exactly `{ calendarId, name, state: 'active', createdAt,
-  administrator: { email, status: 'accepted' }, userCount }`, with the address of its
+  administrator: { email, status: 'accepted' }, userCount, assistant }`, with the address of its
   Administrator (`admin@example.com`, `bruno@example.com`). `userCount` is compared with the
   number of links of the role `user` the test reads in the calendar's `LINK` partition, at
-  least two;
+  least two. `assistant` is `{ ownKey: false, globalKeyAllowed: true }`: a seeded calendar has
+  no Anthropic key of its own and may use the platform's;
 - no calendar whose name starts with `Life journey`.
 
 Then `admin@example.com`, `bruno@example.com` and alice each call `GET /calendars` and
@@ -112,8 +113,10 @@ Neither route names a calendar, so neither asks the gate: the handler looks for 
 1. The super-user calls `POST /calendars` with the name `  Life journey Uno ` (spaces around
    it) and the address of `life-admin` in upper case with a space before it. The test checks
    `201` and exactly `{ calendarId, name: 'Life journey Uno', state: 'active', createdAt,
-   administrator: { email: 'life-admin@example.com', status: 'pending' }, userCount: 0 }`: the
-   name trimmed, the address trimmed and in lower case, the identifier a ULID the server made.
+   administrator: { email: 'life-admin@example.com', status: 'pending' }, userCount: 0,
+   assistant: { ownKey: false, globalKeyAllowed: false } }`: the
+   name trimmed, the address trimmed and in lower case, the identifier a ULID the server made. A
+   new calendar has no key and may not use the platform's: it has no assistant yet.
    `GET /calendars` then lists the calendar with the same object.
 2. The test checks that the address has an account from this moment, and that the fake mail
    holds no mail for it: the invitation of a new account is Cognito's own, which the local
@@ -192,7 +195,9 @@ calendar One:
 
 1. a type `Life journey visit`; a one-off window 04:00–07:00 on `DAY`, 50 days after today; a
    weekly pattern 09:00–10:00 valid on one date, `PATTERN_DAY`, the day after; the calendar's
-   settings; the mail settings again, the daily mail still off;
+   settings; the mail settings again, the daily mail still off; a key of the calendar's own for
+   the assistant (`PUT …/assistant/key`), a made-up one that the fake Claude accepts. The test
+   checks the fake Parameter Store holds a key under the calendar's identifier;
 2. two invitations (`POST …/users`): `life-only@example.com`, which has no account (the test
    checks that first), and alice. The test checks each `202 { userId, email, status: 'pending'
    }` and one mail to alice. `life-only` gets a password as in test 3 and types their details;
@@ -348,6 +353,8 @@ The test checks `GET /calendars` does not list calendar One. In the table, the t
   `OVERRIDE`, `WINDOW`, `SETTINGS`, `LINK`, `LOCK`, and the three pointers `APPTID#…`;
 - its item in `CALENDARS` is gone, and the only name item of the block is calendar Two's: the
   name is free;
+- the fake Parameter Store holds no key under the calendar's identifier: the key went with
+  the calendar;
 - under `life-admin`, `life-only` and alice there is no link to it and no booked time in it.
 
 Then the settings of calendar One, asked by the super-user, and one more deletion: `404

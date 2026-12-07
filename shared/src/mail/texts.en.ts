@@ -57,6 +57,47 @@ export const MAIL_TEXTS_EN: MailTexts = {
     subject: `Calendar "${name}": deleted, last backup`,
     paragraphs: [`The calendar "${name}" has been deleted, with everything it held.`, `Attached: ${file}, the last backup: its ${appointments(count)}, booked and cancelled.`],
   }),
+  keyAlert: (facts) => {
+    if (facts.key === 'platform') {
+      return facts.reason === 'spend_limit'
+        ? {
+            subject: "The assistant is stopped: the platform's Anthropic key has no money left to spend",
+            paragraphs: [
+              "The platform's Anthropic API key has reached its spending limit, or its account has run out of credit.",
+              'The assistant is stopped for every calendar that uses this key.',
+              'It answers again once the limit is raised, or credit is bought, in the Anthropic Console.',
+            ],
+          }
+        : {
+            subject: "The assistant is stopped: Anthropic refuses the platform's key",
+            paragraphs: [
+              "Anthropic refuses the platform's API key: it was revoked, it expired, or it may not use the model.",
+              'The assistant is stopped for every calendar that uses this key.',
+              'It answers again once a new key is saved for the platform.',
+            ],
+          };
+    }
+    const goesOn = facts.goesOn
+      ? "The assistant goes on answering in this calendar with the platform's key meanwhile."
+      : 'The assistant does not answer in this calendar until then.';
+    return facts.reason === 'spend_limit'
+      ? {
+          subject: `Calendar "${facts.name}": its Anthropic key has no money left to spend`,
+          paragraphs: [
+            `The Anthropic API key of the calendar "${facts.name}" has reached its spending limit, or its account has run out of credit.`,
+            goesOn,
+            'The limit is raised, or credit is bought, in the Anthropic Console of the account the key belongs to.',
+          ],
+        }
+      : {
+          subject: `Calendar "${facts.name}": Anthropic refuses its key`,
+          paragraphs: [
+            `Anthropic refuses the API key of the calendar "${facts.name}": it was revoked, it expired, or it may not use the model.`,
+            goesOn,
+            "A new key is saved in the calendar's Settings, under Assistant.",
+          ],
+        };
+  },
   statuses: STATUSES,
   reasons: { cancelled: 'cancelled', changed: 'changed', user_removed: 'user removed' },
   headings: {

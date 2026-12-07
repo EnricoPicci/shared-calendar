@@ -890,6 +890,12 @@ Resources:
             ApiId: !Ref HttpApi
             Method: GET
             Path: /calendars/{calendarId}/privacy
+        GetCalendarAssistant:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /calendars/{calendarId}/assistant
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -1448,6 +1454,12 @@ Resources:
             ApiId: !Ref HttpApi
             Method: PUT
             Path: /calendars/{calendarId}/privacy
+        SetGlobalKeyAllowed:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /calendars/{calendarId}/assistant/global-key
         BookAppointment:
           Type: HttpApi
           Properties:
@@ -1540,6 +1552,119 @@ Resources:
                 Resource: !GetAtt PeoplePool.Arn
 
   # ---------------------------------------------------------------------------
+  # A calendar's own Anthropic API key (docs/CALENDAR_KEYS_ARCHITECTURE.md sections 7 and 10)
+  # ---------------------------------------------------------------------------
+
+  # The function "assistantKey" (docs/ARCHITECTURE.md section 7.1): the three routes that hold a
+  # calendar's own Anthropic API key, each answered by its own handler, picked by the route key
+  # in src/functions/assistantKey.ts. They are the calendar's Administrator's and a super-user's.
+  #   PUT /calendars/{calendarId}/assistant/key: a key saved, or put in the place of another,
+  #     once Anthropic accepted it.
+  #   DELETE /calendars/{calendarId}/assistant/key: the key removed.
+  #   POST /calendars/{calendarId}/assistant/key/check: whether Anthropic accepts the saved key.
+  # What the role allows: read the calendar table (CalendarReadPolicy: the gate) and write the
+  # calendar's item (CalendarWritePolicy: what the item keeps of the key, never the key); and
+  # three actions of Parameter Store, put, read and delete, on the parameters of the calendars'
+  # keys alone, /<stack>/calendar-anthropic-keys/<calendarId>. That resource ends in a wildcard,
+  # the one written exception to the rule of the root CLAUDE.md: a calendar is data, and its
+  # parameter's name is not known when this file is written. The function cannot read the
+  # platform's key (/<stack>/anthropic-api-key is not under that path), touches nothing of the
+  # tables assistant and mail, reads, creates or ends no account and starts no function. It asks
+  # Anthropic about a key over the network, which needs no permission. Its time is 20 s: the
+  # check gives up after 8.
+  # CALENDAR_KEYS_PATH is the path of the calendars' keys. The endpoints and the local address of
+  # Claude are empty in the cloud: only the local stack fills them.
+  AssistantKeyFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: assistantKey.handler
+      Role: !GetAtt AssistantKeyRole.Arn
+      Timeout: 20
+      LoggingConfig:
+        LogGroup: !Ref AssistantKeyLogGroup
+      Environment:
+        Variables:
+          CALENDAR_TABLE: !Ref CalendarTable
+          CALENDAR_TIME_ZONE: !Ref CalendarTimeZone
+          DYNAMODB_ENDPOINT: ''
+          CALENDAR_KEYS_PATH: !Sub /${AWS::StackName}/calendar-anthropic-keys
+          SSM_ENDPOINT: ''
+          ANTHROPIC_BASE_URL: ''
+      Events:
+        SetAssistantKey:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /calendars/{calendarId}/assistant/key
+        RemoveAssistantKey:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: DELETE
+            Path: /calendars/{calendarId}/assistant/key
+        CheckAssistantKey:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: POST
+            Path: /calendars/{calendarId}/assistant/key/check
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/functions/assistantKey.ts
+
+  AssistantKeyLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-assistantKey
+      RetentionInDays: 14
+
+  AssistantKeyRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Ref CalendarReadPolicy
+        - !Ref CalendarWritePolicy
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${AssistantKeyLogGroup}:log-stream:*
+        - PolicyName: keep-calendar-keys
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssm:PutParameter
+                  - ssm:GetParameter
+                  - ssm:DeleteParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/calendar-anthropic-keys/*
+
+  # ---------------------------------------------------------------------------
   # The assistant (docs/ARCHITECTURE.md section 4, "The assistant's routes")
   # ---------------------------------------------------------------------------
   # Two functions for a person's conversation with the assistant: AssistantFunction, which talks
@@ -1558,9 +1683,14 @@ Resources:
   # deletes an item of it but its time to live); read the calendar table (CalendarReadPolicy:
   # the person's links and calendars, the reads Claude asks for); read one account of the pool
   # of people at a time (AdminGetUser: the caller's, the Users' names, the Administrators'
-  # addresses); and read the one parameter of the Anthropic API key (ssm:GetParameter). It can
-  # write nothing of the calendar and start no function, not the mailer: a change and a mail
-  # happen only in ConfirmProposalFunction, after the person's button. It touches nothing of the
+  # addresses); and read the parameter of the platform's Anthropic API key and those of the
+  # calendars' own keys, under their one path (ssm:GetParameter, nothing else of them). It can
+  # write nothing of the calendar and cannot start the mailer: a change and a mail a person asked
+  # for happen only in ConfirmProposalFunction, after the person's button. The one function it
+  # may start, at MailStage 'on' where it exists, is KeyAlertFunction, named in
+  # KEY_ALERT_FUNCTION, when an Anthropic API key fails: all that can come of it is the mail of a
+  # failing key, to the calendar's Administrator and the super-users
+  # (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4). It touches nothing of the
   # table mail and creates, changes or ends no account. Its time is 29 s, the API's own limit,
   # for a step of Claude. The person's day, for the daily limit, is counted in the calendar's time
   # zone. The endpoints, the local key and address of Claude, and the two settings of the local
@@ -1582,6 +1712,8 @@ Resources:
           DYNAMODB_ENDPOINT: ''
           ASSISTANT_MODEL: !Ref AssistantModel
           ANTHROPIC_KEY_PARAMETER: !Sub /${AWS::StackName}/anthropic-api-key
+          CALENDAR_KEYS_PATH: !Sub /${AWS::StackName}/calendar-anthropic-keys
+          SSM_ENDPOINT: ''
           ANTHROPIC_API_KEY: ''
           ANTHROPIC_BASE_URL: ''
           ASSISTANT_BUDGET_MEMORY_SECONDS: ''
@@ -1589,6 +1721,8 @@ Resources:
           USER_POOL_ID: !Ref PeoplePool
           COGNITO_ENDPOINT: ''
           MAIL_STAGE: !Ref MailStage
+          KEY_ALERT_FUNCTION: !If [MailOn, !Ref KeyAlertFunction, '']
+          LAMBDA_ENDPOINT: ''
       Events:
         SendAssistantMessage:
           Type: HttpApi
@@ -1672,6 +1806,17 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/anthropic-api-key
+        # The calendars' own Anthropic API keys, one parameter a calendar under one path: the
+        # request to Claude goes with the key of the calendar that pays. The role may read them
+        # and nothing else: it cannot save, replace or remove one. The "*" stands for the
+        # calendar's identifier, which no template can name (docs/ARCHITECTURE.md section 7.1).
+        - PolicyName: read-calendar-keys
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/calendar-anthropic-keys/*
         - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
@@ -1680,13 +1825,26 @@ Resources:
                 Action:
                   - cognito-idp:AdminGetUser
                 Resource: !GetAtt PeoplePool.Arn
+        # The mail of a failing Anthropic API key: the role may start KeyAlertFunction and no
+        # other function, at MailStage 'on' where it exists.
+        - !If
+          - MailOn
+          - PolicyName: start-key-alert
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - lambda:InvokeFunction
+                  Resource: !GetAtt KeyAlertFunction.Arn
+          - !Ref AWS::NoValue
 
   # POST /assistant/proposals/{proposalId}/confirm (Administrator and Users): the person pressed
   # the button to confirm what the assistant proposed. This is the one function of the assistant
   # that can change the calendar: it runs the code of the route of each proposed change with the
   # caller's identity, saves what came of it, and asks Claude once for the closing words. So it has
   # what AssistantFunction above has (29 seconds, the assistant's table to read and write, the
-  # calendar's table to read, the one parameter that holds the Anthropic key, the user pool's id
+  # calendar's table to read, the parameters of the Anthropic keys to read, the user pool's id
   # with AdminGetUser, the variables that only the local stack fills) and, on top, what the
   # routes it runs need:
   # - writing to the calendar's table (CalendarWritePolicy): a booking, a cancellation, a move, a
@@ -1704,7 +1862,9 @@ Resources:
   #   It sends no mail itself: the mailer does. MAIL_STAGE, MAIL_TABLE and MAILER_FUNCTION are what
   #   that route reads; LAMBDA_ENDPOINT is empty in the cloud, only the local stack fills it. The
   #   mailer exists at MailStage 'on' only: at the other stages MAILER_FUNCTION is empty and the role
-  #   cannot start anything, and the route answers 503 before it would.
+  #   cannot start anything, and the route answers 503 before it would;
+  # - for the mail of a failing Anthropic API key, as AssistantFunction: starting
+  #   KeyAlertFunction, named in KEY_ALERT_FUNCTION, at MailStage 'on' where it exists.
   ConfirmProposalFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -1722,6 +1882,8 @@ Resources:
           DYNAMODB_ENDPOINT: ''
           ASSISTANT_MODEL: !Ref AssistantModel
           ANTHROPIC_KEY_PARAMETER: !Sub /${AWS::StackName}/anthropic-api-key
+          CALENDAR_KEYS_PATH: !Sub /${AWS::StackName}/calendar-anthropic-keys
+          SSM_ENDPOINT: ''
           ANTHROPIC_API_KEY: ''
           ANTHROPIC_BASE_URL: ''
           ASSISTANT_BUDGET_MEMORY_SECONDS: ''
@@ -1731,6 +1893,7 @@ Resources:
           MAIL_STAGE: !Ref MailStage
           MAIL_TABLE: !Ref MailTable
           MAILER_FUNCTION: !If [MailOn, !Ref MailerFunction, '']
+          KEY_ALERT_FUNCTION: !If [MailOn, !Ref KeyAlertFunction, '']
           LAMBDA_ENDPOINT: ''
       Events:
         ConfirmProposal:
@@ -1794,6 +1957,17 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/anthropic-api-key
+        # The calendars' own Anthropic API keys, one parameter a calendar under one path: the
+        # request to Claude goes with the key of the calendar that pays. The role may read them
+        # and nothing else: it cannot save, replace or remove one. The "*" stands for the
+        # calendar's identifier, which no template can name (docs/ARCHITECTURE.md section 7.1).
+        - PolicyName: read-calendar-keys
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/calendar-anthropic-keys/*
         - PolicyName: read-people
           PolicyDocument:
             Version: '2012-10-17'
@@ -1821,6 +1995,19 @@ Resources:
                     - lambda:InvokeFunction
                   Resource: !GetAtt MailerFunction.Arn
           - !Ref AWS::NoValue
+        # The mail of a failing Anthropic API key: the role may start KeyAlertFunction and no
+        # other function, at MailStage 'on' where it exists.
+        - !If
+          - MailOn
+          - PolicyName: start-key-alert
+            PolicyDocument:
+              Version: '2012-10-17'
+              Statement:
+                - Effect: Allow
+                  Action:
+                    - lambda:InvokeFunction
+                  Resource: !GetAtt KeyAlertFunction.Arn
+          - !Ref AWS::NoValue
 
   # ---------------------------------------------------------------------------
   # E-mail (docs/EMAIL_ARCHITECTURE.md): the mailer, the one function that sends mail, and the
@@ -1839,7 +2026,9 @@ Resources:
   # library and the only one allowed to send mail. For a calendar being deleted
   # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2) it sends the closing mail, every appointment
   # of the calendar to its Administrator and to each super-user, marks on the calendar that the
-  # mail went, and starts the eraser, named in ERASER_FUNCTION.
+  # mail went, and starts the eraser, named in ERASER_FUNCTION. For an Anthropic API key that fails
+  # (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4), started by KeyAlertFunction, it sends one
+  # mail with no file to the calendar's Administrator and to each super-user, once a day.
   # Its memory and time, measured in AWS's Lambda image for Node 22 on the local stack, with the
   # CPU share Lambda gives each size: a mail of a whole year, 3 000 appointments, took 5.2 s to 5.8 s
   # at 512 MB, peak 139 MB; at 256 MB it took 18.9 s. Hence 512 MB. Its time is 60 s: the closing
@@ -1914,7 +2103,8 @@ Resources:
   # one account at a time (AdminGetUser: the asker's address, the Users' names for the
   # Administrator's file, the Administrator's address for the daily mail), on the pool of people
   # only; in the mail table only, read the daily mail's settings and the
-  # day's mark (GetItem), write the mark (PutItem) and record how the run ended on it (UpdateItem);
+  # day's mark (GetItem), write the mark (PutItem) and record how the run ended on it (UpdateItem),
+  # and the same two writes for the mark of the mail of a failing key;
   # and send mail through SES, only from the stack's own address and only through the stack's
   # configuration set: the sending right names the domain's identity and the configuration set
   # alone, and the condition on ses:FromAddress keeps the sender to the stack's address. For the
@@ -1996,6 +2186,84 @@ Resources:
                 Condition:
                   StringEquals:
                     ses:FromAddress: !Sub ${MailFromLocalPart}@${MailDomain}
+
+  # The function between the assistant and the mailer (docs/CALENDAR_KEYS_ARCHITECTURE.md section
+  # 6.4): no route of its own, and only at MailStage 'on', as the mailer it starts.
+  # AssistantFunction and ConfirmProposalFunction start it in the background when an Anthropic API
+  # key reached its spending limit, ran out of credit or is refused, with the calendar whose key
+  # it is (none for the platform's key) and the reason. It checks that the event is exactly that
+  # and starts the mailer with the one kind of mail 'key_alert'. It is there because a permission
+  # to start the mailer is a permission to start any of its kinds of mail, and the function that
+  # reads free text must not hold it: through this function it can cause the mail of a failing
+  # key and no other. Lambda keeps the request, runs it, and tries a failed run twice more.
+  # Its time is 10 s: one short call to Lambda. MAILER_FUNCTION names the function to start;
+  # LAMBDA_ENDPOINT is empty in the cloud: only the local stack fills it.
+  KeyAlertFunction:
+    Type: AWS::Serverless::Function
+    Condition: MailOn
+    Properties:
+      Handler: keyAlert.handler
+      Role: !GetAtt KeyAlertRole.Arn
+      Timeout: 10
+      LoggingConfig:
+        LogGroup: !Ref KeyAlertLogGroup
+      Environment:
+        Variables:
+          MAILER_FUNCTION: !Ref MailerFunction
+          LAMBDA_ENDPOINT: ''
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        Format: esm
+        OutExtension:
+          - .js=.mjs
+        Sourcemap: true
+        # The AWS SDK is CommonJS and calls require(), which an ES module lacks; give it one.
+        Banner:
+          - js=import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);
+        EntryPoints:
+          - src/handlers/keyAlert.ts
+
+  KeyAlertLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: MailOn
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-keyAlert
+      RetentionInDays: 14
+
+  # What the function may do, and nothing more: start the mailer, that one function only. It can
+  # read or write no table, read no account and no key, and send no mail itself.
+  KeyAlertRole:
+    Type: AWS::IAM::Role
+    Condition: MailOn
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: write-own-logs
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - logs:CreateLogStream
+                  - logs:PutLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:${KeyAlertLogGroup}:log-stream:*
+        - PolicyName: start-mailer
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !GetAtt MailerFunction.Arn
 
   # The starter of the daily mail (docs/EMAIL_ARCHITECTURE.md section 6.2): no route of its own.
   # The hourly timer below starts it. It sends no mail: it reads the list of the calendars and
@@ -2217,11 +2485,14 @@ Resources:
   # (docs/MULTI_CALENDAR_ARCHITECTURE.md section 4.4): read the account's groups, since a
   # super-user's account is never ended (AdminListGroupsForUser), sign the person out everywhere
   # (AdminUserGlobalSignOut) and delete the account (AdminDeleteUser). It cannot read an account's
-  # address or names, send a mail or start a function.
+  # address or names, send a mail or start a function. In Parameter Store: delete the calendar's
+  # own Anthropic API key (ssm:DeleteParameter on the parameters of the calendars' keys alone,
+  # the written exception to "no wildcard" that AssistantKeyRole explains); it cannot read a key.
   # Its time: 900 s, the most Lambda allows, since a calendar of several years is many pages; a run
   # that has little time left stops itself and throws, and the retry goes on where it stopped.
-  # SKIP_GLOBAL_SIGN_OUT is for local development only, as for the removal of a User. The
-  # endpoints are empty in the cloud: only the local stack fills them.
+  # SKIP_GLOBAL_SIGN_OUT is for local development only, as for the removal of a User.
+  # CALENDAR_KEYS_PATH is the path of the calendars' keys. The endpoints are empty in the cloud:
+  # only the local stack fills them.
   EraserFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -2241,6 +2512,8 @@ Resources:
           COGNITO_ENDPOINT: ''
           # Local development only, as for the removal of a User.
           SKIP_GLOBAL_SIGN_OUT: ''
+          CALENDAR_KEYS_PATH: !Sub /${AWS::StackName}/calendar-anthropic-keys
+          SSM_ENDPOINT: ''
     Metadata:
       BuildMethod: esbuild
       BuildProperties:
@@ -2304,6 +2577,13 @@ Resources:
                   - cognito-idp:AdminUserGlobalSignOut
                   - cognito-idp:AdminDeleteUser
                 Resource: !GetAtt PeoplePool.Arn
+        - PolicyName: delete-calendar-key
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ssm:DeleteParameter
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/calendar-anthropic-keys/*
 
   # The invitation function (docs/MULTILANGUAGE_ARCHITECTURE.md section 7), at MailStage 'on' only,
   # where Cognito sends mail. Cognito calls it before it e-mails an invitation or the code of a

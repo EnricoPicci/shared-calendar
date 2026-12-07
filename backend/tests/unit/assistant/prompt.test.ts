@@ -44,6 +44,14 @@ describe('the fixed instructions (7.3)', () => {
     expect(INSTRUCTIONS).toContain(words);
   });
 
+  // Section numbers are those of docs/CALENDAR_KEYS_ARCHITECTURE.md.
+  it.each([
+    ['a calendar marked as without the assistant is neither read nor changed (5)', 'A calendar it gives with "assistant": false is one the assistant is not available for: you can neither read nor change it, so call no other tool for it.'],
+    ['what to tell the person of such a calendar, and of a question about everything they have (5)', 'say that the assistant is not available for it and that the person can use the pages of that calendar instead, and when a question is about everything the person has, answer for the other calendars and say which one you could not look at.'],
+  ])('say that %s', (_what, words) => {
+    expect(INSTRUCTIONS).toContain(words);
+  });
+
   // Section numbers and decisions are those of docs/MULTI_CALENDAR_ARCHITECTURE.md.
   it.each([
     ['a person may have several calendars, with a role in each', 'may be the Administrator of one and a User of another'],

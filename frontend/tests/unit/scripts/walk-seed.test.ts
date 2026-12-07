@@ -72,6 +72,7 @@ describe('what the walk\'s reset writes for the back end\'s seed', () => {
       administratorId: { S: 'id-admin' },
       createdAt: { S: SEEDED_AT },
       createdBy: actor,
+      globalKeyAllowed: { BOOL: true },
     });
     expect(items.find((item) => (item.PK as { S: string }).S === 'PERSON#id-bruno#LINK')).toEqual({
       PK: { S: 'PERSON#id-bruno#LINK' },

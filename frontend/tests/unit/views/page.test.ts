@@ -116,8 +116,9 @@ describe('index.html', () => {
       // hold a calendar's name or its Administrator's address: the form and the two dialogs of
       // "All calendars", and the settings' "Calendar name". Four are the forgotten password's:
       // the address, the code and the new password twice. One is the text of the calendar's own
-      // privacy notice, in the settings.
-      expect(fields).toHaveLength(76);
+      // privacy notice, in the settings. Three are the settings' "Assistant": the key, the box
+      // of who answers for its account, and the box of the platform's key.
+      expect(fields).toHaveLength(79);
       for (const field of fields) {
         const label = field.closest('label');
         expect(label, field.getAttribute('name')!).not.toBeNull();
@@ -144,10 +145,10 @@ describe('index.html', () => {
         expect(group.querySelectorAll('input, select, textarea')).toHaveLength(2);
       }
       // The class that hides words from the eye is used for those words, and for the words of the
-      // eight buttons beside a password, and for the heading of a day's column, whose name the eye
+      // eight buttons beside a password and of the one beside a key, and for the heading of a day's column, whose name the eye
       // reads in the top of the week (empty in the template).
       expect(everywhere('.unseen').map((part) => part.textContent).sort()).toEqual(
-        ['', ...Array(10).fill('Hour'), ...Array(10).fill('Minute'), ...Array(8).fill('Show password'), ...Array(8).fill('Hide password')].sort(),
+        ['', ...Array(10).fill('Hour'), ...Array(10).fill('Minute'), ...Array(8).fill('Show password'), ...Array(8).fill('Hide password'), 'Show key', 'Hide key'].sort(),
       );
     });
 
@@ -162,6 +163,7 @@ describe('index.html', () => {
         ['›', 'Next week'],
         ['Try again', 'Try again to read the settings'],
         ["Try again", "Try again to read the daily e-mail's settings"],
+        ['Try again', "Try again to read the assistant's settings"],
         ['Try again', "Try again to read the calendar's privacy notice"],
         ['Try again', 'Try again to read the users'],
         ['Try again', 'Try again to read the types'],
@@ -169,7 +171,7 @@ describe('index.html', () => {
         ['Try again', 'Try again to read this date'],
         ['Try again', 'Try again to read your details'],
       ]);
-      expect(everywhere('.retry')).toHaveLength(10);
+      expect(everywhere('.retry')).toHaveLength(11);
     });
 
     it('a dialog that asks before an action is described by its question, which a screen reader says when it opens', () => {
@@ -183,18 +185,19 @@ describe('index.html', () => {
       const place = (element: Element) => [...element.classList].join('.');
       const alerts = everywhere('[role="alert"]');
       const failures = everywhere('.error');
-      expect(failures).toHaveLength(86);
+      expect(failures).toHaveLength(90);
       expect(alerts).toEqual(failures);
       for (const alert of alerts) expect(['P', alert.textContent], place(alert)).toEqual(['P', '']);
       const loading = everywhere('.loading');
-      expect(loading.map((element) => [element.getAttribute('role'), element.textContent, element.hidden])).toEqual(Array.from({ length: 12 }, () => ['status', 'Loading…', true]));
+      expect(loading.map((element) => [element.getAttribute('role'), element.textContent, element.hidden])).toEqual(Array.from({ length: 13 }, () => ['status', 'Loading…', true]));
       // What else is news: "Password changed" at the login, that a code was asked for a forgotten
       // password, the appointment being moved, the
       // list of Users being read for the book dialog, where a mail asked for goes,
-      // "Settings saved.", "E-mail is not available yet", "Daily e-mail saved.", "Name saved.", "Notice saved.",
+      // "Settings saved.", "E-mail is not available yet", "Daily e-mail saved.", what Anthropic says of
+      // a calendar's key and what was last done to the key or the switch, "Name saved.", "Notice saved.",
       // where an invitation went, of a calendar's Administrator or of a User, and what the
       // assistant answers.
-      expect(everywhere('[role="status"]:not(.loading)').map((element) => place(element) || place(element.parentElement!))).toEqual(['notice', 'sent', 'answer', 'moving', 'users-message', 'mail-sent', 'saved', 'unavailable', 'saved', 'saved', 'saved', 'answer', 'news']);
+      expect(everywhere('[role="status"]:not(.loading)').map((element) => place(element) || place(element.parentElement!))).toEqual(['notice', 'sent', 'answer', 'moving', 'users-message', 'mail-sent', 'saved', 'unavailable', 'saved', 'check', 'saved', 'saved', 'saved', 'answer', 'news']);
     });
   });
 
@@ -855,6 +858,8 @@ describe('index.html', () => {
     it('says who processes the conversation, in fixed words, at the top of the open part', () => {
       expect(one('.talk').firstElementChild).toBe(one('.processed'));
       expect(one('.processed').textContent).toBe("This conversation is processed by Anthropic's Claude.");
+      // The line of a conversation paid with a calendar's own key stands after it, hidden.
+      expect([one('.processed').nextElementSibling, one('.processed-own').hidden]).toEqual([one('.processed-own'), true]);
     });
 
     it('the conversation starts empty; the proposal is hidden and empty, its two buttons after the list, "Confirm" first, with no words of the page', () => {

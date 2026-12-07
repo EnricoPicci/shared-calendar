@@ -1,6 +1,6 @@
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
 import { mockClient } from 'aws-sdk-client-mock';
-import { startEraser, startMailer } from '../../../src/lib/lambdaInvoke';
+import { startEraser, startKeyAlert, startMailer } from '../../../src/lib/lambdaInvoke';
 import type { MailerEvent } from '../../../src/lib/mailerEvent';
 
 // The mailer's start in the background (docs/EMAIL_ARCHITECTURE.md section 6.1).
@@ -100,5 +100,37 @@ describe('startEraser', () => {
     vi.stubEnv('ERASER_FUNCTION', 'shared-calendar-api-EraserFunction-abc');
     lambda.on(InvokeCommand).resolves({ StatusCode: 500 });
     await expect(startEraser(ERASE)).rejects.toThrow("Lambda answered 500 to the eraser's start");
+  });
+});
+
+// The start of the mail of a failing key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4).
+describe('startKeyAlert', () => {
+  const ALERT = { calendarId: EVENT.calendarId, reason: 'spend_limit' } as const;
+
+  it('invokes the function named by KEY_ALERT_FUNCTION asynchronously, the calendar and the reason as JSON', async () => {
+    vi.stubEnv('KEY_ALERT_FUNCTION', 'shared-calendar-api-KeyAlertFunction-abc');
+    lambda.on(InvokeCommand).resolves({ StatusCode: 202 });
+
+    await startKeyAlert(ALERT);
+
+    const input = lambda.commandCalls(InvokeCommand)[0]!.args[0].input;
+    expect(input.FunctionName).toBe('shared-calendar-api-KeyAlertFunction-abc');
+    expect(input.InvocationType).toBe('Event');
+    expect(JSON.parse(new TextDecoder().decode(input.Payload as Uint8Array))).toEqual(ALERT);
+  });
+
+  it('throws when Lambda answers anything but 202, and, calling nothing, without KEY_ALERT_FUNCTION', async () => {
+    await expect(startKeyAlert(ALERT)).rejects.toThrow('KEY_ALERT_FUNCTION is not set');
+    expect(lambda.calls()).toHaveLength(0);
+    vi.stubEnv('KEY_ALERT_FUNCTION', 'shared-calendar-api-KeyAlertFunction-abc');
+    lambda.on(InvokeCommand).resolves({ StatusCode: 500 });
+    await expect(startKeyAlert(ALERT)).rejects.toThrow("Lambda answered 500 to the key alert's start");
+  });
+
+  it('the mailer is started for the mail of a failing key with its own event: the kind, the calendar or none, the reason', async () => {
+    lambda.on(InvokeCommand).resolves({ StatusCode: 202 });
+    const mail = { kind: 'key_alert', calendarId: null, reason: 'refused' } as const;
+    await startMailer(mail);
+    expect(JSON.parse(new TextDecoder().decode(lambda.commandCalls(InvokeCommand)[0]!.args[0].input.Payload as Uint8Array))).toEqual(mail);
   });
 });

@@ -90,7 +90,9 @@ export type InviteUserBody = z.infer<typeof InviteUserBody>;
 /**
  * One calendar as a super-user is answered it: 201 of POST /calendars and each item of GET
  * /calendars. `administrator` is the address the Administrator was invited at and the state of
- * that invitation; `userCount` is the number of the calendar's links with the role `user`.
+ * that invitation; `userCount` is the number of the calendar's links with the role `user`;
+ * `assistant` says whether the calendar has a key of its own for the assistant and whether it may
+ * use the platform's, never anything of the key (docs/CALENDAR_KEYS_ARCHITECTURE.md section 8.2).
  */
 export type CalendarSummary = {
   calendarId: CalendarId;
@@ -99,6 +101,7 @@ export type CalendarSummary = {
   createdAt: string;
   administrator: { email: string; status: LinkState };
   userCount: number;
+  assistant: { ownKey: boolean; globalKeyAllowed: boolean };
 };
 /** 200 of GET /calendars, sorted by name. */
 export type ListCalendarsResponse = { calendars: CalendarSummary[] };

@@ -86,7 +86,10 @@ describe('continueAssistant handler (5.1, 6)', () => {
     if (link) gate.link('sub-alice', link);
     const response = await handler(caller('alice', [...groups]));
 
-    expect(core.continueExchange).toHaveBeenCalledWith({ sub: 'sub-alice', role, superuser }, NOW, { requestId: 'req-1', remainingMs: null });
+    // The calendars the person joined go to the core, which chooses who pays among them; a
+    // super-user is linked to none.
+    const joined = superuser ? [] : [{ calendarId: CALENDAR_ID, acceptedAt: expect.any(String), ownKey: null, globalKeyAllowed: true }];
+    expect(core.continueExchange).toHaveBeenCalledWith({ sub: 'sub-alice', role, superuser }, NOW, { requestId: 'req-1', remainingMs: null, joined });
     expect(response.statusCode).toBe(200);
     expect(response.headers).toEqual({ 'content-type': 'application/json' });
     expect(body(response)).toEqual(REPLY);

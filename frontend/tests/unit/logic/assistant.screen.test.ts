@@ -384,6 +384,28 @@ describe('AssistantScreen', () => {
       expect(texts(last())).toEqual(['what is open?']);
     });
 
+    it('a message nobody can pay: the one sentence, the field not emptied, no step and no read, and "Send" in use again', () => {
+      const { screen, opened, failed, calls, last } = screenOf();
+      opened();
+      screen.send('hello');
+      failed.send('assistant_off');
+      expect(calls()).toEqual({ ...NO_CALLS, load: 1, send: 1 });
+      expect(last()).toEqual({ ...START, open: true, failure: 'The assistant is not available for this calendar.', canSend: true, remaining: '10 messages left today' });
+    });
+
+    it('a step nobody can pay any more: the sentence, then one read, which finds the conversation ended, and no further step', () => {
+      const { screen, opened, answered, failed, calls, last } = screenOf();
+      opened();
+      screen.send('what is open?');
+      answered('send', working({ messages: [message(1, 'person', 'what is open?')] }));
+      failed.continue('assistant_off');
+      expect(calls()).toEqual({ ...NO_CALLS, load: 2, send: 1, continue: 1 });
+      answered('load', NONE);
+      expect(calls()).toEqual({ ...NO_CALLS, load: 2, send: 1, continue: 1 });
+      expect(last()).toMatchObject({ failure: ASSISTANT_TEXTS_EN.assistantOff, progress: null, canSend: true });
+      expect(texts(last())).toEqual([]);
+    });
+
     it.each(['nothing_to_continue', 'assistant_busy'] as const)('a step answered %s reads the conversation again, once, and shows what the server holds', (reason) => {
       const { screen, opened, answered, failed, calls, last } = screenOf();
       opened();

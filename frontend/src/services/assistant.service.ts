@@ -34,6 +34,7 @@ const SEND_CODES = [
   'assistant_limit_reached',
   'assistant_unavailable',
   'assistant_budget_reached',
+  'assistant_off',
   'internal_error',
 ] as const satisfies readonly ApiErrorCode[];
 const CONTINUE_CODES = [
@@ -42,6 +43,7 @@ const CONTINUE_CODES = [
   'assistant_busy',
   'assistant_unavailable',
   'assistant_budget_reached',
+  'assistant_off',
   'internal_error',
 ] as const satisfies readonly ApiErrorCode[];
 const CONFIRM_CODES = [

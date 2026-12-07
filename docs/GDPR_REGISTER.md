@@ -7,7 +7,7 @@ the application does it.
 
 | | |
 |---|---|
-| Version | v1, 2026-12-01 (`docs/GDPR_PLAN.md` step y5) |
+| Version | v2, 2026-12-05 (`docs/CALENDAR_KEYS_PLAN.md` step ck10): a calendar's own Anthropic account, in sections 4 and 5. v1, 2026-12-01 (`docs/GDPR_PLAN.md` step y5) |
 | Status | Written from the application as built. To be read by the Product Owner and, with the points marked **(lawyer)**, by the privacy lawyer |
 | Not legal advice | As `docs/GDPR_ANALYSIS.md`: a consultant's reading of the law applied to the code |
 | Kept up to date by | The operator: a new kind of data, a new supplier, a new length of keeping or a new calendar changes a line here, in the same change that makes it |
@@ -113,6 +113,8 @@ platform does and are the same for every calendar; the Administrator writes the 
 |---|---|
 | Who receives the data | The operator and its suppliers (section 5). *Anybody else the business passes it to* |
 | Transfers outside the EU | The assistant's conversations, to Anthropic in the United States, when the Administrator or a person uses the assistant. *Any other* |
+| The assistant's Anthropic account | *Whether the calendar uses an Anthropic account of the business (a key saved in "Settings", part "Assistant"), and since when. If it does: the business holds that contract with Anthropic, not the operator; the date the business read that account's data terms (how long requests are kept, whether they are used to improve models); who in the business ticked the box when the key was saved.* The platform keeps who saved the key and when the box was ticked |
+| With an own account: other calendars' data | A person of this calendar who is also in other calendars of the platform may ask the assistant about those: what it reads there is then sent under this calendar's account. The business sees nothing of it: Anthropic shows an account's owner no request. *Whether the business accepts this* **(lawyer)** |
 | Security | The platform's, as in section 2. *The business's own: who knows the Administrator's password, who reads the mailbox the files arrive in* |
 | The calendar's own privacy notice | *Whether the business typed one in "Settings", and where its text is kept* |
 
@@ -132,6 +134,23 @@ breach is told to the operator at once (`docs/RUNBOOK.md` section 8).
 
 For each: the supplier's data processing terms, and for Anthropic the ground of the transfer
 to the United States, are checked once and their date written here **(lawyer)**.
+
+**When a calendar uses an Anthropic account of its own** (`docs/CALENDAR_KEYS_ARCHITECTURE.md`
+section 12), Anthropic is, for the conversations that calendar pays, **a supplier of that
+calendar's Administrator and not of the operator**: the Administrator holds the contract, chose
+its data terms and wrote them on the calendar's page (section 4). The operator has not seen
+those terms and cannot see them. The operator still carries the conversation to Anthropic and
+keeps it 48 hours, as for every calendar, and keeps the key encrypted, readable by the
+assistant's functions alone.
+
+**One calendar's data under another calendar's account (lawyer).** With calendar A paying, a
+person who is also in calendar B may ask about B, and what the assistant reads there (for B's
+Administrator: its people's names, appointments and notes) goes to Anthropic under A's account,
+on terms neither B's Administrator nor the operator chose. A's Administrator reads nothing of
+it. Open for the lawyer: who is the controller and who the processor of that sending; whether
+the box A's Administrator ticks is enough; whether B's Administrator must be told or asked.
+Until the answer, the privacy notice says it to every person, and the panel's line says when
+a conversation is under an Administrator's account.
 
 | Supplier | Terms checked on | By |
 |---|---|---|

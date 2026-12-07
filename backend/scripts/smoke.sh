@@ -69,6 +69,13 @@
 #     at that hour answers 409 user_busy with the very body of a User busy in A itself, which
 #     names no calendar and no appointment;
 #   - a User removed from A by its Administrator: 204, and the account, left with no link, is gone;
+#   - calendar A's assistant (docs/CALENDAR_KEYS_ARCHITECTURE.md section 13, the smoke test): a
+#     calendar is created without the platform's key, so A has no assistant yet. A's
+#     Administrator saves a key of its own made up by the script, which Anthropic refuses:
+#     400 assistant_key_refused, and A still has no key of its own; against a stack the real
+#     Anthropic answers, which proves that the function of the keys reaches it, and the check
+#     costs nothing. Locally the fake Claude refuses it by its last word. Then the super-user
+#     turns the platform's key on for A: 200, A has the assistant;
 #   - one exchange with the assistant, as A's Administrator: the sentence SMOKE_SENTENCE with A as
 #     the calendar on the screen, continue while the exchange is working (eight steps at most).
 #     Only statuses and counts are printed, never a text. Against a stack the real model answers,
@@ -78,6 +85,9 @@
 #     request reads the settings of a seeded calendar (tests/integration/fake-claude/answers.json),
 #     which is not this person's: the exchange proves the route and the two steps, and that the
 #     read was answered as a calendar that does not exist;
+#   - the super-user turns the platform's key off for A again: 200, A has no assistant, and a
+#     message of A's Administrator with A on the screen answers 403 assistant_off, before any
+#     request to Anthropic;
 #   - a person's own change of password at Cognito, as the page does (docs/ARCHITECTURE.md
 #     section 6.9), as A's User: a wrong current password refused, the change, the refresh token
 #     from before it still valid, GlobalSignOut and that token refused (both skipped locally:
@@ -129,6 +139,10 @@ SMOKE_NOTE="smoke-test note ${RUN#smoke-}, must never reach a log"
 # The assistant's exchange: a read, the same sentence for the fake Claude and the real model.
 # Never printed.
 SMOKE_SENTENCE="What are the calendar's settings right now?"
+# A key of calendar A's own, made up: shaped as an Anthropic key, unknown to Anthropic, which
+# refuses it; the fake Claude refuses a key whose last word is "refused" (docs/COMMANDS.md section
+# 3.6). Never printed.
+SMOKE_KEY="sk-ant-api03-${RUN}-refused"
 
 failures=0
 skipped=0
@@ -745,6 +759,51 @@ assistant_end() {
   fi
 }
 
+# Calendar A's assistant before the exchange: a key of its own refused, then the platform's key
+# turned on by the super-user. Stops the run when the switch is not on, since the exchange needs it.
+assistant_keys() {
+  api PUT "/calendars/$cal_a/assistant/key" "$(of token ada)" "{\"key\": \"$SMOKE_KEY\", \"responsible\": true}"
+  if answered 400 assistant_key_refused; then
+    api GET "/calendars/$cal_a/assistant" "$(of token ada)"
+    if [[ "$STATUS" == 200 ]] && cal test 'return b.ownKey === null && b.globalKeyAllowed === false && b.available === false;'; then
+      pass "keys: PUT /assistant/key of a made-up key as A's Administrator -> 400 assistant_key_refused, A with no key and no assistant"
+    else
+      fail "keys: after the refused key, GET /assistant -> $STATUS $(error_code), or A has a key or the assistant"
+    fi
+  else
+    fail "keys: PUT /assistant/key of a made-up key as A's Administrator -> $STATUS $(error_code), not 400 assistant_key_refused"
+  fi
+
+  api PUT "/calendars/$cal_a/assistant/global-key" "$super_token" '{"allowed": true}'
+  if [[ "$STATUS" == 200 ]] && cal test 'return b.globalKeyAllowed === true && b.available === true;'; then
+    pass "keys: PUT /assistant/global-key on, as the super-user -> 200, A has the assistant"
+  else
+    stop "keys: PUT /assistant/global-key on, as the super-user -> $STATUS $(error_code)"
+  fi
+}
+
+# The platform's key turned off again for A, and the assistant refused there.
+assistant_off() {
+  api PUT "/calendars/$cal_a/assistant/global-key" "$super_token" '{"allowed": false}'
+  if [[ "$STATUS" == 200 ]] && cal test 'return b.globalKeyAllowed === false && b.available === false;'; then
+    pass "keys: PUT /assistant/global-key off, as the super-user -> 200, A has no assistant"
+  else
+    fail "keys: PUT /assistant/global-key off, as the super-user -> $STATUS $(error_code)"
+    return 0
+  fi
+  api POST /assistant/messages "$(of token ada)" "{\"text\": \"$SMOKE_SENTENCE\", \"calendarId\": \"$cal_a\"}"
+  if answered 403 assistant_off; then
+    pass "keys: POST /assistant/messages in A as its Administrator -> 403 assistant_off"
+  else
+    fail "keys: POST /assistant/messages in A as its Administrator -> $STATUS $(error_code), not 403 assistant_off"
+    # A message that was taken opened a conversation: end it.
+    if [[ "$STATUS" == 200 ]]; then
+      asst_open=true
+      assistant_end
+    fi
+  fi
+}
+
 # The assistant's exchange, as A's Administrator, with calendar A as the calendar on the screen.
 # Stops at the first failed check, but always ends the conversation once the message was sent.
 assistant_exchange() {
@@ -1215,7 +1274,9 @@ else
   fail "removal: DELETE /users/{userId} of A's third User -> $STATUS $(error_code), or the account is still there"
 fi
 
+assistant_keys
 assistant_exchange
+assistant_off
 password_journey
 mail_check
 deletion

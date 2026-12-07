@@ -14,6 +14,12 @@ type Common = 'forbidden' | 'internal_error';
 // (docs/CONVERSATIONAL_ARCHITECTURE.md section 6.1). With the daily limit of `send` they are
 // three reasons, never one: the screen says a different sentence for each.
 type CannotAsk = 'assistant_unavailable' | 'assistant_budget_reached';
+// The answer of the two routes that start or go on with an exchange when no calendar can pay it
+// (docs/ARCHITECTURE.md section 4, "Who pays"): the calendar on the screen does not have the
+// assistant, the person has no calendar that has it, or the calendar that paid the conversation
+// no longer can. A reason of its own: nothing is wrong with the request and nothing is to be
+// tried again. A message refused so is not saved; a `continue` refused so ended the conversation.
+type NobodyPays = 'assistant_off';
 
 // GET /assistant/conversation and DELETE /assistant/conversation.
 type LoadCode = Extract<ApiErrorCode, Common>;
@@ -21,10 +27,10 @@ type EndCode = Extract<ApiErrorCode, Common>;
 // POST /assistant/messages.
 type SendCode = Extract<
   ApiErrorCode,
-  Common | 'invalid_json' | 'invalid_request' | 'assistant_busy' | 'conversation_full' | 'assistant_limit_reached' | CannotAsk
+  Common | 'invalid_json' | 'invalid_request' | 'assistant_busy' | 'conversation_full' | 'assistant_limit_reached' | CannotAsk | NobodyPays
 >;
 // POST /assistant/continue.
-type ContinueCode = Extract<ApiErrorCode, Common | 'nothing_to_continue' | 'assistant_busy' | CannotAsk>;
+type ContinueCode = Extract<ApiErrorCode, Common | 'nothing_to_continue' | 'assistant_busy' | CannotAsk | NobodyPays>;
 // POST /assistant/proposals/{proposalId}/confirm.
 type ConfirmCode = Extract<ApiErrorCode, Common | 'invalid_request' | 'proposal_not_found' | 'assistant_busy' | CannotAsk>;
 // POST /assistant/proposals/{proposalId}/decline.

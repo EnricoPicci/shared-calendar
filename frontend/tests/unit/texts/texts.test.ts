@@ -70,6 +70,8 @@ const SAMPLES: Record<string, unknown[]> = {
   'settings.refusals.bookingHorizonDays': [1, 365],
   'settings.refusals.maxFutureAppointmentsPerUser': [1, 100],
   'settings.daily.rangeIn': ['Europe/Rome'],
+  'settings.assistant.keyRefusal': [20, 300],
+  'settings.assistant.keySet': ['abcd', '3 December 2026'],
   'settings.privacy.count': [120, 5000],
   'settings.privacy.refusal': [5000],
   'availability.places': [3],

@@ -80,6 +80,7 @@ const STATUS: Partial<Record<ApiErrorCode, number>> = {
   assistant_limit_reached: 429,
   assistant_unavailable: 503,
   assistant_budget_reached: 503,
+  assistant_off: 403,
   internal_error: 500,
 };
 
@@ -133,6 +134,7 @@ const send: CallSpec = {
     'assistant_limit_reached',
     'assistant_unavailable',
     'assistant_budget_reached',
+    'assistant_off',
     'internal_error',
   ],
   notCodes: ['nothing_to_continue', 'proposal_not_found', 'slot_taken'],
@@ -159,7 +161,7 @@ const goOn: CallSpec = {
   ok: () => json(200, ANSWERED),
   success: { call: 'continue', status: 'success', reply: ANSWERED },
   wrong: notAReply(),
-  codes: ['forbidden', 'nothing_to_continue', 'assistant_busy', 'assistant_unavailable', 'assistant_budget_reached', 'internal_error'],
+  codes: ['forbidden', 'nothing_to_continue', 'assistant_busy', 'assistant_unavailable', 'assistant_budget_reached', 'assistant_off', 'internal_error'],
   // It is not a message of the day, and it reads no body.
   notCodes: ['assistant_limit_reached', 'conversation_full', 'invalid_json', 'invalid_request', 'proposal_not_found'],
 };
@@ -374,6 +376,8 @@ function sendReason(reason: AssistantSendFailureReason): string {
       return 'the spending limit';
     case 'assistant_unavailable':
       return 'not available';
+    case 'assistant_off':
+      return 'nobody pays';
     case 'assistant_busy':
     case 'conversation_full':
     case 'invalid_json':
@@ -395,6 +399,8 @@ function continueReason(reason: AssistantContinueFailureReason): string {
       return 'the spending limit';
     case 'assistant_unavailable':
       return 'not available';
+    case 'assistant_off':
+      return 'nobody pays';
     case 'nothing_to_continue':
     case 'assistant_busy':
     case 'forbidden':
@@ -518,6 +524,16 @@ describe('AssistantService', () => {
         'the spending limit',
         'not available',
       ]);
+    });
+
+    it('nobody to pay is an outcome of its own, on the two routes that answer it, and not the plain refusal of the same status; the other four do not know it', async () => {
+      const off = () => json(403, { error: 'assistant_off', message: 'm' });
+      expect(await once(h, send, off())).toEqual({ call: 'send', status: 'failure', reason: 'assistant_off', message: 'm' });
+      expect(await once(h, goOn, off())).toEqual({ call: 'continue', status: 'failure', reason: 'assistant_off', message: 'm' });
+      expect(told(await once(h, send, off()))).toBe('nobody pays');
+      expect(told(await once(h, goOn, off()))).toBe('nobody pays');
+      expect(told(await once(h, send, json(403, { error: 'forbidden', message: 'm' })))).toBe('forbidden');
+      for (const spec of [load, end, confirm, decline]) expect(await once(h, spec, off()), spec.call).toMatchObject({ status: 'failure', reason: 'unexpected' });
     });
 
     it('a failure says which call it answers: the same code on two routes is two outcomes', async () => {

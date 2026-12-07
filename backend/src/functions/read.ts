@@ -7,6 +7,7 @@ import { handler as getCalendar } from '../handlers/getCalendar';
 import { handler as listAppointments } from '../handlers/listAppointments';
 import { handler as listCalendarUsers } from '../handlers/listCalendarUsers';
 import { handler as getMailSettings } from '../handlers/getMailSettings';
+import { handler as getCalendarAssistant } from '../handlers/getCalendarAssistant';
 import { handler as getCalendarPrivacy } from '../handlers/getCalendarPrivacy';
 import { byRoute } from '../lib/routes';
 
@@ -23,4 +24,5 @@ export const handler = byRoute({
   'GET /calendars/{calendarId}/users': listCalendarUsers,
   'GET /calendars/{calendarId}/mail/settings': getMailSettings,
   'GET /calendars/{calendarId}/privacy': getCalendarPrivacy,
+  'GET /calendars/{calendarId}/assistant': getCalendarAssistant,
 });

@@ -214,7 +214,7 @@ forbidden`. The other three go through [the gate](#the-gate-of-a-calendar).
 
 | Route | Who | What it does |
 |---|---|---|
-| `GET /calendars` | a super-user | every calendar, sorted by name: `{ calendarId, name, state, createdAt, administrator: { email, status }, userCount }` |
+| `GET /calendars` | a super-user | every calendar, sorted by name: `{ calendarId, name, state, createdAt, administrator: { email, status }, userCount, assistant: { ownKey, globalKeyAllowed } }` |
 | `POST /calendars` | a super-user | makes a calendar from `{ name, administratorEmail }` and invites that address as its Administrator: `201`, the calendar as the list shows it |
 | `PUT /calendars/{calendarId}` | its Administrator, or a super-user | a new name: `200 { calendarId, name }` |
 | `DELETE /calendars/{calendarId}` | a super-user | with `{ name }`, the calendar's name typed as a confirmation: `202 { state: 'deleting' }` |
@@ -851,6 +851,33 @@ The eraser does the same for each person whose last link goes with a deleted cal
 leave that one call out. The journeys prove the deletion: no account for the address, a sign-in refused. The
 sign-out is exercised by no journey.
 
+## A calendar's own key in the journeys
+
+A calendar may have an Anthropic API key of its own (`docs/CALENDAR_KEYS_ARCHITECTURE.md`
+section 7). In the cloud the key is kept in AWS Systems Manager Parameter Store and Anthropic is
+asked whether it accepts it. The local stack calls neither; two pieces stand in
+(`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 13):
+
+- **The fake Parameter Store** (`backend/docker/fake-parameters.mjs`, port 9231) answers the
+  three calls the functions make, `PutParameter`, `GetParameter` and `DeleteParameter`, and
+  keeps the values in memory until the container stops. A journey never reads a key from it:
+  `keyIsStored()` asks only whether it holds a key under a calendar's identifier, and
+  `forgetStoredKey()` makes it forget that one key.
+- **The fake Claude** ([its own section](#the-fake-claude)) answers the check of a key, the
+  list of models, by the key it is called with: a key that ends in `refused` is answered as
+  Anthropic answers a key it does not know (`401`), one that ends in `unreachable` as Anthropic
+  overloaded (`529`), any other is accepted.
+  A message is answered by the key too: one asked with a key that ends in `refused`,
+  `unreachable`, `spendlimit`, `nocredit`, `ratelimit` or `down` gets that failure, whatever
+  the sentence. And the sentence "fake: which key were you asked with?" is answered with the
+  last four characters of the key the request came with, which is how a journey sees whether a
+  calendar's own key or the platform's was used (`none`, for the local platform's key).
+
+The keys of the journeys are made up, such as `sk-ant-fake-key-of-studio-bruno-Ab12`: they have
+the shape of a key and are none. What the API answers and the table keeps of a key is its last
+four characters (`endsWith`), the moment it was saved, and in the table who saved it; never the
+key.
+
 ## Mail in the journeys
 
 The local stack sends no real mail. Two pieces stand in for the cloud
@@ -869,7 +896,12 @@ The local stack sends no real mail. Two pieces stand in for the cloud
   which is why a journey waits for the mail with `waitForMails()`. The routes of the invitations
 start it the same way, with an event of the kind `invitation`
 ([invitations in the journeys](#invitations-in-the-journeys)), and the deletion of a calendar
-with one of the kind `closing` ([the life of a calendar](#the-life-of-a-calendar)).
+with one of the kind `closing` ([the life of a calendar](#the-life-of-a-calendar)). The mail of
+a failing Anthropic key has one function more on its way: the function that asked Claude starts
+`KeyAlertFunction` in the background, which starts the mailer with the kind `key_alert`; a
+journey that makes a key fail for another purpose writes the day's marks first
+(`quietKeyAlerts()`), so that the mailer finds one and sends nothing
+(`docs/ARCHITECTURE.md` section 4, "The mail of a failing key").
 
 The mailer's event never holds an address, nor a name (`docs/EMAIL_ARCHITECTURE.md` section
 6.1): it names the calendar of the route that asked (`calendarId`) and the asker by [their identifier](#a-person-is-named-by-their-identifier), the mailer

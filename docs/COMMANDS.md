@@ -14,6 +14,9 @@ the scripts themselves win, and this document is fixed.
 - Node 22 is pinned in `.nvmrc`; run `nvm use` first (the machine default may be newer).
 - `npm ci` (or `npm install`) at the root installs every package into one root `node_modules/`
   with one `package-lock.json`. Never run `npm install` inside `backend/` or `shared/`.
+  Its `prepare` script sets `git config core.hooksPath .githooks`, which turns on the
+  commit-msg hook: a message must open with one or two short sentences, then a blank line,
+  then the longer description (`scripts/check-commit-message.mjs`).
 - Commands run from the repository root. Back-end scripts take `-w backend`, with `--` before
   their own arguments (`npm run smoke -w backend -- local`); from inside `backend/` the plain
   form works the same. Paths below without a folder are relative to `backend/`.
@@ -47,7 +50,8 @@ the scripts themselves win, and this document is fixed.
 ## 3. The local stack
 
 - `npm run local:up -w backend`: starts DynamoDB Local, dynamodb-admin (http://localhost:8001),
-  cognito-local, the fake Claude and the fake mail (http://localhost:8025, section 3.5), then
+  cognito-local, the fake Claude, the fake mail (http://localhost:8025, section 3.5) and the
+  fake Parameter Store (section 3.6), then
   seeds them (tables `hello-messages`, `calendar`, `assistant` and `mail`, the first and the last
   two empty; the pool of people, its app client, the group `superuser`; the six people and the
   two calendars of "The local accounts" below, with their links in `calendar`) and writes
@@ -184,7 +188,13 @@ settings), which call Cognito. `MeFunction` has a section of its own too, with t
 emulator's address and the messages table of `POST /hello`. `DeleteCalendarFunction` calls no Cognito and needs none. `Parameters` also holds
 `ERASER_FUNCTION`, the eraser as `local:lambda` names it (`EraserFunction`), which the mailer
 starts after the closing mail of a deleted calendar: the deletion of a calendar needs
-`local:lambda` running, and its closing mail is read in the fake mail.
+`local:lambda` running, and its closing mail is read in the fake mail. `Parameters` holds
+`KEY_ALERT_FUNCTION` too (`KeyAlertFunction`), which the assistant's functions start when an
+Anthropic key fails, and `KeyAlertFunction` a section of its own with the dummy credentials
+(section 3.6). For a calendar's own
+Anthropic key, `Parameters` holds `SSM_ENDPOINT` (the fake Parameter Store) and
+`CALENDAR_KEYS_PATH` (`/shared-calendar-local/calendar-anthropic-keys`), and
+`AssistantKeyFunction` has a section of its own with the dummy credentials (section 3.6).
 
 ### 3.3 When the local stack misbehaves
 
@@ -241,10 +251,10 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   `xhigh`, `max`; `local:up` refuses another value. Without them the template's model and the
   effort `low` are used, and a `local:up` without them is the way back.
 - **`npm run assistant:eval -w backend`: the evaluation with the real model**
-  (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 12.3). It plays 90 requests in English and
-  Italian, two of them a first message in German and 21 over two or three calendars, against the local API and checks what Claude
+  (`docs/CONVERSATIONAL_ARCHITECTURE.md` section 12.3). It plays 94 requests in English and
+  Italian, two of them a first message in German and 25 over two or three calendars, four of these about a calendar without the assistant, against the local API and checks what Claude
   did, the wrong calendar chosen among it. **It costs money at Anthropic**: about 53 US cents and four minutes for the 69 requests with one calendar on `claude-sonnet-5-5`, 3 cents on
-  `claude-haiku-5-5`; the whole list of 90 has not been played, and its cost is to be said before it is. It is no part of `verify`. Run it before a deployment that changes the
+  `claude-haiku-5-5`; the whole list of 94 has not been played, and its cost is to be said before it is. It is no part of `verify`. Run it before a deployment that changes the
   instructions (`backend/src/assistant/prompt.ts`), a tool or the model.
   - It needs: the real Claude wired; **a stack started afresh** (`local:down`, `local:up`), as
     it refuses a calendar that holds a type whose name does not start with "eval", so never
@@ -391,6 +401,36 @@ starts after the closing mail of a deleted calendar: the deletion of a calendar 
   declares it: the mailer and the mail's routes). To see the page's "E-mail is not available
   yet.", change it to `off` there by hand, restart `local:api`, and set it back after, with
   another restart; `local:up` also writes it `on` again.
+
+### 3.6 A calendar's own key: the fake Parameter Store
+
+- **The fake Parameter Store**, the service `fake-parameters` of the Docker stack
+  (`docs/ARCHITECTURE.md` section 8), keeps the calendars' own Anthropic keys in the place of
+  AWS Systems Manager Parameter Store, in memory until the container stops: `local:down`, or a
+  restart of the container, loses them, and a calendar whose item still names a key is then
+  checked as "refused" until a key is saved again. http://localhost:9231/names lists the names
+  it holds, never a value. Its log, one line per request with no name and no value:
+  `docker compose logs fake-parameters` (in `backend/`). After a change to
+  `backend/docker/fake-parameters.mjs`: `docker compose restart fake-parameters`.
+- **A stack started before the stand-in existed** needs `npm run local:up -w backend` once
+  more (it starts the new container and writes the two variables into `env.local.json`) and a
+  restart of `local:api` and `local:lambda`, which read that file when they start.
+- **A key to type locally.** With the fake Claude any text shaped like a key is accepted
+  (`sk-ant-` and at least 13 more letters, digits, `-` or `_`), but one that ends in `refused`,
+  which is refused as Anthropic refuses a key it does not know, and one that ends in
+  `unreachable`, which is answered as Anthropic overloaded. A key that ends in `spendlimit`,
+  `nocredit`, `ratelimit` or `down` is accepted when saved and fails in that way when the
+  assistant is asked with it: a way to see, by hand, the platform's key step in, or the
+  assistant stop. Never type a real key into a stack that talks to the fake Claude: nothing
+  needs it.
+- **The mail of a failing key, by hand.** With `local:lambda` running, save a key that ends in
+  `spendlimit` or `nocredit` in a calendar and write to the assistant there: the calendar's
+  Administrator and the super-user each get a mail in the fake mail, http://localhost:8025. A
+  key saved and then lost by the fake Parameter Store (a restart of its container) sends the
+  mail of a refused key. One mail leaves per key, reason and local day: to see it again the same
+  day, delete the mark in dynamodb-admin, table `mail`, partition `KEYALERT#<the calendar's
+  identifier>`. A stack started before this function existed needs `local:up` once more and a
+  restart of `local:api` and `local:lambda`.
 
 ## 4. The integration tests and the deploy gate
 

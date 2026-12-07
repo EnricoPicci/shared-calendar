@@ -19,15 +19,15 @@ describe('the model of "Calendars"', () => {
   });
 
   it('a calendar of its Administrator offers no leaving', () => {
-    const { calendars } = calendarLists(PAGE_TEXTS_EN, personOf('admin', { calendars: [{ calendarId: 'calendar-1', name: 'Studio', role: 'admin' }] }));
+    const { calendars } = calendarLists(PAGE_TEXTS_EN, personOf('admin', { calendars: [{ calendarId: 'calendar-1', name: 'Studio', role: 'admin', assistant: true, assistantOwnKey: false }] }));
     expect(calendars).toMatchObject([{ role: 'admin', roleText: 'Administrator', leaveLabel: null }]);
   });
 
   it('an invitation that waits: the calendar, the role offered, and its two buttons named after it; the lists keep the server\'s order and hold no date', () => {
     const me = personOf('alice', {
       calendars: [
-        { calendarId: 'calendar-2', name: 'Zeta', role: 'user' },
-        { calendarId: 'calendar-1', name: 'Alfa', role: 'admin' },
+        { calendarId: 'calendar-2', name: 'Zeta', role: 'user', assistant: true, assistantOwnKey: false },
+        { calendarId: 'calendar-1', name: 'Alfa', role: 'admin', assistant: true, assistantOwnKey: false },
       ],
       invitations: [
         { calendarId: 'calendar-3', name: 'Sala', role: 'user', invitedAt: '2026-11-01T10:00:00.000Z' },
@@ -45,7 +45,7 @@ describe('the model of "Calendars"', () => {
 
   it('a person with nothing: two empty lists; a name with <script> is kept as text', () => {
     expect(calendarLists(PAGE_TEXTS_EN, personOf('alice', { calendars: [] }))).toEqual({ calendars: [], invitations: [] });
-    expect(calendarLists(PAGE_TEXTS_EN, personOf('alice', { calendars: [{ calendarId: 'calendar-1', name: SCRIPT, role: 'user' }] })).calendars[0]!.name).toBe(SCRIPT);
+    expect(calendarLists(PAGE_TEXTS_EN, personOf('alice', { calendars: [{ calendarId: 'calendar-1', name: SCRIPT, role: 'user', assistant: true, assistantOwnKey: false }] })).calendars[0]!.name).toBe(SCRIPT);
   });
 
   it('sameRows: the same rows are the same, another name or another length is not', () => {

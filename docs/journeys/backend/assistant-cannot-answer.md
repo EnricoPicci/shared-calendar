@@ -45,7 +45,10 @@ Ideas used here, explained once for all journeys:
 ## Before the block starts
 
 The file's `beforeAll` signs in `admin` and the Administrator of the second calendar
-(`bruno@example.com`); what else it does concerns the blocks that use a calendar, not this one. The block's `beforeAll` makes `chat-down` again and
+(`bruno@example.com`), and writes the day's marks of the mail of a failing key for the platform's
+key (`quietKeyAlerts()`, [mail in the journeys](../concepts.md#mail-in-the-journeys)): the
+spending limit of test 1 would otherwise mail the super-user. What else it does concerns the
+blocks that use a calendar, not this one. The block's `beforeAll` makes `chat-down` again and
 signs it in (`newUser()`), then calls `DELETE /assistant/conversation` and checks `204`.
 
 ## Tests 1 and 2: a 503, twice

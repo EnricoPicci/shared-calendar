@@ -24,8 +24,9 @@ const ME: PersonResponse = {
   familyName: 'Rossi',
   address: 'Via Roma 1',
   superuser: false,
-  calendars: [{ calendarId: '00000000000000000000000000', name: 'Calendar 1', role: 'user' }],
+  calendars: [{ calendarId: '00000000000000000000000000', name: 'Calendar 1', role: 'user', assistant: true, assistantOwnKey: false }],
   invitations: [],
+  assistantPayer: '00000000000000000000000000',
 };
 const WEEK = { from: '2026-11-30', to: '2026-12-06' };
 

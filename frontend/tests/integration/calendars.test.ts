@@ -105,6 +105,7 @@ const seeded = (calendar: { id: string; name: string }, email: string) => ({
   createdAt: expect.any(String),
   administrator: { email, status: 'accepted' },
   userCount: expect.any(Number),
+  assistant: { ownKey: false, globalKeyAllowed: true },
 });
 const ADA = seeded(CALENDAR, ADDRESSES.admin);
 const BRUNO = seeded(SECOND_CALENDAR, ADDRESSES.bruno);
@@ -144,7 +145,7 @@ describe('a calendar created and deleted from the page', () => {
 
   it('4. the super-user creates a calendar for an address with no account: it is listed, its Administrator pending, with no User', async () => {
     const created = await create(`  ${NAME} `, EMAIL.toUpperCase());
-    const calendar = { calendarId: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/), name: NAME, state: 'active', createdAt: expect.any(String), administrator: { email: EMAIL, status: 'pending' }, userCount: 0 };
+    const calendar = { calendarId: expect.stringMatching(/^[0-9A-HJKMNP-TV-Z]{26}$/), name: NAME, state: 'active', createdAt: expect.any(String), administrator: { email: EMAIL, status: 'pending' }, userCount: 0, assistant: { ownKey: false, globalKeyAllowed: false } };
     expect(created).toEqual({ status: 'success', calendar });
     if (created.status !== 'success') return;
     calendarId = created.calendar.calendarId;

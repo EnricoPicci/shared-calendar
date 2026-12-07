@@ -139,6 +139,8 @@ describe('the assistant\'s model', () => {
       const words = (error: ApiErrorCode, role: 'admin' | 'user') => proposalShown(PAGE_TEXTS_EN, refused(error), 'idle', false, role)!.actions[0]!.outcome;
       expect(words('user_busy', 'admin')).toBe('Not done. This User already has an appointment at this time.');
       expect(words('slot_taken', 'admin')).toBe('Not done. This time is full: there is no place left.');
+      // A change in a calendar that lost the assistant after the proposal was made.
+      expect(words('assistant_off', 'user')).toBe('Not done. The assistant is not available for this calendar.');
       expect(words('user_busy', 'user')).toBe('Not done. You already have an appointment at this time. To move it, change that appointment instead.');
       expect(words('slot_taken', 'user')).toBe('Not done. This time is full: there is no place left. The calendar has been refreshed: please choose another time.');
       // Every other code reads the same for both roles.
@@ -187,6 +189,13 @@ describe('the assistant\'s model', () => {
       expect(sendTrouble(PAGE_TEXTS_EN, 'assistant_budget_reached', 'en')).toEqual({ ...plain(ASSISTANT_TEXTS_EN.cannotAnswer.assistant_budget_reached), then: 'read' });
       expect(sendTrouble(PAGE_TEXTS_EN, 'assistant_unavailable', 'en')).toEqual({ ...plain(ASSISTANT_TEXTS_EN.cannotAnswer.assistant_unavailable), then: 'read' });
       expect(sendTrouble(PAGE_TEXTS_EN, 'assistant_unavailable', 'it')).toEqual({ ...plain(ASSISTANT_TEXTS_IT.cannotAnswer.assistant_unavailable), then: 'read' });
+    });
+
+    it('nobody to pay: the one sentence of shared/, in the language handed in; after a message nothing follows, after a step the conversation, which the server ended, is read again', () => {
+      expect(sendTrouble(PAGE_TEXTS_EN, 'assistant_off', 'en')).toEqual(plain('The assistant is not available for this calendar.'));
+      expect(sendTrouble(PAGE_TEXTS_EN, 'assistant_off', 'it')).toEqual(plain(ASSISTANT_TEXTS_IT.assistantOff));
+      expect(continueTrouble(PAGE_TEXTS_EN, 'assistant_off', 'en')).toEqual({ ...plain(ASSISTANT_TEXTS_EN.assistantOff), then: 'read' });
+      expect(continueTrouble(PAGE_TEXTS_EN, 'assistant_off', 'it')).toEqual({ ...plain(ASSISTANT_TEXTS_IT.assistantOff), then: 'read' });
     });
 
     it('send: a full conversation has the sentence of shared/ and closes the field until a new one', () => {

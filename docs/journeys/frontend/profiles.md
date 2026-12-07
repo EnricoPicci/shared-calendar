@@ -94,6 +94,8 @@ is exactly a `success` whose person has:
 - `calendars`: an empty list. A link that waits gives no calendar;
 - `invitations`: one, with the identifier and the name of `CALENDAR`, the role `user` and an
   `invitedAt` that is a string.
+- `assistantPayer`: `null`. No calendar would pay a message of theirs to the assistant: they
+  have none yet.
 
 ## Test 2: no detail, no acceptance
 

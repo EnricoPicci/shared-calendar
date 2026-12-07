@@ -99,6 +99,7 @@ export function mountAllCalendars(root: HTMLElement, { screen, addressOf }: AllC
     item.querySelector('.name')!.textContent = row.name;
     item.querySelector('.keeper')!.textContent = row.administratorText;
     item.querySelector('.users')!.textContent = row.usersText;
+    item.querySelector('.keys')!.textContent = row.keysText;
     item.querySelector('.status')!.textContent = row.statusText;
     const open = item.querySelector<HTMLAnchorElement>('.open')!;
     open.hidden = row.openLabel === null;

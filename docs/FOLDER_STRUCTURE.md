@@ -49,7 +49,9 @@ stays at the root.
 │                                # eslint-function-entry.mjs, the lint rule of the entry files, and
 │                                # deploy-gate.sh, the deploy gate's check both deploy scripts source,
 │                                # change-kinds.mjs, the kinds of change and their checks, check.mjs
-│                                # (npm run check) and lane.mjs, the page's lane and the stamps
+│                                # (npm run check) and lane.mjs, the page's lane and the stamps;
+│                                # check-commit-message.mjs, the shape of a commit message
+├── .githooks/commit-msg         # runs check-commit-message.mjs; npm ci points git at .githooks/
 ├── .nvmrc  .editorconfig  .gitignore
 ├── CLAUDE.md                    # guidance for Claude Code (repository-wide, kept short; each
 │                                # package has its own: backend/, frontend/, shared/CLAUDE.md)
@@ -65,10 +67,11 @@ stays at the root.
 │   ├── template.yaml            # all back-end infrastructure (SAM)
 │   ├── samconfig.toml           # SAM settings per environment (default = cloud, local = laptop)
 │   ├── docker-compose.yml       # DynamoDB Local, dynamodb-admin, cognito-local, the fake Claude,
-│   │                            # the fake mail
+│   │                            # the fake mail, the fake Parameter Store
 │   ├── docker/                  # files the local stack needs (cognito-local-config.json;
 │   │                            # fake-claude.mjs: the script of the fake Claude, plain Node;
-│   │                            # fake-mail.mjs: the fake mail, a stand-in for SES, plain Node)
+│   │                            # fake-mail.mjs: the fake mail, a stand-in for SES, plain Node;
+│   │                            # fake-parameters.mjs: the fake Parameter Store, plain Node)
 │   ├── tsconfig.json            # extends ../tsconfig.base.json; lib ES2022, node types
 │   ├── vitest.config.ts         # projects unit + integration; 100 % line coverage on src/lib,
 │   │                            # src/assistant and src/functions
@@ -80,17 +83,21 @@ stays at the root.
 │   │   │                        # the mailer once for each calendar every hour, eraser.ts
 │   │   │                        # deletes what a calendar being deleted holds, and
 │   │   │                        # retention.ts deletes once a day what is kept long enough
-│   │   │                        # (docs/ARCHITECTURE.md section 4, "Retention"), all four on
-│   │   │                        # no route either
+│   │   │                        # (docs/ARCHITECTURE.md section 4, "Retention"), and
+│   │   │                        # keyAlert.ts starts the mailer for the mail of a failing
+│   │   │                        # Anthropic key, all five on no route either
 │   │   ├── functions/           # the entry file of each function that serves several routes:
 │   │   │                        # a table from the route to its handler (docs/ARCHITECTURE.md
 │   │   │                        # section 12): read.ts, calendarWrite.ts,
-│   │   │                        # mailStart.ts, accounts.ts, me.ts, assistant.ts
+│   │   │                        # mailStart.ts, accounts.ts, me.ts, assistant.ts,
+│   │   │                        # assistantKey.ts
 │   │   ├── assistant/           # the assistant's core (docs/ARCHITECTURE.md section 12): takes an
 │   │   │   │                    # identity and a text, never an HTTP request; reaches the table and
 │   │   │   │                    # Claude through lib/ only, and the calendar through a handler only;
 │   │   │   │                    # proposal.ts (a proposal as stored), confirm.ts and decline.ts
-│   │   │   │                    # (the two answers to one)
+│   │   │   │                    # (the two answers to one), payer.ts (which calendar's keys a
+│   │   │   │                    # request to Claude is asked with), keyAlert.ts (which keys
+│   │   │   │                    # failed, and the start of their mail)
 │   │   │   └── tools/           # tool.ts (what a tool is), one file per tool, list.ts (the tools
 │   │   │                        # in the order Claude gets them), event.ts (the event a handler is
 │   │   │                        # called with), calendarPath.ts (the calendar a tool's input
@@ -118,7 +125,9 @@ stays at the root.
 │   │                            # the calendar's checks, pure, no AWS; assistantDb.ts: the
 │   │                            # assistant table's item layout, its reads and conditional writes;
 │   │                            # anthropic.ts: the one door to Claude, the only file that imports
-│   │                            # the Anthropic SDK; parameters.ts: one read of Parameter Store;
+│   │                            # the Anthropic SDK; parameters.ts: a read, a write and a delete
+│   │                            # of Parameter Store; assistantKeyStore.ts: where a calendar's
+│   │                            # own Anthropic key is kept;
 │   │                            # mailDb.ts: the mail table's item layout; excel.ts: the only
 │   │                            # file that imports write-excel-file; ses.ts: one mail through
 │   │                            # SES; lambdaInvoke.ts: a function started in the background;
@@ -166,7 +175,8 @@ stays at the root.
 │   │   │                        # .types.ts), me and mail (each .service.ts, .types.ts);
 │   │   │                        # calendars.service.ts and .types.ts, a calendar's life, for a
 │   │   │                        # super-user; calendar-privacy.service.ts and .types.ts, a
-│   │   │                        # calendar's own privacy notice; the
+│   │   │                        # calendar's own privacy notice; assistant-settings.service.ts
+│   │   │                        # and .types.ts, a calendar's assistant and its keys; the
 │   │   │                        # person's language in their account (language.service.ts,
 │   │   │                        # .types.ts, straight at Cognito) and in this browser
 │   │   │                        # (language-memory.ts); the forgotten password
@@ -196,6 +206,8 @@ stays at the root.
 │   │   │                        # calendars", a super-user's), calendar-name.screen.ts (the
 │   │   │                        # settings' "Calendar name"), privacy-notice.screen.ts (the
 │   │   │                        # settings' "Privacy notice of this calendar"),
+│   │   │                        # assistant-settings.model.ts, assistant-settings.screen.ts (the
+│   │   │                        # settings' "Assistant": the calendar's key and the platform's),
 │   │   │                        # calendar-privacy.screen.ts (the dialog of a calendar's notice),
 │   │   │                        # choose-password.screen.ts, forgot-password.screen.ts,
 │   │   │                        # times.ts (a time as
@@ -206,7 +218,9 @@ stays at the root.
 │   │                            # date.view.ts (two views of one screen, with what they share
 │   │                            # in availability.parts.ts); detail.view.ts, the appointment's
 │   │                            # dialog that two views mount; calendar-privacy.view.ts, the
-│   │                            # dialog of a calendar's own privacy notice; assistant.view.ts, the
+│   │                            # dialog of a calendar's own privacy notice;
+│   │                            # assistant-settings.view.ts, the settings' "Assistant";
+│   │                            # assistant.view.ts, the
 │   │                            # assistant's panel, at the bottom of every screen;
 │   │                            # password.view.ts, the change of one's own password;
 │   │                            # choose-password.view.ts, the first sign-in's new password;

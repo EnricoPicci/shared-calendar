@@ -92,6 +92,7 @@ export const ASSISTANT_TEXTS_IT: AssistantTexts = {
   refused:
     "L'assistente non può rispondere a questa richiesta. Questa conversazione è terminata: il suo prossimo messaggio ne inizierà una nuova.",
   conversationFull: 'Questa conversazione è piena. Per continuare, ne inizi una nuova.',
+  assistantOff: "L'assistente non è disponibile per questo calendario.",
   proposalQuestion: (changes) => (changes === 1 ? 'Conferma questa modifica?' : `Conferma queste ${changes} modifiche?`),
   confirmLabel: 'Conferma',
   declineLabel: 'Non lo faccia',

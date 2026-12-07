@@ -16,7 +16,10 @@ const db = vi.hoisted(() => {
     endConversation: vi.fn(),
   };
 });
-const claude = vi.hoisted(() => ({ askStep: vi.fn(), askLanguage: vi.fn(), assistantModel: vi.fn(), assistantEffort: vi.fn(), STEP_TIMEOUT_MS: 22_000 }));
+const claude = vi.hoisted(() => ({ askStep: vi.fn(), askLanguage: vi.fn(), assistantModel: vi.fn(), assistantEffort: vi.fn(), keyFailureMemoryMs: vi.fn(() => 600_000), STEP_TIMEOUT_MS: 22_000 }));
+// The start of the mail of a failing key: nothing is started unless a test names KEY_ALERT_FUNCTION.
+const invoke = vi.hoisted(() => ({ startKeyAlert: vi.fn() }));
+vi.mock('../../../src/lib/lambdaInvoke', () => invoke);
 vi.mock('../../../src/lib/assistantDb', () => db);
 vi.mock('../../../src/lib/anthropic', () => claude);
 
@@ -123,9 +126,9 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
   it('asks the language, asks Claude once, and starts the conversation with one write', async () => {
     noConversation();
 
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
 
-    expect(claude.askLanguage).toHaveBeenCalledWith(TEXT, NOW);
+    expect(claude.askLanguage).toHaveBeenCalledWith(TEXT, NOW, PLATFORM);
     expect(claude.askStep).toHaveBeenCalledTimes(1);
     expect(claude.askStep).toHaveBeenCalledWith(
       {
@@ -138,6 +141,7 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
         ],
       },
       NOW,
+      { ...PLATFORM, secondTry: expect.any(Function) },
     );
     expect(db.startConversation).toHaveBeenCalledTimes(1);
     expect(db.startConversation).toHaveBeenCalledWith(
@@ -156,6 +160,7 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
         // The step's input, cached or not, and the language question's.
         inputTokens: 100 + 6000 + 300 + 300,
         outputTokens: 40 + 10,
+        payerCalendarId: 'cal-paying',
       },
       NOW,
     );
@@ -184,6 +189,8 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
         usage: { input: 100, output: 40, cacheRead: 6000, cacheWrite: 300 },
         languageUsage: { input: 300, output: 10, cacheRead: 0, cacheWrite: 0 },
         languageMs: 0,
+        payer: 'cal-paying',
+        key: 'global',
         newConversation: true,
         tools: [],
         steps: 1,
@@ -196,7 +203,7 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
     noConversation();
     claude.askLanguage.mockResolvedValue({ kind: 'language', language: 'it', usage: LANGUAGE_USAGE });
 
-    await exchange.sendMessage(ALICE, { text: 'Buongiorno, mi sente?' }, NOW);
+    await exchange.sendMessage(ALICE, { text: 'Buongiorno, mi sente?' }, NOW, REQUEST);
 
     const line = claude.askStep.mock.calls[0]?.[0].conversation[1];
     expect(line).toEqual({ role: 'system', content: expect.stringContaining('The language of this conversation is Italian') });
@@ -207,7 +214,7 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
     noConversation();
     claude.askLanguage.mockResolvedValue({ kind: 'language', language: 'it', usage: LANGUAGE_USAGE });
 
-    await exchange.sendMessage(ALICE, { text: 'Buongiorno, mi sente?' }, NOW);
+    await exchange.sendMessage(ALICE, { text: 'Buongiorno, mi sente?' }, NOW, REQUEST);
 
     const line = claude.askStep.mock.calls[0]?.[0].conversation[1];
     expect(line).toEqual({ role: 'system', content: prompt.timeLine(NOW, 'Europe/Rome', 'it', true) });
@@ -221,7 +228,7 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
     noConversation();
     claude.askLanguage.mockResolvedValue({ kind: 'language', language: null, usage: LANGUAGE_USAGE });
 
-    await exchange.sendMessage(ALICE, message, NOW);
+    await exchange.sendMessage(ALICE, message, NOW, REQUEST);
 
     expect(db.startConversation.mock.calls[0]?.[2]).toEqual({ language, promptVersion: mark });
     expect(claude.askStep.mock.calls[0]?.[0].conversation[1]).toEqual({ role: 'system', content: prompt.timeLine(NOW, 'Europe/Rome', language, true) });
@@ -231,14 +238,14 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
     noConversation();
     claude.askLanguage.mockResolvedValue({ kind: 'language', language: 'en', usage: LANGUAGE_USAGE });
 
-    await exchange.sendMessage(ALICE, { text: TEXT, language: 'it' }, NOW);
+    await exchange.sendMessage(ALICE, { text: TEXT, language: 'it' }, NOW, REQUEST);
 
     expect(db.startConversation.mock.calls[0]?.[2]).toEqual({ language: 'en', promptVersion: mark });
   });
 
   it('replaces whatever the person had before, naming the version read', async () => {
     noConversation(7);
-    await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
     expect(db.startConversation.mock.calls[0]?.[1]).toBe(7);
   });
 
@@ -249,9 +256,9 @@ describe('sendMessage: the first message of a conversation (4.2, 5.6)', () => {
     noConversation();
     claude.askLanguage.mockResolvedValue(answer);
 
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
 
-    expect(result).toEqual({ ok: false, refusal, log: { conversationId: null, ...log, model: 'claude-sonnet-5-5', effort: 'low', languageMs: 0 } });
+    expect(result).toEqual({ ok: false, refusal, log: { conversationId: null, ...log, model: 'claude-sonnet-5-5', effort: 'low', languageMs: 0, payer: 'cal-paying' } });
     expect(claude.askStep).not.toHaveBeenCalled();
     expect(db.startConversation).not.toHaveBeenCalled();
     expect(db.saveStep).not.toHaveBeenCalled();
@@ -263,7 +270,7 @@ describe('sendMessage: a later message (4.2, 4.3)', () => {
   it('keeps the language, sends the stored conversation as stored without the notices, and saves the step', async () => {
     inConversation();
 
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
 
     expect(claude.askLanguage).not.toHaveBeenCalled();
     const sent = claude.askStep.mock.calls[0]?.[0].conversation;
@@ -304,7 +311,7 @@ describe('sendMessage: a later message (4.2, 4.3)', () => {
   it('a conversation started under other instructions is over: the message starts a new one in its place', async () => {
     inConversation({ promptVersion: 'an-older-mark' });
 
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
 
     expect(claude.askLanguage).toHaveBeenCalledTimes(1);
     expect(claude.askStep.mock.calls[0]?.[0].conversation).toHaveLength(2);
@@ -319,7 +326,7 @@ describe('sendMessage: a later message (4.2, 4.3)', () => {
       vi.advanceTimersByTime(2300);
       return Promise.resolve({ kind: 'text', content: CONTENT, text: ANSWER, usage: USAGE });
     });
-    expect((await exchange.sendMessage(ALICE, { text: TEXT }, NOW)).log.modelMs).toBe(2300);
+    expect((await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).log.modelMs).toBe(2300);
   });
 });
 
@@ -336,40 +343,40 @@ describe('sendMessage: what stops it before Claude is asked (4.4, 6)', () => {
   // which tests/unit/assistant/proposals.test.ts covers.
   it.each(['working'] as const)('a conversation that is %s is busy', async (status) => {
     inConversation({ status });
-    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW)).toEqual({ ok: false, refusal: 'assistant_busy', log: { conversationId: ID, outcome: 'busy' } });
+    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).toEqual({ ok: false, refusal: 'assistant_busy', log: { conversationId: ID, outcome: 'busy' } });
     untouched();
   });
 
   it("today's messages are all sent", async () => {
     noConversation();
     usedToday(10);
-    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW)).toEqual({ ok: false, refusal: 'assistant_limit_reached', log: { conversationId: null, outcome: 'daily_limit' } });
+    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).toEqual({ ok: false, refusal: 'assistant_limit_reached', log: { conversationId: null, outcome: 'daily_limit' } });
     untouched();
   });
 
   it('the last message of the day is still taken', async () => {
     noConversation();
     usedToday(9);
-    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW)).toMatchObject({ ok: true, reply: { remainingToday: 0 } });
+    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).toMatchObject({ ok: true, reply: { remainingToday: 0 } });
   });
 
   it.each([{ messageCount: 40 }, { storedBytes: 100_000 }])('the conversation is full: %j', async (full) => {
     inConversation(full);
-    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW)).toEqual({ ok: false, refusal: 'conversation_full', log: { conversationId: ID, outcome: 'conversation_full' } });
+    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).toEqual({ ok: false, refusal: 'conversation_full', log: { conversationId: ID, outcome: 'conversation_full' } });
     untouched();
   });
 
   it('a conversation just under both bounds takes the message', async () => {
     inConversation({ messageCount: 39, storedBytes: 99_999 });
-    expect((await exchange.sendMessage(ALICE, { text: TEXT }, NOW)).ok).toBe(true);
+    expect((await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).ok).toBe(true);
   });
 
   it('a waiting step is said before the daily limit, and the daily limit before a full conversation', async () => {
     usedToday(10);
     inConversation({ status: 'working', messageCount: 40 });
-    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW)).toMatchObject({ refusal: 'assistant_busy' });
+    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).toMatchObject({ refusal: 'assistant_busy' });
     inConversation({ messageCount: 40 });
-    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW)).toMatchObject({ refusal: 'assistant_limit_reached' });
+    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).toMatchObject({ refusal: 'assistant_limit_reached' });
   });
 
   it('a broken deployment is thrown, not answered: no model, or no time zone', async () => {
@@ -377,13 +384,13 @@ describe('sendMessage: what stops it before Claude is asked (4.4, 6)', () => {
     claude.assistantModel.mockImplementation(() => {
       throw new Error('ASSISTANT_MODEL is not set');
     });
-    await expect(exchange.sendMessage(ALICE, { text: TEXT }, NOW)).rejects.toThrow('ASSISTANT_MODEL');
+    await expect(exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).rejects.toThrow('ASSISTANT_MODEL');
     expect(db.readConversation).not.toHaveBeenCalled();
 
     vi.stubEnv('CALENDAR_TIME_ZONE', '');
     vi.resetModules();
     const broken = await import('../../../src/assistant/exchange');
-    await expect(broken.sendMessage(ALICE, { text: TEXT }, NOW)).rejects.toMatchObject({ name: 'CoreConfigError' });
+    await expect(broken.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).rejects.toMatchObject({ name: 'CoreConfigError' });
   });
 });
 
@@ -395,7 +402,7 @@ describe('the step: each answer of Claude (7.4)', () => {
     inConversation();
     claude.askStep.mockResolvedValue({ kind: 'cut_short', content: CONTENT, text: ANSWER, usage: USAGE });
 
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
 
     expect(savedStep().status).toBe('idle');
     expect(savedStep().messages.slice(2)).toEqual([
@@ -421,7 +428,7 @@ describe('the step: each answer of Claude (7.4)', () => {
     inConversation();
     claude.askStep.mockResolvedValue({ kind: 'text', content: [], text: '', usage: USAGE });
 
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
 
     expect(savedStep().messages).toHaveLength(2);
     expect(result).toMatchObject({ ok: true, reply: { status: 'idle', messages: [{ seq: 5, from: 'person' }] } });
@@ -431,7 +438,7 @@ describe('the step: each answer of Claude (7.4)', () => {
     inConversation();
     claude.askStep.mockResolvedValue({ kind: 'refusal', usage: USAGE });
 
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
 
     const sentence = "L'assistente non può rispondere a questa richiesta. Questa conversazione è terminata: il suo prossimo messaggio ne inizierà una nuova.";
     expect(savedStep().messages.slice(2)).toEqual([{ kind: 'notice', content: sentence }]);
@@ -461,7 +468,7 @@ describe('the step: each answer of Claude (7.4)', () => {
     inConversation();
     claude.askStep.mockResolvedValue(answer);
 
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
 
     expect(savedStep().status).toBe('working');
     expect(savedStep().messages).toEqual([
@@ -477,7 +484,7 @@ describe('the step: each answer of Claude (7.4)', () => {
     noConversation();
     claude.askStep.mockResolvedValue({ kind: 'unavailable', reason: 'timeout' });
 
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW);
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST);
 
     expect(db.startConversation.mock.calls[0]?.[3]).toMatchObject({ status: 'working', inputTokens: 300, outputTokens: 10 });
     expect(result.log).not.toHaveProperty('usage');
@@ -491,7 +498,7 @@ describe('the step: the one write (9)', () => {
     inConversation();
     db.saveStep.mockRejectedValue(new db.AssistantBusyError());
 
-    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW)).toEqual({
+    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).toEqual({
       ok: false,
       refusal: 'assistant_busy',
       log: { conversationId: ID, outcome: 'lost_the_race', model: 'claude-sonnet-5-5', effort: 'low', modelMs: 0 },
@@ -501,13 +508,13 @@ describe('the step: the one write (9)', () => {
   it('the same at the start of a conversation', async () => {
     noConversation();
     db.startConversation.mockRejectedValue(new db.AssistantBusyError());
-    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW)).toMatchObject({ ok: false, refusal: 'assistant_busy', log: { conversationId: null } });
+    expect(await exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).toMatchObject({ ok: false, refusal: 'assistant_busy', log: { conversationId: null } });
   });
 
   it('any other failure of the table is thrown', async () => {
     inConversation();
     db.saveStep.mockRejectedValue(new Error('DynamoDB is down'));
-    await expect(exchange.sendMessage(ALICE, { text: TEXT }, NOW)).rejects.toThrow('DynamoDB is down');
+    await expect(exchange.sendMessage(ALICE, { text: TEXT }, NOW, REQUEST)).rejects.toThrow('DynamoDB is down');
   });
 });
 
@@ -532,7 +539,11 @@ const WITH_ADMIN_ONLY = [...READS, standIn('everyone', everyoneHandler, 'appoint
 const markFor = (tools: readonly Tool[], person: typeof ALICE | typeof ADMIN = ALICE) =>
   prompt.promptVersion(prompt.INSTRUCTIONS, prompt.contextBlock(person, 'Europe/Rome'), toolsForClaude(tools.map((tool) => tool.definition), person.role));
 
-const REQUEST = { requestId: 'req-9', remainingMs: null };
+// The one calendar the person joined, which may use the platform's key: it pays.
+const JOINED = [{ calendarId: 'cal-paying', acceptedAt: '2026-01-01T00:00:00.000Z', ownKey: null, globalKeyAllowed: true }];
+const REQUEST = { requestId: 'req-9', remainingMs: null, joined: JOINED };
+// The keys of that calendar: the platform's alone.
+const PLATFORM = { own: null, global: true };
 const use = (id: string, name: string, input: unknown = { from: '2026-11-23' }) => ({ type: 'tool_use', id, name, input });
 // An answer of Claude that asks for tools, as the door to Claude gives it.
 const asksFor = (...blocks: ReturnType<typeof use>[]) => ({
@@ -866,7 +877,7 @@ describe('sendMessage: a language question that took too long (5.6)', () => {
     noConversation();
     const remainingMs = vi.fn(() => ROOM - 1);
 
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs });
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs, joined: JOINED });
 
     expect(claude.askLanguage).toHaveBeenCalledTimes(1);
     expect(claude.askStep).not.toHaveBeenCalled();
@@ -885,6 +896,7 @@ describe('sendMessage: a language question that took too long (5.6)', () => {
         // The language question was answered, and is counted.
         inputTokens: 300,
         outputTokens: 10,
+        payerCalendarId: 'cal-paying',
       },
       NOW,
     );
@@ -900,7 +912,7 @@ describe('sendMessage: a language question that took too long (5.6)', () => {
 
   it('with exactly the time a step may take, Claude is asked', async () => {
     noConversation();
-    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: () => ROOM });
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: () => ROOM, joined: JOINED });
     expect(claude.askStep).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ ok: true, reply: { status: 'idle' }, log: { outcome: 'text' } });
   });
@@ -908,7 +920,7 @@ describe('sendMessage: a language question that took too long (5.6)', () => {
   it('a later message asked no language question: the time left is not looked at', async () => {
     inConversation();
     const remainingMs = vi.fn(() => 1);
-    await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs });
+    await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs, joined: JOINED });
     expect(remainingMs).not.toHaveBeenCalled();
     expect(claude.askStep).toHaveBeenCalledTimes(1);
   });
@@ -924,7 +936,7 @@ describe('continueExchange (POST /assistant/continue, 5.1, 6)', () => {
     if (status) inConversation({ status });
     else noConversation();
 
-    expect(await exchange.continueExchange(ALICE, NOW)).toEqual({ ok: false, refusal: 'nothing_to_continue', log: { conversationId, outcome: 'nothing_to_continue' } });
+    expect(await exchange.continueExchange(ALICE, NOW, REQUEST)).toEqual({ ok: false, refusal: 'nothing_to_continue', log: { conversationId, outcome: 'nothing_to_continue' } });
     expect(claude.askStep).not.toHaveBeenCalled();
     expect(db.saveStep).not.toHaveBeenCalled();
     expect(db.startConversation).not.toHaveBeenCalled();
@@ -941,7 +953,7 @@ describe('continueExchange (POST /assistant/continue, 5.1, 6)', () => {
     expect(db.saveStep).toHaveBeenCalledWith(
       'sub-alice',
       read,
-      { messages: [{ kind: 'model', content: { role: 'assistant', content: CONTENT } }], status: 'idle', proposal: null, timeZone: 'Europe/Rome', inputTokens: 6400, outputTokens: 40 },
+      { messages: [{ kind: 'model', content: { role: 'assistant', content: CONTENT } }], status: 'idle', proposal: null, timeZone: 'Europe/Rome', inputTokens: 6400, outputTokens: 40, payerCalendarId: 'cal-paying' },
       NOW,
     );
     expect(result).toMatchObject({
@@ -968,7 +980,7 @@ describe('continueExchange (POST /assistant/continue, 5.1, 6)', () => {
     ];
     db.readConversation.mockResolvedValue({ version: 1, conversation: conversation({ language: 'en', status: 'working', nextSeq: 3 }), messages: stored });
 
-    const result = await exchange.continueExchange(ALICE, NOW);
+    const result = await exchange.continueExchange(ALICE, NOW, REQUEST);
 
     expect(claude.askStep.mock.calls[0]?.[0].conversation).toEqual(stored.map((message) => message.content));
     expect(result).toMatchObject({ ok: true, reply: { status: 'idle', messages: [{ seq: 3, from: 'assistant', text: ANSWER }] }, log: { steps: 1 } });
@@ -1001,5 +1013,196 @@ describe('continueExchange (POST /assistant/continue, 5.1, 6)', () => {
   it('a conversation started under other tools is over: there is nothing to continue', async () => {
     waitingAfter(1, { promptVersion: mark });
     expect(await exchange.continueExchange(ALICE, NOW, REQUEST, READS)).toMatchObject({ ok: false, refusal: 'nothing_to_continue', log: { conversationId: null } });
+  });
+});
+
+// Test names: section numbers are those of docs/CALENDAR_KEYS_ARCHITECTURE.md.
+describe('who pays, and with which key (4, 6.2, 14)', () => {
+  const OWN_KEY = { calendarId: 'cal-own', acceptedAt: '2026-02-01T00:00:00.000Z', ownKey: { setAt: '2026-03-01T00:00:00.000Z' }, globalKeyAllowed: true };
+  const OFF = { calendarId: 'cal-off', acceptedAt: '2025-01-01T00:00:00.000Z', ownKey: null, globalKeyAllowed: false };
+  const SCREEN = { calendarId: 'cal-own', name: 'Studio', role: 'user' as const };
+  const OWN_KEYS = { own: { calendarId: 'cal-own', setAt: '2026-03-01T00:00:00.000Z' }, global: true };
+  const ROOT = { sub: 'sub-root', role: 'admin' as const, superuser: true };
+
+  it.each([
+    ['the person has no calendar', [], null],
+    ['no calendar of the person has the assistant', [OFF], null],
+    ['the calendar on the screen has none, though another has', [OFF, ...JOINED], { calendarId: 'cal-off', name: 'Studio', role: 'user' as const }],
+  ])('a message when %s: assistant_off, Claude not asked, nothing saved', async (_what, joined, screen) => {
+    inConversation();
+
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined, screen });
+
+    expect(result).toEqual({ ok: false, refusal: 'assistant_off', log: { conversationId: ID, outcome: 'assistant_off' } });
+    expect(claude.askLanguage).not.toHaveBeenCalled();
+    expect(claude.askStep).not.toHaveBeenCalled();
+    expect(db.saveStep).not.toHaveBeenCalled();
+    expect(db.startConversation).not.toHaveBeenCalled();
+    expect(db.endConversation).not.toHaveBeenCalled();
+  });
+
+  it('the calendar on the screen pays, its own key first: both questions go with its keys, the conversation remembers it and the log says so', async () => {
+    noConversation();
+
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [...JOINED, OWN_KEY], screen: SCREEN });
+
+    expect(claude.askLanguage).toHaveBeenCalledWith(TEXT, NOW, OWN_KEYS);
+    expect(claude.askStep.mock.calls[0]?.[2]).toEqual({ ...OWN_KEYS, secondTry: expect.any(Function) });
+    expect((db.startConversation.mock.calls[0]?.[3] as { payerCalendarId: string }).payerCalendarId).toBe('cal-own');
+    expect(result.log).toMatchObject({ payer: 'cal-own', key: 'own' });
+    expect(result.log).not.toHaveProperty('ownKeyFailure');
+  });
+
+  it("a super-user's message goes with the platform's key and names no calendar: the log says `global`", async () => {
+    noConversation();
+
+    const result = await exchange.sendMessage(ROOT, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [], screen: SCREEN });
+
+    expect(claude.askStep.mock.calls[0]?.[2]).toEqual({ ...PLATFORM, secondTry: expect.any(Function) });
+    expect((db.startConversation.mock.calls[0]?.[3] as { payerCalendarId: null }).payerCalendarId).toBeNull();
+    expect(result.log).toMatchObject({ payer: 'global', key: 'global' });
+  });
+
+  it.each(['refused', 'spend_limit', 'rate_limit'] as const)("the own key failed (%s) and the platform's answered: the person gets the answer, the log names the failure and the key", async (ownKeyFailure) => {
+    inConversation();
+    claude.askStep.mockResolvedValue({ kind: 'text', content: CONTENT, text: ANSWER, usage: USAGE, ownKeyFailure });
+
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
+
+    expect(result).toMatchObject({ ok: true, reply: { status: 'idle' }, log: { payer: 'cal-own', key: 'global', ownKeyFailure } });
+  });
+
+  it('the own key failed and no key answered: the failure is in the log, and no key is named', async () => {
+    inConversation();
+    claude.askStep.mockResolvedValue({ kind: 'budget_reached', ownKeyFailure: 'spend_limit' });
+
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
+
+    expect(result).toMatchObject({ ok: false, refusal: 'assistant_budget_reached', log: { payer: 'cal-own', ownKeyFailure: 'spend_limit' } });
+    expect(result.log).not.toHaveProperty('key');
+  });
+
+  it('the language question with an own key that failed: the failure is in the log line of the refusal', async () => {
+    noConversation();
+    claude.askLanguage.mockResolvedValue({ kind: 'unavailable', reason: 'key_refused', ownKeyFailure: 'refused' });
+
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
+
+    expect(result).toMatchObject({ ok: false, refusal: 'assistant_unavailable', log: { outcome: 'language_unavailable', payer: 'cal-own', ownKeyFailure: 'refused' } });
+  });
+
+  // docs/CALENDAR_KEYS_ARCHITECTURE.md section 6.4.
+  it('an own key that failed for money starts the mail of a failing key, whoever answered after, and the log says so; a start that fails fails nothing', async () => {
+    vi.stubEnv('KEY_ALERT_FUNCTION', 'KeyAlertFunction');
+    invoke.startKeyAlert.mockReset().mockResolvedValue(undefined);
+    inConversation();
+    claude.askStep.mockResolvedValue({ kind: 'text', content: CONTENT, text: ANSWER, usage: USAGE, ownKeyFailure: 'spend_limit' });
+
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
+
+    expect(invoke.startKeyAlert.mock.calls).toEqual([[{ calendarId: 'cal-own', reason: 'spend_limit' }]]);
+    expect(result).toMatchObject({ ok: true, log: { ownKeyFailure: 'spend_limit', alert: 'started' } });
+
+    await load();
+    invoke.startKeyAlert.mockReset().mockRejectedValue(new Error('no such function'));
+    inConversation();
+    const again = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
+    expect(again).toMatchObject({ ok: true, reply: { status: 'idle' }, log: { alert: 'failed' } });
+    vi.unstubAllEnvs();
+  });
+
+  it('the language question that shows a failing key starts the mail too: in the line of its refusal, and in the line of the step that follows it', async () => {
+    vi.stubEnv('KEY_ALERT_FUNCTION', 'KeyAlertFunction');
+    invoke.startKeyAlert.mockReset().mockResolvedValue(undefined);
+    noConversation();
+    claude.askLanguage.mockResolvedValue({ kind: 'unavailable', reason: 'key_refused', ownKeyFailure: 'refused' });
+    const refused = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [{ ...OWN_KEY, globalKeyAllowed: false }] });
+    expect(refused).toMatchObject({ ok: false, log: { outcome: 'language_unavailable', alert: 'started' } });
+    expect(invoke.startKeyAlert.mock.calls).toEqual([[{ calendarId: 'cal-own', reason: 'refused' }]]);
+
+    // Answered by the platform's key, and so is the step: started once, said in the step's line.
+    await load();
+    invoke.startKeyAlert.mockReset().mockResolvedValue(undefined);
+    noConversation();
+    claude.askLanguage.mockResolvedValue({ kind: 'language', language: 'en', usage: LANGUAGE_USAGE, ownKeyFailure: 'refused' });
+    claude.askStep.mockResolvedValue({ kind: 'text', content: CONTENT, text: ANSWER, usage: USAGE, ownKeyFailure: 'refused' });
+    const answered = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
+    expect(answered).toMatchObject({ ok: true, log: { alert: 'started' } });
+    expect(invoke.startKeyAlert).toHaveBeenCalledTimes(1);
+    vi.unstubAllEnvs();
+  });
+
+  it("the own key failed with no time left for the platform's: the message is saved and the step is left to continue", async () => {
+    inConversation();
+    claude.askStep.mockResolvedValue({ kind: 'second_key_left', ownKeyFailure: 'rate_limit' });
+
+    const result = await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: null, joined: [OWN_KEY] });
+
+    expect(writtenStep()).toMatchObject({ status: 'working', payerCalendarId: 'cal-own' });
+    expect(writtenStep().messages.every((message) => (message.content as { role: string }).role !== 'assistant')).toBe(true);
+    expect(result).toMatchObject({ ok: true, reply: { status: 'working' }, log: { outcome: 'step_left_to_continue', payer: 'cal-own', ownKeyFailure: 'rate_limit' } });
+    expect(result.log).not.toHaveProperty('key');
+  });
+
+  it.each([
+    ['with no word on the time left, a second request always fits', null, true],
+    ['the time left holds a step', 24_000, true],
+    ['the time left is one millisecond short', 23_999, false],
+  ])('whether a request with the second key still fits is asked when the own key has failed: %s', async (_what, left, fits) => {
+    inConversation();
+    // Plenty of time while the step is prepared; what is left is read again when the door asks.
+    const remainingMs = vi.fn(() => 60_000);
+
+    await exchange.sendMessage(ALICE, { text: TEXT }, NOW, { requestId: 'req-9', remainingMs: left === null ? null : remainingMs, joined: [OWN_KEY] });
+    const { secondTry } = claude.askStep.mock.calls[0]?.[2] as { secondTry: () => boolean };
+    if (left !== null) remainingMs.mockReturnValue(left);
+
+    expect(secondTry()).toBe(fits);
+  });
+
+  it('continue is paid by the calendar the conversation names, with its keys as they are now, and leaves the payer as it is', async () => {
+    waitingAfter(1, { payerCalendarId: 'cal-own' });
+
+    const result = await exchange.continueExchange(ALICE, NOW, { requestId: 'req-9', remainingMs: null, joined: [...JOINED, OWN_KEY] }, READS);
+
+    expect(claude.askStep.mock.calls[0]?.[2]).toEqual({ ...OWN_KEYS, secondTry: expect.any(Function) });
+    expect(writtenStep()).toMatchObject({ payerCalendarId: 'cal-own' });
+    expect(result.log).toMatchObject({ payer: 'cal-own', key: 'own' });
+  });
+
+  it.each([
+    ['the calendar no longer has the assistant', [{ ...OWN_KEY, ownKey: null, globalKeyAllowed: false }, ...JOINED]],
+    ['the person is no longer in the calendar', JOINED],
+  ])('continue when %s: the conversation is ended and the answer is assistant_off, though another calendar could pay', async (_what, joined) => {
+    waitingAfter(1, { payerCalendarId: 'cal-own' });
+
+    const result = await exchange.continueExchange(ALICE, NOW, { requestId: 'req-9', remainingMs: null, joined }, READS);
+
+    expect(result).toEqual({ ok: false, refusal: 'assistant_off', log: { conversationId: ID, outcome: 'payer_gone' } });
+    expect(db.endConversation).toHaveBeenCalledWith('sub-alice', 3);
+    expect(claude.askStep).not.toHaveBeenCalled();
+    expect(db.saveStep).not.toHaveBeenCalled();
+  });
+
+  it('continue with the payer gone, when another request wrote first: busy, and that one decides', async () => {
+    const { AssistantBusyError } = await import('../../../src/lib/assistantDb');
+    waitingAfter(1, { payerCalendarId: 'cal-own' });
+    db.endConversation.mockRejectedValue(new AssistantBusyError());
+
+    expect(await exchange.continueExchange(ALICE, NOW, REQUEST, READS)).toEqual({ ok: false, refusal: 'assistant_busy', log: { conversationId: ID, outcome: 'lost_the_race' } });
+  });
+
+  it('continue with the payer gone, when the table fails: thrown', async () => {
+    waitingAfter(1, { payerCalendarId: 'cal-own' });
+    db.endConversation.mockRejectedValue(new Error('DynamoDB is down'));
+
+    await expect(exchange.continueExchange(ALICE, NOW, REQUEST, READS)).rejects.toThrow('DynamoDB is down');
+  });
+
+  it('nothing to continue is said before the payer is looked at: nothing is ended', async () => {
+    inConversation({ status: 'idle', payerCalendarId: 'cal-gone' });
+
+    expect(await exchange.continueExchange(ALICE, NOW, REQUEST)).toMatchObject({ refusal: 'nothing_to_continue' });
+    expect(db.endConversation).not.toHaveBeenCalled();
   });
 });

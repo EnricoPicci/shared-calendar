@@ -988,7 +988,7 @@ marks expire by themselves; the old pool's accounts go with the pool
 
 | Point | Becomes |
 |---|---|
-| The calendars it sees | every calendar the person holds an accepted link to; for a super-user, every calendar there is (decision K21) |
+| The calendars it sees | every calendar the person holds an accepted link to; for a super-user, every calendar there is (decision K21). Of a person's calendars, the assistant reads and changes those that have the assistant, a key of their own or the platform's: another one is listed by `list_my_calendars` with a mark and every tool asked on it answers that the assistant is not available for it; a super-user is not limited (`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 5; `docs/ARCHITECTURE.md` section 4, "Which calendars the assistant works on") |
 | The conversation | one per person, as today, over all their calendars. The page sends the calendar on screen with each message; the instructions tell Claude to take it when the person names none, and to ask when a request could mean two calendars |
 | A new read tool | `list_my_calendars`: the name and the identifier of each calendar and the person's role in it (for a super-user: every calendar, each with the Administrator's role). It is the handler of `GET /me` for a person, of `GET /calendars` for a super-user |
 | The other tools | each gains a required `calendarId`. The server runs the route's own handler for that calendar with the caller's identity, so `resolveAccess` decides at every call: a calendar that is not the person's is answered to Claude as one that does not exist, and a tool of the Administrator asked on a calendar where the person is a User is answered exactly as a tool that does not exist, as a tool of the other role is today |

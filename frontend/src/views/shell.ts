@@ -3,6 +3,7 @@ import { combineLatest, fromEvent, merge, Subject, Subscription, type Observable
 import { distinctUntilChanged, filter, map, skip, startWith, take } from 'rxjs/operators';
 import { AllCalendarsScreen } from '../logic/all-calendars.screen';
 import { AppointmentsScreen } from '../logic/appointments.screen';
+import { AssistantSettingsScreen } from '../logic/assistant-settings.screen';
 import { AssistantScreen } from '../logic/assistant.screen';
 import { AvailabilityScreen } from '../logic/availability.screen';
 import { CalendarNameScreen } from '../logic/calendar-name.screen';
@@ -28,6 +29,7 @@ import { LanguageMemory, type LanguageStorage } from '../services/language-memor
 import { LanguageService } from '../services/language.service';
 import type { ApiConfig } from '../services/api';
 import { AppointmentsService } from '../services/appointments.service';
+import { AssistantSettingsService } from '../services/assistant-settings.service';
 import { AssistantService } from '../services/assistant.service';
 import { AvailabilityRulesService } from '../services/availability-rules.service';
 import { AvailabilityTypesService } from '../services/availability-types.service';
@@ -47,7 +49,8 @@ import { MeService } from '../services/me.service';
 import { UsersService } from '../services/users.service';
 import { mountAllCalendars } from './all-calendars.view';
 import { mountAppointments } from './appointments.view';
-import { mountAssistant } from './assistant.view';
+import { mountAssistantSettings } from './assistant-settings.view';
+import { mountAssistant, showPayer } from './assistant.view';
 import { mountConfirm } from './availability.parts';
 import { mountAvailability } from './availability.view';
 import { mountCalendarPrivacy } from './calendar-privacy.view';
@@ -208,6 +211,8 @@ export type SessionObjects = {
   naming: CalendarNameScreen;
   renames: CalendarsService;
   notice: PrivacyNoticeScreen;
+  // The settings' part "Assistant": the calendar's own key and whether it may use the platform's.
+  keys: AssistantSettingsScreen;
   privacy: CalendarPrivacyScreen;
   accounts: UsersScreen;
   availability: AvailabilityScreen;
@@ -260,6 +265,10 @@ function sessionObjects(config: ShellConfig, store: SessionStore, chosen: Chosen
   // shows it, each with a service of its own, so that neither hears the other's read.
   const notice = new PrivacyNoticeScreen(new CalendarPrivacyService(config, store), calendarId, texts);
   const privacy = new CalendarPrivacyScreen(new CalendarPrivacyService(config, store), texts);
+  // The settings' "Assistant": the five routes of the calendar's assistant through a service of
+  // their own, and the calendar's time zone from what the settings screen reads. A super-user
+  // changes the switch, anybody else reads it (docs/CALENDAR_KEYS_ARCHITECTURE.md section 11).
+  const keys = new AssistantSettingsScreen(new AssistantSettingsService(config, store), calendarSettings, calendarId, chosen.superuser, texts);
   const accounts = new UsersScreen(users, again$, texts);
   const types = new AvailabilityTypesService(config, store, calendarId);
   const rules = new AvailabilityRulesService(config, store, calendarId);
@@ -279,7 +288,7 @@ function sessionObjects(config: ShellConfig, store: SessionStore, chosen: Chosen
   // section 22).
   const changes = new ChangePasswordService({ cognitoUrl: config.cognitoUrl, skipGlobalSignOut: config.skipGlobalSignOut === true }, store);
   const password = new PasswordScreen(changes, texts);
-  return { calendar: chosen, role, texts, account, week, list, settings, daily, naming, renames, notice, privacy, accounts, availability, date, appointments, users, types, rules, assistant, mail, me, password, changes };
+  return { calendar: chosen, role, texts, account, week, list, settings, daily, naming, renames, notice, keys, privacy, accounts, availability, date, appointments, users, types, rules, assistant, mail, me, password, changes };
 }
 
 // A screen of a calendar: the ending of its address (the URL's hash, after the calendar), its
@@ -354,8 +363,10 @@ export const SCREENS: readonly Screen[] = [
     // "Daily e-mail" is mounted and started beside it, after it, so that it hears the time zone
     // the settings read; the assistant changes nothing of the mail, so the part is not restarted.
     // The part "Calendar name" is mounted and started beside them, and reads nothing; the part
-    // "Privacy notice of this calendar" after it, and reads the notice.
-    show: (root, { settings, daily, naming, notice, assistant, texts }) => {
+    // "Privacy notice of this calendar" after it, and reads the notice; the part "Assistant"
+    // after the settings, so that it hears the time zone they read, and reads the calendar's
+    // assistant.
+    show: (root, { settings, daily, naming, notice, keys, assistant, texts }) => {
       const subscription = mountSettings(root, settings, texts);
       subscription.add(mountDailyMail(root, daily, texts));
       subscription.add(mountCalendarName(root, naming));
@@ -364,6 +375,8 @@ export const SCREENS: readonly Screen[] = [
       subscription.add(naming.start());
       subscription.add(mountPrivacyNotice(root, notice));
       subscription.add(notice.start());
+      subscription.add(mountAssistantSettings(root, keys));
+      subscription.add(keys.start());
       subscription.add(
         assistant.changed$.subscribe(() => {
           started.unsubscribe();
@@ -694,7 +707,33 @@ export function mountShell(
 
   // Where a person stands in the frame: `go` shows the screen an address asks for and answers the
   // address that screen has; `leave` ends everything of the place.
-  type Place = { go: (path: string) => string; leave: () => void };
+  // `know` is told what is known of the person each time it is read: the place then shows the
+  // assistant's panel or not, and the panel's line.
+  type Place = { go: (path: string) => string; know: (me: PersonResponse | null) => void; leave: () => void };
+
+  // The assistant's panel of a place (docs/CALENDAR_KEYS_ARCHITECTURE.md section 11). It is no
+  // screen: it has no address and no link, and stays mounted for as long as it is offered,
+  // whichever screens are shown meanwhile. `show` mounts it when it is offered and was not, view
+  // first, then its logic object, as for a screen (docs/FRONTEND_ARCHITECTURE.md section 3, rule
+  // 8), and ends it when it is no longer offered, which forgets the conversation on the page;
+  // `own` chooses the line under its heading. `end` is the place's leaving.
+  const offer = (screen: AssistantScreen) => {
+    let mounted: Subscription | null = null;
+    const end = () => {
+      mounted?.unsubscribe();
+      mounted = null;
+      panel.hidden = true;
+    };
+    const show = (offered: boolean, own: boolean) => {
+      if (!offered) return end();
+      showPayer(panel, own);
+      if (mounted !== null) return;
+      panel.hidden = false;
+      mounted = mountAssistant(panel, screen);
+      mounted.add(screen.start());
+    };
+    return { show, end };
+  };
 
   // One calendar on screen, for one person: the header's name, role and way back to "Calendars",
   // the navigation, the assistant's panel and whatever belongs to this stay in the calendar are
@@ -702,8 +741,10 @@ export function mountShell(
   // `go` shows the screen whose address ends in `path`, or the role's first screen for an empty,
   // unknown or forbidden ending. A super-user is shown the Administrator's screens, and named a
   // super-user in the header. A rename made in the settings puts the new name in the header at
-  // once, and `renamed` then reads again what the shell knows of the person's calendars.
-  const open = (chosen: ChosenCalendar, account: AccountLanguage, renamed: () => void): Place => {
+  // once, and `renamed` then reads again what the shell knows of the person's calendars; a change
+  // of the calendar's key or of its switch reads it again too, since the panel follows it. `me`
+  // is what is known of the person on arriving.
+  const open = (chosen: ChosenCalendar, account: AccountLanguage, renamed: () => void, me: PersonResponse | null): Place => {
     const { texts } = language.state;
     calendarName.textContent = chosen.name;
     role.textContent = chosen.superuser ? texts.frame.superuser : texts.frame.roles[chosen.role];
@@ -723,13 +764,18 @@ export function mountShell(
       (screen, element) => screen.show(element, objects),
     );
 
-    // The assistant's panel is no screen: it has no address and no link, and is mounted here,
-    // once, for as long as the calendar is on screen, whichever screens are shown meanwhile. View
-    // first, then its logic object, as for a screen (docs/FRONTEND_ARCHITECTURE.md section 3,
-    // rule 8).
-    panel.hidden = false;
-    const assistant = mountAssistant(panel, objects.assistant);
-    assistant.add(objects.assistant.start());
+    // The assistant's panel: offered when the calendar has the assistant, and always to a
+    // super-user, whose messages the platform's key pays. Its line names the Administrator's
+    // account when the calendar has a key of its own, which then pays the person's messages
+    // (docs/CALENDAR_KEYS_ARCHITECTURE.md sections 4.1 and 11).
+    const assistant = offer(objects.assistant);
+    const know = (person: PersonResponse | null) => {
+      const mine = person?.calendars.find((calendar) => calendar.calendarId === chosen.calendarId);
+      if (chosen.superuser) assistant.show(true, false);
+      else assistant.show(mine?.assistant === true, mine?.assistantOwnKey === true);
+    };
+    know(me);
+    const keyed = objects.keys.changed$.subscribe(() => renamed());
 
     const changed = hearChange(objects.changes);
 
@@ -748,13 +794,13 @@ export function mountShell(
       changed.unsubscribe();
       naming.unsubscribe();
       privacy.unsubscribe();
-      assistant.unsubscribe();
-      panel.hidden = true;
+      keyed.unsubscribe();
+      assistant.end();
       calendarName.textContent = '';
       role.textContent = '';
       toCalendars.hidden = true;
     };
-    return { go: (path) => shown.go(Math.max(0, screens.findIndex((candidate) => candidate.path === path))), leave };
+    return { go: (path) => shown.go(Math.max(0, screens.findIndex((candidate) => candidate.path === path))), know, leave };
   };
 
   // The screens outside every calendar, for one person: their navigation, the assistant's panel
@@ -768,20 +814,25 @@ export function mountShell(
       (screen) => screen.hash,
       (screen, element) => screen.show(element, objects),
     );
-    // The assistant's panel, mounted as inside a calendar: view first, then its logic object.
-    panel.hidden = false;
-    const assistant = mountAssistant(panel, objects.assistant);
-    assistant.add(objects.assistant.start());
+    // The assistant's panel, as inside a calendar. With no calendar on screen a message is paid
+    // by the calendar GET /me names: the panel is offered when there is one, to a super-user, and
+    // to a person of whom nothing could be read, whom the server answers; its line names the
+    // Administrator's account when that calendar has a key of its own.
+    const assistant = offer(objects.assistant);
+    const know = (person: PersonResponse | null) => {
+      const payer = person?.calendars.find((calendar) => calendar.calendarId === person.assistantPayer);
+      assistant.show(person === null || person.superuser || payer !== undefined, payer?.assistantOwnKey === true);
+    };
+    know(known);
     const changed = hearChange(objects.changes);
     const privacy = showPrivacy(objects.privacy);
     const leave = () => {
       shown.end();
       changed.unsubscribe();
       privacy.unsubscribe();
-      assistant.unsubscribe();
-      panel.hidden = true;
+      assistant.end();
     };
-    return { go: (hash) => shown.go(Math.max(0, screens.findIndex((candidate) => candidate.hash === hash))), leave };
+    return { go: (hash) => shown.go(Math.max(0, screens.findIndex((candidate) => candidate.hash === hash))), know, leave };
   };
 
   // "Your details", alone in the frame, with no navigation: the person cannot go on before the
@@ -797,7 +848,7 @@ export function mountShell(
       shown.unsubscribe();
       gate.hidden = true;
     };
-    return { go: () => DETAILS_HASH, leave };
+    return { go: () => DETAILS_HASH, know: () => {}, leave };
   };
 
   // The frame for one person, once GET /me was asked who they are: the header is filled here and
@@ -879,8 +930,9 @@ export function mountShell(
           // Outside a calendar a super-user's screens are not anybody else's: the place is made
           // anew when a later read says the person is one.
           if (chosen === undefined) address = stand(me?.superuser === true ? 'all' : '', () => outside(reader, everyCalendar, account, me)).go(hash);
-          else address = stand(chosen.calendarId, () => open(chosen, account, renamed)).go(chosen.calendarId === place.calendarId ? place.path : '');
+          else address = stand(chosen.calendarId, () => open(chosen, account, renamed, me)).go(chosen.calendarId === place.calendarId ? place.path : '');
         }
+        here?.know(me);
         if (window.location.hash !== address) window.history.replaceState(null, '', address);
         before = address;
       });

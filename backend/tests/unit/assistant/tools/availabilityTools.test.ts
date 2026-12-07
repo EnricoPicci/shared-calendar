@@ -16,7 +16,7 @@ import { handler as listPatternsHandler } from '../../../../src/handlers/listPat
 // The calendar every input of these tests names, and the person's calendars as the core reads
 // them: that one, where the person is the Administrator.
 const CALENDAR = '00000000000000000000000000';
-const MINE = () => Promise.resolve({ ok: true as const, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'admin' as const }] });
+const MINE = () => Promise.resolve({ ok: true as const, calendars: [{ calendarId: CALENDAR, name: 'Studio Ada', role: 'admin' as const, assistant: true }] });
 
 // The Administrator's tools that change the opening hours. The routes they read through are
 // replaced by `route`, the function a confirmation is given to call a route with: no handler runs

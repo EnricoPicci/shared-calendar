@@ -6,7 +6,7 @@ import { enterCalendar } from '../../../../src/lib/access';
 import { getClaims } from '../../../../src/lib/auth';
 import type { ToolCaller } from '../../../../src/assistant/tools/event';
 import type { Calendars, KnownCalendar } from '../../../../src/assistant/tools/listMyCalendars';
-import { CALENDAR_NOT_FOUND, proposeChange, runRead } from '../../../../src/assistant/tools/run';
+import { ASSISTANT_OFF, CALENDAR_NOT_FOUND, proposeChange, runRead } from '../../../../src/assistant/tools/run';
 import type { ChangeTool, ReadTool, Tool } from '../../../../src/assistant/tools/tool';
 import recorded from './recorded/routes.json';
 
@@ -194,8 +194,8 @@ const known = (...calendars: KnownCalendar[]) => {
   const read = vi.fn(() => Promise.resolve({ ok: true as const, calendars }));
   return read satisfies Calendars;
 };
-const ADAS = { calendarId: ADA, name: 'Studio Ada', role: 'admin' as const };
-const BRUNOS = { calendarId: BRUNO, name: 'Studio Bruno', role: 'user' as const };
+const ADAS = { calendarId: ADA, name: 'Studio Ada', role: 'admin' as const, assistant: true };
+const BRUNOS = { calendarId: BRUNO, name: 'Studio Bruno', role: 'user' as const, assistant: true };
 
 // Stand-ins for the tools of a calendar: a read of both roles, a read of the Administrator alone,
 // and a change of the Administrator alone. The Administrator's input of the first takes one field more.
@@ -413,6 +413,41 @@ describe('proposeChange names the calendar (11.1, K21)', () => {
     expect(factsHandler).not.toHaveBeenCalled();
     expect(proposed.ok).toBe(false);
     expect(!proposed.ok && proposed.outcome.result).toEqual(noSuchTool.result);
+  });
+
+  // Section numbers are those of docs/CALENDAR_KEYS_ARCHITECTURE.md.
+  it("a calendar of the person's without the assistant (5): a read and a change are answered with words of their own, nothing of the calendar, and no handler is called; the other calendar works", async () => {
+    const calendars = known(ADAS, { ...BRUNOS, assistant: false });
+    const read = await runRead(ask('view', { calendarId: BRUNO, from: 'x' }), OF_CALENDARS, MIXED, CONTEXT, NOW, calendars);
+    const proposed = await proposeChange(ask('book', { calendarId: BRUNO, from: 'd' }), OF_CALENDARS, MIXED, CONTEXT, EN, NOW, calendars);
+
+    expect(handler).not.toHaveBeenCalled();
+    expect(factsHandler).not.toHaveBeenCalled();
+    expect(read.result).toEqual({ type: 'tool_result', tool_use_id: 'toolu_1', content: JSON.stringify(ASSISTANT_OFF), is_error: true });
+    expect(ASSISTANT_OFF).toEqual({ error: 'assistant_off', message: expect.stringContaining('The assistant is not available for this calendar') });
+    for (const hidden of [BRUNO, 'Studio']) expect(read.result.content).not.toContain(hidden);
+    expect(read.log).toEqual({ name: 'view', notRun: 'assistant_off' });
+    expect(read.reads).toBeNull();
+    expect(!proposed.ok && proposed.outcome.result).toEqual(read.result);
+    expect(!proposed.ok && proposed.outcome.log).toEqual({ name: 'book', notRun: 'assistant_off' });
+
+    handler.mockResolvedValue(answer(200, {}));
+    const other = await runRead(ask('view', { calendarId: ADA, from: '2026-11-23' }), OF_CALENDARS, MIXED, CONTEXT, NOW, calendars);
+    expect(other.log).toMatchObject({ name: 'view', status: 200 });
+  });
+
+  it("without the assistant (5): an Administrator's tool where the person is a User is still the tool that does not exist, an input that is not valid is not looked at, and a super-user is not checked", async () => {
+    const calendars = known({ ...ADAS, assistant: false }, { ...BRUNOS, assistant: false });
+    const notOffered = await runRead(ask('close', { calendarId: BRUNO, from: 'd' }), OF_CALENDARS, MIXED, CONTEXT, NOW, calendars);
+    expect(JSON.parse(notOffered.result.content)).toEqual(UNKNOWN_FOR_MIXED);
+    const invalid = await runRead(ask('view', { calendarId: ADA, from: 7 }), OF_CALENDARS, MIXED, CONTEXT, NOW, calendars);
+    expect(invalid.log).toEqual({ name: 'view', notRun: 'assistant_off' });
+
+    const root: ToolCaller = { sub: 'sub-root', role: 'admin', superuser: true, requestId: 'req-1' };
+    handler.mockResolvedValue(answer(200, {}));
+    const asRoot = await runRead(ask('view', { calendarId: ADA, from: '2026-11-23' }), OF_CALENDARS, root, CONTEXT, NOW, calendars);
+    expect(asRoot.log).toMatchObject({ name: 'view', status: 200 });
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("a change on a calendar that is not the person's: nothing is read, and the answer is the one of a calendar that does not exist", async () => {

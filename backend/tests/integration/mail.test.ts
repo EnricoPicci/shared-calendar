@@ -22,14 +22,20 @@ import {
   deleteCalendarItem,
   deleteMailItem,
   detailsOf,
+  forgetDailyUse,
+  forgetKeyAlerts,
   forgetMailsTo,
+  forgetStoredKey,
   getMailItem,
+  keyAlertMarks,
+  mailsTo,
   putCalendarItem,
   putLink,
   putMailItem,
   queryCalendarPartition,
   removePersonIfPresent,
   runDailyStarter,
+  runKeyAlert,
   runMailer,
   setLanguageOf,
   signIn,
@@ -1076,4 +1082,183 @@ describe("two calendars: a mail, the daily settings and the daily mail are each 
       expect(await waitForMails(BRUNO, 0)).toHaveLength(1);
     }, FIRST_HOUR);
   }, 180_000);
+});
+
+// Explained in simple words in docs/journeys/backend/mail-failing-key.md.
+// Test names: section numbers are those of docs/CALENDAR_KEYS_ARCHITECTURE.md.
+describe('the mail of a failing key (6.4)', () => {
+  // A calendar's own Anthropic API key that reaches its spending limit, runs out of credit or is
+  // refused sends a mail at once to the calendar's Administrator and to every super-user; the
+  // platform's key, to the super-users alone; a rate limit, to nobody. The block gives the second
+  // seeded calendar keys the fake Claude fails by their last word, as the journeys of who pays do,
+  // and talks to the assistant as DARIO, a User of that calendar alone. The function that asks
+  // Claude starts KeyAlertFunction through `npm run local:lambda`, which starts the mailer: the
+  // mails are waited for in the fake mail. BRUNO, the calendar's Administrator, reads Italian for
+  // the block; the super-user reads English. One mail leaves per key, reason and local day: the
+  // marks of today are deleted, straight in DynamoDB Local, before the block and whenever a test
+  // needs the same mail again, and at its end; so are the mails of the four addresses it reads.
+  // The local stack remembers no failure of a key, so every failing message starts the function
+  // again and the mark alone stops a second mail. The calendar ends as the seed left it.
+  const B = SECOND_CALENDAR.id;
+  const KEY = calendarPath('/assistant/key', SECOND_CALENDAR);
+  const SPENT_KEY = 'sk-ant-fake-key-of-the-mail-journey-at-its-spendlimit';
+  const NO_CREDIT_KEY = 'sk-ant-fake-key-of-the-mail-journey-with-nocredit';
+  const RATE_LIMITED_KEY = 'sk-ant-fake-key-of-the-mail-journey-over-its-ratelimit';
+  const WORKING_KEY = 'sk-ant-fake-key-of-the-mail-journey-Mn90';
+  const WHICH_KEY = 'fake: which key were you asked with?';
+  const PLATFORM_AT_ITS_LIMIT = 'fake: a spending limit of our own';
+  const PLATFORM_REFUSED = 'fake: the key is refused';
+  const ADDRESSES = [ADMIN, BRUNO, DARIO, SUPERUSER];
+  let superToken: string;
+  let brunoToken: string;
+  let darioToken: string;
+  let today: string;
+
+  const allow = (allowed: boolean) => api('PUT', calendarPath('/assistant/global-key', SECOND_CALENDAR), superToken, { allowed });
+  const save = (key: string) => api('PUT', KEY, brunoToken, { key, responsible: true });
+  // A first message of a new conversation, with a calendar on the screen: the status it is answered with.
+  const say = async (token: string, text: string, calendar: { id: string }) => {
+    await api('DELETE', '/assistant/conversation', token);
+    await forgetDailyUse(subOf(token));
+    return (await api('POST', '/assistant/messages', token, { text, calendarId: calendar.id })).status;
+  };
+  const forgetMails = async () => {
+    for (const address of ADDRESSES) await forgetMailsTo(address);
+  };
+  const markOf = (calendarId: string | null, reason: string) => getMailItem(keyAlertMarks(calendarId), `${today}#${reason}`);
+  const asSeeded = async () => {
+    await allow(true);
+    await api('DELETE', KEY, superToken);
+    await forgetStoredKey(B);
+    for (const token of [darioToken, aliceToken]) await api('DELETE', '/assistant/conversation', token);
+    await forgetKeyAlerts([B, null]);
+    await forgetMails();
+  };
+  // Everything a person reads in a mail of this block, as one text.
+  const wordsOf = (mail: FakeMail) => `${mail.subject}\n${mail.text}\n${mail.html}`;
+
+  beforeAll(async () => {
+    [superToken, brunoToken, darioToken] = await Promise.all([signIn(SUPERUSER, SUPERUSER_PASSWORD), signIn(BRUNO, BRUNO_PASSWORD), signIn(DARIO, DARIO_PASSWORD)]);
+    today = localDateOf(new Date().toISOString(), zone);
+    await setLanguageOf(BRUNO, 'it');
+    await clearLanguageOf(SUPERUSER);
+    await asSeeded();
+  });
+
+  afterAll(async () => {
+    await asSeeded();
+    await clearLanguageOf(BRUNO);
+  });
+
+  it("an own key at its spending limit, the platform's key allowed: the person is answered, and one mail goes at once to the calendar's Administrator, in Italian, and to the super-user, in English; nobody else gets one", async () => {
+    expect((await save(SPENT_KEY)).status).toBe(200);
+    expect(await say(darioToken, WHICH_KEY, SECOND_CALENDAR)).toBe(200);
+
+    const [toBruno, ...more] = await waitForMails(BRUNO, 1);
+    const [toSuper, ...others] = await waitForMails(SUPERUSER, 1);
+    expect(more).toEqual([]);
+    expect(others).toEqual([]);
+    expect(toBruno).toMatchObject({ to: [BRUNO], from: FROM, replyTo: REPLY_TO, attachments: [] });
+    expect(toBruno!.subject).toBe(`Calendario «${SECOND_CALENDAR.name}»: la sua chiave Anthropic non ha più denaro da spendere`);
+    expect(toBruno!.text).toContain("Nel frattempo l'assistente continua a rispondere in questo calendario con la chiave della piattaforma.");
+    expect(toBruno!.html).toContain('<div lang="it">');
+    expect(toSuper).toMatchObject({ to: [SUPERUSER], attachments: [] });
+    expect(toSuper!.subject).toBe(`Calendar "${SECOND_CALENDAR.name}": its Anthropic key has no money left to spend`);
+    expect(toSuper!.text).toContain("The assistant goes on answering in this calendar with the platform's key meanwhile.");
+    expect(toSuper!.text).toContain('The limit is raised, or credit is bought, in the Anthropic Console of the account the key belongs to.');
+    // No mail holds the key, its last characters, or the person who wrote to the assistant.
+    for (const mail of [toBruno!, toSuper!]) for (const secret of [SPENT_KEY, 'spendlimit', 'sk-ant', DARIO, 'Dario']) expect(wordsOf(mail)).not.toContain(secret);
+    expect(await mailsTo(ADMIN)).toEqual([]);
+    expect(await mailsTo(DARIO)).toEqual([]);
+    expect(await markOf(B, 'spend_limit')).toMatchObject({ state: 'sent', sentAt: expect.any(String), expiresAt: expect.any(Number) });
+  });
+
+  it('a second message the same day, and an account out of credit, which is the same reason, send nothing more: the mark of the day is there', async () => {
+    expect(await say(darioToken, WHICH_KEY, SECOND_CALENDAR)).toBe(200);
+    expect((await save(NO_CREDIT_KEY)).status).toBe(200);
+    expect(await say(darioToken, WHICH_KEY, SECOND_CALENDAR)).toBe(200);
+    // The mailer itself, run and waited for, finds the mark.
+    expect(await runMailer({ kind: 'key_alert', calendarId: B, reason: 'spend_limit' })).toEqual({ outcome: 'already_sent' });
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    expect(await mailsTo(BRUNO)).toHaveLength(1);
+    expect(await mailsTo(SUPERUSER)).toHaveLength(1);
+  });
+
+  it("with the platform's key not allowed, the person reads that the assistant reached its spending limit, and the mail says that the assistant does not answer until then", async () => {
+    await forgetKeyAlerts([B]);
+    await forgetMails();
+    await allow(false);
+    expect(await say(darioToken, WHICH_KEY, SECOND_CALENDAR)).toBe(503);
+
+    const [toBruno] = await waitForMails(BRUNO, 1);
+    const [toSuper] = await waitForMails(SUPERUSER, 1);
+    expect(toBruno!.text).toContain("Fino ad allora l'assistente non risponde in questo calendario.");
+    expect(toSuper!.text).toContain('The assistant does not answer in this calendar until then.');
+  });
+
+  it('a refused key has its own mail, with its own words and its own mark, the same day', async () => {
+    await forgetMails();
+    // A key the calendar names and Parameter Store no longer holds counts as refused.
+    expect((await save(WORKING_KEY)).status).toBe(200);
+    await forgetStoredKey(B);
+    expect(await say(darioToken, WHICH_KEY, SECOND_CALENDAR)).toBe(503);
+
+    const [toBruno, ...more] = await waitForMails(BRUNO, 1);
+    const [toSuper] = await waitForMails(SUPERUSER, 1);
+    expect(more).toEqual([]);
+    expect(toBruno!.subject).toBe(`Calendario «${SECOND_CALENDAR.name}»: Anthropic rifiuta la sua chiave`);
+    expect(toBruno!.text).toContain('Una nuova chiave si salva nelle Impostazioni del calendario, alla voce Assistente.');
+    expect(toSuper!.subject).toBe(`Calendar "${SECOND_CALENDAR.name}": Anthropic refuses its key`);
+    expect(toSuper!.text).toContain('The assistant does not answer in this calendar until then.');
+    expect(await markOf(B, 'refused')).toMatchObject({ state: 'sent' });
+  });
+
+  it("a rate limit mails nobody; the platform's key at its limit, then refused, mails the super-user alone, one mail each, and names no calendar", async () => {
+    await forgetMails();
+    await allow(true);
+    expect((await save(RATE_LIMITED_KEY)).status).toBe(200);
+    expect(await say(darioToken, WHICH_KEY, SECOND_CALENDAR)).toBe(200);
+
+    // A person of the first calendar, which has no key of its own, meets the platform's key at its limit.
+    expect(await say(aliceToken, PLATFORM_AT_ITS_LIMIT, FIRST_CALENDAR)).toBe(503);
+    const [atItsLimit, ...more] = await waitForMails(SUPERUSER, 1);
+    expect(more).toEqual([]);
+    expect(atItsLimit!.subject).toBe("The assistant is stopped: the platform's Anthropic key has no money left to spend");
+    expect(atItsLimit!.text).toContain('The assistant is stopped for every calendar that uses this key.');
+    for (const name of [FIRST_CALENDAR.name, SECOND_CALENDAR.name]) expect(wordsOf(atItsLimit!)).not.toContain(name);
+
+    expect(await say(aliceToken, PLATFORM_REFUSED, FIRST_CALENDAR)).toBe(503);
+    const [, refused, ...others] = await waitForMails(SUPERUSER, 2);
+    expect(others).toEqual([]);
+    expect(refused!.subject).toBe("The assistant is stopped: Anthropic refuses the platform's key");
+    expect(await markOf(null, 'spend_limit')).toMatchObject({ state: 'sent' });
+    expect(await markOf(null, 'refused')).toMatchObject({ state: 'sent' });
+
+    // Neither Administrator got one: the rate limit of the second calendar's key sent none, and
+    // the platform's key is the super-users' to mend.
+    expect(await mailsTo(BRUNO)).toEqual([]);
+    expect(await mailsTo(ADMIN)).toEqual([]);
+    expect(await markOf(B, 'spend_limit')).toBeDefined();
+  });
+
+  it('the function in between starts the mailer for a failing key and for nothing else: the event of another kind of mail starts nothing', async () => {
+    await forgetMails();
+    for (const event of [
+      { kind: 'closing', calendarId: B, requestId: 'mail-journey' },
+      { kind: 'calendar', calendarId: B, sub: subOf(brunoToken), role: 'admin', from: day, to: day, requestId: 'mail-journey' },
+      { kind: 'invitation', sub: subOf(darioToken), requestId: 'mail-journey' },
+      { calendarId: B, reason: 'rate_limit' },
+      { calendarId: B, reason: 'refused', sub: subOf(darioToken) },
+    ]) {
+      expect(await runKeyAlert(event)).toEqual({ outcome: 'invalid_event' });
+    }
+    // An event that is one starts the mailer, which finds today's mark: no mail either.
+    expect(await runKeyAlert({ calendarId: B, reason: 'refused' })).toEqual({ outcome: 'started' });
+    expect(await runMailer({ kind: 'key_alert', calendarId: B, reason: 'rate_limit' })).toEqual({ outcome: 'invalid_event' });
+    expect(await runMailer({ kind: 'key_alert', calendarId: '0000000000000000000000000Z', reason: 'refused' })).toEqual({ outcome: 'no_calendar' });
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    for (const address of ADDRESSES) expect(await mailsTo(address)).toEqual([]);
+    // The calendar is still there, with its appointments: nothing was closed.
+    expect((await api('GET', calendarPath('/assistant', SECOND_CALENDAR), brunoToken)).status).toBe(200);
+  });
 });

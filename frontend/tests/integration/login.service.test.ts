@@ -226,6 +226,8 @@ describe('the invitation', () => {
         superuser: false,
         calendars: [],
         invitations: [{ calendarId: CALENDAR.id, name: CALENDAR.name, role: 'user', invitedAt: expect.any(String) }],
+        // No calendar would pay a message of theirs to the assistant: they have none yet.
+        assistantPayer: null,
       },
     });
     expect(await week()).toMatchObject({ status: 'failure', reason: 'calendar_not_found' });

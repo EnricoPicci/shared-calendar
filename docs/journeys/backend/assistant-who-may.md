@@ -4,7 +4,7 @@
 |---|---|
 | Test file | `backend/tests/integration/assistant.test.ts` |
 | `describe` | `who may talk to the assistant (6)` |
-| Tests | 1. "GET /assistant/conversation without a token is 401 (API Gateway answers)"<br>2. "DELETE /assistant/conversation without a token is 401 (API Gateway answers)"<br>3. "POST /assistant/messages without a token is 401 (API Gateway answers)"<br>4. "POST /assistant/continue without a token is 401 (API Gateway answers)"<br>5. "POST /assistant/proposals/01ARZ3NDEKTSV4RRFFQ69G5FAV/confirm without a token is 401 (API Gateway answers)"<br>6. "POST /assistant/proposals/01ARZ3NDEKTSV4RRFFQ69G5FAV/decline without a token is 401 (API Gateway answers)"<br>7. "a person with no link to any calendar is answered like anybody else: no conversation yet, nothing to continue, no proposal"<br>8. "that person's message is answered, and counted"<br>9. "that person has no calendar: list_my_calendars is empty, and a tool on any calendar is answered as for a calendar that does not exist"<br>10. "that person is offered the User's tools alone: a tool of the Administrator is answered as one that does not exist"<br>11. "a person whose invitation still waits has no calendar either: the calendar they are invited to is answered as one that does not exist"<br>12. "the Administrator and a User of the second calendar alone converse too, and the first calendar is answered to them as one that does not exist"<br>13. "the Administrator has a conversation of their own, like a User"<br>14. "the super-user, who holds no link, converses as the Administrator of every calendar: Claude is given the list of the Users of the first, a read of the Administrator alone" |
+| Tests | 1. "GET /assistant/conversation without a token is 401 (API Gateway answers)"<br>2. "DELETE /assistant/conversation without a token is 401 (API Gateway answers)"<br>3. "POST /assistant/messages without a token is 401 (API Gateway answers)"<br>4. "POST /assistant/continue without a token is 401 (API Gateway answers)"<br>5. "POST /assistant/proposals/01ARZ3NDEKTSV4RRFFQ69G5FAV/confirm without a token is 401 (API Gateway answers)"<br>6. "POST /assistant/proposals/01ARZ3NDEKTSV4RRFFQ69G5FAV/decline without a token is 401 (API Gateway answers)"<br>7. "a person with no link to any calendar is answered like anybody else: no conversation yet, nothing to continue, no proposal"<br>8. "that person's message is refused, 403 assistant_off: no calendar can pay for it, and nothing is kept or counted"<br>9. "a person whose invitation still waits has no calendar either: the same 403, also with the calendar they are invited to on the screen"<br>10. "the Administrator and a User of the second calendar alone converse too, and the first calendar is answered to them as one that does not exist"<br>11. "the Administrator has a conversation of their own, like a User"<br>12. "the super-user, who holds no link, converses as the Administrator of every calendar: Claude is given the list of the Users of the first, a read of the Administrator alone" |
 | Runs against | the local stack: the API on port 3000 (`sam local`), cognito-local on port 9229, DynamoDB Local on `DYNAMODB_PORT`, the fake Claude on port 9230 (`RUN_INTEGRATION=1`) |
 
 Tests 1 to 6 are one `it.each` with a row per route. The id in the two proposal routes is the
@@ -17,7 +17,6 @@ Ideas used here, explained once for all journeys:
 [a proposal, and its two buttons](../concepts.md#a-proposal-and-its-two-buttons),
 [the fake Claude](../concepts.md#the-fake-claude),
 [steps, `continue` and the tools](../concepts.md#steps-continue-and-the-tools),
-[the Administrator's tools](../concepts.md#the-administrators-tools),
 [the language of a conversation](../concepts.md#the-language-of-a-conversation),
 [the line of the application, and the gaps in `seq`](../concepts.md#the-line-of-the-application-and-the-gaps-in-seq),
 [the `assistant` table](../concepts.md#the-assistant-table),
@@ -25,17 +24,17 @@ Ideas used here, explained once for all journeys:
 
 ## What this block proves
 
-- Without a token the answer is `401`. With a valid token, every person converses: a
-  conversation is its person's, over all their calendars, and the assistant's routes ask for no
-  calendar (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1).
-- What the person may reach is decided at each request of Claude for a tool. A person with no
-  accepted link has no calendar: `list_my_calendars` answers an empty list, and a tool that
-  names a calendar is answered `calendar_not_found`, the answer of a calendar that does not
-  exist. That is so for a person with no link at all and for one whose invitation still waits;
-  and the first calendar is answered so to the Administrator and to a User of the second
-  calendar alone. Nothing of the calendar, its name included, reaches Claude.
-- A person who administers no calendar is offered the User's tools alone: a tool of the
-  Administrator is answered as one that does not exist.
+- Without a token the answer is `401`. With a valid token every person reaches the assistant's
+  routes, which ask for no calendar: a conversation is its person's, over all their calendars
+  (`docs/MULTI_CALENDAR_ARCHITECTURE.md` section 11.1).
+- A message needs a calendar that pays for it (`docs/CALENDAR_KEYS_ARCHITECTURE.md` section
+  4.1). A person with no accepted link has none: their message is answered `403 assistant_off`
+  and nothing is kept. That is so for a person with no link at all and for one whose invitation
+  still waits, and a calendar on the screen that is not theirs changes nothing.
+- What a person may reach is decided at each request of Claude for a tool: the first calendar
+  is answered `calendar_not_found`, the answer of a calendar that does not exist, to the
+  Administrator and to a User of the second calendar alone. Nothing of the calendar, its name
+  included, reaches Claude.
 - The Administrator talks to the assistant as a User does.
 - The super-user holds no link and converses as the Administrator of every calendar: Claude's
   request for `list_users` in the first calendar, a tool of the Administrator alone, is run, and
@@ -55,11 +54,9 @@ Ideas used here, explained once for all journeys:
 - **The super-user** (`superuser@example.com`), the seeded account in the group `superuser`,
   with no link to any calendar.
 - **Alice Liddell** and **Carla Fracci**, the seeded Users of the first calendar: they do
-  nothing, and test 14 finds them in a list.
-- **The fake Claude**. For `fake: which calendars do I have?` it asks for `list_my_calendars`;
-  for `fake: what are the settings of the first calendar?` for `get_settings` with the
-  `calendarId` of the first calendar; for `fake: change a setting, which a User cannot` for
-  `update_settings` in the first calendar. After each of the three it answers with the result of
+  nothing, and test 12 finds them in a list.
+- **The fake Claude**. For `fake: what are the settings of the first calendar?` it asks for
+  `get_settings` with the `calendarId` of the first calendar, then answers with the result of
   the tool it was given, word for word, which is how the test reads what the server told Claude.
   It answers `Hello, can you hear me?` with its greeting, and asks for `list_users` at the first
   step of the super-user's sentence.
@@ -101,59 +98,22 @@ These are the answers a User of a calendar gets with no conversation.
 
 ## Test 8: that person's message
 
-`chat-nobody` sends `Hello, can you hear me?`. The server asks the language, then Claude, as for
-anybody. The test checks `200`, `language` `en`, `status` `idle`, two messages (`seq` 1 from
-`person`, `seq` 3 from `assistant` with "Hello. I am the assistant of the shared calendar.") and
-`remainingToday` `LIMIT` − 1.
+`chat-nobody` sends `Hello, can you hear me?`. Before anything else the server looks for the
+calendar that pays for the message: the one on the screen when it is the person's, else the
+first calendar the person joined that has the assistant. `chat-nobody` has none. The test
+checks exactly `403` with `{ error: 'assistant_off', message: 'The assistant is not available
+for this calendar' }`. The same message with the first calendar as the calendar on the screen
+gets exactly the same answer: a calendar that is not the person's is treated as none, so the
+answer says nothing of whether it exists. Then `GET /assistant/conversation` answers the empty
+reply with the whole day's messages left: nothing was kept, and nothing was counted.
 
-## Test 9: no calendar
+## Test 9: an invitation that still waits
 
-The two sentences go into the conversation of test 8. Each is sent with the file's
-`sayAndRead()`, which sends the message and calls `POST /assistant/continue` while the answer is
-`working`, checking at each such answer that there is no proposal, and `200` at the end.
+`chat-invited` sends the same message, with nothing on the screen and with the first calendar,
+the one they are invited to: `403 assistant_off` both times. A pending link gives no calendar.
+Their conversation is empty too, with the whole day left.
 
-1. `chat-nobody` sends `fake: which calendars do I have?`. The fake asks for
-   `list_my_calendars`. The server reads the person's calendars through the code of `GET /me`,
-   as `chat-nobody`, and gives Claude the result. The test checks that one step read, and that
-   the fake's answer, read as JSON, is exactly `{ calendars: [] }`.
-2. `chat-nobody` sends `fake: what are the settings of the first calendar?`. The fake asks for
-   `get_settings` with the `calendarId` of the first calendar. The server looks for that
-   calendar among the person's, finds none, and answers Claude without calling the route of the
-   settings. The test checks that one step went by, and that the fake's answer is exactly
-   `{ error: "calendar_not_found", message: "No calendar with this identifier" }` (`NO_CALENDAR`).
-
-In the table, the test checks that:
-
-- the requests for tools stored in the conversation (`storedToolRequests()`) are exactly two:
-  `list_my_calendars` with the input `{}`, then `get_settings` with the input
-  `{ calendarId: <the first calendar's identifier> }`;
-- the stored entries of the conversation (`storedEntries()`), written out as one text, do not
-  hold "Studio Ada", the name of the first calendar (`FIRST_CALENDAR.name`): nothing Claude was
-  given names it.
-
-The calendar exists and the identifier is right: the answer is the same as for an identifier
-that names no calendar, so Claude, and through it the person, cannot learn which is the case.
-
-## Test 10: the User's tools alone
-
-`chat-nobody` sends `fake: change a setting, which a User cannot` (`sayAndRead()`). The fake asks
-for `update_settings`, a tool of the Administrator. The person administers no calendar, so the
-tool is not among those they are offered, and the server answers before it looks at any
-calendar. The test checks that the fake's answer, read as JSON, is exactly
-`{ error: "unknown_tool", message: "There is no tool with this name. The tools are: <the ten
-tools of a User>." }` (`noSuchTool(FOR_A_USER)`): `list_my_calendars` first, and none of the
-Administrator's.
-
-## Test 11: an invitation that still waits
-
-`chat-invited` sends the two sentences of test 9 (`sayAndRead()`). The test checks:
-
-- for the first, the fake's answer is `{ calendars: [] }`: a pending link gives no calendar;
-- for the second, it is `NO_CALENDAR`: the calendar the person is invited to is answered as one
-  that does not exist;
-- in the table, the stored entries of the conversation do not hold "Studio Ada".
-
-## Test 12: the people of the second calendar alone
+## Test 10: the people of the second calendar alone
 
 For Bruno, then for Dario, the test:
 
@@ -170,10 +130,10 @@ For Bruno, then for Dario, the test:
 Bruno administers a calendar and is offered the Administrator's tools; Dario is a User. For
 both, the first calendar is not one of theirs, and that is the whole answer.
 
-## Test 13: the Administrator's own conversation
+## Test 11: the Administrator's own conversation
 
 1. The test deletes the Administrator's items of daily use in the table (`forgetDailyUse()`),
-   for the same reason as in test 12.
+   for the same reason as in test 10.
 2. `admin` calls `DELETE /assistant/conversation`. The test checks `204`. A conversation left by
    an earlier run, or by hand, is ended.
 3. `admin` sends `Hello, can you hear me?`. The test checks `200`, `language` `en`, and two
@@ -181,7 +141,7 @@ both, the first calendar is not one of theirs, and that is the whole answer.
    the shared calendar."
 4. `admin` calls `DELETE /assistant/conversation` again. The test checks `204`.
 
-## Test 14: the super-user converses as the Administrator of every calendar
+## Test 12: the super-user converses as the Administrator of every calendar
 
 1. The test signs in the super-user, deletes its items of daily use (`forgetDailyUse()`, for the
    same reason as in test 12) and ends its conversation (`204`).
@@ -210,10 +170,8 @@ sentence, would be answered `unknown_tool` for `list_users`
 ## What the block leaves
 
 `chat-nobody` and `chat-invited` are removed by the `afterAll`, their accounts and the pending
-link. In the `assistant` table their items stay, under a `sub` no account has any more: for
-`chat-nobody` a `META` with its conversation still open and `idle`, the entries of its four
-messages and one item of daily use with `messages` 4; for `chat-invited` the same with two
-messages and `messages` 2.
+link. Neither leaves anything in the `assistant` table: their messages were refused before
+anything was written.
 
 Bruno, Dario, the Administrator and the super-user are each left with no conversation: the
 `META` holds `conversationId` `null`. The entries of the ended conversation stay in the
@@ -230,10 +188,8 @@ items.
 
 ## If the block fails halfway
 
-- A failed check skips the rest of its test only. Tests 8, 9 and 10 share the conversation of
-  `chat-nobody`, and test 9 expects exactly its own two requests for tools in it. The other
-  tests do not depend on one another.
-- If test 12, 13 or 14 fails after a message, that person's conversation is not ended: the
+- A failed check skips the rest of its test only. The tests do not depend on one another.
+- If test 10, 11 or 12 fails after a message, that person's conversation is not ended: the
   super-user's is left `working`. The next run's test ends it first.
 - The `afterAll` removes the two throw-away people whatever happened, and the next run removes
   them again before making them (`removePersonIfPresent()`, straight in the local stack: every
@@ -246,11 +202,12 @@ items.
 |---|---|
 | The routes, which ask for no calendar | `backend/src/handlers/getConversation.ts`, `backend/src/handlers/sendAssistantMessage.ts`, `backend/src/handlers/continueAssistant.ts`, `backend/src/handlers/confirmProposal.ts`, `backend/src/handlers/declineProposal.ts`, `backend/src/handlers/endConversation.ts` |
 | The `401` | the API, before any handler |
-| The tools a person is offered | `widestRole()` in `backend/src/lib/me.ts`: the Administrator's for a super-user and for a person with an accepted link as Administrator, the User's for anyone else; it makes the `role` of the `Identity` of `backend/src/assistant/conversation.ts` |
+| Who pays, and the `403` | `payerOfMessage()` in `backend/src/assistant/payer.ts`, from the calendars `assistantPerson()` of `backend/src/lib/me.ts` read; `sendMessage()` in `backend/src/assistant/exchange.ts` answers `assistant_off` when it gives nobody |
+| The tools a person is offered | `assistantPerson()` and `widestRole()` in `backend/src/lib/me.ts`: the Administrator's for a super-user and for a person with an accepted link as Administrator, the User's for anyone else; it makes the `role` of the `Identity` of `backend/src/assistant/conversation.ts` |
 | The check of a request for a tool | `checkRequest()` in `backend/src/assistant/tools/run.ts`: the tool offered, the calendar among the person's, the tool of the person's role in that calendar, the input |
 | The person's calendars | `calendarsOf()` in `backend/src/assistant/tools/listMyCalendars.ts`, the file of the tool `list_my_calendars`: the code of `GET /me` (`backend/src/handlers/getMe.ts`), or of `GET /calendars` (`backend/src/handlers/listCalendars.ts`) for a super-user |
-| The two answers | `calendar_not_found` and the answer for a tool the person does not have (`unknownTool()`), in `backend/src/assistant/tools/run.ts` |
+| The answer for a calendar that is not the person's | `calendar_not_found`, in `backend/src/assistant/tools/run.ts` |
 | The list of the Users | `backend/src/assistant/tools/listUsers.ts`, which runs `backend/src/handlers/listCalendarUsers.ts` |
-| The fake's answers | `backend/tests/integration/fake-claude/answers.json`: the three sentences of tests 9 and 10 with `tool-list-my-calendars`, `tool-get-settings`, `tool-update-settings-horizon-57` and `text-last-tool-result`; the sentence of test 14 and its first answer, `tool-list-users` |
-| Test helpers | in the file: `say()`, `sayAndRead()`, `conversation()`, `goOn()`, `confirm()`, `decline()`, `startAgain()`, `none()`, `lastSaid()`, `noSuchTool()`, `storedToolRequests()`, `storedToolResults()`, `storedEntries()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `forgetDailyUse()` |
-| Constants | `HELLO`, `HELLO_ANSWER`, `NO_PROPOSAL`, `NO_CALENDAR`, `FOR_A_USER`, `ADA`, `LIMIT`; the file's `adminToken`; `FIRST_CALENDAR`, `SUPERUSER`, `BRUNO`, `DARIO` and their passwords, of `backend/tests/integration/setup.ts` |
+| The fake's answers | `backend/tests/integration/fake-claude/answers.json`: the sentence of test 10 with `tool-get-settings` and `text-last-tool-result`; the sentence of test 12 and its first answer, `tool-list-users` |
+| Test helpers | in the file: `say()`, `sayAndRead()`, `conversation()`, `goOn()`, `confirm()`, `decline()`, `startAgain()`, `none()`, `lastSaid()`, `storedToolRequests()`, `storedToolResults()`, `storedEntries()`; in `backend/tests/integration/setup.ts`: `api()`, `signIn()`, `createPerson()`, `removePersonIfPresent()`, `subOf()`, `queryAssistantPartition()`, `forgetDailyUse()` |
+| Constants | `HELLO`, `HELLO_ANSWER`, `NO_PROPOSAL`, `NO_CALENDAR`, `ADA`, `LIMIT`; the file's `adminToken`; `FIRST_CALENDAR`, `SUPERUSER`, `BRUNO`, `DARIO` and their passwords, of `backend/tests/integration/setup.ts` |

@@ -240,10 +240,27 @@ label.check { display: flex; align-items: center; gap: 0.4rem; }
 .settings .saved { color: #1b6e3c; }
 .settings .actions { justify-content: flex-start; }
 /* The calendar's name and the daily e-mail: each a part of its own under the calendar's settings */
-.calendar-name-part, .daily-mail, .privacy-notice-part { margin-top: 2rem; max-width: 26rem; }
-.calendar-name-part h3, .daily-mail h3, .privacy-notice-part h3 { font-size: 1rem; }
+.calendar-name-part, .daily-mail, .privacy-notice-part, .assistant-part { margin-top: 2rem; max-width: 26rem; }
+.calendar-name-part h3, .daily-mail h3, .privacy-notice-part h3, .assistant-part h3 { font-size: 1rem; }
 .privacy-notice-part .about { margin: 0.5rem 0 0; font-size: 0.85rem; color: #52606d; }
 .privacy-notice-part textarea { resize: vertical; }
+/* The settings' part "Assistant": the sentence of the calendar's state, a warning when the calendar
+   has no assistant; the key that is set, what Anthropic says of it and its two buttons at the right;
+   the form of a key, whose box has a long text and stands at its first line; and, under a rule,
+   whether the platform's key may be used. */
+.assistant-part p { margin: 0; }
+.assistant-part .read, .assistant-part .key-set, .assistant-part .asking { display: grid; gap: 0.5rem; }
+.assistant-part .read { margin-top: 0.5rem; }
+.assistant-part .meaning, .assistant-part .about { font-size: 0.85rem; color: #52606d; overflow-wrap: anywhere; }
+.assistant-part .meaning.off { color: #b3261e; }
+.assistant-part .which { font-weight: 600; overflow-wrap: anywhere; }
+.assistant-part .check.good, .assistant-part .saved { color: #1b6e3c; }
+.assistant-part .check.bad { color: #b3261e; }
+.assistant-part .check:empty, .assistant-part .failure:empty { display: none; }
+.assistant-part .choices, .assistant-part .asking .actions { justify-content: flex-end; }
+.assistant-part label.check { align-items: flex-start; font-size: 0.85rem; }
+.assistant-part label.check input { margin-top: 0.2rem; }
+.assistant-part hr { width: 100%; margin: 0.5rem 0; border: 0; border-top: 1px solid #d9dee5; }
 .daily-mail .unavailable { margin: 0.75rem 0 0; color: #52606d; }
 
 /* The users: the form that invites one, then the list, a row with its buttons */
@@ -287,7 +304,7 @@ label.check { display: flex; align-items: center; gap: 0.4rem; }
    share the width, the Administrator's the larger part, and wrap rather than overflow. */
 .all-calendars-screen .list { max-width: 60rem; }
 .calendar-row .keeper { flex: 2 1 13rem; min-width: 0; overflow-wrap: anywhere; color: #52606d; }
-.calendar-row .users { flex: none; font-size: 0.85rem; color: #52606d; }
+.calendar-row .users, .calendar-row .keys { flex: none; font-size: 0.85rem; color: #52606d; }
 .calendar-row .status { flex: none; font-size: 0.8rem; font-weight: 600; color: #b3261e; }
 .calendar-row .status:empty { display: none; }
 /* "Your details": one narrow form under its sentence */
@@ -437,7 +454,7 @@ dialog .person { display: flex; flex-wrap: wrap; gap: 0 0.75rem; width: 100%; te
 .talk { display: flex; flex-direction: column; gap: 0.5rem; min-height: 0; }
 .talk p { margin: 0; }
 .talk p:empty { display: none; }
-.talk .processed, .talk .remaining, .talk .progress { font-size: 0.8rem; color: #52606d; }
+.talk .processed, .talk .processed-own, .talk .remaining, .talk .progress { font-size: 0.8rem; color: #52606d; }
 .messages { flex: 1; min-height: 3rem; overflow-y: auto; display: grid; align-content: start; gap: 0.5rem; list-style: none; margin: 0; padding: 0.25rem; background: #f3f5f8; border-radius: 6px; }
 /* The three kinds of message differ by their place, their frame and the word above the text:
    the person's on the right, the assistant's on the left, a notice of the server in the middle. */

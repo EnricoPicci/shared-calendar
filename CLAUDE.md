@@ -52,6 +52,9 @@ one that is fixed:
   8.1): `npm run check` runs it from the files changed (`-- --plan` says what and why), plus what
   only a person sees. A brief or a plan names no checks. Report honestly (failures too), stop
   for review before the next step. Commit only when asked.
+- A commit message opens with one or two short sentences that say what the commit does, on
+  their own, then a blank line, then the longer description (files, reasons, the proof). The
+  hook `.githooks/commit-msg` refuses any other shape; `npm ci` turns it on.
 - End every task with one or two simple sentences on what was done, then say plainly what the
   user must decide or do. No tables or long reports in that message unless the user asks.
 - When the implementation proves the architecture wrong, say so and propose the document change.
@@ -67,7 +70,9 @@ one that is fixed:
   conversation with the assistant (a message, an answer, a tool's input or result).
 - The assistant changes the calendar, or sends a mail, only through `confirmProposal`, after the
   person's button, and reaches it through a route's handler, never through `backend/src/lib/calendarDb.ts`.
-- IAM policies never use a wildcard action or resource. One role per function, on its
+- IAM policies never use a wildcard action or resource. One exception: an `ssm` statement on
+  the calendars' own keys may end in `/calendar-anthropic-keys/*`, its actions named
+  (`docs/CALENDAR_KEYS_ARCHITECTURE.md` section 10.1). One role per function, on its
   user pool and/or table. A function holds the routes that an error must not be able to carry
   further than its own row of `docs/ARCHITECTURE.md` section 7.1; a new route joins the narrowest
   function that holds what it needs, in `FUNCTION_ROUTES` of `eslint.config.js`. The calendar's

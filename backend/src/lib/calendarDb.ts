@@ -1538,6 +1538,9 @@ export async function removeUser(calendarId: string, userId: string, by: Actor, 
 /** Who made a calendar or sent an invitation: a super-user, or a calendar's Administrator. */
 export type LinkActor = { id: string; role: AccessRole };
 
+/** What a calendar's item keeps of its own Anthropic API key: never the key. */
+export type AssistantKeyRecord = { endsWith: string; setAt: string; setBy: LinkActor; responsibleAt: string };
+
 /** A calendar as it is stored: item CALENDARS / <calendarId>. */
 export type CalendarRecord = {
   calendarId: string;
@@ -1549,6 +1552,18 @@ export type CalendarRecord = {
   createdBy: LinkActor;
   /** The calendar's own privacy notice, a text its Administrator typed; absent while it has none. */
   privacyNotice?: string;
+  /**
+   * Whether the assistant may answer in this calendar with the platform's Anthropic API key
+   * (docs/CALENDAR_KEYS_ARCHITECTURE.md section 9). An item that holds no such attribute reads as
+   * true: a calendar made before the attribute existed keeps the assistant it had.
+   */
+  globalKeyAllowed: boolean;
+  /**
+   * What is kept of the calendar's own Anthropic API key, which is itself in Parameter Store: its
+   * last characters, when it was saved and by whom, and when that person ticked the box that
+   * says the key's account is theirs to answer for. Absent while the calendar has no key.
+   */
+  assistantKey?: AssistantKeyRecord;
   /** When the closing mail of a calendar being deleted was handed to SES for every recipient; absent until then. */
   closingMailAt?: string;
   /**
@@ -1583,6 +1598,14 @@ const linkActor = (item: unknown): LinkActor => {
   return { id, role };
 };
 
+// Whether an attribute is what a calendar's item keeps of a key: its three texts and who saved it.
+function isAssistantKey(value: unknown): value is AssistantKeyRecord {
+  const key = value as Partial<AssistantKeyRecord> | null | undefined;
+  return typeof key?.endsWith === 'string' && typeof key.setAt === 'string' && typeof key.responsibleAt === 'string' && typeof key.setBy?.id === 'string';
+}
+
+const toAssistantKey = ({ endsWith, setAt, setBy, responsibleAt }: AssistantKeyRecord): AssistantKeyRecord => ({ endsWith, setAt, setBy: linkActor(setBy), responsibleAt });
+
 function toCalendar(item: Item): CalendarRecord {
   return {
     calendarId: item.SK as string,
@@ -1593,6 +1616,8 @@ function toCalendar(item: Item): CalendarRecord {
     createdAt: item.createdAt as string,
     createdBy: linkActor(item.createdBy),
     ...(typeof item.privacyNotice === 'string' && { privacyNotice: item.privacyNotice }),
+    globalKeyAllowed: item.globalKeyAllowed !== false,
+    ...(isAssistantKey(item.assistantKey) && { assistantKey: toAssistantKey(item.assistantKey) }),
     ...(typeof item.closingMailAt === 'string' && { closingMailAt: item.closingMailAt }),
     // Stored as a set of strings, which holds each identifier once.
     ...(item.closingMailedTo instanceof Set && { closingMailedTo: [...(item.closingMailedTo as Set<string>)].sort() }),
@@ -1653,18 +1678,20 @@ export type NewCalendar = { calendarId: string; name: string; administratorId: s
  * (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.1), in one transaction under that person's lock:
  * the calendar, its name and the link's two items. The name's item is written only if no calendar
  * holds the name, compared without case: otherwise nothing is written and the answer is
- * `calendar_name_taken`.
+ * `calendar_name_taken`. The new calendar may not use the platform's Anthropic API key: it has the
+ * assistant once a key of its own is saved or a super-user allows the platform's
+ * (docs/CALENDAR_KEYS_ARCHITECTURE.md decision D4).
  */
 export async function createCalendar(calendar: NewCalendar, now: string): Promise<Locked<Checked<CalendarRecord, 'calendar_name_taken'>>> {
   const table = calendarConfig().table;
   const { calendarId, name, administratorId, by } = calendar;
-  const record: CalendarRecord = { calendarId, name, nameKey: calendarNameKey(name), state: 'active', administratorId, createdAt: now, createdBy: { id: by.id, role: by.role } };
+  const record: CalendarRecord = { calendarId, name, nameKey: calendarNameKey(name), state: 'active', administratorId, createdAt: now, createdBy: { id: by.id, role: by.role }, globalKeyAllowed: false };
   const link: LinkRecord = { calendarId, personId: administratorId, role: 'admin', state: 'pending', invitedAt: now, invitedBy: record.createdBy, acceptedAt: null, declinedAt: null };
   const unused = 'attribute_not_exists(PK)';
   return withLock<Checked<CalendarRecord, 'calendar_name_taken'>>(table, [personLockKey(administratorId)], async () => ({
     write: [
       { Put: { TableName: table, Item: { PK: calendarNamePartition(record.nameKey), SK: 'CALNAME', calendarId }, ConditionExpression: unused } },
-      { Put: { TableName: table, Item: { ...calendarKey(calendarId), name, nameKey: record.nameKey, state: record.state, administratorId, createdAt: now, createdBy: record.createdBy }, ConditionExpression: unused } },
+      { Put: { TableName: table, Item: { ...calendarKey(calendarId), name, nameKey: record.nameKey, state: record.state, administratorId, createdAt: now, createdBy: record.createdBy, globalKeyAllowed: false }, ConditionExpression: unused } },
       ...putLink(table, link),
     ],
     result: { ok: true as const, value: record },
@@ -1862,6 +1889,56 @@ export async function setPrivacyNotice(calendarId: string, notice: string | null
     throw err;
   }
   return true;
+}
+
+/**
+ * Writes whether the assistant may answer in a calendar with the platform's Anthropic API key
+ * (docs/CALENDAR_KEYS_ARCHITECTURE.md section 9): one conditional write of the calendar's item,
+ * only while it is `active`. Answers false when no calendar has the identifier or it is being
+ * deleted.
+ */
+export async function setGlobalKeyAllowed(calendarId: string, allowed: boolean): Promise<boolean> {
+  return updateActiveCalendar(calendarId, 'SET #allowed = :allowed', { '#allowed': 'globalKeyAllowed' }, { ':allowed': allowed });
+}
+
+// One conditional write of the calendar's item, only while it is `active`: false when no calendar
+// has the identifier or it is being deleted.
+async function updateActiveCalendar(calendarId: string, expression: string, names: Record<string, string>, values: Record<string, unknown> = {}): Promise<boolean> {
+  const update: TransactItem = {
+    Update: {
+      TableName: calendarConfig().table,
+      Key: calendarKey(calendarId),
+      UpdateExpression: expression,
+      ConditionExpression: '#state = :active',
+      ExpressionAttributeNames: { ...names, '#state': 'state' },
+      ExpressionAttributeValues: { ...values, ':active': 'active' satisfies CalendarLifeState },
+    },
+  };
+  try {
+    await documentClient.send(new TransactWriteCommand({ TransactItems: [update] }));
+  } catch (err) {
+    if (conditionFailedAt(err, 0)) return false;
+    throw err;
+  }
+  return true;
+}
+
+/**
+ * Writes what a calendar's item keeps of its own Anthropic API key, in the place of what it kept
+ * (docs/CALENDAR_KEYS_ARCHITECTURE.md section 7): never the key, which is in Parameter Store.
+ * Answers false when no calendar has the identifier or it is being deleted.
+ */
+export async function setAssistantKey(calendarId: string, key: AssistantKeyRecord): Promise<boolean> {
+  return updateActiveCalendar(calendarId, 'SET #key = :key', { '#key': 'assistantKey' }, { ':key': toAssistantKey(key) });
+}
+
+/**
+ * Removes what a calendar's item keeps of its own Anthropic API key; a calendar that keeps none
+ * is written all the same, so the call can be repeated. Answers false when no calendar has the
+ * identifier or it is being deleted.
+ */
+export async function removeAssistantKey(calendarId: string): Promise<boolean> {
+  return updateActiveCalendar(calendarId, 'REMOVE #key', { '#key': 'assistantKey' });
 }
 
 /**

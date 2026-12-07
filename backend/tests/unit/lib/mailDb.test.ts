@@ -1,7 +1,7 @@
 import { ConditionalCheckFailedException } from '@aws-sdk/client-dynamodb';
 import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { mockClient } from 'aws-sdk-client-mock';
-import { countInvitation, countMailRequest, eraseCalendarMailPage, finishDailyMark, getMailSettings, mailConfig, MailConfigError, putMailSettings, takeDailyMark } from '../../../src/lib/mailDb';
+import { countInvitation, countMailRequest, eraseCalendarMailPage, finishDailyMark, getMailSettings, giveBackKeyAlertMark, mailConfig, MailConfigError, putMailSettings, takeDailyMark, takeKeyAlertMark } from '../../../src/lib/mailDb';
 
 // The calendar every call of these tests names.
 const CAL = '00000000000000000000000000';
@@ -215,6 +215,43 @@ describe('finishDailyMark (6.2)', () => {
   });
 });
 
+// The mark of the mail of a failing key (docs/CALENDAR_KEYS_ARCHITECTURE.md sections 6.4 and 9).
+describe('the mark of the mail of a failing key', () => {
+  it('is taken in one conditional write, for a calendar and for the platform, kept 400 days: absent, or given back', async () => {
+    ddb.on(PutCommand).resolves({});
+    await expect(takeKeyAlertMark(CAL, '2026-11-25', 'spend_limit', NOW)).resolves.toBe(true);
+    await expect(takeKeyAlertMark(null, '2026-11-25', 'refused', NOW)).resolves.toBe(true);
+    const [own, platform] = ddb.commandCalls(PutCommand).map((call) => call.args[0].input);
+    expect(own).toEqual({
+      TableName: 'mail',
+      Item: { PK: `KEYALERT#${CAL}`, SK: '2026-11-25#spend_limit', state: 'sent', sentAt: NOW, expiresAt: Math.floor(Date.parse(NOW) / 1000) + 400 * 24 * 60 * 60 },
+      ConditionExpression: 'attribute_not_exists(PK) OR #state = :failed',
+      ExpressionAttributeNames: { '#state': 'state' },
+      ExpressionAttributeValues: { ':failed': 'failed' },
+    });
+    expect(platform!.Item).toMatchObject({ PK: 'KEYALERT#GLOBAL', SK: '2026-11-25#refused' });
+  });
+
+  it('is not taken when it is there, and any other failure is thrown', async () => {
+    ddb.on(PutCommand).rejects(new ConditionalCheckFailedException({ message: 'there', $metadata: {} }));
+    await expect(takeKeyAlertMark(CAL, '2026-11-25', 'spend_limit', NOW)).resolves.toBe(false);
+    ddb.on(PutCommand).rejects(new Error('throttled'));
+    await expect(takeKeyAlertMark(CAL, '2026-11-25', 'spend_limit', NOW)).rejects.toThrow('throttled');
+  });
+
+  it('is given back as failed, by an update of the item', async () => {
+    ddb.on(UpdateCommand).resolves({});
+    await giveBackKeyAlertMark(null, '2026-11-25', 'spend_limit', NOW);
+    expect(ddb.commandCalls(UpdateCommand)[0]!.args[0].input).toEqual({
+      TableName: 'mail',
+      Key: { PK: 'KEYALERT#GLOBAL', SK: '2026-11-25#spend_limit' },
+      UpdateExpression: 'SET #state = :failed, failedAt = :now',
+      ExpressionAttributeNames: { '#state': 'state' },
+      ExpressionAttributeValues: { ':failed': 'failed', ':now': NOW },
+    });
+  });
+});
+
 // The erasing of a calendar (docs/MULTI_CALENDAR_ARCHITECTURE.md section 7.2).
 describe('eraseCalendarMailPage', () => {
   const partition = (pk: string) => ({ ExpressionAttributeValues: { ':pk': pk } });
@@ -225,10 +262,10 @@ describe('eraseCalendarMailPage', () => {
     ddb.on(DeleteCommand).resolves({});
   });
 
-  it('nothing of the calendar: its three partitions read, each consistently and a page at most, nothing deleted', async () => {
+  it('nothing of the calendar: its four partitions read, each consistently and a page at most, nothing deleted', async () => {
     await expect(eraseCalendarMailPage(CAL)).resolves.toEqual({ deleted: 0, more: false });
     expect(ddb.commandCalls(QueryCommand).map((call) => call.args[0].input)).toEqual(
-      [`CAL#${CAL}#SETTINGS`, `CAL#${CAL}#DAILY`, `INVITES#${CAL}`].map((pk) => ({ TableName: 'mail', KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': pk }, ConsistentRead: true, Limit: 25 })),
+      [`CAL#${CAL}#SETTINGS`, `CAL#${CAL}#DAILY`, `INVITES#${CAL}`, `KEYALERT#${CAL}`].map((pk) => ({ TableName: 'mail', KeyConditionExpression: 'PK = :pk', ExpressionAttributeValues: { ':pk': pk }, ConsistentRead: true, Limit: 25 })),
     );
     expect(deletes()).toEqual([]);
   });
@@ -257,6 +294,12 @@ describe('eraseCalendarMailPage', () => {
     await expect(eraseCalendarMailPage(CAL)).resolves.toEqual({ deleted: 1, more: true });
     await expect(eraseCalendarMailPage(CAL)).resolves.toEqual({ deleted: 0, more: false });
     expect(deletes().map((input) => input.Key)).toEqual([{ PK: `CAL#${CAL}#SETTINGS`, SK: 'SETTINGS' }, { PK: `INVITES#${CAL}`, SK: '2026-11-25' }]);
+  });
+
+  it('the marks of the mails of its failing key go last', async () => {
+    ddb.on(QueryCommand, partition(`KEYALERT#${CAL}`)).resolves({ Items: [{ PK: `KEYALERT#${CAL}`, SK: '2026-11-25#refused', state: 'sent' }] });
+    await expect(eraseCalendarMailPage(CAL)).resolves.toEqual({ deleted: 1, more: true });
+    expect(deletes()).toEqual([{ TableName: 'mail', Key: { PK: `KEYALERT#${CAL}`, SK: '2026-11-25#refused' } }]);
   });
 
   it('a delete that fails is thrown', async () => {

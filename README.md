@@ -147,6 +147,7 @@ takes the next minor version; the major version changes when a client would brea
 | `v4.3.0` | `ea2a4f3` | The right level of testing for each change (`docs/TEST_LEVELS_PLAN.md`): `npm run check`, the walk chosen from the files changed, the page's two lanes; the baseline of the fast lane. Nothing a person sees changed | `docs/TEST_LEVELS_PLAN.md` step t7 |
 | `v4.3.1` | the record's commit after `28a7a41`, whose code was deployed | The page on a phone (`docs/ASSISTANT_PHONE_PLAN.md`, `docs/PAGE_PHONE_PLAN.md`): the assistant's panel above the keyboard and every field at 16 px, one way to close the panel, an eye beside every password, the week opening on today, the top of the week staying; the page alone, the API unchanged | `docs/RUNBOOK.md` section 5.16 |
 | `v4.3.2` | the record's commit after `8d47678`, whose code was deployed | E-mail out of SES's sandbox (`docs/EMAIL_PLAN.md` step m10, part B): mail to any address, the mailer's sending right back to the domain's identity alone, the root `CLAUDE.md`'s IAM rule with no exception; the API alone, the page unchanged | `docs/RUNBOOK.md` section 5.11 |
+| `v4.4.0` | the record's commit after `8c7f584`, whose code was deployed | An Anthropic API key per calendar (`docs/CALENDAR_KEYS_PLAN.md`): a calendar's Administrator may save a key of their own in "Settings", a super-user says whether a calendar may use the platform's key, a failing key mails at once; new calendars start without the platform's key; `GET /me` gains two fields, so every client keeps working | `docs/RUNBOOK.md` section 5.17 |
 
 `git checkout v2.5.0` gives the code as it was released; `git tag -n1` lists the tags with
 their one-line message.
@@ -159,7 +160,7 @@ in `backend/` (from inside `backend/`, drop `-w backend` and the `--` before arg
 
 | Command | Does |
 |---|---|
-| `DYNAMODB_PORT=8002 npm run local:up -w backend` | Starts DynamoDB Local, dynamodb-admin, cognito-local, a fake Claude and a fake mail in Docker and seeds them: the tables, the pool, the group `superuser`, six people and two calendars ("The page, locally" below). Idempotent. Drop `DYNAMODB_PORT` if port 8000 is free on your machine; whatever you choose, use the same value for every command below |
+| `DYNAMODB_PORT=8002 npm run local:up -w backend` | Starts DynamoDB Local, dynamodb-admin, cognito-local, a fake Claude, a fake mail and a fake Parameter Store in Docker and seeds them: the tables, the pool, the group `superuser`, six people and two calendars ("The page, locally" below). Idempotent. Drop `DYNAMODB_PORT` if port 8000 is free on your machine; whatever you choose, use the same value for every command below |
 | `npm run local:api -w backend` | Builds the functions and serves the API on `http://127.0.0.1:3000` (foreground; wait for `Running on http://127.0.0.1:3000`) |
 | `npm run local:lambda -w backend` | Serves the functions with no route, the mailer among them, on `http://127.0.0.1:3001` (foreground): needed for the mails, the invitation of a person who has an account already and the deletion of a calendar |
 | `npm run check` | The checks the uncommitted change needs, chosen from the files it touches (`docs/ARCHITECTURE.md` section 8.1); `-- --plan` says which and why and runs nothing |

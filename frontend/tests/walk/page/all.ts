@@ -32,6 +32,7 @@ export function allCalendarsScreen(page: Page) {
         name: row.locator('.name'),
         keeper: row.locator('.keeper'),
         users: row.locator('.users'),
+        keys: row.locator('.keys'),
         status: row.locator('.status'),
         buttons: row.locator('.row-buttons'),
         open: row.locator('a.open'),

@@ -33,7 +33,7 @@ sheet load on their own when those files are touched (`.claude/rules/frontend-vi
   blocks; then one `<name>.service.ts` + `<name>.types.ts` per service: `login`, `refresh`,
   `logout`, `hello`, `users`, `calendar-settings`, `availability-types`, `availability-rules`,
   `calendar`, `appointments`, `assistant`, `change-password` (straight at Cognito, no route), `me`,
-  `calendars` (a calendar's life, built with no calendar), `calendar-privacy` (a calendar's own privacy notice, the calendar an argument of each method), `mail`, `mail-settings`, `language` (the person's `locale`, straight at Cognito), `forgot-password` (a code asked for and a new password set, straight at Cognito, with no token); and
+  `calendars` (a calendar's life, built with no calendar), `calendar-privacy` (a calendar's own privacy notice, the calendar an argument of each method), `assistant-settings` (a calendar's assistant: its own key and the platform's, the calendar an argument of each method; **the key typed is in one request's body and in no state, result or field**), `mail`, `mail-settings`, `language` (the person's `locale`, straight at Cognito), `forgot-password` (a code asked for and a new password set, straight at Cognito, with no token); and
   `language-memory.ts`, the one entry of the browser's storage.
   One result/state pair per method, except `assistant`: one stream, `outcome$`, for its six
   calls. Input checked with the shared schemas before sending. Tokens live only in the
@@ -81,7 +81,9 @@ sheet load on their own when those files are touched (`.claude/rules/frontend-vi
   the forgotten password's two steps, both page-wide; `mail.screen.ts`,
   the week's "E-mail…" dialog; `daily-mail.screen.ts`, the settings' "Daily e-mail";
   `calendar-name.screen.ts`, the settings' "Calendar name"; `privacy-notice.screen.ts`, the
-  settings' "Privacy notice of this calendar"; `calendar-privacy.screen.ts`, the dialog that
+  settings' "Privacy notice of this calendar"; `assistant-settings.screen.ts` with
+  `assistant-settings.model.ts`, the settings' "Assistant" (the calendar's own key, never kept in
+  a state, and whether it may use the platform's); `calendar-privacy.screen.ts`, the dialog that
   shows a calendar's own notice).
 - `scripts/` (Node, outside the browser's lint rules): `bundle.mjs`, `build.mjs`, `dev.mjs` with
   `lan.mjs`, its deciding part for `--lan` (tested in `tests/unit/scripts/`),
@@ -100,7 +102,7 @@ sheet load on their own when those files are touched (`.claude/rules/frontend-vi
   `tests/unit/walk/walk.test.ts` for its dates, its report and its levels; `tests/integration/` (`local.ts`,
   `login.service.test.ts`, `journeys.test.ts`, `logout.service.test.ts`, `calendar.test.ts`,
   `change-password.test.ts`, `forgot-password.test.ts`, `language.test.ts`, `profiles.test.ts`, `two-calendars.test.ts`,
-  `invitations.test.ts`, `mail.test.ts` and `calendars.test.ts` (both with `local:lambda`), `mail-settings.test.ts`, `calendar-privacy.test.ts`; `assistant.test.ts`, against the fake Claude only: `claude.ts`,
+  `invitations.test.ts`, `mail.test.ts` and `calendars.test.ts` (both with `local:lambda`), `mail-settings.test.ts`, `calendar-privacy.test.ts`, `calendar-assistant.test.ts` (it turns the second seeded calendar's assistant off and on again); `assistant.test.ts`, against the fake Claude only: `claude.ts`,
   tested in `tests/unit/integration/`) runs the services against the local stack.
 - Generated, git-ignored: `coverage/`, `dist/`, `.walk-ok`.
 

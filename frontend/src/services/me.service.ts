@@ -162,23 +162,35 @@ export class MeService {
 
 // Whether a value is a calendar of the person, or an invitation: its identifier and its name are
 // strings and its role is one of the two a calendar has.
-function isLink(value: unknown): value is MyCalendar {
+function isLink(value: unknown): value is Pick<MyCalendar, 'calendarId' | 'name' | 'role'> {
   return hasString(value, 'calendarId') && hasString(value, 'name') && (value.role === 'admin' || value.role === 'user');
+}
+
+// Whether a value is a calendar of the person as the routes answer it: a link, with the two
+// yes-or-no values of its assistant.
+function isCalendar(value: unknown): boolean {
+  const calendar = value as { assistant?: unknown; assistantOwnKey?: unknown };
+  return isLink(value) && typeof calendar.assistant === 'boolean' && typeof calendar.assistantOwnKey === 'boolean';
 }
 
 // The person a 200 of a route under /me carries, or null when the answer is not one. It is checked field by
 // field: the identifier and the address strings, each detail a string or null, `superuser` a yes
-// or a no, every calendar and every invitation complete. Only those fields are kept.
+// or a no, every calendar and every invitation complete, the calendar that pays the assistant
+// outside a calendar an identifier or null. Only those fields are kept.
 export function toPerson(answer: ApiOk): PersonResponse | null {
   const body = (answer.body ?? {}) as Partial<Record<keyof PersonResponse, unknown>>;
   const { calendars, invitations } = body;
   const detailsOk = DETAILS.every((detail) => typeof body[detail] === 'string' || body[detail] === null);
   const listsOk =
     Array.isArray(calendars) &&
-    calendars.every(isLink) &&
+    // A calendar also says whether it has the assistant, and whether with a key of its own; an
+    // invitation does not.
+    calendars.every(isCalendar) &&
     Array.isArray(invitations) &&
     invitations.every((invitation) => isLink(invitation) && hasString(invitation, 'invitedAt'));
-  if (answer.httpStatus !== 200 || typeof body.id !== 'string' || typeof body.email !== 'string' || typeof body.superuser !== 'boolean' || !detailsOk || !listsOk) {
+  // The calendar that pays the assistant outside a calendar: an identifier, or null for none.
+  const payerOk = typeof body.assistantPayer === 'string' || body.assistantPayer === null;
+  if (answer.httpStatus !== 200 || !payerOk || typeof body.id !== 'string' || typeof body.email !== 'string' || typeof body.superuser !== 'boolean' || !detailsOk || !listsOk) {
     return null;
   }
   const me = body as PersonResponse;
@@ -189,7 +201,8 @@ export function toPerson(answer: ApiOk): PersonResponse | null {
     familyName: me.familyName,
     address: me.address,
     superuser: me.superuser,
-    calendars: (calendars as MyCalendar[]).map(({ calendarId, name, role }) => ({ calendarId, name, role })),
+    calendars: (calendars as MyCalendar[]).map(({ calendarId, name, role, assistant, assistantOwnKey }) => ({ calendarId, name, role, assistant, assistantOwnKey })),
     invitations: (invitations as MyInvitation[]).map(({ calendarId, name, role, invitedAt }) => ({ calendarId, name, role, invitedAt })),
+    assistantPayer: me.assistantPayer,
   };
 }

@@ -12,14 +12,15 @@ const CONTEXT = { timeZone: 'Europe/Rome', role: 'user' as const };
 
 // GET /me as it answers a person: the account, the calendars they hold an accepted link to, and
 // the invitations that wait.
-const me = (calendars: { calendarId: string; name: string; role: 'admin' | 'user' }[], invitations: unknown[] = []) => ({
+const me = (mine: { calendarId: string; name: string; role: 'admin' | 'user'; assistant?: boolean }[], invitations: unknown[] = []) => ({
   id: 'sub-alice',
   email: 'alice@example.com',
   givenName: 'Alice',
   familyName: 'Rossi',
   address: 'Via Roma 1',
   superuser: false,
-  calendars,
+  // Each calendar has the assistant unless the test says otherwise.
+  calendars: mine.map((calendar) => ({ assistant: true, ...calendar })),
   invitations,
 });
 // GET /calendars as it answers a super-user: every calendar, with its state and its Administrator's address.
@@ -65,6 +66,27 @@ describe('list_my_calendars (11.1, K21)', () => {
     expect(JSON.parse(result(me([])))).toEqual({ calendars: [] });
   });
 
+  // Section numbers are those of docs/CALENDAR_KEYS_ARCHITECTURE.md.
+  it('a calendar without the assistant (5) is listed with its name, its identifier, the role and the mark, which the others do not carry; Claude is told what the mark means', () => {
+    const body = me([{ calendarId: ADA, name: 'Studio Ada', role: 'admin' }, { calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: false }]);
+    expect(JSON.parse(result(body))).toEqual({
+      calendars: [
+        { calendarId: ADA, name: 'Studio Ada', role: 'admin' },
+        { calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: false },
+      ],
+    });
+    expect(calendarsIn(body)).toEqual([
+      { calendarId: ADA, name: 'Studio Ada', role: 'admin', assistant: true },
+      { calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: false },
+    ]);
+    expect(forClaude(listMyCalendarsDefinition, 'user').description).toContain('"assistant": false when the assistant is not available for that calendar: no tool reads or changes such a calendar.');
+  });
+
+  it('a super-user is not limited (5): every calendar is one the assistant works on, whatever its keys, and none carries the mark', () => {
+    expect(calendarsIn(all).every((calendar) => calendar.assistant)).toBe(true);
+    expect(result(all)).not.toContain('assistant');
+  });
+
   it('a super-user: every calendar that is not being deleted, each as its Administrator', () => {
     expect(JSON.parse(result(all))).toEqual({
       calendars: [
@@ -93,7 +115,7 @@ describe("calendarsOf: the person's calendars for one step (11.1)", () => {
     expect(route).not.toHaveBeenCalled();
 
     const [first, second] = await Promise.all([calendars(), calendars()]);
-    expect(first).toEqual({ ok: true, calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user' }] });
+    expect(first).toEqual({ ok: true, calendars: [{ calendarId: BRUNO, name: 'Studio Bruno', role: 'user', assistant: true }] });
     expect(second).toBe(first);
     expect(await calendars()).toBe(first);
     expect(route.mock.calls).toEqual([[getMe, { routeKey: 'GET /me', path: '/me' }]]);

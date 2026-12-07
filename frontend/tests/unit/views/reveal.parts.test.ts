@@ -14,9 +14,9 @@ const says = (name: string) => [...button(name).children].filter((part) => !(par
 describe('revealPasswords', () => {
   useRealPage();
 
-  it('every password field of the page has its button beside it, outside its label, and asks the keyboard not to change or learn it', () => {
+  it('every password field of the page, and the field of a key, typed hidden as a password is, has its button beside it, outside its label, and asks the keyboard not to change or learn it', () => {
     const fields = [...document.querySelectorAll<HTMLInputElement>('input[type="password"]')];
-    expect(fields).toHaveLength(8);
+    expect(fields).toHaveLength(9);
     for (const input of fields) {
       const secret = input.closest('.secret')!;
       const reveal = secret.querySelector('button.reveal')!;

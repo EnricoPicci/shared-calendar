@@ -65,8 +65,9 @@ describe('updateMe handler', () => {
       email: 'ada@example.com',
       ...DETAILS,
       superuser: false,
-      calendars: [{ calendarId: STUDIO, name: 'Studio', role: 'user' }],
+      calendars: [{ calendarId: STUDIO, name: 'Studio', role: 'user', assistant: true, assistantOwnKey: false }],
       invitations: [{ calendarId: BOTTEGA, name: 'Bottega', role: 'user', invitedAt: LINK_TIMES.invitedAt }],
+      assistantPayer: STUDIO,
     });
   });
 
@@ -101,7 +102,7 @@ describe('updateMe handler', () => {
     people.add(ROOT, 'root@example.com');
     const response = await put(DETAILS, { sub: ROOT, groups: ['superuser'] });
     expect(response.statusCode).toBe(200);
-    expect(body(response)).toEqual({ id: ROOT, email: 'root@example.com', ...DETAILS, superuser: true, calendars: [], invitations: [] });
+    expect(body(response)).toEqual({ id: ROOT, email: 'root@example.com', ...DETAILS, superuser: true, calendars: [], invitations: [], assistantPayer: null });
     expect(writes()[0]!.Username).toBe(ROOT);
     expect(table.ddb.calls()).toHaveLength(0);
   });
