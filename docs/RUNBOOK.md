@@ -2424,6 +2424,42 @@ the deploy, and saw no password, token or address.
 - Released as `v4.3.1`: the tag on this record's commit (`README.md` "Versions"), pushed with
   `main` and with `v4.3.0`, the fast lane's baseline, tagged before and not pushed until then.
 
+### 5.17 An Anthropic API key per calendar, `v4.4.0` (`docs/CALENDAR_KEYS_PLAN.md` step ck11, 2026-12-05 to 2026-12-07)
+
+The API at `5660313` and the page at `8c7f584`, on the branch `calendar-api-keys` (the commit
+between them changed the smoke test and documents alone). A calendar may have the assistant
+answer with an Anthropic key of its own, which its Administrator saves in "Settings"; a
+super-user says whether it may use the platform's key; a failing key mails the calendar's
+Administrator and the super-users at once. Who did what: the Product Owner agreed the cost of
+the evaluation, typed the real Anthropic key into the local stack, ran the smoke test against
+the stack with a super-user's password, set the switch of each calendar and looked at the
+deployed page; the session ran the checks and the deploys, and saw no password, token or key.
+
+- **The evaluation with the real model** (`npm run assistant:eval -w backend`): 94 of 94
+  passed on `claude-sonnet-5-5` at effort low, the wrong calendar chosen in none, 222 steps,
+  **97.32 US cents**; its 58 answers to read by hand went to the Product Owner.
+- **`DYNAMODB_PORT=8002 npm run verify`** of both packages at `5660313`, then of the back end
+  again at `8c7f584`: passed, the journeys included.
+- **The release's walk**: 576 yes, section 6.6 included, at `5660313` and again at `8c7f584`
+  (the first try at `8c7f584` stalled in section 6.6, at `sam local`'s start of the API with
+  warm containers, and was walked again whole). Checks 230 and 230a are the deployed page's.
+- **The API's deploy**, `npm run deploy -w backend -- --no-execute-changeset`, its change set
+  read, then run: two functions added (`AssistantKeyFunction`, `KeyAlertFunction`) with their
+  roles and log groups, the others modified; no Remove, and no Replace of `PeoplePool`,
+  `PeoplePoolClient` or a table.
+- **The smoke test** against `shared-calendar-api`: its first run failed one check,
+  `POST /assistant/messages -> 403 assistant_off`, since a calendar is created without the
+  platform's key and the smoke test had not been given the checks of the keys. They were added
+  (`8c7f584`, section 2.4, "Calendar A's keys"), and the second run passed, 90 lines, the
+  real Anthropic refusing the made-up key.
+- **The page's deploy**, `npm run deploy -w frontend`, full lane: `No changes to deploy` for
+  the hosting, the files uploaded, the page's check passed.
+- **The switch and the look** (steps 5 and 6 of the plan's ck11): the Product Owner set the
+  switch of each calendar and looked at the deployed page, a real key saved, used and removed,
+  and the mail of a failing key: as expected.
+- Released as `v4.4.0`: the tag on this record's commit (`README.md` "Versions"), with the
+  branch merged into `main`.
+
 ## 6. A person's password: what to tell them
 
 Nobody can change another person's password: not an Administrator, not a super-user, not the
