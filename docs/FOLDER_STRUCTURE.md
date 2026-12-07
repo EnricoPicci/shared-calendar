@@ -748,6 +748,14 @@ repository, they cross-reference each other, and `CLAUDE.md` points at them.
   share.
 - `docs/RENAME_PLAN.md` says why Hello World (`/hello`, `…hello-messages`) kept its name when
   the project became "shared-calendar".
+- `docs/DEVELOPMENT_METHOD.md` describes, for a reader who is not a developer, the method the
+  project was developed with: the path of a piece of work, who does what, what keeps it safe.
+  It is not a source of truth: the rules win. `docs/DEVELOPMENT_METHOD_SHORT.md` is its short
+  version, the key ideas with no figures.
+- `docs/DEVELOPMENT_METHOD_GUIDE.md` is a guide to developing with an agent, for a developer or
+  a Product Owner of any project: what to set up once, the path of one piece of work step by
+  step, how a mistake becomes a rule, and the method's limits. This project is its source of
+  examples only. It is not a source of truth: the rules win.
 - `prompts/` holds one numbered folder per theme of the work, in the order the themes were
   taken up (`01-first-api/`, `12-email/`, `15-multi-calendar/`), whichever component a brief
   concerns. A brief goes in its theme's folder and is numbered in sequence inside it; a new
