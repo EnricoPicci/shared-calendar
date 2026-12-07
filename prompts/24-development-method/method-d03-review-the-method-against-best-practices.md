@@ -40,6 +40,13 @@ source of truth. Touch no code, no rule and no other document: the changes are p
 3. The reader: also someone outside the project who has only the guide.
 4. The size: the ten or so findings that matter told in full, every other practice one row of
    a table.
+5. The sources: the list agreed with the Product Owner, labs and practitioners, as the review's
+   own table names them, with five of DORA's capability pages. What rests on DORA alone is weak.
+6. No figures from `docs/DEVELOPMENT_METHOD.md`: the review travels with the guide, and weighs
+   cost in words.
+7. Where a lab contradicts itself across dates, the newest page is followed, and said.
+8. Simple words: short sentences, every technical word explained at its first use, and each
+   finding opens by saying what the matter is and why it concerns the reader.
 
 Ask first what is not clear. Then give me the list of sources and the outline for review before
 writing the document.
