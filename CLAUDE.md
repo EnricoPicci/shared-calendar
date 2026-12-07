@@ -52,6 +52,9 @@ one that is fixed:
   8.1): `npm run check` runs it from the files changed (`-- --plan` says what and why), plus what
   only a person sees. A brief or a plan names no checks. Report honestly (failures too), stop
   for review before the next step. Commit only when asked.
+- A commit message opens with one or two short sentences that say what the commit does, on
+  their own, then a blank line, then the longer description (files, reasons, the proof). The
+  hook `.githooks/commit-msg` refuses any other shape; `npm ci` turns it on.
 - End every task with one or two simple sentences on what was done, then say plainly what the
   user must decide or do. No tables or long reports in that message unless the user asks.
 - When the implementation proves the architecture wrong, say so and propose the document change.

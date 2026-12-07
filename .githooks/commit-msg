@@ -1,0 +1,5 @@
+#!/bin/sh
+# Checks the shape of the commit message: one or two short sentences, a blank line, then the
+# longer description (scripts/check-commit-message.mjs). Git runs it because `npm ci` sets
+# core.hooksPath to .githooks through the root package.json's "prepare" script.
+exec node "$(git rev-parse --show-toplevel)/scripts/check-commit-message.mjs" "$1"

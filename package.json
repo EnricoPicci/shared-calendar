@@ -11,6 +11,7 @@
     "frontend"
   ],
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "check": "node scripts/check.mjs",
     "lint": "eslint . && node scripts/check-doc-references.mjs && node scripts/check-walk.mjs && node scripts/check-claude-files.mjs",

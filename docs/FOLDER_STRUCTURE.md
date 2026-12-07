@@ -49,7 +49,9 @@ stays at the root.
 │                                # eslint-function-entry.mjs, the lint rule of the entry files, and
 │                                # deploy-gate.sh, the deploy gate's check both deploy scripts source,
 │                                # change-kinds.mjs, the kinds of change and their checks, check.mjs
-│                                # (npm run check) and lane.mjs, the page's lane and the stamps
+│                                # (npm run check) and lane.mjs, the page's lane and the stamps;
+│                                # check-commit-message.mjs, the shape of a commit message
+├── .githooks/commit-msg         # runs check-commit-message.mjs; npm ci points git at .githooks/
 ├── .nvmrc  .editorconfig  .gitignore
 ├── CLAUDE.md                    # guidance for Claude Code (repository-wide, kept short; each
 │                                # package has its own: backend/, frontend/, shared/CLAUDE.md)

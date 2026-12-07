@@ -14,6 +14,9 @@ the scripts themselves win, and this document is fixed.
 - Node 22 is pinned in `.nvmrc`; run `nvm use` first (the machine default may be newer).
 - `npm ci` (or `npm install`) at the root installs every package into one root `node_modules/`
   with one `package-lock.json`. Never run `npm install` inside `backend/` or `shared/`.
+  Its `prepare` script sets `git config core.hooksPath .githooks`, which turns on the
+  commit-msg hook: a message must open with one or two short sentences, then a blank line,
+  then the longer description (`scripts/check-commit-message.mjs`).
 - Commands run from the repository root. Back-end scripts take `-w backend`, with `--` before
   their own arguments (`npm run smoke -w backend -- local`); from inside `backend/` the plain
   form works the same. Paths below without a folder are relative to `backend/`.
